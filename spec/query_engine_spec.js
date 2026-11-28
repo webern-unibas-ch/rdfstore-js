@@ -1629,184 +1629,76 @@ describe("QueryEngine", function () {
             expect(results[1].t.value).toBe("http://example/s2");
         });
 
-        it("should compute MAX per group (GroupMax1)", async function () {
-            var engine = await createEngine();
+        // data: the triples inserted into the default graph; values: the aggregate of each group, in result order
+        [
+            {
+                name: "should compute MAX per group (GroupMax1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
+                query: "PREFIX : <http://example/> SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "maxv",
+                values: ["9", "2"],
+            },
+            {
+                name: "should compute MIN per group (GroupMin1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
+                query: "PREFIX : <http://example/> SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "minv",
+                values: ["1", "0"],
+            },
+            {
+                name: "should compute COUNT per group (GroupCount1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
+                query: "PREFIX : <http://example/> SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "count",
+                values: ["3", "2"],
+            },
+            {
+                name: "should compute COUNT(DISTINCT) per group (GroupCountDistinct1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
+                query: "PREFIX : <http://example/> SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "count",
+                values: ["2", "2"],
+            },
+            {
+                name: "should compute AVG(DISTINCT) per group (GroupAvg1)",
+                data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
+                query: "PREFIX : <http://example/> SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "avg",
+                values: ["2", "6"],
+            },
+            {
+                name: "should compute AVG per group (GroupAvg2)",
+                data: ":s1 :p 2 . :s1 :q 3 . :s2 :p 1 . :s2 :p 11",
+                query: "PREFIX : <http://example/> SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "avg",
+                values: ["2.5", "6"],
+            },
+            {
+                name: "should compute SUM(DISTINCT) per group (GroupSum1)",
+                data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
+                query: "PREFIX : <http://example/> SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "sum",
+                values: ["4", "12"],
+            },
+            {
+                name: "should compute SUM per group (GroupSum2)",
+                data: ":s1 :p 2 . :s1 :q 3.5 . :s2 :p 1 . :s2 :p 11",
+                query: "PREFIX : <http://example/> SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                variable: "sum",
+                values: ["5.5", "12"],
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
 
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
+                await execute(engine, "PREFIX : <http://example/> INSERT DATA { " + testCase.data + " }");
 
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].maxv.value).toBe("9");
-            expect(results[1].maxv.value).toBe("2");
-        });
-
-        it("should compute MIN per group (GroupMin1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (MIN(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].maxv.value).toBe("1");
-            expect(results[1].maxv.value).toBe("0");
-        });
-
-        it("should compute COUNT per group (GroupCount1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s1 :v 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].count.value).toBe("3");
-            expect(results[1].count.value).toBe("2");
-        });
-
-        it("should compute COUNT(DISTINCT) per group (GroupCountDistinct1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s1 :v 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].count.value).toBe("2");
-            expect(results[1].count.value).toBe("2");
-        });
-
-        it("should compute AVG(DISTINCT) per group (GroupAvg1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 3 .\
-                            :s1 :v 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("2");
-            expect(results[1].avg.value).toBe("6");
-        });
-
-        it("should compute AVG per group (GroupAvg2)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 2 .\
-                            :s1 :q 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("2.5");
-            expect(results[1].avg.value).toBe("6");
-        });
-
-        it("should compute SUM(DISTINCT) per group (GroupSum1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 3 .\
-                            :s1 :v 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (SUM( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("4");
-            expect(results[1].avg.value).toBe("12");
-        });
-
-        it("should compute SUM per group (GroupSum2)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 2 .\
-                            :s1 :q 3.5 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (SUM(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("5.5");
-            expect(results[1].avg.value).toBe("12");
+                var results = await execute(engine, testCase.query);
+                var values = results.map(function (result) {
+                    return result[testCase.variable].value;
+                });
+                expect(values).toEqual(testCase.values);
+            });
         });
 
         it("should group by a function call (GroupByFunctionCall)", async function () {
