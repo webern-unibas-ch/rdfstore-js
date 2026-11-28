@@ -6,8 +6,6 @@ const Utils = require("./utils");
 
 const QueryEngineUpdate = {};
 
-// Update queries
-
 QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
     const prologue = syntaxTree.prologue;
     const units = syntaxTree.units;

@@ -40,7 +40,6 @@ QueryEngine.prototype.setCustomFunctions = function (customFns) {
     this.customFns = customFns;
 };
 
-// Utils
 // Adds the PREFIX and BASE declarations of a prologue to env, after those it has (the default prefixes for a new env)
 QueryEngine.prototype.registerNsInEnvironment = function (prologue, env) {
     const namespaces = {};
@@ -74,8 +73,6 @@ QueryEngine.prototype.resolveNsInEnvironment = function (prefix, env) {
 QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
     this.defaultPrefixes[ns] = prefix;
 };
-
-// Queries execution
 
 QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
     const that = this;

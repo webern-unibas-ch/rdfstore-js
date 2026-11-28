@@ -8,8 +8,6 @@ const Utils = require("./utils");
 
 const QueryEngineQuery = {};
 
-// Retrieval queries
-
 QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const prologue = syntaxTree.prologue;
     const units = syntaxTree.units;
@@ -117,8 +115,6 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
         });
     }
 };
-
-// Select queries
 
 QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
     if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
