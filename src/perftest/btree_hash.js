@@ -1,7 +1,6 @@
 "use strict";
 
 var utils = require('./../utils');
-var _ = require('lodash');
 var nextTick = utils.nextTick;
 
 var Tree = function(keyFun, f) {
@@ -37,9 +36,13 @@ Tree.prototype.search = function(key, f, checkExists) {
 
 Tree.prototype.walk = function(f,e) {
     var that = this;
-    var keys = _.chain(this.data).keys().sortBy(this.keyFun).value();
+    var keyFun = this.keyFun;
+    var keys = Object.keys(this.data).sort(function(a,b){
+        var ka = keyFun(a), kb = keyFun(b);
+        return ka < kb ? -1 : (ka > kb ? 1 : 0);
+    });
 
-    _.forEach(keys,function(key){
+    keys.forEach(function(key){
         var node = {'key':key,'data':that.data[key]};
         f(node);
         that.data[key] = node['data']

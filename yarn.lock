@@ -1029,13 +1029,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lodash@npm:^4.18.1":
-  version: 4.18.1
-  resolution: "lodash@npm:4.18.1"
-  checksum: 10c0/757228fc68805c59789e82185135cf85f05d0b2d3d54631d680ca79ec21944ec8314d4533639a14b8bcfbd97a517e78960933041a5af17ecb693ec6eecb99a27
-  languageName: node
-  linkType: hard
-
 "lru-cache@npm:^11.0.0":
   version: 11.2.6
   resolution: "lru-cache@npm:11.2.6"
@@ -1271,7 +1264,6 @@ __metadata:
     jasmine-reporters: "npm:^2.5.2"
     jsonld: "npm:^9.0.0"
     lint-staged: "npm:^17.6.1"
-    lodash: "npm:^4.18.1"
     n3: "npm:^2.13.0"
     peggy: "npm:^5.1.0"
     prettier: "npm:^3.10.1"
