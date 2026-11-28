@@ -16,12 +16,13 @@ describe("Store", function () {
     };
 
     describe("execute", function () {
+        // the title of book3
+        var book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
+
         it("should insert a triple and select it", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
             var results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
@@ -35,9 +36,7 @@ describe("Store", function () {
         it("should insert a triple and select it with B-tree order 50", async function () {
             var store = await Store.promises.create({ treeOrder: 50, name: "test", overwrite: true });
 
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
             var results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
@@ -51,13 +50,9 @@ describe("Store", function () {
         it("should store a triple inserted twice once (DuplicatedInsert)", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
             var results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);

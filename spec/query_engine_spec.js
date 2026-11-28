@@ -2,6 +2,12 @@ var { createEngine, execute, lexiconTermCount, rejection } = require("./helpers/
 var fs = require("fs");
 
 describe("QueryEngine", function () {
+    // the title of book3 alone, or with its page count; book4 likewise
+    var book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
+    var book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
+    var book4WithPages =
+        "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
+
     // "local name=value^^type" (type only for typed literals, "-" for unbound) for the given variables, in result order
     var termRows = function (results, vars) {
         return results.map(function (result) {
@@ -173,10 +179,7 @@ describe("QueryEngine", function () {
             it("should join two triple patterns on their subject (SimpleJoin1)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 . <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 . }",
-                );
+                await execute(engine, "INSERT DATA { " + book3WithPages + " . " + book4WithPages + " . }");
 
                 var result = await execute(
                     engine,
@@ -2153,10 +2156,7 @@ describe("QueryEngine", function () {
         it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "INSERT DATA { " + book3Title + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(1);
@@ -2168,10 +2168,7 @@ describe("QueryEngine", function () {
         it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 }",
-            );
+            await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(2);
@@ -2200,15 +2197,9 @@ describe("QueryEngine", function () {
         it("should insert data in two requests (InsertDataTrivialRecovery3)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 }",
-            );
+            await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
-            await execute(
-                engine,
-                "INSERT DATA { <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 }",
-            );
+            await execute(engine, "INSERT DATA { " + book4WithPages + " }");
 
             var result = await execute(engine, "SELECT * { <http://example/book3> ?p ?o }");
             expect(result.length).toBe(2);
@@ -2235,10 +2226,7 @@ describe("QueryEngine", function () {
         it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "INSERT DATA { " + book3Title + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(1);
@@ -2246,10 +2234,7 @@ describe("QueryEngine", function () {
             expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
             expect(result[0]["o"].value).toBe("http://test.com/example");
 
-            await execute(
-                engine,
-                "DELETE DATA { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "DELETE DATA { " + book3Title + " }");
 
             result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(0);
@@ -2261,15 +2246,9 @@ describe("QueryEngine", function () {
         it("should delete a triple from one named graph only (InsertionDeletion2)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  GRAPH <a> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> } }",
-            );
+            await execute(engine, "INSERT DATA { GRAPH <a> { " + book3Title + " } }");
 
-            await execute(
-                engine,
-                "INSERT DATA {  GRAPH <b> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> } }",
-            );
+            await execute(engine, "INSERT DATA { GRAPH <b> { " + book3Title + " } }");
 
             var result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
             expect(result.length).toBe(1);
@@ -2283,10 +2262,7 @@ describe("QueryEngine", function () {
             expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
             expect(result[0]["o"].value).toBe("http://test.com/example");
 
-            await execute(
-                engine,
-                "DELETE DATA { GRAPH <a> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }  }",
-            );
+            await execute(engine, "DELETE DATA { GRAPH <a> { " + book3Title + " } }");
 
             result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
             expect(result.length).toBe(0);
