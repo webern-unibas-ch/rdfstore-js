@@ -1,6 +1,20 @@
 var Store = require("../src/store");
 
 describe("Store", function () {
+    // two people who know each other
+    var people = {
+        alice: ':alice rdf:type foaf:Person ; foaf:name "Alice" ; foaf:mbox <mailto:alice@work> ; foaf:knows :bob .',
+        bob: ':bob rdf:type foaf:Person ; foaf:name "Bob" ; foaf:knows :alice ; foaf:mbox <mailto:bob@home> .',
+    };
+
+    // inserts the triples of a person into the given graph, or into the default graph
+    var insertPerson = async function (store, name, graph) {
+        var prefixes =
+            "PREFIX foaf: <http://xmlns.com/foaf/0.1/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> PREFIX : <http://example.org/people/> ";
+        var data = graph ? "GRAPH <" + graph + "> { " + people[name] + " }" : people[name];
+        await store.promises.execute(prefixes + "INSERT DATA { " + data + " }");
+    };
+
     describe("execute", function () {
         it("should insert a triple and select it", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
@@ -181,26 +195,8 @@ describe("Store", function () {
         it("should return the default graph and filter it", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                     :alice\
-                         rdf:type        foaf:Person ;\
-                         foaf:name       "Alice" ;\
-                         foaf:mbox       <mailto:alice@work> ;\
-                         foaf:knows      :bob \
-                         .\
-                     :bob\
-                         rdf:type        foaf:Person ;\
-                         foaf:name       "Bob" ; \
-                         foaf:knows      :alice ;\
-                         foaf:mbox       <mailto:bob@home> \
-                         .\
-                     }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice");
+            await insertPerson(store, "bob");
 
             var graph = await store.promises.graph();
 
@@ -220,39 +216,8 @@ describe("Store", function () {
         it("should return the default graph and a named graph", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                       GRAPH :alice {\
-                         :alice\
-                             rdf:type        foaf:Person ;\
-                             foaf:name       "Alice" ;\
-                             foaf:mbox       <mailto:alice@work> ;\
-                             foaf:knows      :bob \
-                         .\
-                       }\
-                     }';
-            await store.promises.execute(query);
-
-            query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                         PREFIX : <http://example.org/people/>\
-                         INSERT DATA {\
-                           GRAPH :bob {\
-                              :bob\
-                                  rdf:type        foaf:Person ;\
-                                  foaf:name       "Bob" ; \
-                                  foaf:knows      :alice ;\
-                                  foaf:mbox       <mailto:bob@home> \
-                                  .\
-                           }\
-                         }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
             var graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
@@ -266,26 +231,8 @@ describe("Store", function () {
         it("should return the triples of a node", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                     :alice\
-                         rdf:type        foaf:Person ;\
-                         foaf:name       "Alice" ;\
-                         foaf:mbox       <mailto:alice@work> ;\
-                         foaf:knows      :bob \
-                         .\
-                     :bob\
-                         rdf:type        foaf:Person ;\
-                         foaf:name       "Bob" ; \
-                         foaf:knows      :alice ;\
-                         foaf:mbox       <mailto:bob@home> \
-                         .\
-                     }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice");
+            await insertPerson(store, "bob");
 
             var graph = await store.promises.node("http://example.org/people/alice");
             expect(graph.toArray().length).toBe(4);
@@ -296,39 +243,8 @@ describe("Store", function () {
         it("should return the triples of a node in a named graph", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                       GRAPH :alice {\
-                         :alice\
-                             rdf:type        foaf:Person ;\
-                             foaf:name       "Alice" ;\
-                             foaf:mbox       <mailto:alice@work> ;\
-                             foaf:knows      :bob \
-                         .\
-                       }\
-                     }';
-            await store.promises.execute(query);
-
-            query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                         PREFIX : <http://example.org/people/>\
-                         INSERT DATA {\
-                           GRAPH :bob {\
-                              :bob\
-                                  rdf:type        foaf:Person ;\
-                                  foaf:name       "Bob" ; \
-                                  foaf:knows      :alice ;\
-                                  foaf:mbox       <mailto:bob@home> \
-                                  .\
-                           }\
-                         }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
             var graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
@@ -345,39 +261,8 @@ describe("Store", function () {
         it("should list the registered graphs (RegisteredGraph)", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                       GRAPH :alice {\
-                         :alice\
-                             rdf:type        foaf:Person ;\
-                             foaf:name       "Alice" ;\
-                             foaf:mbox       <mailto:alice@work> ;\
-                             foaf:knows      :bob \
-                         .\
-                       }\
-                     }';
-            await store.promises.execute(query);
-
-            query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                         PREFIX : <http://example.org/people/>\
-                         INSERT DATA {\
-                           GRAPH :bob {\
-                              :bob\
-                                  rdf:type        foaf:Person ;\
-                                  foaf:name       "Bob" ; \
-                                  foaf:knows      :alice ;\
-                                  foaf:mbox       <mailto:bob@home> \
-                                  .\
-                           }\
-                         }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
             var graphs = await store.promises.registeredGraphs();
             expect(graphs.length).toBe(2);
@@ -454,39 +339,8 @@ describe("Store", function () {
         it("should resolve CURIEs with the prefixes set by setPrefix", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                       GRAPH :alice {\
-                         :alice\
-                             rdf:type        foaf:Person ;\
-                             foaf:name       "Alice" ;\
-                             foaf:mbox       <mailto:alice@work> ;\
-                             foaf:knows      :bob \
-                         .\
-                       }\
-                     }';
-            await store.promises.execute(query);
-
-            query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                         PREFIX : <http://example.org/people/>\
-                         INSERT DATA {\
-                           GRAPH :bob {\
-                              :bob\
-                                  rdf:type        foaf:Person ;\
-                                  foaf:name       "Bob" ; \
-                                  foaf:knows      :alice ;\
-                                  foaf:mbox       <mailto:bob@home> \
-                                  .\
-                           }\
-                         }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
             store.setPrefix("ex", "http://example.org/people/");
             var graph = await store.promises.graph();
@@ -501,39 +355,8 @@ describe("Store", function () {
         it("should resolve CURIEs with the default prefix", async function () {
             var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            var query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                     PREFIX : <http://example.org/people/>\
-                     INSERT DATA {\
-                       GRAPH :alice {\
-                         :alice\
-                             rdf:type        foaf:Person ;\
-                             foaf:name       "Alice" ;\
-                             foaf:mbox       <mailto:alice@work> ;\
-                             foaf:knows      :bob \
-                         .\
-                       }\
-                     }';
-            await store.promises.execute(query);
-
-            query =
-                'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
-                         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
-                         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
-                         PREFIX : <http://example.org/people/>\
-                         INSERT DATA {\
-                           GRAPH :bob {\
-                              :bob\
-                                  rdf:type        foaf:Person ;\
-                                  foaf:name       "Bob" ; \
-                                  foaf:knows      :alice ;\
-                                  foaf:mbox       <mailto:bob@home> \
-                                  .\
-                           }\
-                         }';
-            await store.promises.execute(query);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
             store.setDefaultPrefix("http://example.org/people/");
             var graph = await store.promises.graph();

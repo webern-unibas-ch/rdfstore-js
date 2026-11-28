@@ -2301,23 +2301,29 @@ describe("QueryEngine", function () {
             expect(count).toBe(8);
         });
 
+        // the presidents of the examples in the SPARQL 1.1 Update spec
+        var presidents = {
+            22: { givenName: "Grover", familyName: "Cleveland" },
+            25: { givenName: "Bill", familyName: "McKinley" },
+            27: { givenName: "Bill", familyName: "Taft" },
+            42: { givenName: "Bill", familyName: "Clinton" },
+        };
+
+        // inserts the two name triples of a president into the given graph, or into the default graph
+        var insertPresident = async function (engine, number, graph) {
+            var president = "<http://example/president" + number + ">";
+            var name = presidents[number];
+            var triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
+            var data = graph ? "GRAPH <" + graph + "> { " + triples + " }" : triples;
+            await execute(engine, "PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { " + data + " }");
+        };
+
         it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2354,18 +2360,9 @@ describe("QueryEngine", function () {
         it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                               }',
-            );
+            await insertPresident(engine, 25);
+            await insertPresident(engine, 27);
+            await insertPresident(engine, 42);
 
             await execute(
                 engine,
@@ -2400,20 +2397,9 @@ describe("QueryEngine", function () {
         it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2444,20 +2430,9 @@ describe("QueryEngine", function () {
         it("should delete with WITH and USING (ModifyOnlyDelete)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2477,40 +2452,6 @@ describe("QueryEngine", function () {
             );
             expect(results.length).toBe(3);
         });
-
-        // one triple pair in the default graph and one in each of two named graphs
-        var insertPresidents = async function (engine) {
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-        };
 
         [
             {
@@ -2559,7 +2500,9 @@ describe("QueryEngine", function () {
             it(testCase.name, async function () {
                 var engine = await createEngine();
 
-                await insertPresidents(engine);
+                await insertPresident(engine, 22);
+                await insertPresident(engine, 25, "http://example/president25");
+                await insertPresident(engine, 27, "http://example/president27");
 
                 await execute(engine, testCase.update);
 
@@ -2589,19 +2532,9 @@ describe("QueryEngine", function () {
         it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   }',
-            );
+            await insertPresident(engine, 25);
+            await insertPresident(engine, 27);
+            await insertPresident(engine, 42);
 
             await execute(
                 engine,
