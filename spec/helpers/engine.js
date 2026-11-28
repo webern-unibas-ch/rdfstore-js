@@ -85,7 +85,8 @@ function rejection(promise) {
 }
 
 /**
- * "local name=value^^type" (type only for typed literals, "-" for unbound) for the given variables, in result order.
+ * One "var=value^^type" string per result for the given variables, in result order: "http://example/" is removed
+ * from the value, the type is cut after its last "#" and only shown for typed literals, "-" stands for unbound.
  */
 function termRows(results, vars) {
     return results.map(function (result) {
