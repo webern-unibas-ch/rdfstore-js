@@ -31,25 +31,32 @@ function execute(engine, query, defaultDataset, namedDataset) {
 }
 
 /**
+ * Resolves with the nodes of a B-tree ({ key, data }) in key order.
+ */
+function walkTree(tree) {
+    const nodes = [];
+    return new Promise(function (resolve) {
+        tree.walk(
+            function (node) {
+                nodes.push(node);
+            },
+            function () {
+                resolve(nodes);
+            },
+        );
+    });
+}
+
+/**
  * Resolves with the number of entries in the in-memory lexicon's term maps (URI and literal,
  * both directions). A fully released term set counts 0.
  */
-function lexiconTermCount(lexicon) {
-    const trees = [lexicon.uris, lexicon.oidUris, lexicon.literals, lexicon.oidLiterals];
+async function lexiconTermCount(lexicon) {
     let count = 0;
-    return new Promise(function (resolve) {
-        (function next(i) {
-            if (i === trees.length) return resolve(count);
-            trees[i].walk(
-                function () {
-                    count++;
-                },
-                function () {
-                    next(i + 1);
-                },
-            );
-        })(0);
-    });
+    for (const tree of [lexicon.uris, lexicon.oidUris, lexicon.literals, lexicon.oidLiterals]) {
+        count += (await walkTree(tree)).length;
+    }
+    return count;
 }
 
 /**
@@ -66,4 +73,4 @@ function rejection(promise) {
     );
 }
 
-module.exports = { createEngine, execute, lexiconTermCount, rejection };
+module.exports = { createEngine, execute, walkTree, lexiconTermCount, rejection };
