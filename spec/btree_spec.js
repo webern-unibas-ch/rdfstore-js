@@ -35,6 +35,18 @@ const remove = function (tree, key) {
     });
 };
 
+const keysOf = function (nodes) {
+    return nodes.map(function (node) {
+        return node.key;
+    });
+};
+
+const dataOf = function (nodes) {
+    return nodes.map(function (node) {
+        return node.data;
+    });
+};
+
 describe("BTree", function () {
     it("should find inserted data and walk through it", async function () {
         const tree = await newTree(2);
@@ -44,11 +56,8 @@ describe("BTree", function () {
 
         const found = await walkTree(tree);
         const mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15];
-        for (let i = 0; i < found.length; i++) {
-            expect("" + found[i].key).toBe("" + mustFind[i]);
-            expect(found[i].data).toBe(mustFind[i]);
-        }
-        expect(found.length).toBe(mustFind.length);
+        expect(keysOf(found)).toEqual(mustFind);
+        expect(dataOf(found)).toEqual(mustFind);
     });
 
     it("should delete inserted data", async function () {
@@ -57,31 +66,21 @@ describe("BTree", function () {
         const result = await search(tree, 9);
         expect(result).toBe(9);
 
-        let mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15];
         let found = await walkTree(tree);
-        for (let i = 0; i < mustFind.length; i++) {
-            expect("" + found[i].key).toBe("" + mustFind[i]);
-            expect(found[i].data).toBe(mustFind[i]);
-        }
-        expect(found.length).toBe(mustFind.length);
+        expect(keysOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15]);
+        expect(dataOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15]);
 
         await remove(tree, 9);
-        mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14, 15];
         found = await walkTree(tree);
-        for (let i = 0; i < mustFind.length; i++) {
-            expect(mustFind[i]).toBe(found[i].data);
-        }
+        expect(dataOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14, 15]);
 
         await remove(tree, 3);
-        mustFind = [1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15];
         found = await walkTree(tree);
-        for (let i = 0; i < mustFind.length; i++) {
-            expect(mustFind[i]).toBe(found[i].data);
-        }
+        expect(dataOf(found)).toEqual([1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15]);
 
-        for (const e of mustFind) await remove(tree, e);
+        for (const key of [1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15]) await remove(tree, key);
         found = await walkTree(tree);
-        expect(found.length).toBe(0);
+        expect(found).toEqual([]);
     });
 
     it("should insert and delete large collections", async function () {
@@ -94,7 +93,7 @@ describe("BTree", function () {
         for (const key of data) await insert(tree, key, key);
         for (const key of data) await remove(tree, key);
         const found = await walkTree(tree);
-        expect(found.length).toBe(0);
+        expect(found).toEqual([]);
     });
 
     it("should update a key", async function () {
@@ -118,19 +117,17 @@ describe("BTree", function () {
                 for (const key of keys) await insert(tree, key, key);
                 // the keys sit in leaves and in inner nodes
                 for (const key of keys) await insert(tree, key, key * 10);
-                const found = await walkTree(tree);
-                expect(
-                    found.map(function (node) {
-                        return node.key;
+                let found = await walkTree(tree);
+                expect(keysOf(found)).toEqual(keys);
+                expect(dataOf(found)).toEqual(
+                    keys.map(function (key) {
+                        return key * 10;
                     }),
-                ).toEqual(keys);
-                found.forEach(function (node) {
-                    expect(node.data).toBe(node.key * 10);
-                });
+                );
 
                 for (const key of keys) await remove(tree, key);
-                const left = (await walkTree(tree)).length;
-                expect(left).toBe(0);
+                found = await walkTree(tree);
+                expect(found).toEqual([]);
             },
         );
     });

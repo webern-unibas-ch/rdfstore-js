@@ -9,39 +9,50 @@ const newBackend = function () {
 };
 
 describe("QuadBackend", function () {
-    it("should choose the right index for the provided pattern", async function () {
-        const backend = await newBackend();
-        let comps = { subject: 1, predicate: "p", object: 3, graph: 4 };
-        let pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("OGS");
-
-        comps = { subject: 1, predicate: "p", object: 3, graph: "g" };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("OS");
-
-        comps = { subject: "s", predicate: "p", object: 3, graph: 3 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("OGS");
-
-        comps = { subject: 1, predicate: 3, object: 3, graph: 3 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("SPOG");
-
-        comps = { subject: "s", predicate: 3, object: 3, graph: 3 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("POG");
-
-        comps = { subject: "s", predicate: 3, object: "o", graph: 4 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("GP");
-
-        comps = { subject: "s", predicate: "p", object: 5, graph: 6 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("OGS");
-
-        comps = { subject: 0, predicate: "p", object: "o", graph: 6 };
-        pattern = new Pattern(comps);
-        expect(backend._indexForPattern(pattern)).toBe("GSP");
+    describe("index choice", function () {
+        // numbers are bound components, strings are variables
+        [
+            {
+                name: "should choose SPOG when all components are bound",
+                pattern: { subject: 1, predicate: 3, object: 3, graph: 3 },
+                index: "SPOG",
+            },
+            {
+                name: "should choose OGS when subject, object and graph are bound",
+                pattern: { subject: 1, predicate: "p", object: 3, graph: 4 },
+                index: "OGS",
+            },
+            {
+                name: "should choose OGS when object and graph are bound",
+                pattern: { subject: "s", predicate: "p", object: 3, graph: 3 },
+                index: "OGS",
+            },
+            {
+                name: "should choose OS when subject and object are bound",
+                pattern: { subject: 1, predicate: "p", object: 3, graph: "g" },
+                index: "OS",
+            },
+            {
+                name: "should choose POG when predicate, object and graph are bound",
+                pattern: { subject: "s", predicate: 3, object: 3, graph: 3 },
+                index: "POG",
+            },
+            {
+                name: "should choose GP when predicate and graph are bound",
+                pattern: { subject: "s", predicate: 3, object: "o", graph: 4 },
+                index: "GP",
+            },
+            {
+                name: "should choose GSP when subject and graph are bound",
+                pattern: { subject: 0, predicate: "p", object: "o", graph: 6 },
+                index: "GSP",
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                const backend = await newBackend();
+                expect(backend._indexForPattern(new Pattern(testCase.pattern))).toBe(testCase.index);
+            });
+        });
     });
 
     it("should index, retrieve and delete quads", async function () {

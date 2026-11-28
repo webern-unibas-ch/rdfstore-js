@@ -47,38 +47,18 @@ describe("Pattern", function () {
         expect(pattern.keyComponents.object).toBe(3);
         expect(pattern.keyComponents.graph).toBe(4);
 
-        expect(pattern.order[0]).toBe("subject");
-        expect(pattern.order[1]).toBe("object");
-        expect(pattern.order[2]).toBe("graph");
-        expect(pattern.order[3]).toBe("predicate");
-        expect(pattern.order.length).toBe(4);
+        expect(pattern.order).toEqual(["subject", "object", "graph", "predicate"]);
     });
 
     it("should build patterns with the right indexKey", function () {
-        let comps1 = { subject: 1, predicate: "p", object: 3, graph: 4 };
-        let pattern = new Pattern(comps1);
+        let pattern = new Pattern({ subject: 1, predicate: "p", object: 3, graph: 4 });
+        expect(pattern.indexKey).toEqual(["subject", "object", "graph"]);
 
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("object");
-        expect(pattern.indexKey[2]).toBe("graph");
-        expect(pattern.indexKey.length).toBe(3);
+        pattern = new Pattern({ subject: 1, predicate: "p", object: 3, graph: "g" });
+        expect(pattern.indexKey).toEqual(["subject", "object"]);
 
-        comps1 = { subject: 1, predicate: "p", object: 3, graph: "g" };
-        pattern = new Pattern(comps1);
-
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("object");
-        expect(pattern.indexKey.length).toBe(2);
-
-        comps1 = { subject: 1, predicate: 4, object: 3, graph: 5 };
-        pattern = new Pattern(comps1);
-
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("predicate");
-        expect(pattern.indexKey[2]).toBe("object");
-        expect(pattern.indexKey[3]).toBe("graph");
-
-        expect(pattern.indexKey.length).toBe(4);
+        pattern = new Pattern({ subject: 1, predicate: 4, object: 3, graph: 5 });
+        expect(pattern.indexKey).toEqual(["subject", "predicate", "object", "graph"]);
     });
 });
 
@@ -106,9 +86,10 @@ describe("QuadIndex", function () {
         const results = await new Promise(function (resolve) {
             index.range(patternBuiler(5, null, null), resolve);
         });
-        for (let i = 0; i < results.length; i++) {
-            expect(results[i].subject).toBe(5);
-        }
-        expect(results.length).toBe(6);
+        expect(
+            results.map(function (quad) {
+                return quad.subject;
+            }),
+        ).toEqual([5, 5, 5, 5, 5, 5]);
     });
 });
