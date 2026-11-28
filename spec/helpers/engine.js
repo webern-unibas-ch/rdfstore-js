@@ -73,4 +73,54 @@ function rejection(promise) {
     );
 }
 
-module.exports = { createEngine, execute, walkTree, lexiconTermCount, rejection };
+/**
+ * "local name=value^^type" (type only for typed literals, "-" for unbound) for the given variables, in result order.
+ */
+function termRows(results, vars) {
+    return results.map(function (result) {
+        return vars
+            .map(function (v) {
+                const term = result[v];
+                if (term == null) {
+                    return v + "=-";
+                }
+                return (
+                    v +
+                    "=" +
+                    String(term.value).replace("http://example/", "") +
+                    (term.type ? "^^" + term.type.replace(/.*#/, "") : "")
+                );
+            })
+            .join(" ");
+    });
+}
+
+/**
+ * Inserts the data into a new engine, then runs each [query, variables, expected termRows] in order;
+ * without variables (null) the raw result is compared, a function instead of variables checks the results,
+ * a query alone is only run.
+ */
+async function checkQueries(data, cases) {
+    const engine = await createEngine();
+    await execute(
+        engine,
+        "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> INSERT DATA { " + data + " }",
+    );
+    for (const testCase of cases) {
+        const results = await execute(
+            engine,
+            "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " + testCase[0],
+        ).catch(function (err) {
+            fail(testCase[0] + ": " + err);
+        });
+        if (typeof testCase[1] === "function") {
+            testCase[1](results || [], testCase[0]);
+        } else if (testCase.length > 1) {
+            expect(testCase[1] == null ? results : termRows(results || [], testCase[1]))
+                .withContext(testCase[0])
+                .toEqual(testCase[2]);
+        }
+    }
+}
+
+module.exports = { createEngine, execute, walkTree, lexiconTermCount, rejection, termRows, checkQueries };
