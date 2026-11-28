@@ -1,14 +1,14 @@
 "use strict";
 
-const Utils = require("./utils");
-const QuadIndex = require("./quad_index");
 const Callbacks = require("./graph_callbacks").CallbacksBackend;
+const QuadIndex = require("./quad_index");
+const Utils = require("./utils");
 
-const Update = {};
+const QueryEngineUpdate = {};
 
 // Update queries
 
-Update.executeUpdate = function (syntaxTree, callback) {
+QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
     const prologue = syntaxTree.prologue;
     const units = syntaxTree.units;
     const that = this;
@@ -25,7 +25,7 @@ Update.executeUpdate = function (syntaxTree, callback) {
 };
 
 // operations separated by ';' run one after the other; the first error stops the request
-Update._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
+QueryEngineUpdate._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
     const that = this;
     let lastResult;
     let index = 0;
@@ -55,7 +55,7 @@ Update._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
     );
 };
 
-Update._executeUpdateUnit = function (aqt, queryEnv, callback) {
+QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
     const that = this;
     if (aqt.kind === "insertdata") {
         Utils.eachSeries(
@@ -106,7 +106,7 @@ Update._executeUpdateUnit = function (aqt, queryEnv, callback) {
 };
 
 // Stores parsed quads; calls back (err) or (null, number of new quads).
-Update.batchLoad = function (quads, callback) {
+QueryEngineUpdate.batchLoad = function (quads, callback) {
     const that = this;
 
     // check every quad first, so that a broken one does not leave the batch half stored
@@ -124,7 +124,7 @@ Update.batchLoad = function (quads, callback) {
     });
 };
 
-Update._batchLoadQuads = function (quads, callback) {
+QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
     let counter = 0;
     const blanks = {};
     const that = this;
@@ -246,7 +246,7 @@ Update._batchLoadQuads = function (quads, callback) {
 
 // Low level operations for update queries
 
-Update._executeModifyQuery = function (aqt, queryEnv, callback) {
+QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
     const that = this;
     let querySuccess = true;
     let error = new Error("Error executing modify query");
@@ -373,7 +373,15 @@ Update._executeModifyQuery = function (aqt, queryEnv, callback) {
  * new blank node per solution, its OID added to newBlanks. Without newBlanks (DELETE) such a quad is skipped: a
  * DELETE template must not contain blank nodes, and a new blank node is in no quad.
  */
-Update.instantiateTemplate = function (template, solutions, bindings, defaultGraph, newBlanks, queryEnv, callback) {
+QueryEngineUpdate.instantiateTemplate = function (
+    template,
+    solutions,
+    bindings,
+    defaultGraph,
+    newBlanks,
+    queryEnv,
+    callback,
+) {
     const that = this;
     const components = ["subject", "predicate", "object", "graph"];
     const instances = [];
@@ -460,7 +468,7 @@ Update.instantiateTemplate = function (template, solutions, bindings, defaultGra
     );
 };
 
-Update._executeQuadInsert = function (quad, queryEnv, callback) {
+QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
     const that = this;
     let normalized;
     let error = false;
@@ -516,7 +524,7 @@ Update._executeQuadInsert = function (quad, queryEnv, callback) {
 
 // Deletes a quad if the store has it. The OIDs of its blank nodes are added to deletedBlanks, to be released
 // later with _releaseBlanks (null: released right away).
-Update._executeQuadDelete = function (quad, queryEnv, deletedBlanks, callback) {
+QueryEngineUpdate._executeQuadDelete = function (quad, queryEnv, deletedBlanks, callback) {
     const that = this;
     let normalized;
     let error = false;
@@ -587,7 +595,7 @@ Update._executeQuadDelete = function (quad, queryEnv, deletedBlanks, callback) {
 };
 
 // The OIDs of the blank nodes of a quad (subject or object; a predicate or graph name is never a blank node)
-Update._blankOids = function (quad, normalized) {
+QueryEngineUpdate._blankOids = function (quad, normalized) {
     const oids = [];
     if (quad.subject.token === "blank") oids.push(normalized.subject);
     if (quad.object.token === "blank") oids.push(normalized.object);
@@ -595,7 +603,7 @@ Update._blankOids = function (quad, normalized) {
 };
 
 // Removes the blank nodes with these OIDs from the lexicon if no quad uses them anymore.
-Update._releaseBlanks = function (oids, callback) {
+QueryEngineUpdate._releaseBlanks = function (oids, callback) {
     const that = this;
     Utils.eachSeries(
         Array.from(new Set(oids)),
@@ -624,7 +632,7 @@ Update._releaseBlanks = function (oids, callback) {
 
 // Runs an update inside the update that is already in progress: unlike execute(), it neither starts
 // nor ends a graph modification, so its changes are announced together with the surrounding update.
-Update._executeNestedUpdate = function (queryString, callback) {
+QueryEngineUpdate._executeNestedUpdate = function (queryString, callback) {
     let syntaxTree;
     try {
         syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
@@ -634,7 +642,7 @@ Update._executeNestedUpdate = function (queryString, callback) {
     this.executeUpdate(syntaxTree, callback);
 };
 
-Update._executeClearGraph = function (destinyGraph, queryEnv, callback) {
+QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callback) {
     const that = this;
     const finish = function (err) {
         if (err) callback(err);
@@ -712,4 +720,4 @@ Update._executeClearGraph = function (destinyGraph, queryEnv, callback) {
     }
 };
 
-module.exports = Update;
+module.exports = QueryEngineUpdate;

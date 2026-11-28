@@ -1,12 +1,12 @@
 "use strict";
 
-const Utils = require("./utils");
+const QueryEngineAggregates = require("./query_engine_aggregates");
 const QueryFilters = require("./query_filters").QueryFilters;
-const Aggregates = require("./query_engine_aggregates");
+const Utils = require("./utils");
 
-const Modifiers = {};
+const QueryEngineModifiers = {};
 
-Modifiers.applyModifier = function (modifier, projectedBindings) {
+QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
     if (modifier == "DISTINCT") {
         const map = {};
         const result = [];
@@ -50,7 +50,7 @@ Modifiers.applyModifier = function (modifier, projectedBindings) {
     }
 };
 
-Modifiers.applyLimitOffset = function (offset, limit, bindings) {
+QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {
     if (limit == null && offset == null) {
         return bindings;
     }
@@ -68,7 +68,7 @@ Modifiers.applyLimitOffset = function (offset, limit, bindings) {
     return bindings.slice(offset, limit);
 };
 
-Modifiers.applySingleOrderBy = function (orderFilters, modifiedBindings, dataset, outEnv, callback) {
+QueryEngineModifiers.applySingleOrderBy = function (orderFilters, modifiedBindings, dataset, outEnv, callback) {
     const acum = [];
     const that = this;
     Utils.eachSeries(
@@ -85,7 +85,7 @@ Modifiers.applySingleOrderBy = function (orderFilters, modifiedBindings, dataset
     );
 };
 
-Modifiers.applyOrderBy = function (order, modifiedBindings, dataset, outEnv, callback) {
+QueryEngineModifiers.applyOrderBy = function (order, modifiedBindings, dataset, outEnv, callback) {
     const that = this;
     const acum = [];
     if (order != null && order.length > 0) {
@@ -119,7 +119,7 @@ const untypedOrString = function (term) {
     return term.token === "literal" && (term.type == null || QueryFilters.isXsdType("string", term));
 };
 
-Modifiers.compareFilteredBindings = function (a, b, order, env) {
+QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
     const found = false;
     let i = 0;
     while (!found) {
@@ -204,13 +204,13 @@ Modifiers.compareFilteredBindings = function (a, b, order, env) {
 
 // Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY). Expressions are
 // evaluated on the terms of the variables they use, not on OIDs; an error leaves the alias unbound.
-Modifiers.extendBindings = function (projection, results, dataset, env, callback) {
+QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
     const aliased = [];
     const used = [];
     for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
         if (projection[j].kind === "aliased") {
             aliased.push(projection[j]);
-            Aggregates.expressionVariables(projection[j].expression, used);
+            QueryEngineAggregates.expressionVariables(projection[j].expression, used);
         }
     }
     if (aliased.length === 0) {
@@ -252,7 +252,7 @@ Modifiers.extendBindings = function (projection, results, dataset, env, callback
     });
 };
 
-Modifiers.projectBindings = function (projection, results) {
+QueryEngineModifiers.projectBindings = function (projection, results) {
     if (projection[0].kind === "*") {
         return results;
     }
@@ -266,4 +266,4 @@ Modifiers.projectBindings = function (projection, results) {
     });
 };
 
-module.exports = Modifiers;
+module.exports = QueryEngineModifiers;

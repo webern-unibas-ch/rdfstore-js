@@ -1,16 +1,16 @@
 "use strict";
 
 const NonSupportedSparqlFeatureError = require("./abstract_query_tree").NonSupportedSparqlFeatureError;
-const Utils = require("./utils");
+const QueryEngineAggregates = require("./query_engine_aggregates");
 const QueryFilters = require("./query_filters").QueryFilters;
 const RDFModel = require("./rdf_model");
-const Aggregates = require("./query_engine_aggregates");
+const Utils = require("./utils");
 
-const Query = {};
+const QueryEngineQuery = {};
 
 // Retrieval queries
 
-Query.executeQuery = function (syntaxTree, callback, defaultDataset, namedDataset) {
+QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const prologue = syntaxTree.prologue;
     const units = syntaxTree.units;
     let that = this;
@@ -120,7 +120,7 @@ Query.executeQuery = function (syntaxTree, callback, defaultDataset, namedDatase
 
 // Select queries
 
-Query.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
+QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
     if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
         const projection = unit.projection;
         const dataset = unit.dataset;
@@ -175,12 +175,12 @@ Query.executeSelect = function (unit, env, defaultDataset, namedDataset, callbac
                         if (unit.group == null || unit.group === "") {
                             let foundUniqueGroup = unit.having != null;
                             for (let i = 0; i < unit.projection.length; i++) {
-                                if (Aggregates.containsAggregate(unit.projection[i].expression)) {
+                                if (QueryEngineAggregates.containsAggregate(unit.projection[i].expression)) {
                                     foundUniqueGroup = true;
                                 }
                             }
                             for (let i = 0; order != null && i < order.length; i++) {
-                                if (Aggregates.containsAggregate(order[i].expression)) {
+                                if (QueryEngineAggregates.containsAggregate(order[i].expression)) {
                                     foundUniqueGroup = true;
                                 }
                             }
@@ -190,7 +190,12 @@ Query.executeSelect = function (unit, env, defaultDataset, namedDataset, callbac
                         }
                         if (unit.group && unit.group != "") {
                             if (that.checkGroupSemantics(unit.group, projection)) {
-                                const plan = Aggregates.planGroups(unit.group, projection, unit.having, order);
+                                const plan = QueryEngineAggregates.planGroups(
+                                    unit.group,
+                                    projection,
+                                    unit.having,
+                                    order,
+                                );
                                 if (plan.ungroupedVariable != null) {
                                     return callback(
                                         new Error(
@@ -286,4 +291,4 @@ Query.executeSelect = function (unit, env, defaultDataset, namedDataset, callbac
     }
 };
 
-module.exports = Query;
+module.exports = QueryEngineQuery;

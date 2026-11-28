@@ -1,9 +1,9 @@
 "use strict";
 
-const Aggregates = {};
+const QueryEngineAggregates = {};
 
 // true if an aggregate (COUNT, SUM, ...) occurs anywhere in the expression tree
-Aggregates.containsAggregate = function (expression) {
+QueryEngineAggregates.containsAggregate = function (expression) {
     if (expression == null || typeof expression !== "object") {
         return false;
     }
@@ -11,7 +11,7 @@ Aggregates.containsAggregate = function (expression) {
         return true;
     }
     for (const key in expression) {
-        if (Aggregates.containsAggregate(expression[key])) {
+        if (QueryEngineAggregates.containsAggregate(expression[key])) {
             return true;
         }
     }
@@ -21,7 +21,7 @@ Aggregates.containsAggregate = function (expression) {
 // Copy of the expression with each aggregate replaced by a variable '#aggregate<n>' ('#' can't occur in a
 // SPARQL variable), so that aggregates can be used inside expressions. The distinct aggregates are added
 // to `aggregates` as {name, key, expression}.
-Aggregates.extractAggregates = function (expression, aggregates) {
+QueryEngineAggregates.extractAggregates = function (expression, aggregates) {
     if (expression == null || typeof expression !== "object") {
         return expression;
     }
@@ -46,13 +46,13 @@ Aggregates.extractAggregates = function (expression, aggregates) {
     }
     const copy = Array.isArray(expression) ? [] : {};
     for (const prop in expression) {
-        copy[prop] = Aggregates.extractAggregates(expression[prop], aggregates);
+        copy[prop] = QueryEngineAggregates.extractAggregates(expression[prop], aggregates);
     }
     return copy;
 };
 
 // The variables used in an expression, without the patterns of EXISTS / NOT EXISTS.
-Aggregates.expressionVariables = function (expression, vars) {
+QueryEngineAggregates.expressionVariables = function (expression, vars) {
     if (expression == null || typeof expression !== "object") {
         return vars;
     }
@@ -60,14 +60,14 @@ Aggregates.expressionVariables = function (expression, vars) {
         vars.push(expression.value);
     } else if (expression.builtincall !== "exists" && expression.builtincall !== "notexists") {
         for (const key in expression) {
-            Aggregates.expressionVariables(expression[key], vars);
+            QueryEngineAggregates.expressionVariables(expression[key], vars);
         }
     }
     return vars;
 };
 
 // The variables a GROUP BY binds: grouped variables and the aliases of grouped expressions.
-Aggregates.groupVariables = function (group) {
+QueryEngineAggregates.groupVariables = function (group) {
     const vars = [];
     for (let i = 0; group !== "singleGroup" && i < group.length; i++) {
         if (group[i].token === "var") {
@@ -83,9 +83,9 @@ Aggregates.groupVariables = function (group) {
 // become variables of each group's scope (see groupScope). Outside aggregates, these expressions may use
 // the group variables and, more leniently than SPARQL, the SELECT aliases; `ungroupedVariable` names the
 // first other variable.
-Aggregates.planGroups = function (group, projection, having, order) {
+QueryEngineAggregates.planGroups = function (group, projection, having, order) {
     const plan = {
-        groupVars: Aggregates.groupVariables(group),
+        groupVars: QueryEngineAggregates.groupVariables(group),
         aggregates: [],
         projection: [],
         having: [],
@@ -99,20 +99,20 @@ Aggregates.planGroups = function (group, projection, having, order) {
         plan.projection.push({
             name: projection[i].alias ? projection[i].alias.value : projection[i].value.value,
             item: projection[i],
-            expression: evaluated ? Aggregates.extractAggregates(expression, plan.aggregates) : null,
+            expression: evaluated ? QueryEngineAggregates.extractAggregates(expression, plan.aggregates) : null,
         });
         if (evaluated) {
             expressions.push(plan.projection[i].expression);
         }
     }
     for (let i = 0; having != null && i < having.length; i++) {
-        plan.having.push(Aggregates.extractAggregates(having[i], plan.aggregates));
+        plan.having.push(QueryEngineAggregates.extractAggregates(having[i], plan.aggregates));
         expressions.push(plan.having[i]);
     }
     for (let i = 0; order != null && i < order.length; i++) {
         plan.order.push({
             direction: order[i].direction,
-            expression: Aggregates.extractAggregates(order[i].expression, plan.aggregates),
+            expression: QueryEngineAggregates.extractAggregates(order[i].expression, plan.aggregates),
         });
         expressions.push(plan.order[i].expression);
     }
@@ -129,7 +129,7 @@ Aggregates.planGroups = function (group, projection, having, order) {
     for (let i = 0; i < names.length; i++) {
         inScope[names[i]] = true;
     }
-    const used = Aggregates.expressionVariables(expressions, []);
+    const used = QueryEngineAggregates.expressionVariables(expressions, []);
     for (let i = 0; i < used.length && plan.ungroupedVariable == null; i++) {
         if (inScope[used[i]] !== true) {
             plan.ungroupedVariable = used[i];
@@ -138,4 +138,4 @@ Aggregates.planGroups = function (group, projection, having, order) {
     return plan;
 };
 
-module.exports = Aggregates;
+module.exports = QueryEngineAggregates;

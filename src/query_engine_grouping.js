@@ -1,12 +1,12 @@
 "use strict";
 
-const Utils = require("./utils");
+const QueryEngineAggregates = require("./query_engine_aggregates");
 const QueryFilters = require("./query_filters").QueryFilters;
-const Aggregates = require("./query_engine_aggregates");
+const Utils = require("./utils");
 
-const Grouping = {};
+const QueryEngineGrouping = {};
 
-Grouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
+QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
     const order = [];
     const filteredBindings = [];
     let initialized = false;
@@ -167,7 +167,7 @@ Grouping.groupSolution = function (bindings, group, dataset, queryEnv, callback)
 
 // One group's solution as SELECT expressions, HAVING and ORDER BY see it: the group variables, the
 // aggregates of the plan and the projected values.
-Grouping.groupScope = function (plan, denormGroup, dataset, env) {
+QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
     const scope = {};
     for (let i = 0; i < plan.groupVars.length; i++) {
         scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
@@ -198,13 +198,13 @@ Grouping.groupScope = function (plan, denormGroup, dataset, env) {
     return scope;
 };
 
-Grouping.checkGroupSemantics = function (groupVars, projectionVars) {
+QueryEngineGrouping.checkGroupSemantics = function (groupVars, projectionVars) {
     if (projectionVars[0].kind === "*") {
         return false;
     }
     // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
     const projection = {};
-    const names = Aggregates.groupVariables(groupVars);
+    const names = QueryEngineAggregates.groupVariables(groupVars);
     for (let i = 0; i < names.length; i++) {
         projection[names[i]] = true;
     }
@@ -229,4 +229,4 @@ Grouping.checkGroupSemantics = function (groupVars, projectionVars) {
     return true;
 };
 
-module.exports = Grouping;
+module.exports = QueryEngineGrouping;

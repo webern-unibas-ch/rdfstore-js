@@ -2,9 +2,9 @@
 
 const Utils = require("./utils");
 
-const Terms = {};
+const QueryEngineTerms = {};
 
-Terms.normalizeTerm = function (term, env, shouldIndex, callback) {
+QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
     if (term.token === "uri") {
         const uri = Utils.lexicalFormBaseUri(term, env);
         if (uri == null) {
@@ -47,7 +47,7 @@ Terms.normalizeTerm = function (term, env, shouldIndex, callback) {
     }
 };
 
-Terms.normalizeDatasets = function (datasets, outerEnv, callback) {
+QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
     const that = this;
     Utils.eachSeries(
         datasets,
@@ -75,7 +75,7 @@ Terms.normalizeDatasets = function (datasets, outerEnv, callback) {
  * some (FROM NAMED, USING NAMED, the named graphs passed to execute), else any graph of the store. The store's
  * graphs are cached on the dataset, which belongs to one query or update operation.
  */
-Terms.isDatasetGraph = function (graph, dataset, env, callback) {
+QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
     const that = this;
     this.normalizeTerm(graph, env, false, function (oid) {
         if (oid == null || oid === -1) {
@@ -97,7 +97,7 @@ Terms.isDatasetGraph = function (graph, dataset, env, callback) {
     });
 };
 
-Terms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback) {
+QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback) {
     let subject = null;
     let predicate = null;
     let object = null;
@@ -182,7 +182,7 @@ Terms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback) {
     });
 };
 
-Terms.denormalizeBindingsList = function (bindingsList, env, callback) {
+QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback) {
     const that = this;
     const denormList = [];
 
@@ -206,7 +206,7 @@ Terms.denormalizeBindingsList = function (bindingsList, env, callback) {
  *
  * This is required just to save lookups when final results are generated.
  */
-Terms.copyDenormalizedBindings = function (bindingsList, out, callback) {
+QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callback) {
     const that = this;
     const denormList = [];
     Utils.eachSeries(
@@ -253,7 +253,7 @@ Terms.copyDenormalizedBindings = function (bindingsList, out, callback) {
     );
 };
 
-Terms.denormalizeBindings = function (bindings, env, callback) {
+QueryEngineTerms.denormalizeBindings = function (bindings, env, callback) {
     const variables = Utils.keys(bindings);
     const envOut = env.outCache;
     const that = this;
@@ -287,4 +287,4 @@ Terms.denormalizeBindings = function (bindings, env, callback) {
     );
 };
 
-module.exports = Terms;
+module.exports = QueryEngineTerms;

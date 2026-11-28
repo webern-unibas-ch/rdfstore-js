@@ -1,10 +1,9 @@
 "use strict";
 
-//imports
 const AbstractQueryTree = require("./abstract_query_tree").AbstractQueryTree;
-const Utils = require("./utils");
-const RDFLoader = require("./rdf_loader").RDFLoader;
 const Callbacks = require("./graph_callbacks").CallbacksBackend;
+const RDFLoader = require("./rdf_loader").RDFLoader;
+const Utils = require("./utils");
 
 const QueryEngine = function (params) {
     if (arguments.length != 0) {
@@ -29,11 +28,11 @@ const QueryEngine = function (params) {
 // the methods of each concern live in their own module; a name may be defined only once across them
 Object.assign(
     QueryEngine.prototype,
+    require("./query_engine_grouping"),
+    require("./query_engine_modifiers"),
+    require("./query_engine_patterns"),
     require("./query_engine_query"),
     require("./query_engine_terms"),
-    require("./query_engine_modifiers"),
-    require("./query_engine_grouping"),
-    require("./query_engine_patterns"),
     require("./query_engine_update"),
 );
 

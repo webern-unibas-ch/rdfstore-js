@@ -1,18 +1,18 @@
 "use strict";
 
 const NonSupportedSparqlFeatureError = require("./abstract_query_tree").NonSupportedSparqlFeatureError;
-const Utils = require("./utils");
-const QuadIndex = require("./quad_index");
-const QueryPlan = require("./query_plan").QueryPlan;
-const QueryFilters = require("./query_filters").QueryFilters;
 const PropertyPaths = require("./property_paths").PropertyPaths;
+const QuadIndex = require("./quad_index");
+const QueryFilters = require("./query_filters").QueryFilters;
+const QueryPlan = require("./query_plan").QueryPlan;
+const Utils = require("./utils");
 
-const Patterns = {};
+const QueryEnginePatterns = {};
 
 /**
  * Here, all the constructions of the SPARQL algebra are handled
  */
-Patterns.executeSelectUnit = function (projection, dataset, pattern, env, callback) {
+QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, env, callback) {
     const that = this;
     if (pattern.kind === "BGP") {
         this.executeAndBGP(projection, dataset, pattern, env, callback);
@@ -104,7 +104,15 @@ Patterns.executeSelectUnit = function (projection, dataset, pattern, env, callba
 
 // Evaluates two sub-patterns one after the other; stops at the first error. With skipIfFirstEmpty
 // (joins), the second one is not evaluated when the first has no solutions.
-Patterns.executeSelectUnits = function (projection, dataset, setQuery1, setQuery2, env, skipIfFirstEmpty, callback) {
+QueryEnginePatterns.executeSelectUnits = function (
+    projection,
+    dataset,
+    setQuery1,
+    setQuery2,
+    env,
+    skipIfFirstEmpty,
+    callback,
+) {
     const that = this;
     let set1, set2;
     Utils.seq(
@@ -130,7 +138,7 @@ Patterns.executeSelectUnits = function (projection, dataset, setQuery1, setQuery
     });
 };
 
-Patterns.executeUNION = function (projection, dataset, patterns, env, callback) {
+QueryEnginePatterns.executeUNION = function (projection, dataset, patterns, env, callback) {
     if (patterns.length != 2) {
         return callback(new Error("SPARQL algebra UNION with more than two components"));
     }
@@ -191,7 +199,7 @@ const boundValues = function (term, solutions) {
  * variable to, instead of at every node. Its blank nodes and internal variables join the parts, and are dropped
  * at the end.
  */
-Patterns.executeBGPScope = function (projection, dataset, parts, env, callback) {
+QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env, callback) {
     const that = this;
     let solutions = null;
     Utils.eachSeries(
@@ -226,7 +234,7 @@ Patterns.executeBGPScope = function (projection, dataset, parts, env, callback) 
     );
 };
 
-Patterns.executeAndBGP = function (projection, dataset, pattern, env, callback) {
+QueryEnginePatterns.executeAndBGP = function (projection, dataset, pattern, env, callback) {
     const that = this;
     QueryPlan.executeAndBGPsDPSize(pattern.value, dataset, this, env, function (err, result) {
         if (err != null) {
@@ -289,7 +297,7 @@ const restoreFailedLeftSolutions = function (bindings, leftSolutions, set2) {
     return acum;
 };
 
-Patterns.executeLEFT_JOIN = function (projection, dataset, patterns, env, callback) {
+QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, env, callback) {
     const setQuery1 = patterns.lvalue;
     const setQuery2 = patterns.rvalue;
     const that = this;
@@ -315,7 +323,7 @@ Patterns.executeLEFT_JOIN = function (projection, dataset, patterns, env, callba
     });
 };
 
-Patterns.executeJOIN = function (projection, dataset, patterns, env, callback) {
+QueryEnginePatterns.executeJOIN = function (projection, dataset, patterns, env, callback) {
     const setQuery1 = patterns.lvalue;
     const setQuery2 = patterns.rvalue;
     const that = this;
@@ -339,7 +347,7 @@ Patterns.executeJOIN = function (projection, dataset, patterns, env, callback) {
     });
 };
 
-Patterns.rangeQuery = function (quad, queryEnv, callback) {
+QueryEnginePatterns.rangeQuery = function (quad, queryEnv, callback) {
     const that = this;
     that.normalizeQuad(quad, queryEnv, false, function (key) {
         if (key != null) {
@@ -356,7 +364,7 @@ Patterns.rangeQuery = function (quad, queryEnv, callback) {
     });
 };
 
-Patterns.runBinds = function (binds, bindings, dataset, env, callback) {
+QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback) {
     const that = this;
     const originalBindings = bindings;
     if (binds != null && binds.length > 0) {
@@ -433,7 +441,7 @@ Patterns.runBinds = function (binds, bindings, dataset, env, callback) {
     }
 };
 
-Patterns.computeCosts = function (quads, env, callback) {
+QueryEnginePatterns.computeCosts = function (quads, env, callback) {
     for (let i = 0; i < quads.length; i++) {
         quads[i]["_cost"] = this.quadCost(quads[i], env);
     }
@@ -441,8 +449,8 @@ Patterns.computeCosts = function (quads, env, callback) {
     callback(quads);
 };
 
-Patterns.quadCost = function (quad, env) {
+QueryEnginePatterns.quadCost = function (quad, env) {
     return 1;
 };
 
-module.exports = Patterns;
+module.exports = QueryEnginePatterns;
