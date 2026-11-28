@@ -1,30 +1,29 @@
 var AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
 var aqt = new AbstractQueryTree();
 
+// parses a SELECT query and rewrites it into SPARQL algebra
+var parseSelect = function (query) {
+    return aqt.parseSelect(aqt.parseQueryString(query).units[0]);
+};
+
 describe("AbstractQueryTree", function () {
     it("should parse 'SELECT * { ?s ?p ?o }'", function () {
         var query = "SELECT * { ?s ?p ?o }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseExecutableUnit(query.units[0]);
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
         expect(result.pattern.value.length).toBe(1);
     });
 
     it("should parse 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", function () {
         var query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
         expect(result.pattern.value.length).toBe(2);
     });
 
     it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }'", function () {
         var query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("UNION");
         expect(result.pattern.value.length).toBe(2);
         expect(result.pattern.value[0].kind).toBe("BGP");
@@ -35,10 +34,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }'", function () {
         var query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("UNION");
         expect(result.pattern.value.length).toBe(2);
 
@@ -60,10 +56,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }'", function () {
         var query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.filter).toBe(true);
         expect(result.pattern.lvalue.kind).toBe("BGP");
@@ -74,10 +67,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }'", function () {
         var query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.lvalue.kind).toBe("LEFT_JOIN");
         expect(result.pattern.lvalue.lvalue.kind).toBe("BGP");
@@ -87,9 +77,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }'", function () {
         var query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.filter.length).toBe(1);
         expect(result.pattern.filter[0].token).toBe("filter");
@@ -99,10 +87,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse 'SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }'", function () {
         var query = "SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.lvalue.kind).toBe("UNION");
         expect(result.pattern.rvalue.kind).toBe("BGP");
@@ -117,9 +102,7 @@ describe("AbstractQueryTree", function () {
                    foaf:name ?nameX .\
                    ?y foaf:name ?nameY .\
                    OPTIONAL { ?y foaf:nick ?nickY }  }";
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.lvalue.kind).toBe("BGP");
         expect(result.pattern.rvalue.kind).toBe("BGP");
@@ -127,22 +110,15 @@ describe("AbstractQueryTree", function () {
 
     it("should collect the triples of 'SELECT * { ?s ?p ?o }'", function () {
         var query = "SELECT * { ?s ?p ?o }";
-
-        query = aqt.parseQueryString(query);
-        var parsed = aqt.parseExecutableUnit(query.units[0]);
+        var parsed = parseSelect(query);
         var patterns = aqt.collectBasicTriples(parsed);
-
         expect(patterns.length).toBe(1);
     });
 
     it("should collect the triples of 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", function () {
         var query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
-
-        query = aqt.parseQueryString(query);
-        var parsed = aqt.parseSelect(query.units[0]);
-
+        var parsed = parseSelect(query);
         var patterns = aqt.collectBasicTriples(parsed);
-
         expect(patterns.length).toBe(2);
     });
 
@@ -155,11 +131,8 @@ describe("AbstractQueryTree", function () {
                    foaf:name ?nameX .\
                    ?y foaf:name ?nameY .\
                    OPTIONAL { ?y foaf:nick ?nickY }  }";
-        query = aqt.parseQueryString(query);
-        var parsed = aqt.parseSelect(query.units[0]);
-
+        var parsed = parseSelect(query);
         var patterns = aqt.collectBasicTriples(parsed);
-
         expect(patterns.length).toBe(4);
     });
 
@@ -167,11 +140,8 @@ describe("AbstractQueryTree", function () {
         var query =
             "PREFIX : <http://example/>\
                  SELECT * { GRAPH ?g { ?s ?p ?o } }";
-        query = aqt.parseQueryString(query);
-        var parsed = aqt.parseSelect(query.units[0]);
-
+        var parsed = parseSelect(query);
         var patterns = aqt.collectBasicTriples(parsed);
-
         expect(patterns.length).toBe(1);
         expect(patterns[0].graph != null).toBe(true);
     });
@@ -180,21 +150,15 @@ describe("AbstractQueryTree", function () {
         var query =
             "PREFIX : <http://example/>\
                  SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }";
-        query = aqt.parseQueryString(query);
-        var parsed = aqt.parseSelect(query.units[0]);
-
+        var parsed = parseSelect(query);
         var patterns = aqt.collectBasicTriples(parsed);
-
         expect(patterns.length).toBe(1);
         expect(patterns[0].graph.value).toBe("http://test.com/graph1");
     });
 
     it("should bind variables in a query", function () {
         var query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.filter.length).toBe(1);
         expect(result.pattern.filter[0].token).toBe("filter");
@@ -208,10 +172,7 @@ describe("AbstractQueryTree", function () {
 
     it("should bind variables in a query with complex filter expressions", function () {
         var query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3 && (?v1+?v1) < (5*?v1) && STR(?v1)) } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.filter.length).toBe(1);
         expect(result.pattern.filter[0].token).toBe("filter");
@@ -233,10 +194,7 @@ describe("AbstractQueryTree", function () {
     it("should parse URIs with unescaped blank spaces", function () {
         var query =
             "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 <http://prauw.cs.vu.nl/foaf/Jan Top.rdf> FILTER(?v1<3 && (?v1+?v1) < (5*?v1) && STR(?v1)) } }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
         expect(result.pattern.filter.length).toBe(1);
         expect(result.pattern.filter[0].token).toBe("filter");
@@ -257,10 +215,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse a simple path expression", function () {
         var query = "SELECT * { ?s :p1/:p2/:p3 ?v1 }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
         expect(result.pattern.value.length).toBe(3);
         expect(result.pattern.value[0].subject.value).toBe("s");
@@ -275,10 +230,7 @@ describe("AbstractQueryTree", function () {
 
     it("should parse a custom function", function () {
         var query = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(custom:hey(3,?date)) }";
-
-        query = aqt.parseQueryString(query);
-        var result = aqt.parseSelect(query.units[0]);
-
+        var result = parseSelect(query);
         expect(result.pattern.filter[0].value.token).toBe("expression");
         expect(result.pattern.filter[0].value.expressionType).toBe("custom");
         expect(result.pattern.filter[0].value.name).toBe("hey");
@@ -300,24 +252,21 @@ describe("AbstractQueryTree", function () {
     it("should parse HAVING clauses", function () {
         var query =
             "SELECT ?s (COUNT(?o) AS ?count) { ?s ?p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) (?count < 10) ORDER BY ?count LIMIT 5";
-
-        var result = aqt.parseSelect(aqt.parseQueryString(query).units[0]);
+        var result = parseSelect(query);
         expect(result.having.length).toBe(2);
         expect(result.having[0].operator).toBe(">");
         expect(result.having[0].op1.expressionType).toBe("aggregate");
         expect(result.order.length).toBe(1);
         expect(result.limit).toBe(5);
 
-        result = aqt.parseSelect(
-            aqt.parseQueryString("SELECT (COUNT(*) AS ?c) { ?s ?p ?o } having (COUNT(*) > 1)").units[0],
-        );
+        result = parseSelect("SELECT (COUNT(*) AS ?c) { ?s ?p ?o } having (COUNT(*) > 1)");
         expect(result.having.length).toBe(1);
     });
 
     it("should parse double literals", function () {
         var doubles = ["1e0", "1.5E2", ".5e-3", "2E+1"];
         for (var i = 0; i < doubles.length; i++) {
-            var result = aqt.parseSelect(aqt.parseQueryString("SELECT ?s { ?s ?p " + doubles[i] + " }").units[0]);
+            var result = parseSelect("SELECT ?s { ?s ?p " + doubles[i] + " }");
             var object = result.pattern.value[0].object;
             expect(object.type).toBe("http://www.w3.org/2001/XMLSchema#double");
             expect(object.value).toBe(doubles[i]);
