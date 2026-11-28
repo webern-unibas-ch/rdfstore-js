@@ -106,60 +106,41 @@ describe("Store", function () {
             await store.promises.close();
         });
 
-        it("should match a variable used twice in a pattern only to equal terms (RedundantVars1)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
+        // count: the solutions of a SELECT or the triples of a CONSTRUCT (its graph has a length)
+        [
+            {
+                name: "should match a variable used twice in a pattern only to equal terms (RedundantVars1)",
+                data: "<http://A> <http://B> <http://C>.",
+                query: "SELECT *  WHERE { ?x ?p ?x }",
+                count: 0,
+            },
+            {
+                name: "should select the triples whose subject equals their object (RedundantVars2)",
+                data: "<http://C> <http://B> <http://C>. <http://D> <http://E> <http://F>.",
+                query: "SELECT *  WHERE { ?x ?p ?x }",
+                count: 1,
+            },
+            {
+                name: "should construct nothing when a repeated variable matches no triple (RedundantVars3)",
+                data: "<http://A> <http://B> <http://C>.",
+                query: "CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }",
+                count: 0,
+            },
+            {
+                name: "should construct the triples whose subject equals their object (RedundantVars4)",
+                data: "<http://C> <http://B> <http://C>. <http://D> <http://E> <http://F>.",
+                query: "CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }",
+                count: 1,
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await store.promises.load("text/n3", "<http://A> <http://B> <http://C>.");
+                await store.promises.load("text/n3", testCase.data);
 
-            var results = await store.promises.execute("SELECT *  WHERE { ?x ?p ?x }");
-            expect(results.length).toBe(0);
-        });
-
-        it("should select the triples whose subject equals their object (RedundantVars2)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.load(
-                "text/n3",
-                "<http://C> <http://B> <http://C>.\
-                 <http://D> <http://E> <http://F>.",
-            );
-
-            var results = await store.promises.execute("SELECT *  WHERE { ?x ?p ?x }");
-            expect(results.length).toBe(1);
-        });
-
-        it("should construct nothing when a repeated variable matches no triple (RedundantVars3)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.load("text/n3", "<http://A> <http://B> <http://C>.");
-
-            var results = await store.promises.execute("CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }");
-
-            var counter = 0;
-            results.triples.forEach(function (result) {
-                counter++;
+                var results = await store.promises.execute(testCase.query);
+                expect(results.length).toBe(testCase.count);
             });
-
-            expect(counter).toBe(0);
-        });
-
-        it("should construct the triples whose subject equals their object (RedundantVars4)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.load(
-                "text/n3",
-                "<http://C> <http://B> <http://C>.\
-                 <http://D> <http://E> <http://F>.",
-            );
-
-            var results = await store.promises.execute("CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }");
-
-            var counter = 0;
-            results.triples.forEach(function (result) {
-                counter++;
-            });
-
-            expect(counter).toBe(1);
         });
 
         it("should execute requests that end in whitespace", async function () {
@@ -585,11 +566,8 @@ describe("Store", function () {
     });
 
     describe("insert, delete and clear", function () {
-        it("should insert a graph into the default graph (Insert1)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/people/");
-
+        // two triples about ex:Alice; the store must map the prefix ex to http://example.org/people/
+        var aliceGraph = function (store) {
             var graph = store.rdf.createGraph();
             graph.add(
                 store.rdf.createTriple(
@@ -606,10 +584,17 @@ describe("Store", function () {
                     store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
                 ),
             );
+            return graph;
+        };
 
-            await store.promises.insert(graph);
+        it("should insert a graph into the default graph (Insert1)", async function () {
+            var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            graph = await store.promises.node("ex:Alice");
+            store.setPrefix("ex", "http://example.org/people/");
+
+            await store.promises.insert(aliceGraph(store));
+
+            var graph = await store.promises.node("ex:Alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.close();
@@ -620,26 +605,9 @@ describe("Store", function () {
 
             store.setPrefix("ex", "http://example.org/people/");
 
-            var graph = store.rdf.createGraph();
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
-                    store.rdf.createLiteral("alice"),
-                ),
-            );
+            await store.promises.insert(aliceGraph(store), "ex:alice");
 
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
-                ),
-            );
-
-            await store.promises.insert(graph, "ex:alice");
-
-            graph = await store.promises.node("ex:Alice", "ex:alice");
+            var graph = await store.promises.node("ex:Alice", "ex:alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.close();
@@ -650,26 +618,9 @@ describe("Store", function () {
 
             store.setPrefix("ex", "http://example.org/people/");
 
-            var graph = store.rdf.createGraph();
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
-                    store.rdf.createLiteral("alice"),
-                ),
-            );
+            await store.promises.insert(aliceGraph(store));
 
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
-                ),
-            );
-
-            await store.promises.insert(graph);
-
-            graph = await store.promises.node("ex:Alice");
+            var graph = await store.promises.node("ex:Alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.delete(graph);
@@ -685,26 +636,9 @@ describe("Store", function () {
 
             store.setPrefix("ex", "http://example.org/people/");
 
-            var graph = store.rdf.createGraph();
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
-                    store.rdf.createLiteral("alice"),
-                ),
-            );
+            await store.promises.insert(aliceGraph(store), "ex:alice");
 
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
-                ),
-            );
-
-            await store.promises.insert(graph, "ex:alice");
-
-            graph = await store.promises.node("ex:Alice", "ex:alice");
+            var graph = await store.promises.node("ex:Alice", "ex:alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.delete(graph, "ex:alice");
@@ -720,26 +654,9 @@ describe("Store", function () {
 
             store.setPrefix("ex", "http://example.org/people/");
 
-            var graph = store.rdf.createGraph();
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
-                    store.rdf.createLiteral("alice"),
-                ),
-            );
+            await store.promises.insert(aliceGraph(store), "ex:alice");
 
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
-                ),
-            );
-
-            await store.promises.insert(graph, "ex:alice");
-
-            graph = await store.promises.node("ex:Alice", "ex:alice");
+            var graph = await store.promises.node("ex:Alice", "ex:alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.clear("ex:alice");
@@ -779,109 +696,50 @@ describe("Store", function () {
             await store.promises.close();
         });
 
-        it("should load N3 into a named graph (Load3)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
+        // input: two subjects, as blank nodes or IRIs; loadArgs: the arguments after the data
+        [
+            {
+                name: "should load N3 into a named graph (Load3)",
+                input: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                loadArgs: ["ex:test"],
+                query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
+            },
+            {
+                name: "should load N3 into the graph given in the options (Load5)",
+                input: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                loadArgs: [{ graph: "ex:test" }],
+                query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
+            },
+            {
+                name: "should resolve relative IRIs against the baseURI option (Load5b)",
+                input: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                loadArgs: [{ baseURI: "http://test.com/something" }],
+                query: "select ?s { ?s ?p ?o }",
+            },
+            {
+                name: "should load N3 with the baseURI and graph options (Load5c)",
+                input: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                loadArgs: [{ baseURI: "http://test.com/something", graph: "ex:test" }],
+                query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o }  }",
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            store.setPrefix("ex", "http://example.org/examples/");
+                store.setPrefix("ex", "http://example.org/examples/");
 
-            var input =
-                '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .';
-            await store.promises.load("text/n3", input, "ex:test");
+                await store.promises.load("text/n3", testCase.input, ...testCase.loadArgs);
 
-            var results = await store.promises.execute(
-                "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
-            );
+                var results = await store.promises.execute(testCase.query);
+                var subjects = new Set(
+                    results.map(function (result) {
+                        return result.s.value;
+                    }),
+                );
+                expect(subjects.size).toBe(2);
 
-            var blankIds = {};
-
-            for (var i = 0; i < results.length; i++) {
-                var blankId = results[i].s.value;
-                blankIds[blankId] = true;
-            }
-            var counter = Object.keys(blankIds).length;
-
-            expect(counter).toBe(2);
-
-            await store.promises.close();
-        });
-
-        it("should load N3 into the graph given in the options (Load5)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/examples/");
-
-            var input =
-                '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .';
-            await store.promises.load("text/n3", input, { graph: "ex:test" });
-
-            var results = await store.promises.execute(
-                "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
-            );
-
-            var blankIds = {};
-
-            for (var i = 0; i < results.length; i++) {
-                var blankId = results[i].s.value;
-                blankIds[blankId] = true;
-            }
-            var counter = Object.keys(blankIds).length;
-
-            expect(counter).toBe(2);
-
-            await store.promises.close();
-        });
-
-        it("should resolve relative IRIs against the baseURI option (Load5b)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/examples/");
-
-            var input =
-                '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .';
-            await store.promises.load("text/n3", input, { baseURI: "http://test.com/something" });
-
-            var results = await store.promises.execute("select ?s { ?s ?p ?o }");
-
-            var blankIds = {};
-
-            for (var i = 0; i < results.length; i++) {
-                var blankId = results[i].s.value;
-                blankIds[blankId] = true;
-            }
-            var counter = Object.keys(blankIds).length;
-
-            expect(counter).toBe(2);
-
-            await store.promises.close();
-        });
-
-        it("should load N3 with the baseURI and graph options (Load5c)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/examples/");
-
-            var input =
-                '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .';
-            await store.promises.load("text/n3", input, {
-                baseURI: "http://test.com/something",
-                graph: "ex:test",
+                await store.promises.close();
             });
-
-            var results = await store.promises.execute(
-                "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o }  }",
-            );
-
-            var blankIds = {};
-
-            for (var i = 0; i < results.length; i++) {
-                var blankId = results[i].s.value;
-                blankIds[blankId] = true;
-            }
-            var counter = Object.keys(blankIds).length;
-
-            expect(counter).toBe(2);
-
-            await store.promises.close();
         });
 
         it("should store a JSON-LD triple loaded twice once (DuplicatedParsing)", async function () {
