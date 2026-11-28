@@ -1,14 +1,14 @@
 const btree = require("../src/btree");
 const { walkTree } = require("./helpers/engine");
 
-const shuffle = function (o) {
-    for (let i = o.length - 1; i > 0; i--) {
+const shuffle = function (values) {
+    for (let i = values.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        const x = o[i];
-        o[i] = o[j];
-        o[j] = x;
+        const x = values[i];
+        values[i] = values[j];
+        values[j] = x;
     }
-    return o;
+    return values;
 };
 
 const newTree = function (order) {
@@ -54,8 +54,8 @@ describe("BTree", function () {
         const result = await search(tree, 6);
         expect(result).toBe(6);
 
-        const found = await walkTree(tree);
         const mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15];
+        const found = await walkTree(tree);
         expect(keysOf(found)).toEqual(mustFind);
         expect(dataOf(found)).toEqual(mustFind);
     });

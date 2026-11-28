@@ -67,7 +67,7 @@ describe("QuadIndex", function () {
         return new NodeKey({ subject: s, predicate: p, object: o });
     };
 
-    const patternBuiler = function (s, p, o) {
+    const patternBuilder = function (s, p, o) {
         return new Pattern({ subject: s, predicate: p, object: o });
     };
 
@@ -84,7 +84,7 @@ describe("QuadIndex", function () {
         for (let i = 0; i < 10; i++) await insert(index, quadBuilder(i, 0, 0));
         for (let i = 0; i < 5; i++) await insert(index, quadBuilder(5, 5 + i, 0));
         const results = await new Promise(function (resolve) {
-            index.range(patternBuiler(5, null, null), resolve);
+            index.range(patternBuilder(5, null, null), resolve);
         });
         expect(
             results.map(function (quad) {

@@ -49,7 +49,7 @@ describe("Lexicon", function () {
         const oid1 = await registerUri(lexicon, uri);
         const oid2 = await registerLiteral(lexicon, literal);
         let token = await retrieve(lexicon, oid1);
-        expect(uri).toBe(token.value);
+        expect(token.value).toBe(uri);
 
         token = await retrieve(lexicon, oid2);
         expect('"' + token.value + '"').toBe(literal);
