@@ -55,7 +55,16 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
 **Layering** (from the public API down to storage):
 
 1. **[src/store.js](src/store.js)**: the public `Store` facade (`execute`, `load`, `insert`/`delete`, `graph`/`node`, events and subscriptions, `registerCustomFunction`, prefixes). The constructor picks either the in-memory backend (`Lexicon` + `QuadBackend`) or the IndexedDB backend (`PersistentLexicon` + `PersistentQuadBackend`) when `persistent: true` is set. It then builds a `QueryEngine`. Persistence works only where a native IndexedDB exists (browser window or worker). There is no Node.js backend, and persistence is not covered by specs.
-2. **[src/query_engine.js](src/query_engine.js)**: the main executor. `execute()` normalizes the query string, parses it via `AbstractQueryTree`, then sends it to `executeQuery` (SELECT/CONSTRUCT/ASK) or `executeUpdate` (INSERT/DELETE/LOAD/CLEAR/...). Update queries are wrapped in `callbacksBackend.start/end/cancelGraphModification` so that events fire.
+2. **[src/query_engine.js](src/query_engine.js)**: the main executor. `execute()` normalizes the query string, parses it via `AbstractQueryTree`, then sends it to `executeQuery` (SELECT/CONSTRUCT/ASK) or `executeUpdate` (INSERT/DELETE/LOAD/CLEAR/...). Update queries are wrapped in `callbacksBackend.start/end/cancelGraphModification` so that events fire. The file holds only the constructor, the prefix environment and `execute`. The other methods live in mixin modules, which it copies onto `QueryEngine.prototype` with `Object.assign`:
+   - [src/query_engine_query.js](src/query_engine_query.js): `executeQuery`, `executeSelect`.
+   - [src/query_engine_patterns.js](src/query_engine_patterns.js): graph pattern evaluation (BGP, JOIN, LEFT_JOIN, UNION, BIND), plus `rangeQuery` and the costs for the planner.
+   - [src/query_engine_modifiers.js](src/query_engine_modifiers.js): ORDER BY, DISTINCT, LIMIT/OFFSET, projection and SELECT expressions.
+   - [src/query_engine_grouping.js](src/query_engine_grouping.js): GROUP BY and the aggregates of each group.
+   - [src/query_engine_terms.js](src/query_engine_terms.js): normalizing terms, quads and datasets to OIDs and back.
+   - [src/query_engine_update.js](src/query_engine_update.js): the update operations and `batchLoad`.
+   - [src/query_engine_aggregates.js](src/query_engine_aggregates.js) is not a mixin: it holds plain functions for aggregate planning (`QueryEngineAggregates.planGroups`, …).
+
+   A new engine method goes into the module of its concern (`QueryEngineModifiers.name = function …`). A mixin module never requires `query_engine.js`, because that would be a cycle. `Object.assign` silently overwrites a name defined twice, so keep method names unique across the modules.
 3. **[src/abstract_query_tree.js](src/abstract_query_tree.js)**: wraps the PEG parser and rewrites the syntax tree into SPARQL algebra (BGP, JOIN, LEFT_JOIN, UNION, FILTER, ...). It raises `NonSupportedSparqlFeatureError` for unsupported features.
 4. **[src/query_plan.js](src/query_plan.js)**: BGP join planning and execution against the backend. **[src/query_filters.js](src/query_filters.js)**: FILTER expressions, built-in functions, aggregates and custom functions.
 5. **[src/lexicon.js](src/lexicon.js)**: maps URIs, literals and blank nodes to numeric OIDs, so that quads are stored as IDs. `QueryEngine.normalizeQuad`/`denormalizeBindings` translate between terms and OIDs.
