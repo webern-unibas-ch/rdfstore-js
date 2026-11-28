@@ -517,15 +517,21 @@ describe("QueryEngine", function () {
                 expect(results.length).toBe(2);
 
                 // Alice knows Bob (no nick) and Clare (nick "CT"); the order of the two solutions is not fixed
-                var withoutNick = results[0].nickY === null ? results[0] : results[1];
-                var withNick = results[0].nickY === null ? results[1] : results[0];
-                expect(withoutNick.nickY).toBe(null);
-                expect(withNick.nickY.value).toBe("CT");
-                expect(withoutNick.x.token).toBe("blank");
-                expect(withNick.x.value).toBe(withoutNick.x.value);
-                expect(withoutNick.y.token).toBe("blank");
-                expect(withNick.y.token).toBe("blank");
-                expect(withNick.y.value).not.toBe(withoutNick.y.value);
+                var values = function (variable) {
+                    return results.map(function (result) {
+                        return result[variable] && result[variable].value;
+                    });
+                };
+                var tokens = function (variable) {
+                    return results.map(function (result) {
+                        return result[variable] && result[variable].token;
+                    });
+                };
+                expect(values("nickY").sort()).toEqual(["CT", null]);
+                expect(tokens("x")).toEqual(["blank", "blank"]);
+                expect(values("x")[1]).toBe(values("x")[0]);
+                expect(tokens("y")).toEqual(["blank", "blank"]);
+                expect(values("y")[1]).not.toBe(values("y")[0]);
             });
 
             it("should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async function () {
@@ -1555,61 +1561,61 @@ describe("QueryEngine", function () {
             expect(results[1].t.value).toBe("http://example/s2");
         });
 
-        // data: the triples inserted into the default graph; values: the aggregate of each group, in result order
+        // data: the triples inserted into the default graph; values: the aggregate of each group (:s1, :s2)
         [
             {
                 name: "should compute MAX per group (GroupMax1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
-                query: "SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "maxv",
                 values: ["9", "2"],
             },
             {
                 name: "should compute MIN per group (GroupMin1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
-                query: "SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "minv",
                 values: ["1", "0"],
             },
             {
                 name: "should compute COUNT per group (GroupCount1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
-                query: "SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "count",
                 values: ["3", "2"],
             },
             {
                 name: "should compute COUNT(DISTINCT) per group (GroupCountDistinct1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
-                query: "SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "count",
                 values: ["2", "2"],
             },
             {
                 name: "should compute AVG(DISTINCT) per group (GroupAvg1)",
                 data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
-                query: "SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "avg",
                 values: ["2", "6"],
             },
             {
                 name: "should compute AVG per group (GroupAvg2)",
                 data: ":s1 :p 2 . :s1 :q 3 . :s2 :p 1 . :s2 :p 11",
-                query: "SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "avg",
                 values: ["2.5", "6"],
             },
             {
                 name: "should compute SUM(DISTINCT) per group (GroupSum1)",
                 data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
-                query: "SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "sum",
                 values: ["4", "12"],
             },
             {
                 name: "should compute SUM per group (GroupSum2)",
                 data: ":s1 :p 2 . :s1 :q 3.5 . :s2 :p 1 . :s2 :p 11",
-                query: "SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
                 variable: "sum",
                 values: ["5.5", "12"],
             },
@@ -2277,7 +2283,7 @@ describe("QueryEngine", function () {
             expect(count).toBe(8);
         });
 
-        // the presidents of the examples in the SPARQL 1.1 Update spec
+        // given and family name of the presidents the update specs insert
         var presidents = {
             22: { givenName: "Grover", familyName: "Cleveland" },
             25: { givenName: "Bill", familyName: "McKinley" },

@@ -756,7 +756,7 @@ describe("Store", function () {
                 call: "<http://test.com/my_addition>(?v1,?v2)",
             },
             {
-                name: "should call a custom function registered under a CURIE",
+                name: "should call a custom function registered under a URI by its CURIE",
                 functionName: "http://test.com/my_addition2",
                 call: "test:my_addition2(?v1,?v2)",
             },

@@ -3,7 +3,7 @@ var aqt = new AbstractQueryTree();
 
 // parses a SELECT query and rewrites it into SPARQL algebra
 var parseSelect = function (query) {
-    return aqt.parseSelect(aqt.parseQueryString(query).units[0]);
+    return aqt.parseExecutableUnit(aqt.parseQueryString(query).units[0]);
 };
 
 describe("AbstractQueryTree", function () {
