@@ -533,7 +533,18 @@ describe("QueryEngine", function () {
                                                      OPTIONAL { ?y foaf:nick ?nickY }\
                                                    }",
                 );
-                expect(results.length === 2).toBe(true);
+                expect(results.length).toBe(2);
+
+                // Alice knows Bob (no nick) and Clare (nick "CT"); the order of the two solutions is not fixed
+                var withoutNick = results[0].nickY === null ? results[0] : results[1];
+                var withNick = results[0].nickY === null ? results[1] : results[0];
+                expect(withoutNick.nickY).toBe(null);
+                expect(withNick.nickY.value).toBe("CT");
+                expect(withoutNick.x.token).toBe("blank");
+                expect(withNick.x.value).toBe(withoutNick.x.value);
+                expect(withoutNick.y.token).toBe("blank");
+                expect(withNick.y.token).toBe("blank");
+                expect(withNick.y.value).not.toBe(withoutNick.y.value);
             });
 
             it("should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async function () {
