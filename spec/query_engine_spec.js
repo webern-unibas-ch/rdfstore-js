@@ -1451,112 +1451,57 @@ describe("QueryEngine", function () {
             expect(results[1].name.value).toBe("Alice");
         });
 
-        it("should order solutions ascending (OrderBy1)", async function () {
-            var engine = await createEngine();
+        // data: the triples inserted into the default graph; values: the ordered values of the variable
+        [
+            {
+                name: "should order solutions ascending (OrderBy1)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
+                variable: "name",
+                values: ["Alice", "Bob", "Marie"],
+            },
+            {
+                name: "should order solutions descending (OrderBy2)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
+                variable: "name",
+                values: ["Marie", "Bob", "Alice"],
+            },
+            {
+                name: "should order IRIs with ASC (OrderBy3)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:bob@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:alice@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:marie@example.com> .",
+                query: "SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
+                variable: "mbox",
+                values: ["mailto:alice@example.com", "mailto:bob@example.com", "mailto:marie@example.com"],
+            },
+            {
+                name: "should order by several keys (OrderBy4)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:test1 'b' .\
+                       _:y foaf:name 'Alice' . _:y foaf:test1 'a' .\
+                       _:z foaf:name 'Marie' . _:z foaf:test1 'a' .",
+                query: "SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
+                variable: "name",
+                values: ["Alice", "Marie", "Bob"],
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
+                var prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
 
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-            );
+                await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Alice");
-            expect(results[1].name.value).toBe("Bob");
-            expect(results[2].name.value).toBe("Marie");
-        });
-
-        it("should order solutions descending (OrderBy2)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Marie");
-            expect(results[1].name.value).toBe("Bob");
-            expect(results[2].name.value).toBe("Alice");
-        });
-
-        it("should order IRIs with ASC (OrderBy3)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:bob@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:marie@example.com> .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].mbox.value).toBe("mailto:alice@example.com");
-            expect(results[1].mbox.value).toBe("mailto:bob@example.com");
-            expect(results[2].mbox.value).toBe("mailto:marie@example.com");
-        });
-
-        it("should order by several keys (OrderBy4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:test1   'b' .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:test1   'a' .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:test1   'a' .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Alice");
-            expect(results[1].name.value).toBe("Marie");
-            expect(results[2].name.value).toBe("Bob");
+                var results = await execute(engine, prefix + testCase.query);
+                var values = results.map(function (result) {
+                    return result[testCase.variable].value;
+                });
+                expect(values).toEqual(testCase.values);
+            });
         });
 
         it("should order by a projected expression (OrderByProjectedExpression)", async function () {
@@ -1634,66 +1579,67 @@ describe("QueryEngine", function () {
             {
                 name: "should compute MAX per group (GroupMax1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
-                query: "PREFIX : <http://example/> SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "maxv",
                 values: ["9", "2"],
             },
             {
                 name: "should compute MIN per group (GroupMin1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
-                query: "PREFIX : <http://example/> SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "minv",
                 values: ["1", "0"],
             },
             {
                 name: "should compute COUNT per group (GroupCount1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
-                query: "PREFIX : <http://example/> SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "count",
                 values: ["3", "2"],
             },
             {
                 name: "should compute COUNT(DISTINCT) per group (GroupCountDistinct1)",
                 data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
-                query: "PREFIX : <http://example/> SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "count",
                 values: ["2", "2"],
             },
             {
                 name: "should compute AVG(DISTINCT) per group (GroupAvg1)",
                 data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
-                query: "PREFIX : <http://example/> SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "avg",
                 values: ["2", "6"],
             },
             {
                 name: "should compute AVG per group (GroupAvg2)",
                 data: ":s1 :p 2 . :s1 :q 3 . :s2 :p 1 . :s2 :p 11",
-                query: "PREFIX : <http://example/> SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "avg",
                 values: ["2.5", "6"],
             },
             {
                 name: "should compute SUM(DISTINCT) per group (GroupSum1)",
                 data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
-                query: "PREFIX : <http://example/> SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "sum",
                 values: ["4", "12"],
             },
             {
                 name: "should compute SUM per group (GroupSum2)",
                 data: ":s1 :p 2 . :s1 :q 3.5 . :s2 :p 1 . :s2 :p 11",
-                query: "PREFIX : <http://example/> SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
+                query: "SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s",
                 variable: "sum",
                 values: ["5.5", "12"],
             },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
                 var engine = await createEngine();
+                var prefix = "PREFIX : <http://example/> ";
 
-                await execute(engine, "PREFIX : <http://example/> INSERT DATA { " + testCase.data + " }");
+                await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-                var results = await execute(engine, testCase.query);
+                var results = await execute(engine, prefix + testCase.query);
                 var values = results.map(function (result) {
                     return result[testCase.variable].value;
                 });
