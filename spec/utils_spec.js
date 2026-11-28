@@ -1,18 +1,16 @@
 var Utils = require("../src/utils");
 
 describe("Utils", function () {
-    it("should compute the size of objects", function (done) {
+    it("should compute the size of objects", function () {
         expect(Utils.size([1, 2, 3, 4])).toBe(4);
         expect(Utils.size({ a: 1, b: 2 })).toBe(2);
         expect(Utils.size(Object.create({ a: 1 }))).toBe(1);
-        done();
     });
 
-    it("should return the values of an object", function (done) {
+    it("should return the values of an object", function () {
         var values = Utils.values({ a: 1, b: "c" });
         expect(values[0]).toBe(1);
         expect(values[1]).toBe("c");
-        done();
     });
 
     it("should run computations in parallel", function (done) {
@@ -59,7 +57,7 @@ describe("Utils", function () {
             await expectAsync(promise).toBeRejectedWithError(Error, "not an Error");
         });
 
-        it("should rethrow a throw after the callback ran instead of swallowing it", async function () {
+        it("should rethrow a throw after the callback ran instead of swallowing it", function () {
             var promise;
             expect(function () {
                 promise = Utils.toPromise(function (cb) {
