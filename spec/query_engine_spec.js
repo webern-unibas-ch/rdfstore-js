@@ -2662,43 +2662,8 @@ describe("QueryEngine", function () {
             expect(results.length).toBe(3);
         });
 
-        it("should clear one named graph with CLEAR GRAPH (ClearGraph1)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR GRAPH <http://example/president27>");
-
-            var results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should clear the default graph with CLEAR DEFAULT (ClearGraph2)", async function () {
-            var engine = await createEngine();
-
+        // one triple pair in the default graph and one in each of two named graphs
+        var insertPresidents = async function (engine) {
             await execute(
                 engine,
                 'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
@@ -2729,112 +2694,72 @@ describe("QueryEngine", function () {
                                    } \
                                }',
             );
+        };
 
-            await execute(engine, "CLEAR DEFAULT");
+        [
+            {
+                name: "should clear one named graph with CLEAR GRAPH (ClearGraph1)",
+                update: "CLEAR GRAPH <http://example/president27>",
+                triplesLeft: { default: 2, president25: 2, president27: 0 },
+            },
+            {
+                name: "should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
+                update: "CLEAR DEFAULT",
+                triplesLeft: { default: 0, president25: 2, president27: 2 },
+            },
+            {
+                name: "should clear all named graphs with CLEAR NAMED (ClearGraph3)",
+                update: "CLEAR NAMED",
+                triplesLeft: { default: 2, president25: 0, president27: 0 },
+            },
+            {
+                name: "should clear all graphs with CLEAR ALL (ClearGraph4)",
+                update: "CLEAR ALL",
+                triplesLeft: { default: 0, president25: 0, president27: 0 },
+                registeredGraphs: 0,
+            },
+            {
+                name: "should drop one named graph with DROP GRAPH (Drop1)",
+                update: "DROP GRAPH <http://example/president27>",
+                triplesLeft: { default: 2, president25: 2, president27: 0 },
+            },
+            {
+                name: "should drop the default graph with DROP DEFAULT (Drop2)",
+                update: "DROP DEFAULT",
+                triplesLeft: { default: 0, president25: 2, president27: 2 },
+            },
+            {
+                name: "should drop all named graphs with DROP NAMED (Drop3)",
+                update: "DROP NAMED",
+                triplesLeft: { default: 2, president25: 0, president27: 0 },
+            },
+            {
+                name: "should drop all graphs with DROP ALL (Drop4)",
+                update: "DROP ALL",
+                triplesLeft: { default: 0, president25: 0, president27: 0 },
+                registeredGraphs: 0,
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
+                await insertPresidents(engine);
 
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
+                await execute(engine, testCase.update);
 
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
+                var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
+                expect(results.length).toBe(testCase.triplesLeft.default);
 
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
+                results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
+                expect(results.length).toBe(testCase.triplesLeft.president25);
 
-        it("should clear all named graphs with CLEAR NAMED (ClearGraph3)", async function () {
-            var engine = await createEngine();
+                results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
+                expect(results.length).toBe(testCase.triplesLeft.president27);
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR NAMED");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-        });
-
-        it("should clear all graphs with CLEAR ALL (ClearGraph4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR ALL");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            var graphs = await registeredGraphs(engine.lexicon);
-            expect(graphs.length).toBe(0);
+                if (testCase.registeredGraphs !== undefined) {
+                    var graphs = await registeredGraphs(engine.lexicon);
+                    expect(graphs.length).toBe(testCase.registeredGraphs);
+                }
+            });
         });
 
         it("should accept CREATE GRAPH (Create)", async function () {
@@ -2842,181 +2767,6 @@ describe("QueryEngine", function () {
 
             var result = await execute(engine, "CREATE GRAPH <a>");
             expect(result).toBe(true);
-        });
-
-        it("should drop one named graph with DROP GRAPH (Drop1)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP GRAPH <http://example/president27>");
-
-            var results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should drop the default graph with DROP DEFAULT (Drop2)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP DEFAULT");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should drop all named graphs with DROP NAMED (Drop3)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP NAMED");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-        });
-
-        it("should drop all graphs with DROP ALL (Drop4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP ALL");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            var graphs = await registeredGraphs(engine.lexicon);
-            expect(graphs.length).toBe(0);
         });
 
         it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async function () {
