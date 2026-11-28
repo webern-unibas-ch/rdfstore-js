@@ -433,13 +433,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"async@npm:^3.2.6":
-  version: 3.2.6
-  resolution: "async@npm:3.2.6"
-  checksum: 10c0/36484bb15ceddf07078688d95e27076379cc2f87b10c03b6dd8a83e89475a3c8df5848859dd06a4c95af1e4c16fc973de0171a77f18ea00be899aca2a4f85e70
-  languageName: node
-  linkType: hard
-
 "balanced-match@npm:^4.0.2":
   version: 4.0.4
   resolution: "balanced-match@npm:4.0.4"
@@ -1270,7 +1263,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "rdfstore@workspace:."
   dependencies:
-    async: "npm:^3.2.6"
     esbuild: "npm:^0.28.0"
     eslint: "npm:^10.13.0"
     globals: "npm:^17.13.0"
