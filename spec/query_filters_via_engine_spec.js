@@ -1,0 +1,300 @@
+var { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+
+describe("QueryFilters via the engine", function () {
+    // every value of these variables is a blank node; the labels of different rows differ
+    var expectNewBlanks = function (vars) {
+        return function (results, query) {
+            expect(results.length).withContext(query).toBeGreaterThan(0);
+            var labels = [];
+            results.forEach(function (result) {
+                vars.forEach(function (v) {
+                    expect(result[v] && result[v].token)
+                        .withContext(query)
+                        .toBe("blank");
+                    labels.push(result[v] && result[v].value);
+                });
+            });
+            expect(new Set(labels).size).withContext(query).toBe(labels.length);
+        };
+    };
+
+    it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async function () {
+        var engine = await createEngine();
+
+        var query = 'PREFIX : <http://example/> INSERT DATA { :a :p "x"@en . :b :p 2 . :c :p :u }';
+
+        await execute(engine, query);
+
+        var results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s (STR(?v) AS ?x) (?v AS ?y) { ?s :p ?v } ORDER BY ?s",
+        );
+        expect(termRows(results, ["s", "x", "y"])).toEqual(["s=a x=x y=x", "s=b x=2 y=2^^integer", "s=c x=u y=u"]);
+
+        // an error leaves the variable unbound and keeps the solution
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s (LANG(?v) AS ?x) (-?v AS ?z) { ?s :p ?v } ORDER BY ?s",
+        );
+        expect(termRows(results, ["s", "x", "z"])).toEqual(["s=a x=en z=-", "s=b x= z=-2^^integer", "s=c x=- z=-"]);
+    });
+
+    it("should compute arithmetic results and errors (ArithmeticResults)", async function () {
+        var engine = await createEngine();
+
+        var query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p :u }";
+
+        await execute(engine, query);
+
+        var results = await execute(
+            engine,
+            'PREFIX : <http://example/> SELECT ?s ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(1/"a" AS ?y) BIND(!(1/"a") AS ?z) } ORDER BY ?s',
+        );
+        expect(termRows(results, ["s", "x", "y", "z"])).toEqual(["s=b x=3^^integer y=- z=-", "s=c x=- y=- z=-"]);
+        expect(typeof results[0].x.value).toBe("string");
+
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s (?v / 4 AS ?x) (?v / 0 AS ?y) { ?s :p ?v } ORDER BY ?s",
+        );
+        expect(termRows(results, ["s", "x", "y"])).toEqual(["s=b x=0.5^^decimal y=-", "s=c x=- y=-"]);
+
+        // error || true is true
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s { ?s :p ?v FILTER(?v + 1 > 2 || true) } ORDER BY ?s",
+        );
+        expect(termRows(results, ["s"])).toEqual(["s=b", "s=c"]);
+    });
+
+    it("should read computed infinities and large integers back (ComputedLiteralForms)", async function () {
+        var engine = await createEngine();
+
+        var query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 }";
+        var xsd = "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+
+        await execute(engine, query);
+
+        // a computed INF is read back as infinity
+        var results = await execute(
+            engine,
+            xsd +
+                'PREFIX : <http://example/> SELECT ?s ?x ?y { ?s :p ?v BIND(?v / "0"^^xsd:double AS ?x) BIND(?x + 1 AS ?y) FILTER(?x > 1) } ORDER BY ?s',
+        );
+        expect(termRows(results, ["s", "x", "y"])).toEqual([
+            "s=b x=INF^^double y=INF^^double",
+            "s=c x=INF^^double y=INF^^double",
+        ]);
+
+        // a large integer keeps its digits
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?x ?y { :b :p ?v BIND(10000000000 * 10000000000 * 10 AS ?x) BIND(?x + ?v AS ?y) }",
+        );
+        expect(termRows(results, ["x", "y"])).toEqual([
+            "x=1000000000000000000000^^integer y=1000000000000000000000^^integer",
+        ]);
+
+        // the same form from an aggregate
+        results = await execute(
+            engine,
+            xsd + 'PREFIX : <http://example/> SELECT (SUM(?v) / "0"^^xsd:double AS ?a) { ?s :p ?v } HAVING (?a > 1)',
+        );
+        expect(termRows(results, ["a"])).toEqual(["a=INF^^double"]);
+    });
+
+    it("should evaluate IN and NOT IN with IRIs (InWithIris)", async function () {
+        var engine = await createEngine();
+
+        await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :a :p :c . :a :p :d . :a :p 2 }");
+
+        var results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?o { ?s :p ?o FILTER(?o IN (:b, :c, 2)) } ORDER BY ?o",
+        );
+        expect(termRows(results, ["o"])).toEqual(["o=b", "o=c", "o=2^^integer"]);
+
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?o { ?s :p ?o FILTER(?o not in (:b, :c)) } ORDER BY ?o",
+        );
+        expect(termRows(results, ["o"])).toEqual(["o=d", "o=2^^integer"]);
+    });
+
+    var mixedTypes =
+        ':a :v 1 . :b :v 2 . :c :v "x"@en . :e :v "y" . :f :v :iri . :g :v "z"^^:custom . ' +
+        ':a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime';
+
+    it("should give an error for values that can't be compared (RelationalTypeErrors)", async function () {
+        await checkQueries(mixedTypes, [
+            // values that can't be compared with a number give an error, and so does its negation
+            ["SELECT ?s { ?s :v ?o FILTER(!(?o > 1)) } ORDER BY ?s", ["s"], ["s=a"]],
+            [
+                "SELECT ?s (?o > 1 AS ?gt) { ?s :v ?o } ORDER BY ?s",
+                ["s", "gt"],
+                ["s=a gt=false^^boolean", "s=b gt=true^^boolean", "s=c gt=-", "s=e gt=-", "s=f gt=-", "s=g gt=-"],
+            ],
+            ["SELECT (?d < ?t AS ?lt) (?d = ?t AS ?eq) { :a :d ?d ; :t ?t }", ["lt", "eq"], ["lt=- eq=false^^boolean"]],
+            ['SELECT ("a" < "b"^^xsd:string AS ?lt) { :a :v 1 }', ["lt"], ["lt=true^^boolean"]],
+        ]);
+    });
+
+    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async function () {
+        await checkQueries(mixedTypes, [
+            // literals of different known types are unequal; a literal of an unknown type can't be compared
+            ['SELECT ?s { ?s :v ?o FILTER(?o != "y") } ORDER BY ?s', ["s"], ["s=a", "s=b", "s=c", "s=f"]],
+            ['SELECT ?s { ?s :v ?o FILTER(?o NOT IN ("y", 2)) } ORDER BY ?s', ["s"], ["s=a", "s=c", "s=f"]],
+            // an unbound value can't be compared either
+            ['SELECT ?s { ?s :v ?o OPTIONAL { ?s :d ?d } FILTER(?d != "x") }', ["s"], ["s=a"]],
+            [
+                'SELECT (1 = "1" AS ?x) (true = 1 AS ?y) ("z"^^:c = 1 AS ?z) ("z"^^:c = "z"^^:d AS ?w) (1 = 1.0 AS ?n) { :a :v 1 }',
+                ["x", "y", "z", "w", "n"],
+                ["x=false^^boolean y=false^^boolean z=- w=- n=true^^boolean"],
+            ],
+        ]);
+    });
+
+    it("should resolve prefixed IRIs in expressions, also when grouped (IriConstantsAndGroupedExpressions)", async function () {
+        await checkQueries(":a :p 1 , 2 . :b :p 3", [
+            // prefixed IRIs in expressions are resolved, also when grouped, aggregated or sorted
+            ["SELECT (:c AS ?x) (STR(:c) AS ?y) {}", ["x", "y"], ["x=c y=c"]],
+            ["SELECT ?s (:c AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s", ["s", "x"], ["s=a x=c", "s=b x=c"]],
+            ["SELECT ?k (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (:c AS ?k)", ["k", "n"], ["k=c n=3^^integer"]],
+            ["SELECT (MAX(:c) AS ?x) { ?s :p ?o }", ["x"], ["x=c"]],
+            ["SELECT ?o { ?s :p ?o } ORDER BY (:c) ?o", ["o"], ["o=1^^integer", "o=2^^integer", "o=3^^integer"]],
+            ["SELECT DISTINCT ?s { ?s :p ?o FILTER(STR(?s) = STR(:b)) }", ["s"], ["s=b"]],
+            ["SELECT DISTINCT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?x FILTER(?s = :b) } }", ["s"], ["s=b"]],
+            // a grouped expression without an aggregate is evaluated (it was missing from the result)
+            [
+                'SELECT (STR(?s) AS ?x) ("k" AS ?y) { ?s :p ?o } GROUP BY ?s ORDER BY ?x',
+                ["x", "y"],
+                ["x=a y=k", "x=b y=k"],
+            ],
+        ]);
+        var engine = await createEngine();
+        await execute(engine, "INSERT DATA { <r> <http://example/p> 1 }");
+        // BASE resolves relative IRIs of the query, not the stored IRI <r>
+        var results = await execute(
+            engine,
+            "BASE <http://example/> SELECT (<d> AS ?x) (?s AS ?y) ?z { ?s <p> ?o BIND(?s AS ?z) }",
+        );
+        expect([results[0].x.value, results[0].y.value, results[0].z.value]).toEqual(["http://example/d", "r", "r"]);
+    });
+
+    it("should create blank nodes with BNODE() (BNodeFunction)", async function () {
+        await checkQueries(":a :p 1 . :b :p 2", [
+            ["SELECT ?x ?y { ?s :p ?o BIND(BNODE() AS ?x) BIND(BNODE() AS ?y) }", expectNewBlanks(["x", "y"])],
+            ["SELECT (BNODE() AS ?x) { ?s :p ?o }", expectNewBlanks(["x"])],
+            // BNODE(str): the same blank node for the same string within a solution
+            [
+                'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
+                function (results, query) {
+                    expect(results.length).withContext(query).toBe(2);
+                    results.forEach(function (result) {
+                        expect(result.x.token).withContext(query).toBe("blank");
+                        expect(result.y.value).withContext(query).toBe(result.x.value);
+                    });
+                    expect(results[0].x.value).withContext(query).not.toBe(results[1].x.value);
+                },
+            ],
+            ["SELECT ?x { ?s :p ?o BIND(BNODE(STR(?s)) AS ?x) }", expectNewBlanks(["x"])],
+            ["SELECT ?x { :a :p ?o BIND(BNODE(1) AS ?x) }", ["x"], ["x=-"]],
+            ['SELECT ?x { :a :p ?o BIND(BNODE("k"@en) AS ?x) }', ["x"], ["x=-"]],
+            [
+                "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
+                ["s"],
+                ["s=a", "s=b"],
+            ],
+            // a new blank node matches no quad of the store
+            ["SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"], []],
+            ["INSERT { ?x :q ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }"],
+            ["SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }", ["n"], ["n=2^^integer"]],
+            ["INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }"],
+            ["SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"], ["s=a o=1^^integer", "s=b o=2^^integer"]],
+            // one blank node per solution, used by both template triples
+            [
+                "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
+                function (graph, query) {
+                    var subjects = graph.toArray().map(function (triple) {
+                        return triple.subject;
+                    });
+                    expect(subjects.length).withContext(query).toBe(4);
+                    subjects.forEach(function (subject) {
+                        expect(subject.interfaceName).withContext(query).toBe("BlankNode");
+                    });
+                    expect(new Set(subjects.map(String)).size)
+                        .withContext(query)
+                        .toBe(2);
+                },
+            ],
+        ]);
+    });
+
+    it("should keep the internal path variables inside EXISTS apart from the outer ones (PathsInExists)", async function () {
+        // the internal variables of a path sequence inside EXISTS don't take the values of the outer ones
+        await checkQueries(":a :p :m . :m :q :b . :c :r :n . :n :s :d", [
+            ["SELECT ?a { ?a :p/:q ?b FILTER EXISTS { :c :r/:s :d } }", ["a"], ["a=a"]],
+            ["SELECT ?a ?c { ?a :p/:q ?b FILTER EXISTS { ?c :r/:s ?d } }", ["a", "c"], ["a=a c=-"]],
+        ]);
+    });
+
+    it("should filter with EXISTS (FILTER EXISTS)", async function () {
+        var engine = await createEngine({ treeOrder: 15 });
+
+        var query =
+            'BASE <http://example.org/book/>\
+                             PREFIX dc:  <http://purl.org/dc/elements/1.1/> \
+                             PREFIX ns:  <http://example.org/ns#>\
+                             INSERT DATA {\
+                               <book1>  dc:title     "SPARQL Tutorial" .\
+                               <book1>  ns:price     42 .\
+                               <book1>  ns:discount  0.2 .\
+                               <book1>  ns:relatedTo <book2> .\
+                               <book2>  dc:title     "The Semantic Web" .\
+                               <book2>  ns:price     23 .\
+                               <book2>  ns:discount  0.25 .\
+                             }';
+        await execute(engine, query);
+
+        query =
+            "PREFIX  dc:  <http://purl.org/dc/elements/1.1/>\
+                                 PREFIX  ns:  <http://example.org/ns#>\
+                                 SELECT  * \
+                                 { ?x ns:discount ?discount .\
+                                   ?x dc:title ?title .\
+                                    FILTER EXISTS { ?x ns:price ?p FILTER (?p = 23) } .\
+                                 }";
+        var result = await execute(engine, query);
+        expect(result.length).toEqual(1);
+        expect(result[0].title.value).toEqual("The Semantic Web");
+    });
+
+    it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async function () {
+        var engine = await createEngine({ treeOrder: 15 });
+
+        var query =
+            'BASE <http://example.org/book/>\
+                          PREFIX dc:  <http://purl.org/dc/elements/1.1/> \
+                          PREFIX ns:  <http://example.org/ns#>\
+                          INSERT DATA {\
+                            <book1>  dc:title     "SPARQL Tutorial" .\
+                            <book1>  ns:price     42 .\
+                            <book1>  ns:discount  0.2 .\
+                            <book1>  ns:relatedTo <book2> .\
+                            <book2>  dc:title     "The Semantic Web" .\
+                            <book2>  ns:price     23 .\
+                            <book2>  ns:discount  0.25 .\
+                          }';
+        await execute(engine, query);
+
+        query =
+            "PREFIX  dc:  <http://purl.org/dc/elements/1.1/>\
+                              PREFIX  ns:  <http://example.org/ns#>\
+                              SELECT  * \
+                              {  ?x ns:price ?p .\
+                                 FILTER (?p = 23 || EXISTS { ?x ns:price 42 })  .\
+                              }";
+        var result = await execute(engine, query);
+        expect(result.length).toEqual(2);
+    });
+});

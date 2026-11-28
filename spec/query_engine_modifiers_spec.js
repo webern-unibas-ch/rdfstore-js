@@ -1,0 +1,154 @@
+var { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+
+describe("QueryEngine solution modifiers", function () {
+    it("should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async function () {
+        var engine = await createEngine();
+
+        await execute(
+            engine,
+            "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
+                               INSERT DATA {\
+                                 _:x    foaf:name   'Alice' .\
+                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
+                                 _:y    foaf:name   'Alice' .\
+                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
+                                 _:z    foaf:name   'Alice' .\
+                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
+                               }",
+        );
+
+        var results = await execute(
+            engine,
+            "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
+                                                   SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }",
+        );
+        expect(results.length).toBe(1);
+        expect(results[0].name.value).toBe("Alice");
+    });
+
+    it("should return at most LIMIT solutions (Limit1)", async function () {
+        var engine = await createEngine();
+
+        await execute(
+            engine,
+            "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
+                               INSERT DATA {\
+                                 _:x    foaf:name   'Alice' .\
+                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
+                                 _:y    foaf:name   'Alice' .\
+                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
+                                 _:z    foaf:name   'Alice' .\
+                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
+                               }",
+        );
+
+        var results = await execute(
+            engine,
+            "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
+                                    SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2",
+        );
+        expect(results.length).toBe(2);
+        expect(results[0].name.value).toBe("Alice");
+        expect(results[1].name.value).toBe("Alice");
+    });
+
+    // data: the triples inserted into the default graph; values: the ordered values of the variable
+    [
+        {
+            name: "should order solutions ascending (OrderBy1)",
+            data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+            query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
+            variable: "name",
+            values: ["Alice", "Bob", "Marie"],
+        },
+        {
+            name: "should order solutions descending (OrderBy2)",
+            data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+            query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
+            variable: "name",
+            values: ["Marie", "Bob", "Alice"],
+        },
+        {
+            name: "should order IRIs with ASC (OrderBy3)",
+            data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:bob@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:alice@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:marie@example.com> .",
+            query: "SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
+            variable: "mbox",
+            values: ["mailto:alice@example.com", "mailto:bob@example.com", "mailto:marie@example.com"],
+        },
+        {
+            name: "should order by several keys (OrderBy4)",
+            data: "_:x foaf:name 'Bob' . _:x foaf:test1 'b' .\
+                       _:y foaf:name 'Alice' . _:y foaf:test1 'a' .\
+                       _:z foaf:name 'Marie' . _:z foaf:test1 'a' .",
+            query: "SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
+            variable: "name",
+            values: ["Alice", "Marie", "Bob"],
+        },
+    ].forEach(function (testCase) {
+        it(testCase.name, async function () {
+            var engine = await createEngine();
+            var prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
+
+            await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
+
+            var results = await execute(engine, prefix + testCase.query);
+            var values = results.map(function (result) {
+                return result[testCase.variable].value;
+            });
+            expect(values).toEqual(testCase.values);
+        });
+    });
+
+    it("should order by a projected expression (OrderByProjectedExpression)", async function () {
+        var engine = await createEngine();
+
+        var query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 . :d :p :u }";
+
+        await execute(engine, query);
+
+        var results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s (?v * 2 AS ?d) { ?s :p ?v } ORDER BY DESC(?d) LIMIT 2",
+        );
+        expect(termRows(results, ["s", "d"])).toEqual(["s=c d=6^^integer", "s=b d=4^^integer"]);
+
+        // the effective boolean value of an IRI is an error, and so is its negation
+        results = await execute(engine, "PREFIX : <http://example/> SELECT ?s { ?s :p ?v FILTER(!?v) }");
+        expect(termRows(results, ["s"])).toEqual([]);
+
+        // AVG of values that are no numbers is unbound, AVG of no values is 0
+        results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT ?s (AVG(?v) AS ?a) { ?s :p ?v } GROUP BY ?s ORDER BY ?s",
+        );
+        expect(termRows(results, ["s", "a"])).toEqual(["s=b a=2^^decimal", "s=c a=3^^decimal", "s=d a=-"]);
+
+        results = await execute(engine, "PREFIX : <http://example/> SELECT (AVG(?v) AS ?a) { ?s :nothing ?v }");
+        expect(termRows(results, ["a"])).toEqual(["a=0^^integer"]);
+    });
+
+    it("should order typed literals by value (OrderByTypedValues)", async function () {
+        await checkQueries(
+            ':a :s "ab"^^xsd:string , "b" , "a"^^xsd:string . :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date . :a :b "1"^^xsd:boolean , "false"^^xsd:boolean . ' +
+                ':a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime',
+            [
+                // by value, not by lexical form; xsd:string together with simple literals
+                ["SELECT ?v { :a :s ?v } ORDER BY ?v", ["v"], ["v=a^^string", "v=ab^^string", "v=b"]],
+                // invalid dates by lexical form, whatever the input order
+                ["SELECT ?v { :a :x ?v } ORDER BY ?v", ["v"], ["v=2020-01-01^^date", "v=bar^^date", "v=foo^^date"]],
+                ["SELECT ?v { :a :b ?v } ORDER BY ?v", ["v"], ["v=false^^boolean", "v=1^^boolean"]],
+                [
+                    "SELECT ?v { :a :t ?v } ORDER BY ?v",
+                    ["v"],
+                    ["v=2020-01-01T10:00:00+05:00^^dateTime", "v=2020-01-01T06:00:00Z^^dateTime"],
+                ],
+            ],
+        );
+    });
+});
