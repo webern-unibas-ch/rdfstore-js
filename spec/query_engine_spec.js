@@ -274,19 +274,26 @@ describe("QueryEngine", function () {
         });
 
         describe("UNION", function () {
+            // book _:a uses Dublin Core 1.0 terms, _:b 1.1 terms, _:c has a title in each
+            var insertBooks = async function (engine) {
+                await execute(
+                    engine,
+                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
+                     INSERT DATA {\
+                         _:a  dc10:title     'SPARQL Query Language Tutorial' .\
+                         _:a  dc10:creator   'Alice' .\
+                         _:b  dc11:title     'SPARQL Protocol Tutorial' .\
+                         _:b  dc11:creator   'Bob' .\
+                         _:c  dc10:title     'SPARQL' .\
+                         _:c  dc11:title     'SPARQL (updated)' .\
+                     }",
+                );
+            };
+
             it("should return the solutions of both alternatives (UnionBasic1)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -310,17 +317,7 @@ describe("QueryEngine", function () {
             it("should bind a different variable in each alternative (UnionBasic2)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { \
-                                _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -353,17 +350,7 @@ describe("QueryEngine", function () {
             it("should match several triple patterns in each alternative (UnionBasic3)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { \
-                                _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -391,16 +378,7 @@ describe("QueryEngine", function () {
             it("should return blank nodes as blank node terms (UnionBasic4)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(engine, "SELECT ?book WHERE { ?book ?p ?o }");
                 expect(results.length).toBe(6);
