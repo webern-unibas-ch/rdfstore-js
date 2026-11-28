@@ -62,6 +62,15 @@ QueryEngine.prototype.registerNsInEnvironment = function (prologue, env) {
     env.base = base;
 };
 
+QueryEngine.prototype.resolveNsInEnvironment = function (prefix, env) {
+    const namespaces = env.namespaces;
+    return namespaces[prefix];
+};
+
+QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
+    this.defaultPrefixes[ns] = prefix;
+};
+
 QueryEngine.prototype.applyModifier = function (modifier, projectedBindings) {
     if (modifier == "DISTINCT") {
         const map = {};
@@ -394,39 +403,6 @@ QueryEngine.planGroups = function (group, projection, having, order) {
     return plan;
 };
 
-// One group's solution as SELECT expressions, HAVING and ORDER BY see it: the group variables, the
-// aggregates of the plan and the projected values.
-QueryEngine.prototype.groupScope = function (plan, denormGroup, dataset, env) {
-    const scope = {};
-    for (let i = 0; i < plan.groupVars.length; i++) {
-        scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
-    }
-    for (let i = 0; i < plan.aggregates.length; i++) {
-        const value = QueryFilters.runAggregator(
-            { token: "variable", kind: "aliased", expression: plan.aggregates[i].expression },
-            denormGroup,
-            this,
-            dataset,
-            env,
-        );
-        if (!QueryFilters.isEbvError(value)) {
-            scope[plan.aggregates[i].name] = value;
-        }
-    }
-    for (let i = 0; i < plan.projection.length; i++) {
-        const projected = plan.projection[i];
-        const value =
-            projected.expression == null
-                ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
-                : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
-        // an error leaves the variable unbound
-        if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = QueryFilters.resultTerm(value);
-        }
-    }
-    return scope;
-};
-
 // Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY). Expressions are
 // evaluated on the terms of the variables they use, not on OIDs; an error leaves the alias unbound.
 QueryEngine.prototype.extendBindings = function (projection, results, dataset, env, callback) {
@@ -489,11 +465,6 @@ QueryEngine.prototype.projectBindings = function (projection, results) {
         }
         return projected;
     });
-};
-
-QueryEngine.prototype.resolveNsInEnvironment = function (prefix, env) {
-    const namespaces = env.namespaces;
-    return namespaces[prefix];
 };
 
 QueryEngine.prototype.normalizeTerm = function (term, env, shouldIndex, callback) {
@@ -1255,6 +1226,70 @@ QueryEngine.prototype.groupSolution = function (bindings, group, dataset, queryE
     }
 };
 
+// One group's solution as SELECT expressions, HAVING and ORDER BY see it: the group variables, the
+// aggregates of the plan and the projected values.
+QueryEngine.prototype.groupScope = function (plan, denormGroup, dataset, env) {
+    const scope = {};
+    for (let i = 0; i < plan.groupVars.length; i++) {
+        scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
+    }
+    for (let i = 0; i < plan.aggregates.length; i++) {
+        const value = QueryFilters.runAggregator(
+            { token: "variable", kind: "aliased", expression: plan.aggregates[i].expression },
+            denormGroup,
+            this,
+            dataset,
+            env,
+        );
+        if (!QueryFilters.isEbvError(value)) {
+            scope[plan.aggregates[i].name] = value;
+        }
+    }
+    for (let i = 0; i < plan.projection.length; i++) {
+        const projected = plan.projection[i];
+        const value =
+            projected.expression == null
+                ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
+                : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
+        // an error leaves the variable unbound
+        if (!QueryFilters.isEbvError(value)) {
+            scope[projected.name] = QueryFilters.resultTerm(value);
+        }
+    }
+    return scope;
+};
+
+QueryEngine.prototype.checkGroupSemantics = function (groupVars, projectionVars) {
+    if (projectionVars[0].kind === "*") {
+        return false;
+    }
+    // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
+    const projection = {};
+    const names = QueryEngine.groupVariables(groupVars);
+    for (let i = 0; i < names.length; i++) {
+        projection[names[i]] = true;
+    }
+
+    for (let i = 0; i < projectionVars.length; i++) {
+        const projectionVar = projectionVars[i];
+        if (projectionVar.kind === "var") {
+            if (projection[projectionVar.value.value] == null) {
+                return false;
+            }
+        } else if (
+            projectionVar.kind === "aliased" &&
+            projectionVar.expression &&
+            projectionVar.expression.primaryexpression === "var"
+        ) {
+            if (projection[projectionVar.expression.value.value] == null) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+};
+
 /**
  * Here, all the constructions of the SPARQL algebra are handled
  */
@@ -1608,6 +1643,95 @@ QueryEngine.prototype.rangeQuery = function (quad, queryEnv, callback) {
             callback(null);
         }
     });
+};
+
+QueryEngine.prototype.runBinds = function (binds, bindings, dataset, env, callback) {
+    const that = this;
+    const originalBindings = bindings;
+    if (binds != null && binds.length > 0) {
+        that.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
+            // IRIs and literals to replace by their OID
+            const terms = [];
+            for (let i = 0; i < bindings.length; i++) {
+                for (let j = 0; j < binds.length; j++) {
+                    const bind = binds[j];
+                    const thisDenormBindings = denormBindings[i];
+                    const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
+                    // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
+                    // otherwise the following BINDs see it
+                    if (!QueryFilters.isEbvError(ebv)) {
+                        // null for an unbound variable (BIND(?unbound AS ?y))
+                        const term = QueryFilters.resultTerm(ebv);
+                        originalBindings[i][bind.as.value] = term;
+                        thisDenormBindings[bind.as.value] = term;
+                        if (term != null && term.token === "blank") {
+                            // a blank node of the store can only come from a variable of the solution: it takes
+                            // that OID (a new one from BNODE() has none)
+                            for (const v in originalBindings[i]) {
+                                const bound = thisDenormBindings[v];
+                                if (
+                                    typeof originalBindings[i][v] === "number" &&
+                                    bound != null &&
+                                    bound.token === "blank" &&
+                                    bound.value === term.value
+                                ) {
+                                    originalBindings[i][bind.as.value] = originalBindings[i][v];
+                                    break;
+                                }
+                            }
+                        } else if (term != null && (term.token === "uri" || term.token === "literal")) {
+                            terms.push({ solution: originalBindings[i], variable: bind.as.value, term: term });
+                        }
+                    }
+                }
+            }
+            // An IRI, literal or blank node of the store gets its OID, like a term matched by a triple pattern, so such a
+            // term object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and
+            // DISTINCT can then compare OIDs and term objects as they are.
+            // lexical form -> OID or -1, for values that repeat (e.g. a constant)
+            const oids = new Map();
+            Utils.eachSeries(
+                terms,
+                function (entry, k) {
+                    const key =
+                        entry.term.token === "uri"
+                            ? "u" + entry.term.value
+                            : "l" + Utils.lexicalFormLiteral(entry.term, env);
+                    const replace = function (oid) {
+                        if (oid != null && oid !== -1) {
+                            entry.solution[entry.variable] = oid;
+                        }
+                        k();
+                    };
+                    if (oids.has(key)) {
+                        replace(oids.get(key));
+                    } else {
+                        that.normalizeTerm(entry.term, env, false, function (oid) {
+                            oids.set(key, oid);
+                            replace(oid);
+                        });
+                    }
+                },
+                function () {
+                    callback(null, bindings);
+                },
+            );
+        });
+    } else {
+        callback(null, bindings);
+    }
+};
+
+QueryEngine.prototype.computeCosts = function (quads, env, callback) {
+    for (let i = 0; i < quads.length; i++) {
+        quads[i]["_cost"] = this.quadCost(quads[i], env);
+    }
+
+    callback(quads);
+};
+
+QueryEngine.prototype.quadCost = function (quad, env) {
+    return 1;
 };
 
 // Update queries
@@ -2322,130 +2446,6 @@ QueryEngine.prototype._executeClearGraph = function (destinyGraph, queryEnv, cal
             finish(new Error("wrong graph URI"));
         }
     }
-};
-
-QueryEngine.prototype.checkGroupSemantics = function (groupVars, projectionVars) {
-    if (projectionVars[0].kind === "*") {
-        return false;
-    }
-    // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
-    const projection = {};
-    const names = QueryEngine.groupVariables(groupVars);
-    for (let i = 0; i < names.length; i++) {
-        projection[names[i]] = true;
-    }
-
-    for (let i = 0; i < projectionVars.length; i++) {
-        const projectionVar = projectionVars[i];
-        if (projectionVar.kind === "var") {
-            if (projection[projectionVar.value.value] == null) {
-                return false;
-            }
-        } else if (
-            projectionVar.kind === "aliased" &&
-            projectionVar.expression &&
-            projectionVar.expression.primaryexpression === "var"
-        ) {
-            if (projection[projectionVar.expression.value.value] == null) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-};
-
-QueryEngine.prototype.runBinds = function (binds, bindings, dataset, env, callback) {
-    const that = this;
-    const originalBindings = bindings;
-    if (binds != null && binds.length > 0) {
-        that.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
-            // IRIs and literals to replace by their OID
-            const terms = [];
-            for (let i = 0; i < bindings.length; i++) {
-                for (let j = 0; j < binds.length; j++) {
-                    const bind = binds[j];
-                    const thisDenormBindings = denormBindings[i];
-                    const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
-                    // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
-                    // otherwise the following BINDs see it
-                    if (!QueryFilters.isEbvError(ebv)) {
-                        // null for an unbound variable (BIND(?unbound AS ?y))
-                        const term = QueryFilters.resultTerm(ebv);
-                        originalBindings[i][bind.as.value] = term;
-                        thisDenormBindings[bind.as.value] = term;
-                        if (term != null && term.token === "blank") {
-                            // a blank node of the store can only come from a variable of the solution: it takes
-                            // that OID (a new one from BNODE() has none)
-                            for (const v in originalBindings[i]) {
-                                const bound = thisDenormBindings[v];
-                                if (
-                                    typeof originalBindings[i][v] === "number" &&
-                                    bound != null &&
-                                    bound.token === "blank" &&
-                                    bound.value === term.value
-                                ) {
-                                    originalBindings[i][bind.as.value] = originalBindings[i][v];
-                                    break;
-                                }
-                            }
-                        } else if (term != null && (term.token === "uri" || term.token === "literal")) {
-                            terms.push({ solution: originalBindings[i], variable: bind.as.value, term: term });
-                        }
-                    }
-                }
-            }
-            // An IRI, literal or blank node of the store gets its OID, like a term matched by a triple pattern, so such a
-            // term object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and
-            // DISTINCT can then compare OIDs and term objects as they are.
-            // lexical form -> OID or -1, for values that repeat (e.g. a constant)
-            const oids = new Map();
-            Utils.eachSeries(
-                terms,
-                function (entry, k) {
-                    const key =
-                        entry.term.token === "uri"
-                            ? "u" + entry.term.value
-                            : "l" + Utils.lexicalFormLiteral(entry.term, env);
-                    const replace = function (oid) {
-                        if (oid != null && oid !== -1) {
-                            entry.solution[entry.variable] = oid;
-                        }
-                        k();
-                    };
-                    if (oids.has(key)) {
-                        replace(oids.get(key));
-                    } else {
-                        that.normalizeTerm(entry.term, env, false, function (oid) {
-                            oids.set(key, oid);
-                            replace(oid);
-                        });
-                    }
-                },
-                function () {
-                    callback(null, bindings);
-                },
-            );
-        });
-    } else {
-        callback(null, bindings);
-    }
-};
-
-QueryEngine.prototype.computeCosts = function (quads, env, callback) {
-    for (let i = 0; i < quads.length; i++) {
-        quads[i]["_cost"] = this.quadCost(quads[i], env);
-    }
-
-    callback(quads);
-};
-
-QueryEngine.prototype.quadCost = function (quad, env) {
-    return 1;
-};
-
-QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
-    this.defaultPrefixes[ns] = prefix;
 };
 
 module.exports = {
