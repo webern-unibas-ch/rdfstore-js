@@ -2558,6 +2558,7 @@ describe("QueryEngine", function () {
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
                 var engine = await createEngine();
+
                 await insertPresidents(engine);
 
                 await execute(engine, testCase.update);

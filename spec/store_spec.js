@@ -696,29 +696,29 @@ describe("Store", function () {
             await store.promises.close();
         });
 
-        // input: two subjects, as blank nodes or IRIs; loadArgs: the arguments after the data
+        // data: two subjects, as blank nodes or IRIs; loadArgs: the arguments after the data
         [
             {
                 name: "should load N3 into a named graph (Load3)",
-                input: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                data: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
                 loadArgs: ["ex:test"],
                 query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
             },
             {
                 name: "should load N3 into the graph given in the options (Load5)",
-                input: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                data: '_:a <http://test.com/p1> "test". _:a <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
                 loadArgs: [{ graph: "ex:test" }],
                 query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o } }",
             },
             {
                 name: "should resolve relative IRIs against the baseURI option (Load5b)",
-                input: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                data: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
                 loadArgs: [{ baseURI: "http://test.com/something" }],
                 query: "select ?s { ?s ?p ?o }",
             },
             {
                 name: "should load N3 with the baseURI and graph options (Load5c)",
-                input: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
+                data: '<#me> <http://test.com/p1> "test". <http://test.com/something#me> <http://test.com/p2> "test2". _:b <http://test.com/p1> "test" .',
                 loadArgs: [{ baseURI: "http://test.com/something", graph: "ex:test" }],
                 query: "select ?s { GRAPH <http://example.org/examples/test> { ?s ?p ?o }  }",
             },
@@ -728,7 +728,7 @@ describe("Store", function () {
 
                 store.setPrefix("ex", "http://example.org/examples/");
 
-                await store.promises.load("text/n3", testCase.input, ...testCase.loadArgs);
+                await store.promises.load("text/n3", testCase.data, ...testCase.loadArgs);
 
                 var results = await store.promises.execute(testCase.query);
                 var subjects = new Set(
@@ -925,85 +925,52 @@ describe("Store", function () {
     });
 
     describe("custom functions", function () {
-        it("should call a registered custom function in a FILTER (RegisterCustomFunction)", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
+        // functionName: the name the function is registered under; call: how the FILTER calls it
+        [
+            {
+                name: "should call a registered custom function in a FILTER (RegisterCustomFunction)",
+                functionName: "my_addition",
+                call: "custom:my_addition(?v1,?v2)",
+            },
+            {
+                name: "should call a custom function registered under a URI",
+                functionName: "http://test.com/my_addition",
+                call: "<http://test.com/my_addition>(?v1,?v2)",
+            },
+            {
+                name: "should call a custom function registered under a CURIE",
+                functionName: "http://test.com/my_addition2",
+                call: "test:my_addition2(?v1,?v2)",
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await store.promises.load(
-                "text/n3",
-                "@prefix test: <http://test.com/> .\
-                 test:A test:prop 5.\
-                 test:B test:prop 4.\
-                 test:C test:prop 1.\
-                 test:D test:prop 3.",
-            );
+                await store.promises.load(
+                    "text/n3",
+                    "@prefix test: <http://test.com/> .\
+                     test:A test:prop 5.\
+                     test:B test:prop 4.\
+                     test:C test:prop 1.\
+                     test:D test:prop 3.",
+                );
 
-            store.registerCustomFunction("my_addition", function (engine, args) {
-                var v1 = engine.effectiveTypeValue(args[0]);
-                var v2 = engine.effectiveTypeValue(args[1]);
-                return engine.ebvBoolean(v1 + v2 < 5);
+                store.registerCustomFunction(testCase.functionName, function (engine, args) {
+                    var v1 = engine.effectiveTypeValue(args[0]);
+                    var v2 = engine.effectiveTypeValue(args[1]);
+                    return engine.ebvBoolean(v1 + v2 < 5);
+                });
+                var results = await store.promises.execute(
+                    "PREFIX test: <http://test.com/> SELECT * { ?x test:prop ?v1 . ?y test:prop ?v2 . filter(" +
+                        testCase.call +
+                        ") }",
+                );
+                expect(results.length).toBe(3);
+
+                for (var i = 0; i < results.length; i++) {
+                    expect(parseInt(results[i].v1.value) + parseInt(results[i].v2.value)).toBeLessThan(5);
+                }
             });
-            var results = await store.promises.execute(
-                "PREFIX test: <http://test.com/> SELECT * { ?x test:prop ?v1 . ?y test:prop ?v2 . filter(custom:my_addition(?v1,?v2)) }",
-            );
-            expect(results.length).toBe(3);
-
-            for (var i = 0; i < results.length; i++) {
-                expect(parseInt(results[i].v1.value) + parseInt(results[i].v2.value)).toBeLessThan(5);
-            }
-        });
-
-        it("should call a custom function registered under a URI", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.load(
-                "text/n3",
-                "@prefix test: <http://test.com/> .\
-                 test:A test:prop 5.\
-                 test:B test:prop 4.\
-                 test:C test:prop 1.\
-                 test:D test:prop 3.",
-            );
-
-            store.registerCustomFunction("http://test.com/my_addition", function (engine, args) {
-                var v1 = engine.effectiveTypeValue(args[0]);
-                var v2 = engine.effectiveTypeValue(args[1]);
-                return engine.ebvBoolean(v1 + v2 < 5);
-            });
-            var results = await store.promises.execute(
-                "PREFIX test: <http://test.com/> SELECT * { ?x test:prop ?v1 . ?y test:prop ?v2 . filter(<http://test.com/my_addition>(?v1,?v2)) }",
-            );
-            expect(results.length).toBe(3);
-
-            for (var i = 0; i < results.length; i++) {
-                expect(parseInt(results[i].v1.value) + parseInt(results[i].v2.value)).toBeLessThan(5);
-            }
-        });
-
-        it("should call a custom function registered under a CURIE", async function () {
-            var store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.load(
-                "text/n3",
-                "@prefix test: <http://test.com/> .\
-                 test:A test:prop 5.\
-                 test:B test:prop 4.\
-                 test:C test:prop 1.\
-                 test:D test:prop 3.",
-            );
-
-            store.registerCustomFunction("http://test.com/my_addition2", function (engine, args) {
-                var v1 = engine.effectiveTypeValue(args[0]);
-                var v2 = engine.effectiveTypeValue(args[1]);
-                return engine.ebvBoolean(v1 + v2 < 5);
-            });
-            var results = await store.promises.execute(
-                "PREFIX test: <http://test.com/> SELECT * { ?x test:prop ?v1 . ?y test:prop ?v2 . filter(test:my_addition2(?v1,?v2)) }",
-            );
-            expect(results.length).toBe(3);
-
-            for (var i = 0; i < results.length; i++) {
-                expect(parseInt(results[i].v1.value) + parseInt(results[i].v2.value)).toBeLessThan(5);
-            }
         });
 
         it("should call a custom function inside an aggregate", async function () {
