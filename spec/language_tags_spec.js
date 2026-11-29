@@ -1,9 +1,9 @@
-var Store = require("../src/store");
-var Lexicon = require("../src/lexicon").Lexicon;
+let Store = require("../src/store");
+let Lexicon = require("../src/lexicon").Lexicon;
 
 describe("Language tags", function () {
-    var withStore = async function (turtle) {
-        var store = await Store.promises.create();
+    let withStore = async function (turtle) {
+        let store = await Store.promises.create();
         if (turtle != null) {
             await store.promises.load("text/turtle", turtle);
         }
@@ -11,10 +11,10 @@ describe("Language tags", function () {
     };
 
     it("should parse stored literals whose tag has digits or several subtags", async function () {
-        var lexicon = await new Promise(function (resolve) {
+        let lexicon = await new Promise(function (resolve) {
             new Lexicon(resolve);
         });
-        var parsed = lexicon.parseLiteral('"y"@es-419');
+        let parsed = lexicon.parseLiteral('"y"@es-419');
         expect(parsed.value).toBe("y");
         expect(parsed.lang).toBe("es-419");
 
@@ -31,9 +31,9 @@ describe("Language tags", function () {
     });
 
     it("should return loaded literals with a tag that has digits", async function () {
-        var store = await withStore('<http://b> <http://p> "y"@es-419 .');
+        let store = await withStore('<http://b> <http://p> "y"@es-419 .');
 
-        var results = await store.promises.execute("SELECT ?o (LANG(?o) AS ?l) { ?s <http://p> ?o }");
+        let results = await store.promises.execute("SELECT ?o (LANG(?o) AS ?l) { ?s <http://p> ?o }");
         expect(results.length).toBe(1);
         expect(results[0].o.value).toBe("y");
         expect(results[0].o.lang).toBe("es-419");
@@ -41,9 +41,9 @@ describe("Language tags", function () {
     });
 
     it("should keep every subtag of a tag in a query", async function () {
-        var store = await withStore('<http://b> <http://p> "y"@sr-Latn-RS .');
+        let store = await withStore('<http://b> <http://p> "y"@sr-Latn-RS .');
 
-        var results = await store.promises.execute('SELECT ?s { ?s <http://p> "y"@sr-Latn-RS }');
+        let results = await store.promises.execute('SELECT ?s { ?s <http://p> "y"@sr-Latn-RS }');
         expect(results.length).toBe(1);
 
         results = await store.promises.execute('SELECT ?s { ?s <http://p> ?o FILTER(?o = "y"@SR-latn-rs) }');
@@ -54,12 +54,12 @@ describe("Language tags", function () {
     });
 
     it("should match the range or the range followed by '-' with LANGMATCHES", async function () {
-        var store = await withStore(
+        let store = await withStore(
             '<http://a> <http://p> "a"@en . <http://b> <http://p> "b"@en-GB . ' +
                 '<http://c> <http://p> "c"@eng . <http://d> <http://p> "d" .',
         );
 
-        var results = await store.promises.execute(
+        let results = await store.promises.execute(
             'SELECT ?s { ?s <http://p> ?o FILTER(LANGMATCHES(LANG(?o), "EN")) } ORDER BY ?s',
         );
         expect(
@@ -79,7 +79,7 @@ describe("Language tags", function () {
     });
 
     it("should store a tag from a custom parser in lower case", async function () {
-        var store = await withStore(null);
+        let store = await withStore(null);
 
         store.registerParser("x-test/lang", {
             parse: function (data, graph, options, callback) {
@@ -95,7 +95,7 @@ describe("Language tags", function () {
         });
         await store.promises.load("x-test/lang", "data");
 
-        var results = await store.promises.execute(
+        let results = await store.promises.execute(
             'SELECT ?s (LANG(?o) AS ?l) { ?s <http://p> ?o . ?s <http://p> "x"@en-gb }',
         );
         expect(results.length).toBe(1);
@@ -103,11 +103,11 @@ describe("Language tags", function () {
     });
 
     it("should keep tag and datatype of token-form literals from a custom parser", async function () {
-        var store = await withStore(null);
+        let store = await withStore(null);
 
         store.registerParser("x-test/token", {
             parse: function (data, graph, options, callback) {
-                var quad = function (s, o) {
+                let quad = function (s, o) {
                     return {
                         subject: { token: "uri", value: s },
                         predicate: { token: "uri", value: "http://p" },
@@ -128,7 +128,7 @@ describe("Language tags", function () {
         });
         await store.promises.load("x-test/token", "data");
 
-        var results = await store.promises.execute("SELECT ?s ?o { ?s <http://p> ?o } ORDER BY ?s");
+        let results = await store.promises.execute("SELECT ?s ?o { ?s <http://p> ?o } ORDER BY ?s");
         expect(
             results.map(function (r) {
                 return [r.s.value, r.o.value, r.o.lang, r.o.type];
@@ -141,9 +141,9 @@ describe("Language tags", function () {
     });
 
     it("should find a loaded xsd:hexBinary value in any case", async function () {
-        var store = await withStore('<http://b> <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> .');
+        let store = await withStore('<http://b> <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> .');
 
-        var results = await store.promises.execute(
+        let results = await store.promises.execute(
             'SELECT ?s { ?s <http://h> "0a"^^<http://www.w3.org/2001/XMLSchema#hexBinary> }',
         );
         expect(results.length).toBe(1);

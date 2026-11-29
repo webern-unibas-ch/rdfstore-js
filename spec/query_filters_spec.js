@@ -1,77 +1,77 @@
-var QueryFilters = require("../src/query_filters").QueryFilters;
+let QueryFilters = require("../src/query_filters").QueryFilters;
 
 describe("QueryFilters", function () {
     it("should run the equality function", function () {
-        var op1 = createLiteral("123");
-        var op2 = createLiteral("1234");
-        var result = QueryFilters.runEqualityFunction(op1, op2, {}, null, null, null);
+        let op1 = createLiteral("123");
+        let op2 = createLiteral("1234");
+        let result = QueryFilters.runEqualityFunction(op1, op2, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
     it("should run the lt function", function () {
-        var op1 = createLiteral("1");
-        var op2 = createLiteral("2");
-        var result = QueryFilters.runLtFunction(op1, op2, {});
+        let op1 = createLiteral("1");
+        let op2 = createLiteral("2");
+        let result = QueryFilters.runLtFunction(op1, op2, {});
         expect(result.value).toEqual(true);
     });
 
     it("should run a relational filter (runRelationalFilter)", function () {
-        var op1 = createLiteral("1");
-        var op2 = createLiteral("2");
-        var result = QueryFilters.runRelationalFilter({ operator: ">" }, op1, op2, {}, null, null, null);
+        let op1 = createLiteral("1");
+        let op2 = createLiteral("2");
+        let result = QueryFilters.runRelationalFilter({ operator: ">" }, op1, op2, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
     it("should run a relational filter (runFilter)", function () {
-        var op1 = createLiteralExpression("1");
-        var op2 = createLiteralExpression("2");
-        var expr = { expressionType: "relationalexpression", op1: op1, operator: ">", op2: op2 };
-        var result = QueryFilters.runFilter(expr, {}, null, null, null);
+        let op1 = createLiteralExpression("1");
+        let op2 = createLiteralExpression("2");
+        let expr = { expressionType: "relationalexpression", op1: op1, operator: ">", op2: op2 };
+        let result = QueryFilters.runFilter(expr, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
     it("should run the or function", function () {
-        var expr = {
+        let expr = {
             expressionType: "conditionalor",
             operands: [createLiteralExpression(false), createLiteralExpression(true)],
         };
-        var result = QueryFilters.runFilter(expr, {}, null, null, null);
+        let result = QueryFilters.runFilter(expr, {}, null, null, null);
         expect(result.value).toEqual(true);
     });
 
     it("should run the and function", function () {
-        var expr = {
+        let expr = {
             expressionType: "conditionaland",
             operands: [createLiteralExpression(true), createLiteralExpression(false)],
         };
-        var result = QueryFilters.runFilter(expr, {}, null, null, null);
+        let result = QueryFilters.runFilter(expr, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
     it("should run addition", function () {
-        var expr = {
+        let expr = {
             expressionType: "additiveexpression",
             summand: createIntegerExpression(1),
             summands: [{ operator: "+", expression: createIntegerExpression(4) }],
         };
-        var result = QueryFilters.runFilter(expr, {}, null, null, null);
+        let result = QueryFilters.runFilter(expr, {}, null, null, null);
         expect(result.value).toEqual(5);
     });
 
     it("should run multiplication", function () {
-        var expr = {
+        let expr = {
             expressionType: "multiplicativeexpression",
             factor: createIntegerExpression(2),
             factors: [{ operator: "*", expression: createIntegerExpression(3) }],
         };
-        var result = QueryFilters.runFilter(expr, {}, null, null, null);
+        let result = QueryFilters.runFilter(expr, {}, null, null, null);
         expect(result.value).toEqual(6);
     });
 
     it("should report a type error in arithmetic as an error", function () {
-        var string = createLiteralExpression("a", null);
-        var arithmetic = function (type, first, operator, second) {
-            var expr = { expressionType: type };
+        let string = createLiteralExpression("a", null);
+        let arithmetic = function (type, first, operator, second) {
+            let expr = { expressionType: type };
             if (type === "additiveexpression") {
                 expr.summand = first;
                 expr.summands = [{ operator: operator, expression: second }];
@@ -107,7 +107,7 @@ describe("QueryFilters", function () {
     });
 
     it("should report the negation of an error as an error", function () {
-        var expr = {
+        let expr = {
             expressionType: "unaryexpression",
             unaryexpression: "!",
             expression: {
@@ -120,7 +120,7 @@ describe("QueryFilters", function () {
     });
 
     it("should divide as op:numeric-divide", function () {
-        var divide = function (a, b) {
+        let divide = function (a, b) {
             return QueryFilters.runFilter(
                 {
                     expressionType: "multiplicativeexpression",
@@ -133,10 +133,10 @@ describe("QueryFilters", function () {
                 null,
             );
         };
-        var xsd = "http://www.w3.org/2001/XMLSchema#";
+        let xsd = "http://www.w3.org/2001/XMLSchema#";
 
         // integer / integer is a decimal
-        var half = divide(createIntegerExpression("1"), createIntegerExpression("2"));
+        let half = divide(createIntegerExpression("1"), createIntegerExpression("2"));
         expect(half.type).toBe(xsd + "decimal");
         expect(half.value).toBe(0.5);
         expect(divide(createIntegerExpression("4"), createIntegerExpression("2")).type).toBe(xsd + "decimal");
@@ -151,14 +151,14 @@ describe("QueryFilters", function () {
     });
 
     it("should compare only comparable values", function () {
-        var xsd = "http://www.w3.org/2001/XMLSchema#";
-        var one = createLiteral("1", xsd + "integer");
-        var english = { token: "literal", value: "x", lang: "en" };
-        var iri = { token: "uri", value: "http://example/iri" };
-        var custom = createLiteral("z", "http://example/c");
-        var date = createLiteral("2020-01-01", xsd + "date");
-        var dateTime = createLiteral("2020-01-01T00:00:00Z", xsd + "dateTime");
-        var relational = function (operator, a, b) {
+        let xsd = "http://www.w3.org/2001/XMLSchema#";
+        let one = createLiteral("1", xsd + "integer");
+        let english = { token: "literal", value: "x", lang: "en" };
+        let iri = { token: "uri", value: "http://example/iri" };
+        let custom = createLiteral("z", "http://example/c");
+        let date = createLiteral("2020-01-01", xsd + "date");
+        let dateTime = createLiteral("2020-01-01T00:00:00Z", xsd + "dateTime");
+        let relational = function (operator, a, b) {
             return QueryFilters.runRelationalFilter({ operator: operator }, a, b, {}, null, null, null);
         };
 
@@ -177,7 +177,7 @@ describe("QueryFilters", function () {
         expect(QueryFilters.isEbvError(relational("=", custom, createLiteral("z", "http://example/d")))).toBe(true);
         expect(relational("=", custom, createLiteral("z", "http://example/c")).value).toBe(true);
         // NaN equals nothing; an invalid lexical form is no known value and can't be compared; neither can an unbound value
-        var nan = createLiteral("NaN", xsd + "double");
+        let nan = createLiteral("NaN", xsd + "double");
         expect(relational("=", nan, nan).value).toBe(false);
         expect(relational("<", nan, one).value).toBe(false);
         expect(
@@ -195,7 +195,7 @@ describe("QueryFilters", function () {
     });
 
     it("should run regex filters", function () {
-        var text = {
+        let text = {
             expressionType: "atomic",
             primaryexpression: "var",
             value: {
@@ -203,14 +203,14 @@ describe("QueryFilters", function () {
                 value: "variable",
             },
         };
-        var pattern = {
+        let pattern = {
             expressionType: "atomic",
             value: {
                 token: "literal",
                 value: "^12",
             },
         };
-        var result = QueryFilters.runRegex(
+        let result = QueryFilters.runRegex(
             text,
             pattern,
             null,
@@ -223,7 +223,7 @@ describe("QueryFilters", function () {
     });
 
     it("should run another relational expression", function () {
-        var expr = {
+        let expr = {
             token: "expression",
             expressionType: "relationalexpression",
             operator: "<",
@@ -240,7 +240,7 @@ describe("QueryFilters", function () {
                 value: { token: "literal", lang: null, type: "http://www.w3.org/2001/XMLSchema#integer", value: "20" },
             },
         };
-        var result = QueryFilters.runFilter(
+        let result = QueryFilters.runFilter(
             expr,
             { price: { token: "literal", type: "http://www.w3.org/2001/XMLSchema#integer", value: "21" } },
             null,

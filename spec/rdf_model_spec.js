@@ -1,11 +1,11 @@
-var RDFModel = require("../src/rdf_model");
-var { createEngine, execute } = require("./helpers/engine");
+let RDFModel = require("../src/rdf_model");
+let { createEngine, execute } = require("./helpers/engine");
 
 describe("RDFModel", function () {
     it("should filter graphs", async function () {
-        var engine = await createEngine();
+        let engine = await createEngine();
 
-        var query =
+        let query =
             'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
                          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
                          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\
@@ -27,7 +27,7 @@ describe("RDFModel", function () {
                          }';
         await execute(engine, query);
 
-        var graph = await execute(
+        let graph = await execute(
             engine,
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\
                                 PREFIX  foaf:       <http://xmlns.com/foaf/0.1/>\
@@ -38,22 +38,22 @@ describe("RDFModel", function () {
         );
         expect(graph.length).toBe(9);
 
-        var rdf = RDFModel.rdf;
+        let rdf = RDFModel.rdf;
 
-        var results = graph.filter(rdf.filters.describes("http://example.org/people/alice"));
+        let results = graph.filter(rdf.filters.describes("http://example.org/people/alice"));
 
-        var resultsCount = results.toArray().length;
+        let resultsCount = results.toArray().length;
 
-        var resultsSubject = results.filter(rdf.filters.s("http://example.org/people/alice"));
-        var resultsObject = results.filter(rdf.filters.o("http://example.org/people/alice"));
+        let resultsSubject = results.filter(rdf.filters.s("http://example.org/people/alice"));
+        let resultsObject = results.filter(rdf.filters.o("http://example.org/people/alice"));
 
         expect(resultsObject.toArray().length).toBe(1);
         expect(resultsObject.toArray().length + resultsSubject.toArray().length).toBe(resultsCount);
 
         // filter the graph to find all subjects with an "rdf:type" of "foaf:Person"
-        var filter = rdf.filters.type(rdf.resolve("foaf:Person"));
+        let filter = rdf.filters.type(rdf.resolve("foaf:Person"));
         results = graph.filter(filter);
-        var people = [];
+        let people = [];
         results.forEach(function (t) {
             // iterate over the results, creating a filtered graph for each subject found
             // and pass that graph to a display function
@@ -64,11 +64,11 @@ describe("RDFModel", function () {
     });
 
     it("should add actions to a graph", function () {
-        var rdf = RDFModel.rdf;
-        var graph = rdf.createGraph();
+        let rdf = RDFModel.rdf;
+        let graph = rdf.createGraph();
         graph.addAction(
             rdf.createAction(rdf.filters.p(rdf.resolve("foaf:name")), function (triple) {
-                var name = triple.object.valueOf();
+                let name = triple.object.valueOf();
                 name = name.slice(0, 1).toUpperCase() + name.slice(1, name.length);
                 triple.object = rdf.createNamedNode(name);
                 return triple;
@@ -93,7 +93,7 @@ describe("RDFModel", function () {
         );
 
         expect(graph.length).toBe(2);
-        var triples = graph.match(null, rdf.createNamedNode(rdf.resolve("foaf:name")), null).toArray();
+        let triples = graph.match(null, rdf.createNamedNode(rdf.resolve("foaf:name")), null).toArray();
         expect(triples.length).toBe(1);
         expect(triples[0].object.valueOf()).toBe("Alice");
 
@@ -104,8 +104,8 @@ describe("RDFModel", function () {
     });
 
     it("should serialize a graph to N-Triples", function () {
-        var rdf = RDFModel.rdf;
-        var graph = new rdf.createGraph();
+        let rdf = RDFModel.rdf;
+        let graph = new rdf.createGraph();
 
         rdf.setPrefix("earl", "http://www.w3.org/ns/earl#");
         rdf.setDefaultPrefix("http://www.w3.org/ns/earl#");
@@ -135,7 +135,7 @@ describe("RDFModel", function () {
             ),
         );
 
-        var parts = graph.toNT().split("\r\n");
+        let parts = graph.toNT().split("\r\n");
 
         expect(parts[0]).toBe("_:0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://test.com/MyClass> . ");
         expect(parts[1]).toBe(
@@ -146,13 +146,13 @@ describe("RDFModel", function () {
     });
 
     it("should serialize a literal", function () {
-        var rdf = RDFModel.rdf;
-        var literal = rdf.createLiteral("alice", null, "http://www.w3.org/2001/XMLSchema#string");
+        let rdf = RDFModel.rdf;
+        let literal = rdf.createLiteral("alice", null, "http://www.w3.org/2001/XMLSchema#string");
         expect(literal.toString()).toBe('"alice"^^<http://www.w3.org/2001/XMLSchema#string>');
     });
 
     it("should resolve URIs with the default namespace", function () {
-        var rdf = RDFModel.rdf;
+        let rdf = RDFModel.rdf;
         rdf.prefixes.defaultNs = undefined;
         expect(rdf.prefixes.defaultNs).toBe(undefined);
         expect(rdf.prefixes.resolve(":test")).toBe(null);
@@ -163,7 +163,7 @@ describe("RDFModel", function () {
     });
 
     it("should serialize a named node", function () {
-        var node = RDFModel.rdf.createNamedNode("http://www.w3.org/People/Berners-Lee/card#i");
+        let node = RDFModel.rdf.createNamedNode("http://www.w3.org/People/Berners-Lee/card#i");
         expect(node.toString()).toBe("http://www.w3.org/People/Berners-Lee/card#i");
     });
 });

@@ -1,12 +1,12 @@
-var fs = require("fs");
-var path = require("path");
-var QueryEngine = require("../src/query_engine").QueryEngine;
+let fs = require("fs");
+let path = require("path");
+let QueryEngine = require("../src/query_engine").QueryEngine;
 
 // query_engine.js copies the mixin modules onto its prototype with Object.assign, which silently
 // overwrites a name defined twice; query_engine_aggregates.js holds plain functions, not methods
 describe("QueryEngine modules", function () {
-    var srcDir = path.join(__dirname, "../src");
-    var mixins = fs
+    let srcDir = path.join(__dirname, "../src");
+    let mixins = fs
         .readdirSync(srcDir)
         .filter(function (file) {
             return /^query_engine_\w+\.js$/.test(file) && file !== "query_engine_aggregates.js";
@@ -16,8 +16,8 @@ describe("QueryEngine modules", function () {
         });
 
     it("should define each method name in one module only", function () {
-        var owners = {};
-        var duplicates = [];
+        let owners = {};
+        let duplicates = [];
         mixins.forEach(function (mixin) {
             Object.keys(mixin.methods).forEach(function (name) {
                 if (owners[name]) {
@@ -32,7 +32,7 @@ describe("QueryEngine modules", function () {
     });
 
     it("should put every module method on the prototype unchanged", function () {
-        var missing = [];
+        let missing = [];
         mixins.forEach(function (mixin) {
             Object.keys(mixin.methods).forEach(function (name) {
                 if (QueryEngine.prototype[name] !== mixin.methods[name]) {

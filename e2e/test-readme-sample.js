@@ -1,9 +1,9 @@
 // Test based on the README.md sample
 // Tests LOAD remote data, prefixes, node filtering, and SPARQL queries with named graphs
-var rdfstore = require("../src/store");
-var http = require("http");
+let rdfstore = require("../src/store");
+let http = require("http");
 
-var turtleData =
+let turtleData =
     "<http://dbpedia.org/resource/Tim_Berners-Lee> " +
     "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type> " +
     "<http://xmlns.com/foaf/0.1/Person> .";
@@ -56,7 +56,7 @@ server.listen(0, "127.0.0.1", function () {
                         console.log(`✅ Retrieved node graph with ${graph.toArray().length} triple(s)`);
 
                         // Filter for Person type as in README
-                        var peopleGraph = graph.filter(store.rdf.filters.type(store.rdf.resolve("foaf:Person")));
+                        let peopleGraph = graph.filter(store.rdf.filters.type(store.rdf.resolve("foaf:Person")));
                         console.log(`✅ Filtered to ${peopleGraph.toArray().length} Person type triple(s)`);
 
                         // Execute SPARQL query as in README
@@ -75,9 +75,9 @@ server.listen(0, "127.0.0.1", function () {
 
                                 // Perform the comparison from README
                                 if (peopleGraph.toArray().length > 0 && results.length > 0) {
-                                    var graphSubject = peopleGraph.toArray()[0].subject.valueOf();
-                                    var querySubject = results[0].s.value;
-                                    var comparison = graphSubject === querySubject;
+                                    let graphSubject = peopleGraph.toArray()[0].subject.valueOf();
+                                    let querySubject = results[0].s.value;
+                                    let comparison = graphSubject === querySubject;
 
                                     console.log(`🔍 README comparison: ${comparison ? "✅ PASSED" : "❌ FAILED"}`);
 

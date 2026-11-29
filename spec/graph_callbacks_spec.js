@@ -1,17 +1,17 @@
-var Store = require("../src/store");
+let Store = require("../src/store");
 
 // Unsubscribing from the events API removes exactly the listener passed in. Listeners are told
 // apart by identity: closures with the same source text (from a factory, or the store's own
 // adapters and node observers) must not collide.
 
-var withStore = function (cb) {
+let withStore = function (cb) {
     new Store.Store(function (err, store) {
         expect(err).toBe(null);
         cb(store);
     });
 };
 
-var insertAB = function (store, cb) {
+let insertAB = function (store, cb) {
     store.execute(
         "INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }",
         function (err) {
@@ -25,10 +25,10 @@ describe("Events API", function () {
     describe("unsubscribing", function () {
         it("should keep notifying the other queries after stopObservingQuery", function (done) {
             withStore(function (store) {
-                var queryA = "SELECT ?o { <http://a> <http://p> ?o }";
-                var queryB = "SELECT ?o { <http://b> <http://p> ?o }";
-                var resultsA = [];
-                var resultsB = [];
+                let queryA = "SELECT ?o { <http://a> <http://p> ?o }";
+                let queryB = "SELECT ?o { <http://b> <http://p> ?o }";
+                let resultsA = [];
+                let resultsB = [];
                 store.startObservingQuery(
                     queryA,
                     function (results) {
@@ -60,11 +60,11 @@ describe("Events API", function () {
 
         it("should keep notifying the other nodes after stopObservingNode", function (done) {
             withStore(function (store) {
-                var nodesA = [];
-                var nodesB = [];
-                var started = false;
+                let nodesA = [];
+                let nodesB = [];
+                let started = false;
                 // each observer is first called with the current node, once it is registered
-                var listenerA = function (node) {
+                let listenerA = function (node) {
                     nodesA.push(node);
                     if (!started) {
                         started = true;
@@ -90,15 +90,15 @@ describe("Events API", function () {
 
         it("should remove only the given listener when listeners share their source text", function (done) {
             withStore(function (store) {
-                var makeListener = function (log) {
+                let makeListener = function (log) {
                     return function (event, triples) {
                         log.push(event);
                     };
                 };
-                var eventsA = [];
-                var eventsB = [];
-                var listenerA = makeListener(eventsA);
-                var listenerB = makeListener(eventsB);
+                let eventsA = [];
+                let eventsB = [];
+                let listenerA = makeListener(eventsA);
+                let listenerB = makeListener(eventsB);
                 store.subscribe("http://a", null, null, null, listenerA, function () {
                     store.subscribe("http://b", null, null, null, listenerB, function () {
                         store.unsubscribe(listenerA);
@@ -115,8 +115,8 @@ describe("Events API", function () {
         describe("a listener registered more than once", function () {
             it("should be removed from every pattern by unsubscribe", function (done) {
                 withStore(function (store) {
-                    var events = [];
-                    var listener = function (event) {
+                    let events = [];
+                    let listener = function (event) {
                         events.push(event);
                     };
                     store.subscribe("http://a", null, null, null, listener, function () {
@@ -133,8 +133,8 @@ describe("Events API", function () {
 
             it("should be removed from every node by stopObservingNode", function (done) {
                 withStore(function (store) {
-                    var calls = 0;
-                    var listener = function () {
+                    let calls = 0;
+                    let listener = function () {
                         calls++;
                         if (calls === 1) {
                             store.startObservingNode("http://b", listener);
@@ -152,8 +152,8 @@ describe("Events API", function () {
 
             it("should be removed by stopObservingQuery, with every callback of the query", function (done) {
                 withStore(function (store) {
-                    var query = "SELECT ?o { <http://a> <http://p> ?o }";
-                    var calls = [];
+                    let query = "SELECT ?o { <http://a> <http://p> ?o }";
+                    let calls = [];
                     store.startObservingQuery(
                         query,
                         function () {
@@ -184,7 +184,7 @@ describe("Events API", function () {
     describe("deleted events", function () {
         it("should report only quads the store had", function (done) {
             withStore(function (store) {
-                var events = [];
+                let events = [];
                 insertAB(store, function () {
                     store.subscribe(
                         "http://a",
@@ -217,13 +217,13 @@ describe("Events API", function () {
         it("should call the ready callback after the initial result", function (done) {
             withStore(function (store) {
                 // more solutions than the iteration helpers handle without yielding
-                var triples = [];
-                for (var i = 0; i < 300; i++) {
+                let triples = [];
+                for (let i = 0; i < 300; i++) {
                     triples.push("<http://a> <http://p> <http://o" + i + "> .");
                 }
                 store.execute("INSERT DATA { " + triples.join(" ") + " }", function (err) {
                     expect(err).toBe(null);
-                    var calls = [];
+                    let calls = [];
                     store.startObservingQuery(
                         "SELECT ?o { <http://a> <http://p> ?o }",
                         function (results) {
@@ -239,10 +239,10 @@ describe("Events API", function () {
         });
 
         it("should call the ready callback when the listener throws on the initial result", async function () {
-            var store = await new Promise(withStore);
+            let store = await new Promise(withStore);
             await jasmine.spyOnGlobalErrorsAsync(async function (globalErrorSpy) {
-                var sentinel = new Error("thrown by the listener");
-                var ready = 0;
+                let sentinel = new Error("thrown by the listener");
+                let ready = 0;
                 try {
                     store.startObservingQuery(
                         "SELECT ?o { <http://a> <http://p> ?o }",
@@ -266,7 +266,7 @@ describe("Events API", function () {
         it("should pass the error of the initial query to the ready callback", function (done) {
             withStore(function (store) {
                 insertAB(store, function () {
-                    var calls = 0;
+                    let calls = 0;
                     store.startObservingQuery(
                         "SELECT ?o { ?s ?p ?o FILTER(COALESCE(?o)) }",
                         function () {
@@ -295,8 +295,8 @@ describe("Events API", function () {
 
         it("should notify a query with PREFIX and BASE declarations", function (done) {
             withStore(function (store) {
-                var query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
-                var calls = [];
+                let query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
+                let calls = [];
                 store.startObservingQuery(query, function (results) {
                     calls.push(
                         results.map(function (solution) {
