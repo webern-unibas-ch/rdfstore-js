@@ -1,5 +1,5 @@
 const rdfstore = require("../src/store");
-const { lexiconTermCount } = require("./helpers/lexicon_helper");
+const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
 
 // The lexicon counts how many quads (and subscriptions) use each URI and literal, and removes a term
 // once nothing uses it anymore. Its B-trees have order 2, so after a few inserts most terms sit in inner nodes.
@@ -10,12 +10,6 @@ const newStore = function (options) {
 
 const termCount = function (store) {
     return lexiconTermCount(store.engine.lexicon);
-};
-
-const registeredGraphs = function (store) {
-    return new Promise(function (resolve) {
-        store.engine.lexicon.registeredGraphs(true, resolve);
-    });
 };
 
 const triples = function (n) {
@@ -117,12 +111,12 @@ describe("Lexicon references", function () {
             const store = await newStore();
             await store.promises.execute("INSERT DATA { " + graphData(10) + " }");
             await store.promises.execute("INSERT DATA { " + graphData(10, "http://o2") + " }");
-            const graphs = await registeredGraphs(store);
+            const graphs = await registeredGraphs(store.engine.lexicon);
             expect(graphs.length).toBe(10);
             await store.promises.execute("DELETE DATA { " + graphData(10) + " }");
-            expect((await registeredGraphs(store)).length).toBe(10);
+            expect((await registeredGraphs(store.engine.lexicon)).length).toBe(10);
             await store.promises.execute("DELETE DATA { " + graphData(10, "http://o2") + " }");
-            expect(await registeredGraphs(store)).toEqual([]);
+            expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
             expect(await termCount(store)).toBe(0);
         });
 
@@ -132,7 +126,7 @@ describe("Lexicon references", function () {
                 "INSERT DATA { <http://g> <http://p> <http://o> . GRAPH <http://g> { <http://s> <http://p> <http://o> } }",
             );
             await store.promises.execute("DELETE DATA { GRAPH <http://g> { <http://s> <http://p> <http://o> } }");
-            expect(await registeredGraphs(store)).toEqual(["http://g"]);
+            expect(await registeredGraphs(store.engine.lexicon)).toEqual(["http://g"]);
         });
 
         it("should not register the graph of a DELETE DATA that removes nothing", async function () {
@@ -140,7 +134,7 @@ describe("Lexicon references", function () {
             await store.promises.execute("INSERT DATA { <http://x> <http://p> <http://o> }");
             await store.promises.execute("DELETE DATA { GRAPH <http://x> { <http://s> <http://p> <http://o> } }");
             await store.promises.execute("DELETE DATA { GRAPH <http://y> { <http://s> <http://p> <http://o> } }");
-            expect(await registeredGraphs(store)).toEqual([]);
+            expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
         });
 
         ["CLEAR NAMED", "CLEAR ALL", "DROP ALL"].forEach(function (update) {
@@ -148,7 +142,7 @@ describe("Lexicon references", function () {
                 const store = await newStore();
                 await store.promises.execute("INSERT DATA { " + graphData(5) + " }");
                 await store.promises.execute(update);
-                expect(await registeredGraphs(store)).toEqual([]);
+                expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
                 expect(await termCount(store)).toBe(0);
             });
         });

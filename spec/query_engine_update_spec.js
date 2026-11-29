@@ -1,5 +1,5 @@
 const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
-const { lexiconTermCount } = require("./helpers/lexicon_helper");
+const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
 
 describe("QueryEngine update", function () {
     // the title of book3 alone, or with its page count; book4 likewise
@@ -7,13 +7,6 @@ describe("QueryEngine update", function () {
     const book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
     const book4WithPages =
         "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
-
-    // resolves with the registered graphs of the lexicon
-    const registeredGraphs = function (lexicon) {
-        return new Promise(function (resolve) {
-            lexicon.registeredGraphs(true, resolve);
-        });
-    };
 
     it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async function () {
         const engine = await createEngine();

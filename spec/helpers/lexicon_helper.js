@@ -13,6 +13,15 @@ async function lexiconTermCount(lexicon) {
 }
 
 /**
+ * Resolves with the graphs registered in the lexicon.
+ */
+function registeredGraphs(lexicon) {
+    return new Promise(function (resolve) {
+        lexicon.registeredGraphs(true, resolve);
+    });
+}
+
+/**
  * Resolves with the nodes of a B-tree ({ key, data }) in key order.
  */
 function walkTree(tree) {
@@ -29,4 +38,4 @@ function walkTree(tree) {
     });
 }
 
-module.exports = { lexiconTermCount, walkTree };
+module.exports = { lexiconTermCount, registeredGraphs, walkTree };
