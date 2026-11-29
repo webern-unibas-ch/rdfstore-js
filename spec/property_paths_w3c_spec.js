@@ -1,13 +1,13 @@
-let rdfstore = require("../src/store");
+const rdfstore = require("../src/store");
 
 // The evaluation tests of the W3C SPARQL 1.1 property path suite (w3c/rdf-tests, sparql/sparql11/property-path),
 // without those for negated property sets (!), which are not supported. "values_and_path" binds ?v with BIND,
 // as VALUES is not supported. Relative IRIs resolve against the directory of the suite. W3C test suite license:
 // https://www.w3.org/Consortium/Legal/2008/04-testsuite-copyright.html
 
-let base = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/property-path/";
+const base = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/property-path/";
 
-let cases = [
+const cases = [
     {
         name: "(pp01) Simple path",
         query: "prefix ex:\t<http://www.example.org/schema#>\nprefix in:\t<http://www.example.org/instance#>\n\nselect * where {\nin:a ex:p1/ex:p2/ex:p3 ?x\n}",
@@ -218,18 +218,18 @@ let cases = [
 ];
 
 // a term as in the expected results: <iri>, "literal" (with ^^<datatype> unless xsd:string), _ for a blank node
-let termKey = function (term) {
+const termKey = function (term) {
     if (term.token === "blank") {
         return "_";
     } else if (term.token === "uri") {
         return "<" + term.value + ">";
     }
-    let type =
+    const type =
         term.type != null && term.type !== "http://www.w3.org/2001/XMLSchema#string" ? "^^<" + term.type + ">" : "";
     return '"' + term.value + '"' + type;
 };
 
-let rows = function (results) {
+const rows = function (results) {
     return results
         .map(function (solution) {
             return Object.keys(solution)
@@ -248,20 +248,20 @@ let rows = function (results) {
 describe("W3C SPARQL 1.1 property path evaluation tests", function () {
     cases.forEach(function (testCase) {
         it(testCase.name, async function () {
-            let store = await rdfstore.promises.create();
+            const store = await rdfstore.promises.create();
             if (testCase.data != null) {
                 await store.promises.load("text/turtle", testCase.data, { baseURI: base });
             }
-            let graphs = Object.keys(testCase.graphs || {});
+            const graphs = Object.keys(testCase.graphs || {});
             for (let i = 0; i < graphs.length; i++) {
                 await store.promises.load("text/turtle", testCase.graphs[graphs[i]], {
                     graph: base + graphs[i],
                     baseURI: base,
                 });
             }
-            let query = "BASE <" + base + "> " + testCase.query;
+            const query = "BASE <" + base + "> " + testCase.query;
             // the graphs of the test's dataset are its named graphs (GRAPH ?g needs FROM NAMED)
-            let results =
+            const results =
                 graphs.length > 0
                     ? await store.promises.execute(
                           query,

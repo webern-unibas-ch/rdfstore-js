@@ -1,10 +1,10 @@
-let { checkQueries, createEngine, execute, rejection } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, rejection } = require("./helpers/engine");
 
 describe("QueryEngine aggregates and grouping", function () {
     it("should project a grouped variable under an alias (AliasedVar)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -13,7 +13,10 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(engine, "PREFIX : <http://example/> SELECT (?s AS ?t) {  ?s :p ?v . } GROUP BY ?s");
+        const results = await execute(
+            engine,
+            "PREFIX : <http://example/> SELECT (?s AS ?t) {  ?s :p ?v . } GROUP BY ?s",
+        );
         expect(results.length).toBe(2);
         expect(results[0].t.value).toBe("http://example/s1");
         expect(results[1].t.value).toBe("http://example/s2");
@@ -79,13 +82,13 @@ describe("QueryEngine aggregates and grouping", function () {
         },
     ].forEach(function (testCase) {
         it(testCase.name, async function () {
-            let engine = await createEngine();
-            let prefix = "PREFIX : <http://example/> ";
+            const engine = await createEngine();
+            const prefix = "PREFIX : <http://example/> ";
 
             await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-            let results = await execute(engine, prefix + testCase.query);
-            let values = results.map(function (result) {
+            const results = await execute(engine, prefix + testCase.query);
+            const values = results.map(function (result) {
                 return result[testCase.variable].value;
             });
             expect(values).toEqual(testCase.values);
@@ -93,9 +96,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should group by a function call (GroupByFunctionCall)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -104,22 +107,22 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (COUNT(?s) AS ?count) {  ?s :p ?v . } GROUP BY STR(?v)",
         );
         expect(results.length).toBe(2);
 
-        let counts = [results[0].count.value, results[1].count.value].sort();
+        const counts = [results[0].count.value, results[1].count.value].sort();
         expect(counts).toEqual(["1", "2"]);
     });
 
     it("should keep a group key whose first value is an error (GroupByFunctionCallFirstSolutionError)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         // LANG() of an IRI is an error. With this data an IRI solution comes first,
         // and it must not drop the clause from the group key
-        let query =
+        const query =
             'PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :p <http://example/iri1> .\
@@ -130,20 +133,20 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (COUNT(?s) AS ?count) {  ?s :p ?v . } GROUP BY LANG(?v)",
         );
         expect(results.length).toBe(2);
 
-        let counts = [results[0].count.value, results[1].count.value].sort();
+        const counts = [results[0].count.value, results[1].count.value].sort();
         expect(counts).toEqual(["1", "2"]);
     });
 
     it("should keep the group keys of several expressions apart (GroupByKeysDoNotCollide)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             'PREFIX : <http://example/>\
                             INSERT DATA {\
                             :e :q "a" .\
@@ -153,7 +156,7 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (COUNT(?s) AS ?count) {  ?s :q ?a . ?s :r ?b . } GROUP BY STR(?a) STR(?b)",
         );
@@ -163,9 +166,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should group by an aliased expression (GroupByAliasedExpression)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -174,13 +177,13 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT ?key (COUNT(?s) AS ?count) {  ?s :p ?v . } GROUP BY (STR(?v) AS ?key)",
         );
         expect(results.length).toBe(2);
 
-        let counts = {};
+        const counts = {};
         for (let i = 0; i < results.length; i++) {
             counts[results[i].key.value] = results[i].count.value;
         }
@@ -188,9 +191,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should aggregate over all solutions without GROUP BY (AggregatesWithoutGroupBy)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -222,9 +225,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should group by a bracketed expression without an alias (GroupByBracketedExpressionWithoutAlias)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -233,20 +236,20 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (COUNT(?s) AS ?count) {  ?s :p ?v . } GROUP BY (STR(?v))",
         );
         expect(results.length).toBe(2);
 
-        let counts = [results[0].count.value, results[1].count.value].sort();
+        const counts = [results[0].count.value, results[1].count.value].sort();
         expect(counts).toEqual(["1", "2"]);
     });
 
     it("should reject a projected variable that is neither grouped nor aggregated (AggregateWithUngroupedVariable)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -255,7 +258,7 @@ describe("QueryEngine aggregates and grouping", function () {
         await execute(engine, query);
 
         // ?s is neither grouped nor aggregated, so the query is invalid
-        let err = await rejection(
+        const err = await rejection(
             execute(engine, "PREFIX : <http://example/> SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }"),
         );
         expect(err).not.toBeNull();
@@ -264,10 +267,10 @@ describe("QueryEngine aggregates and grouping", function () {
 
     // Classes with 3, 1, 2, 10 and 9 instances: the groups don't come out in count order, and 10 vs. 9
     // checks that counts compare as numbers.
-    let groupCountData = function () {
-        let counts = { C2: 3, C1: 1, C3: 2, C4: 10, C5: 9 };
-        let triples = [];
-        for (let c in counts) {
+    const groupCountData = function () {
+        const counts = { C2: 3, C1: 1, C3: 2, C4: 10, C5: 9 };
+        const triples = [];
+        for (const c in counts) {
             for (let i = 0; i < counts[c]; i++) {
                 triples.push(":" + c + "_" + i + " a :" + c + " .");
             }
@@ -276,16 +279,16 @@ describe("QueryEngine aggregates and grouping", function () {
     };
 
     // "class=count" strings in result order
-    let classCounts = function (results) {
+    const classCounts = function (results) {
         return results.map(function (result) {
             return result["class"].value.replace("http://example/", "") + "=" + result.count.value;
         });
     };
 
     it("should apply LIMIT and OFFSET to groups (GroupByWithSolutionModifiers)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -321,9 +324,10 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should order groups by an aggregate (GroupByOrderBy)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let select = "PREFIX : <http://example/> SELECT ?class (COUNT(?s) AS ?count) { ?s a ?class } GROUP BY ?class ";
+        const select =
+            "PREFIX : <http://example/> SELECT ?class (COUNT(?s) AS ?count) { ?s a ?class } GROUP BY ?class ";
 
         await execute(engine, groupCountData());
 
@@ -352,9 +356,10 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should filter groups with HAVING (GroupByHaving)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let select = "PREFIX : <http://example/> SELECT ?class (COUNT(?s) AS ?count) { ?s a ?class } GROUP BY ?class ";
+        const select =
+            "PREFIX : <http://example/> SELECT ?class (COUNT(?s) AS ?count) { ?s a ?class } GROUP BY ?class ";
 
         await execute(engine, groupCountData());
 
@@ -385,7 +390,7 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should reject invalid grouped queries (GroupByInvalidQueries)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, groupCountData());
 
@@ -438,11 +443,11 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should evaluate aggregates inside the expressions of a grouped query (GroupByAggregatesInsideExpressions)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, groupCountData());
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT ?class ((COUNT(?s) * 2) AS ?double) { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) * 2 > 5) ORDER BY ?double",
         );
@@ -454,12 +459,12 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should keep a user variable named like an internal aggregate (GroupByAggregateNamesDoNotCollide)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, groupCountData());
 
         // a user variable named like an internal one keeps its own value
-        let results = await execute(
+        const results = await execute(
             engine,
             'PREFIX : <http://example/> SELECT ?class (COUNT(?s) AS ?__aggregate0) { ?s a ?class } GROUP BY ?class HAVING (MAX(STR(?s)) != "") ORDER BY ?__aggregate0 LIMIT 2',
         );
@@ -471,9 +476,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should evaluate an aggregate inside an expression (AggregateInsideExpression)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p 1 .\
@@ -481,7 +486,7 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (COUNT(?s)*2 AS ?double) {  ?s :p ?v . }",
         );
@@ -490,9 +495,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should concatenate the values of each group with GROUP_CONCAT (GroupConcat1)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             'PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p "1" .\
@@ -501,13 +506,13 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT ?s (GROUP_CONCAT(?o) AS ?concat) {  ?s :p ?o . } GROUP BY ?s",
         );
         expect(results.length).toBe(2);
 
-        let concats = {};
+        const concats = {};
         for (let i = 0; i < results.length; i++) {
             concats[results[i].s.value] = results[i].concat;
         }
@@ -517,9 +522,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should use the SEPARATOR of GROUP_CONCAT (GroupConcat2)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             'PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p "1" .\
@@ -544,9 +549,9 @@ describe("QueryEngine aggregates and grouping", function () {
     });
 
     it("should concatenate distinct values with GROUP_CONCAT(DISTINCT) (GroupConcatDistinct)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query =
+        const query =
             'PREFIX : <http://example/>\
                             INSERT DATA {\
                             :s1 :p "a" .\
@@ -555,7 +560,7 @@ describe("QueryEngine aggregates and grouping", function () {
 
         await execute(engine, query);
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT (GROUP_CONCAT(?o) AS ?all) (GROUP_CONCAT(DISTINCT ?o) AS ?distinct) {  ?s ?p ?o . } GROUP BY ?s",
         );
@@ -607,7 +612,7 @@ describe("QueryEngine aggregates and grouping", function () {
 
     it("should order mixed types for MIN and MAX like ORDER BY (MinMaxMixedTypes)", async function () {
         // MIN and MAX follow the ORDER BY order (IRIs before literals without a datatype before typed literals), whatever the insertion order
-        let query = "SELECT (MIN(?o) AS ?min) (MAX(?o) AS ?max) { ?s :v ?o }";
+        const query = "SELECT (MIN(?o) AS ?min) (MAX(?o) AS ?max) { ?s :v ?o }";
         await checkQueries(':s :v "x"@en , "y" , :iri , 2', [[query, ["min", "max"], ["min=iri max=2^^integer"]]]);
         await checkQueries(':s :v 2 , :iri , "y" , "x"@en', [[query, ["min", "max"], ["min=iri max=2^^integer"]]]);
         await checkQueries(':s :v "b" , "a"^^xsd:string', [[query, ["min", "max"], ["min=a^^string max=b"]]]);

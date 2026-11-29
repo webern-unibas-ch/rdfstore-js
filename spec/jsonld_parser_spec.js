@@ -1,8 +1,8 @@
-let JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
-let Utils = require("../src/utils");
+const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
+const Utils = require("../src/utils");
 
 // promise form of JSONLDParser.parser.parse: takes its arguments without the callback
-let parse = function (...args) {
+const parse = function (...args) {
     return Utils.toPromise(function (cb) {
         JSONLDParser.parser.parse(...args, cb);
     });
@@ -11,7 +11,7 @@ let parse = function (...args) {
 describe("JSONLDParser", function () {
     describe("parse", function () {
         it("should coerce values to IRIs by the context placed after the properties", async function () {
-            let input = {
+            const input = {
                 "@type": "foaf:Person",
                 "foaf:name": "Manu Sporny",
                 "foaf:homepage": "http://manu.sporny.org/",
@@ -24,11 +24,11 @@ describe("JSONLDParser", function () {
                 },
             };
 
-            let result = await parse(input, null, {});
+            const result = await parse(input, null, {});
             expect(result.length).toBe(4);
 
             for (let i = 0; i < result.length; i++) {
-                let triple = result[i];
+                const triple = result[i];
                 expect(triple.subject["blank"] != null).toBe(true);
                 expect(triple.subject["blank"].indexOf("_:")).toBe(0);
 
@@ -48,7 +48,7 @@ describe("JSONLDParser", function () {
         });
 
         it("should coerce values to IRIs and keep an uncoerced property a literal", async function () {
-            let input = {
+            const input = {
                 "@context": {
                     foaf: "http://xmlns.com/foaf/0.1/",
                     sioc: "http://rdfs.org/sioc/ns#",
@@ -67,11 +67,11 @@ describe("JSONLDParser", function () {
                 "myvocab:personality": "friendly",
             };
 
-            let result = await parse(input, null, {});
+            const result = await parse(input, null, {});
             expect(result.length).toBe(5);
 
             for (let i = 0; i < result.length; i++) {
-                let triple = result[i];
+                const triple = result[i];
                 expect(triple.subject.blank.indexOf("_:")).toBe(0);
 
                 if (triple.predicate.value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type") {
@@ -92,7 +92,7 @@ describe("JSONLDParser", function () {
         });
 
         it("should relabel blank nodes and keep compact IRIs without a context", async function () {
-            let input = [
+            const input = [
                 {
                     "@id": "_:bnode1",
                     "@type": "foaf:Person",
@@ -113,18 +113,18 @@ describe("JSONLDParser", function () {
                 },
             ];
 
-            let result = await parse(input, null, {});
+            const result = await parse(input, null, {});
             expect(result.length).toBe(9);
 
             // blank node labels are relabeled; without a context foaf: stays a compact IRI and the homepage a string
-            let nodes = {};
+            const nodes = {};
             for (let i = 0; i < result.length; i++) {
-                let triple = result[i];
-                let node = (nodes[triple.subject.blank] = nodes[triple.subject.blank] || {});
+                const triple = result[i];
+                const node = (nodes[triple.subject.blank] = nodes[triple.subject.blank] || {});
                 node[triple.predicate.value] = triple.object.literal || triple.object.value;
             }
-            let homepages = {};
-            for (let label in nodes) {
+            const homepages = {};
+            for (const label in nodes) {
                 homepages[nodes[label]["foaf:name"]] = nodes[label]["foaf:homepage"];
             }
             expect(homepages).toEqual({
@@ -138,7 +138,7 @@ describe("JSONLDParser", function () {
         });
 
         it("should parse a blank node subject with a context", async function () {
-            let input = {
+            const input = {
                 "@context": {
                     vcard: "http://microformats.org/profile/hcard#vcard",
                     url: { "@id": "http://microformats.org/profile/hcard#url", "@type": "@id" },
@@ -150,7 +150,7 @@ describe("JSONLDParser", function () {
                 fn: "Tantek Çelik",
             };
 
-            let result = await parse(input, null, {});
+            const result = await parse(input, null, {});
             expect(result.length).toBe(3);
 
             for (let i = 0; i < result.length; i++) {
@@ -165,7 +165,7 @@ describe("JSONLDParser", function () {
         });
 
         it("should parse an array of objects with their own contexts", async function () {
-            let input = [
+            const input = [
                 {
                     "@id": "http://purl.oreilly.com/works/45U8QJGZSQKDH8N",
                     "@type": "http://purl.org/vocab/frbr/core#Work",
@@ -191,13 +191,13 @@ describe("JSONLDParser", function () {
                 },
             ];
 
-            let result = await parse(input, null, {});
+            const result = await parse(input, null, {});
 
             let counter = 0;
             let previous = null;
 
             for (let i = 0; i < result.length; i++) {
-                let triple = result[i];
+                const triple = result[i];
 
                 if (triple.predicate.value === "http://purl.org/vocab/frbr/core#realization") {
                     counter++;

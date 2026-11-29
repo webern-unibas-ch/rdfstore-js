@@ -1,20 +1,20 @@
-let Store = require("../src/store");
+const Store = require("../src/store");
 
 describe("Store with a large dataset", function () {
     // Traversing large BTree ranges (e.g. a full scan) used to overflow the call stack
     // (RangeError: Maximum call stack size exceeded), see utils.whilst.
     it("should load and query 100000 triples", async function () {
-        let numTriples = 100000;
-        let numPredicates = 10;
+        const numTriples = 100000;
+        const numPredicates = 10;
 
         let turtle = "@prefix ex: <http://example.org/> .\n";
         for (let i = 0; i < numTriples; i++) {
             turtle += "ex:s" + i + " ex:p" + (i % numPredicates) + ' "v' + i + '" .\n';
         }
 
-        let store = await Store.promises.create();
+        const store = await Store.promises.create();
 
-        let loaded = await store.promises.load("text/turtle", turtle);
+        const loaded = await store.promises.load("text/turtle", turtle);
         expect(loaded).toBe(numTriples);
 
         let results = await store.promises.execute("SELECT ?s ?o WHERE { ?s <http://example.org/p3> ?o }");
@@ -31,7 +31,7 @@ describe("Store with a large dataset", function () {
 
     // Guards the hash lookup in leftOuterJoinBindings: a nested loop takes about 11 s here.
     it("should evaluate OPTIONAL over 32000 solutions", async function () {
-        let numSubjects = 32000;
+        const numSubjects = 32000;
 
         let turtle = "@prefix ex: <http://example.org/> .\n";
         for (let i = 0; i < numSubjects; i++) {
@@ -41,11 +41,11 @@ describe("Store with a large dataset", function () {
             }
         }
 
-        let store = await Store.promises.create();
+        const store = await Store.promises.create();
 
         await store.promises.load("text/turtle", turtle);
 
-        let results = await store.promises.execute(
+        const results = await store.promises.execute(
             "SELECT ?s ?o ?x WHERE { ?s <http://example.org/p> ?o OPTIONAL { ?s <http://example.org/q> ?x } }",
         );
         expect(results.length).toBe(numSubjects);

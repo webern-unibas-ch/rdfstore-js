@@ -1,20 +1,20 @@
-let rdfstore = require("../src/store");
+const rdfstore = require("../src/store");
 
 describe("Default graph", function () {
-    let prefixes = "PREFIX : <http://example/> ";
+    const prefixes = "PREFIX : <http://example/> ";
 
-    let load = function (store, turtle, graph) {
+    const load = function (store, turtle, graph) {
         return store.promises.load("text/turtle", "@prefix : <http://example/> . " + turtle, graph);
     };
 
     // the solutions as sorted "var=localName" strings
-    let rows = function (results) {
+    const rows = function (results) {
         return results
             .map(function (solution) {
                 return Object.keys(solution)
                     .sort()
                     .map(function (name) {
-                        let term = solution[name];
+                        const term = solution[name];
                         return name + "=" + (term == null ? "" : String(term.value).replace("http://example/", ""));
                     })
                     .join(" ");
@@ -22,7 +22,7 @@ describe("Default graph", function () {
             .sort();
     };
 
-    let select = async function (store, query, defaultGraphs, namedGraphs) {
+    const select = async function (store, query, defaultGraphs, namedGraphs) {
         if (defaultGraphs == null) {
             return rows(await store.promises.execute(prefixes + query));
         }
@@ -30,8 +30,8 @@ describe("Default graph", function () {
     };
 
     // :shared is in both named graphs
-    let layers = async function (options) {
-        let store = await rdfstore.promises.create(options);
+    const layers = async function (options) {
+        const store = await rdfstore.promises.create(options);
         await load(store, ":d :p :x .");
         await load(store, ":w1 a :Work . :shared :p :y .", "http://example/g1");
         await load(store, ":w1 :p :o1 . :shared :p :y .", "http://example/g2");
@@ -40,7 +40,7 @@ describe("Default graph", function () {
 
     describe("from several graphs", function () {
         it("should be their merge: a triple in several of them comes back once", async function () {
-            let store = await layers();
+            const store = await layers();
             expect(await select(store, "SELECT * FROM :g1 FROM :g2 { ?s :p ?o }")).toEqual([
                 "o=o1 s=w1",
                 "o=y s=shared",
@@ -52,12 +52,12 @@ describe("Default graph", function () {
         });
 
         it("should join across the graphs", async function () {
-            let store = await layers();
+            const store = await layers();
             expect(await select(store, "SELECT * FROM :g1 FROM :g2 { ?w a :Work . ?w :p ?o }")).toEqual(["o=o1 w=w1"]);
         });
 
         it("should apply to ASK", async function () {
-            let store = await layers();
+            const store = await layers();
             expect(await store.promises.execute(prefixes + "ASK FROM :g1 { :w1 a :Work }")).toBe(true);
             expect(await store.promises.execute(prefixes + "ASK FROM :g1 FROM :g2 { :w1 a :Work ; :p :o1 }")).toBe(
                 true,
@@ -69,38 +69,38 @@ describe("Default graph", function () {
         });
 
         it("should keep the triples of a single graph", async function () {
-            let store = await layers();
+            const store = await layers();
             expect(await select(store, "SELECT * FROM :g1 FROM :g1 { ?s :p ?o }")).toEqual(["o=y s=shared"]);
         });
     });
 
     describe("without the option", function () {
         it("should be the store's default graph only, and GRAPH ?g needs FROM NAMED", async function () {
-            let store = await layers();
+            const store = await layers();
             expect(await select(store, "SELECT * { ?s :p ?o }")).toEqual(["o=x s=d"]);
             expect(await select(store, "SELECT ?g { GRAPH ?g {} }")).toEqual([]);
         });
     });
 
     describe("with unionDefaultGraph", function () {
-        let union = function () {
+        const union = function () {
             return layers({ unionDefaultGraph: true });
         };
 
         it("should be the merge of all graphs in a query without a dataset", async function () {
-            let store = await union();
+            const store = await union();
             expect(await select(store, "SELECT * { ?s :p ?o }")).toEqual(["o=o1 s=w1", "o=x s=d", "o=y s=shared"]);
             expect(await select(store, "SELECT (COUNT(*) AS ?n) { ?s ?p ?o }")).toEqual(["n=4"]);
             expect(await select(store, "SELECT * { ?w a :Work . ?w :p ?o }")).toEqual(["o=o1 w=w1"]);
             expect(await select(store, "SELECT * { ?w a :Work OPTIONAL { ?w :p ?o } }")).toEqual(["o=o1 w=w1"]);
             expect(await select(store, "SELECT * { { ?s a :Work } UNION { :d :p ?s } }")).toEqual(["s=w1", "s=x"]);
             expect(await store.promises.execute(prefixes + "ASK { :d :p :x . :w1 :p :o1 }")).toBe(true);
-            let graph = await store.promises.execute(prefixes + "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }");
+            const graph = await store.promises.execute(prefixes + "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }");
             expect(graph.length).toBe(3);
         });
 
         it("should follow property paths and subproperties across graphs", async function () {
-            let store = await union();
+            const store = await union();
             await load(store, ":o1 :p :o2 .", "http://example/g1");
             await load(store, ":q <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> :p .", "http://example/g2");
             await load(store, ":w1 :q :o3 .");
@@ -114,7 +114,7 @@ describe("Default graph", function () {
         });
 
         it("should see every named graph in GRAPH without FROM NAMED", async function () {
-            let store = await union();
+            const store = await union();
             expect(await select(store, "SELECT ?g { GRAPH ?g {} }")).toEqual(["g=g1", "g=g2"]);
             expect(await select(store, "SELECT ?g ?s { GRAPH ?g { ?s :p :y } }")).toEqual([
                 "g=g1 s=shared",
@@ -125,7 +125,7 @@ describe("Default graph", function () {
         });
 
         it("should give way to a dataset the query names", async function () {
-            let store = await union();
+            const store = await union();
             expect(await select(store, "SELECT * FROM :g2 { ?s :p ?o }")).toEqual(["o=o1 s=w1", "o=y s=shared"]);
             expect(await select(store, "SELECT ?g FROM :g2 { GRAPH ?g {} }")).toEqual([]);
             expect(await select(store, "SELECT * FROM NAMED :g1 { ?s :p ?o }")).toEqual([]);
@@ -140,7 +140,7 @@ describe("Default graph", function () {
         });
 
         it("should keep store.graph() and store.node() on the store's default graph", async function () {
-            let store = await union();
+            const store = await union();
             expect((await store.promises.graph()).length).toBe(1);
             expect((await store.promises.graph("http://example/g2")).length).toBe(2);
             expect((await store.promises.node("http://example/w1")).length).toBe(0);
@@ -148,9 +148,9 @@ describe("Default graph", function () {
         });
 
         it("should leave updates on the store's default graph", async function () {
-            let store = await union();
+            const store = await union();
             await store.promises.execute(prefixes + "INSERT DATA { :n :p :z }");
-            let defaultGraph = await store.promises.graph();
+            const defaultGraph = await store.promises.graph();
             expect(defaultGraph.length).toBe(2);
             expect(await select(store, "SELECT ?g { GRAPH ?g { :n :p :z } }")).toEqual([]);
 
@@ -166,7 +166,7 @@ describe("Default graph", function () {
 
         it("should notify an observed query of changes in a named graph", function (done) {
             union().then(function (store) {
-                let calls = [];
+                const calls = [];
                 store.startObservingQuery(prefixes + "SELECT ?o { :w1 :p ?o }", function (results) {
                     calls.push(rows(results));
                     if (calls.length === 1) {
@@ -185,7 +185,7 @@ describe("Default graph", function () {
 
         it("should not notify an observed query with FROM of changes in other graphs", function (done) {
             union().then(function (store) {
-                let query = prefixes + "SELECT ?o FROM :g2 { :w1 :p ?o }";
+                const query = prefixes + "SELECT ?o FROM :g2 { :w1 :p ?o }";
                 let calls = 0;
                 store.startObservingQuery(
                     query,

@@ -1,11 +1,11 @@
-let Store = require("../src/store");
+const Store = require("../src/store");
 
 // The error contract: every operation calls its callback exactly once, errors arrive as `err`
 // (an Error instance), and nothing is thrown synchronously or from inside async code.
 
-let XSD_INTEGER = "<http://www.w3.org/2001/XMLSchema#integer>";
+const XSD_INTEGER = "<http://www.w3.org/2001/XMLSchema#integer>";
 
-let withStore = function (data, cb) {
+const withStore = function (data, cb) {
     new Store.Store(function (err, store) {
         expect(err).toBe(null);
         if (data == null) {
@@ -20,14 +20,14 @@ let withStore = function (data, cb) {
 };
 
 // Runs `run(callback)`, then checks that `callback` was invoked exactly once and hands its arguments to `verify`.
-let callsBackOnce = function (run, verify, done) {
+const callsBackOnce = function (run, verify, done) {
     let calls = 0;
     let args = null;
-    let guard = setTimeout(function () {
+    const guard = setTimeout(function () {
         fail("callback was never called");
         done();
     }, 2000);
-    let finish = function () {
+    const finish = function () {
         clearTimeout(guard);
         expect(calls).toBe(1);
         verify.apply(null, args);
@@ -49,19 +49,19 @@ let callsBackOnce = function (run, verify, done) {
 };
 
 // enough rows that the engine yields to the event loop (utils.nextTick) while evaluating expressions
-let manyTriples = (function () {
-    let triples = [];
+const manyTriples = (function () {
+    const triples = [];
     for (let i = 0; i < 300; i++) {
         triples.push("<http://s" + i + '> <http://p> "' + i + '"');
     }
     return triples.join(" . ");
 })();
 
-let expectError = function (err) {
+const expectError = function (err) {
     expect(err instanceof Error).toBe(true);
 };
 
-let expectNoError = function (err) {
+const expectNoError = function (err) {
     expect(err == null).toBe(true);
 };
 
@@ -137,12 +137,12 @@ describe("Error contract", function () {
         });
 
         it("should not call back a second time when the user callback throws", async function () {
-            let store = await new Promise(function (resolve) {
+            const store = await new Promise(function (resolve) {
                 withStore('<http://a> <http://p> "1"', resolve);
             });
             await jasmine.spyOnGlobalErrorsAsync(async function (globalErrorSpy) {
                 let calls = 0;
-                let sentinel = new Error("thrown by the user callback");
+                const sentinel = new Error("thrown by the user callback");
                 let caught = null;
                 try {
                     store.execute("SELECT * { ?s ?p ?o }", function () {
@@ -157,7 +157,7 @@ describe("Error contract", function () {
                 });
                 expect(calls).toBe(1);
                 // the exception surfaces from execute() or, if the engine yielded to the event loop first, as an uncaught error
-                let uncaught = globalErrorSpy.calls.allArgs().map(function (args) {
+                const uncaught = globalErrorSpy.calls.allArgs().map(function (args) {
                     return args[0];
                 });
                 expect(caught === sentinel || uncaught.indexOf(sentinel) !== -1).toBe(true);
@@ -235,7 +235,7 @@ describe("Error contract", function () {
     describe("events around CLEAR", function () {
         it("should announce the triples removed by CLEAR and keep announcing later updates", function (done) {
             withStore('<http://a> <http://p> "1"', function (store) {
-                let events = [];
+                const events = [];
                 store.subscribe(
                     "http://a",
                     null,
@@ -260,7 +260,7 @@ describe("Error contract", function () {
     });
 
     describe("update operations", function () {
-        let namedData = '<http://a> <http://p> "1" . GRAPH <http://g> { <http://b> <http://p> "2" }';
+        const namedData = '<http://a> <http://p> "1" . GRAPH <http://g> { <http://b> <http://p> "2" }';
 
         it("should call back with (null, true) for CREATE GRAPH", function (done) {
             withStore(null, function (store) {
@@ -467,7 +467,7 @@ describe("Error contract", function () {
 
     // SPARQL 1.1 §17.3: an expression error in a FILTER removes the row; unsupported builtins are reported
     describe("FILTER expression errors", function () {
-        let data = manyTriples;
+        const data = manyTriples;
 
         it("should drop the rows when a builtin fails on an unbound variable", function (done) {
             withStore(data, function (store) {
@@ -534,7 +534,7 @@ describe("Error contract", function () {
     });
 
     describe("expression errors outside FILTER and BIND", function () {
-        let withBrokenFunction = function (cb) {
+        const withBrokenFunction = function (cb) {
             withStore(manyTriples, function (store) {
                 store.registerCustomFunction("broken", function () {
                     throw new Error("bug in a custom function");
@@ -543,7 +543,7 @@ describe("Error contract", function () {
             });
         };
 
-        let noErrorCases = {
+        const noErrorCases = {
             "in a projected expression": "SELECT (LANG(?nope) AS ?x) { ?s ?p ?o }",
             "in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY LANG(?nope)",
             "from a custom function in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY custom:broken(?o)",
@@ -585,7 +585,7 @@ describe("Error contract", function () {
             });
         });
 
-        let unsupportedCases = {
+        const unsupportedCases = {
             "in a projected expression": "SELECT (COALESCE(?o) AS ?x) { ?s ?p ?o }",
             "in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY COALESCE(?o)",
         };
@@ -610,9 +610,9 @@ describe("Error contract", function () {
 
     // SPARQL 1.1 §18.5 (Extend): an error in a BIND expression leaves the variable unbound
     describe("BIND expression errors", function () {
-        let data = '<http://a> <http://p> "1" . <http://b> <http://p> "2"';
+        const data = '<http://a> <http://p> "1" . <http://b> <http://p> "2"';
 
-        let expectRowsWithUnboundX = function (err, results) {
+        const expectRowsWithUnboundX = function (err, results) {
             expectNoError(err);
             expect(results.length).toBe(2);
             results.forEach(function (row) {
@@ -620,7 +620,7 @@ describe("Error contract", function () {
             });
         };
 
-        let cases = {
+        const cases = {
             "in a basic graph pattern": "SELECT * { ?s ?p ?o BIND(" + XSD_INTEGER + '("abc") AS ?x) }',
             "from an unbound variable": "SELECT * { ?s ?p ?o BIND(LANG(?nope) AS ?x) }",
             "after OPTIONAL":

@@ -1,4 +1,4 @@
-let Utils = require("../src/utils");
+const Utils = require("../src/utils");
 
 describe("Utils", function () {
     it("should compute the size of objects", function () {
@@ -8,13 +8,13 @@ describe("Utils", function () {
     });
 
     it("should return the values of an object", function () {
-        let values = Utils.values({ a: 1, b: "c" });
+        const values = Utils.values({ a: 1, b: "c" });
         expect(values[0]).toBe(1);
         expect(values[1]).toBe("c");
     });
 
     it("should run computations in parallel", function (done) {
-        let totals = {};
+        const totals = {};
         Utils.eachParallel(
             [1, 2, 3, 4],
             function (i, k) {
@@ -33,7 +33,7 @@ describe("Utils", function () {
 
     describe("toPromise", function () {
         it("should resolve with the callback's result", async function () {
-            let result = await Utils.toPromise(function (cb) {
+            const result = await Utils.toPromise(function (cb) {
                 setTimeout(function () {
                     cb(null, 42);
                 }, 0);
@@ -42,7 +42,7 @@ describe("Utils", function () {
         });
 
         it("should reject with the callback's error", async function () {
-            let error = new Error("boom");
+            const error = new Error("boom");
             await expectAsync(
                 Utils.toPromise(function (cb) {
                     cb(error);
@@ -51,7 +51,7 @@ describe("Utils", function () {
         });
 
         it("should reject a synchronous throw as an Error", async function () {
-            let promise = Utils.toPromise(function () {
+            const promise = Utils.toPromise(function () {
                 throw "not an Error";
             });
             await expectAsync(promise).toBeRejectedWithError(Error, "not an Error");
@@ -69,7 +69,7 @@ describe("Utils", function () {
         });
 
         it("should ignore later calls of the callback", async function () {
-            let result = await Utils.toPromise(function (cb) {
+            const result = await Utils.toPromise(function (cb) {
                 cb(null, 1);
                 cb(new Error("late"));
             });
@@ -78,18 +78,18 @@ describe("Utils", function () {
     });
 
     describe("reject and remove", function () {
-        let isEven = function (x) {
+        const isEven = function (x) {
             return x % 2 === 0;
         };
 
         it("should return a new array without the matches (reject)", function () {
-            let xs = [1, 2, 3, 4];
+            const xs = [1, 2, 3, 4];
             expect(Utils.reject(xs, isEven)).toEqual([1, 3]);
             expect(xs).toEqual([1, 2, 3, 4]);
         });
 
         it("should take the matches out of the array itself and return them (remove)", function () {
-            let xs = [1, 2, 3, 4, 6];
+            const xs = [1, 2, 3, 4, 6];
             expect(Utils.remove(xs, isEven)).toEqual([2, 4, 6]);
             expect(xs).toEqual([1, 3]);
         });

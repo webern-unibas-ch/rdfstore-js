@@ -1,5 +1,5 @@
 // Simple rdfstore-js test - just the basics
-let rdfstore = require("../src/store");
+const rdfstore = require("../src/store");
 
 console.log("\n🔧 E2E Test 1/4: Basic Integration");
 console.log("================================");

@@ -1,10 +1,10 @@
-let { checkQueries, createEngine, execute, rejection, termRows } = require("./helpers/engine");
-let fs = require("fs");
+const { checkQueries, createEngine, execute, rejection, termRows } = require("./helpers/engine");
+const fs = require("fs");
 
 describe("QueryEngine graph patterns", function () {
     describe("basic patterns and joins", function () {
         it("should join two triple patterns on their subject (SimpleJoin1)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await execute(
                 engine,
@@ -12,7 +12,7 @@ describe("QueryEngine graph patterns", function () {
                     "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 . }",
             );
 
-            let result = await execute(
+            const result = await execute(
                 engine,
                 "SELECT * { ?s <http://example.com/vocab#title> ?o . ?s <http://example.com/vocab#pages> 95 }",
             );
@@ -71,10 +71,10 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should report unsupported property paths (UnsupportedPropertyPaths)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // the other paths are supported, see property_paths_spec.js
-            let patterns = [
+            const patterns = [
                 "?s :p{2} ?o",
                 "?s !:p ?o",
                 "?s (:p/:p){1,2} ?o",
@@ -84,8 +84,8 @@ describe("QueryEngine graph patterns", function () {
 
             await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :b :p :c }");
 
-            for (let pattern of patterns) {
-                let err = await rejection(
+            for (const pattern of patterns) {
+                const err = await rejection(
                     execute(engine, "PREFIX : <http://example/> SELECT ?s ?o { " + pattern + " }"),
                 );
                 expect(pattern + ": " + (err == null ? "no error" : err.name)).toBe(
@@ -94,14 +94,14 @@ describe("QueryEngine graph patterns", function () {
             }
 
             // sequences, also with groups, are supported
-            let results = await execute(engine, "PREFIX : <http://example/> SELECT ?s ?o { ?s :p/(:p) ?o }");
+            const results = await execute(engine, "PREFIX : <http://example/> SELECT ?s ?o { ?s :p/(:p) ?o }");
             expect(termRows(results || [], ["s", "o"])).toEqual(["s=a o=c"]);
         });
     });
 
     describe("UNION", function () {
         // book _:a uses Dublin Core 1.0 terms, _:b 1.1 terms, _:c has a title in each
-        let insertBooks = async function (engine) {
+        const insertBooks = async function (engine) {
             await execute(
                 engine,
                 "PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
@@ -117,11 +117,11 @@ describe("QueryEngine graph patterns", function () {
         };
 
         it("should return the solutions of both alternatives (UnionBasic1)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await insertBooks(engine);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
                                     PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
@@ -129,7 +129,7 @@ describe("QueryEngine graph patterns", function () {
             );
             expect(results.length).toBe(4);
 
-            let titles = [];
+            const titles = [];
             for (let i = 0; i < results.length; i++) {
                 titles.push(results[i].title.value);
             }
@@ -141,11 +141,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should bind a different variable in each alternative (UnionBasic2)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await insertBooks(engine);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
                                                     PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
@@ -154,8 +154,8 @@ describe("QueryEngine graph patterns", function () {
             );
             expect(results.length).toBe(4);
 
-            let xs = [];
-            let ys = [];
+            const xs = [];
+            const ys = [];
             for (let i = 0; i < results.length; i++) {
                 if (results[i].x == null) {
                     ys.push(results[i].y.value);
@@ -174,11 +174,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should match several triple patterns in each alternative (UnionBasic3)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await insertBooks(engine);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
                                                     PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
@@ -202,11 +202,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should return blank nodes as blank node terms (UnionBasic4)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await insertBooks(engine);
 
-            let results = await execute(engine, "SELECT ?book WHERE { ?book ?p ?o }");
+            const results = await execute(engine, "SELECT ?book WHERE { ?book ?p ?o }");
             expect(results.length).toBe(6);
 
             for (let i = 0; i < 6; i++) {
@@ -216,7 +216,7 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should leave the variables of the other alternative unbound (DisjointUnion)", async function () {
-            let engine = await createEngine({ treeOrder: 15 });
+            const engine = await createEngine({ treeOrder: 15 });
 
             let query =
                 "PREFIX ex:  <http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#> \
@@ -231,7 +231,7 @@ describe("QueryEngine graph patterns", function () {
                                 PREFIX dc:  <http://purl.org/dc/elements/1.1/>\
                                 SELECT ?a ?b { { ?a ex:p ?o1 } UNION { ?b ex:q ?o2 } }";
 
-            let results = await execute(engine, query);
+            const results = await execute(engine, query);
             expect(results.length).toBe(2);
 
             if (results[0].a == null) {
@@ -250,7 +250,7 @@ describe("QueryEngine graph patterns", function () {
 
     describe("OPTIONAL", function () {
         // Sorted "s|var1|var2..." strings with the local names, so the expectations don't depend on the solution order.
-        let optionalRows = function (results, vars) {
+        const optionalRows = function (results, vars) {
             return results
                 .map(function (result) {
                     return vars
@@ -263,7 +263,7 @@ describe("QueryEngine graph patterns", function () {
         };
 
         it("should keep a solution without a match for the optional part (OptionalBasic1)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await execute(
                 engine,
@@ -278,7 +278,7 @@ describe("QueryEngine graph patterns", function () {
                                }",
             );
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                                                    SELECT ?nameX ?nameY ?nickY\
@@ -306,7 +306,7 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should evaluate two OPTIONALs without a pattern before them (OptionalBasic2)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await execute(
                 engine,
@@ -321,7 +321,7 @@ describe("QueryEngine graph patterns", function () {
                                }",
             );
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                                                    SELECT *\
@@ -332,12 +332,12 @@ describe("QueryEngine graph patterns", function () {
             expect(results.length).toBe(2);
 
             // Alice knows Bob (no nick) and Clare (nick "CT"); the order of the two solutions is not fixed
-            let values = function (variable) {
+            const values = function (variable) {
                 return results.map(function (result) {
                     return result[variable] && result[variable].value;
                 });
             };
-            let tokens = function (variable) {
+            const tokens = function (variable) {
                 return results.map(function (result) {
                     return result[variable] && result[variable].token;
                 });
@@ -351,11 +351,11 @@ describe("QueryEngine graph patterns", function () {
 
         it("should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async function () {
             // the store's default tree order, which yields :a's solution first
-            let engine = await createEngine({ treeOrder: 15 });
+            const engine = await createEngine({ treeOrder: 15 });
 
             // :a has no :q, so the left join adds ?x to its solution; ?x must still be
             // unbound again for :b, whose only ?x fails the OPTIONAL's filter
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :p 1 .\
@@ -366,7 +366,7 @@ describe("QueryEngine graph patterns", function () {
 
             await execute(engine, query);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX : <http://example/> SELECT ?s ?x { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } }",
             );
@@ -374,11 +374,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should unbind every variable of a UNION that fails the filter (OptionalFilterUnionVariables)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // the UNION's solutions bind different variables: all of them must be unbound
             // again when a solution fails the OPTIONAL's filter, not only the first one's
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :p 1 .\
@@ -402,11 +402,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should unbind a variable bound only by the optional part when it fails the filter (OptionalFilterVariableBoundOnlyInSomeLeftSolutions)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // the left UNION binds ?x for :a only: :b's ?x comes from the OPTIONAL alone
             // and must be unbound again when it fails the OPTIONAL's filter
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :q 1 .\
@@ -417,7 +417,7 @@ describe("QueryEngine graph patterns", function () {
 
             await execute(engine, query);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX : <http://example/> SELECT ?s ?x { { { ?s :q ?x } UNION { ?s :p ?o } } OPTIONAL { ?s :r ?x FILTER(?x > 10) } }",
             );
@@ -425,11 +425,11 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should keep the value of a BIND after an OPTIONAL whose filter fails (OptionalFilterKeepsOuterBind)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // the BIND after the OPTIONAL is evaluated on the joined solutions: a solution
             // whose OPTIONAL part fails the filter keeps the BIND's value
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :p 1 .\
@@ -440,7 +440,7 @@ describe("QueryEngine graph patterns", function () {
 
             await execute(engine, query);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX : <http://example/> SELECT ?s ?x ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } BIND(STR(?o) AS ?z) }",
             );
@@ -448,10 +448,10 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should keep a left solution once if no optional match passes the filter (OptionalFilterKeepsLeftSolutionOnceIfNoneMatches)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // :b has a passing and a failing ?x: only the passing one is kept, also with a BIND after the OPTIONAL
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :b :p 2 .\
@@ -477,10 +477,10 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should keep duplicate left solutions (OptionalFilterKeepsDuplicateLeftSolutions)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             // the UNION yields every left solution twice (a bag): the OPTIONAL keeps both copies
-            let query =
+            const query =
                 "PREFIX : <http://example/>\
                             INSERT DATA {\
                             :a :p 1 .\
@@ -489,7 +489,7 @@ describe("QueryEngine graph patterns", function () {
 
             await execute(engine, query);
 
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX : <http://example/> SELECT ?s ?x { { { ?s :p ?o } UNION { ?s :p ?o } } OPTIONAL { ?s :q ?x FILTER(?x > 100) } }",
             );
@@ -525,7 +525,8 @@ describe("QueryEngine graph patterns", function () {
 
         it("should match every nested pattern against the active graph (GraphNestedPatterns)", async function () {
             // every pattern inside GRAPH matches the active graph, and EXISTS inside GRAPH does too
-            let named = "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
+            const named =
+                "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
             await checkQueries(
                 'GRAPH :g1 { :a :p "a1" . :a :q "q1" . :x :p "x1" } GRAPH :g2 { :a :p "a2" . :b :p "b2" . :a :q "q2" } ' +
                     'GRAPH :g3 { :b :q "q3" } :d :p "d" . :d :q "dq"',
@@ -598,7 +599,7 @@ describe("QueryEngine graph patterns", function () {
         it("should pass the W3C GRAPH and EXISTS cases (GraphW3C)", async function () {
             // W3C rdf-tests sparql10/graph (graph-nested-1…4, graph-variable-scope, graph-variable-join, graph-optional)
             // and sparql11/exists (exists03, exists-graph-variable), with graph names in http://example/
-            let nested = "FROM NAMED <http://example/n1> FROM NAMED <http://example/n2> ";
+            const nested = "FROM NAMED <http://example/n1> FROM NAMED <http://example/n2> ";
             await checkQueries(
                 "GRAPH :n1 { :s :p :o . :s1 :p :o1 } GRAPH :n2 { :s :p :o . :s2 :p :o2 } GRAPH :opt { :s :p :o . :s2 :p :opt } " +
                     "GRAPH :vj { :vj :p :o } GRAPH :w1 { :x :p 1 . :a :p 9 } GRAPH :e2 { :a :p :o1 . :b :p :o1, :o2 } " +
@@ -657,7 +658,7 @@ describe("QueryEngine graph patterns", function () {
 
         it("should restrict GRAPH <iri> to the named graphs of FROM NAMED (GraphIriInDataset)", async function () {
             // if the query names named graphs, GRAPH <iri> matches only one of them; without, any graph of the store
-            let g1 = "FROM NAMED <http://example/g1> ",
+            const g1 = "FROM NAMED <http://example/g1> ",
                 g2 = "FROM NAMED <http://example/g2> ";
             await checkQueries("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }", [
                 ["SELECT ?o " + g2 + "{ GRAPH :g1 { :a :p ?o } }", ["o"], []],
@@ -676,14 +677,14 @@ describe("QueryEngine graph patterns", function () {
 
         it("should restrict GRAPH <iri> to the named graphs passed to execute (GraphIriInDatasetArguments)", async function () {
             // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await execute(
                 engine,
                 "INSERT DATA { GRAPH <http://example/g1> { <http://example/a> <http://example/p> 1 } }",
             );
 
-            let query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
+            const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
             let results = await execute(engine, query, [], [{ token: "uri", value: "http://example/g2" }]);
             expect(results.length).toBe(0);
 
@@ -759,16 +760,16 @@ describe("QueryEngine graph patterns", function () {
 
         it("should reject a BIND variable that is already in scope (BindScope)", async function () {
             // the variable of a BIND must not be in scope of the patterns before it (W3C syntax-BINDscope1-8)
-            let w3c = function (n) {
+            const w3c = function (n) {
                 return fs.readFileSync(__dirname + "/w3c/syntax-query/syntax-BINDscope" + n + ".rq").toString();
             };
-            let prefixes = "PREFIX : <http://example/> ";
-            let data = [];
+            const prefixes = "PREFIX : <http://example/> ";
+            const data = [];
             for (let i = 0; i < 150; i++) {
                 data.push(":s" + i + " :p " + i);
             }
             // [query, expected error name or null, expected result]
-            let cases = [
+            const cases = [
                 [w3c(1), null],
                 [w3c(2), null],
                 [w3c(3), null],
@@ -801,13 +802,13 @@ describe("QueryEngine graph patterns", function () {
                 [prefixes + "ASK { :n :p ?o }", null, false],
                 [prefixes + "SELECT * { ?s :p{2} ?o FILTER(true) }", "NonSupportedSparqlFeatureError"],
             ];
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await execute(engine, prefixes + "INSERT DATA { " + data.join(" . ") + " }");
 
-            for (let testCase of cases) {
+            for (const testCase of cases) {
                 let err = null;
-                let result = await execute(engine, testCase[0]).catch(function (e) {
+                const result = await execute(engine, testCase[0]).catch(function (e) {
                     err = e;
                 });
                 if (testCase[1] == null) {
@@ -839,14 +840,14 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should let a BIND use the variables of the BINDs before it (ChainedBinds)", async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
-            let query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 }";
+            const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 }";
 
             await execute(engine, query);
 
             // a BIND sees the variables of the BINDs before it
-            let results = await execute(
+            const results = await execute(
                 engine,
                 "PREFIX : <http://example/> SELECT ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(?x * 10 AS ?y) BIND(STR(?y) AS ?z) }",
             );
@@ -854,7 +855,7 @@ describe("QueryEngine graph patterns", function () {
         });
 
         it("should filter on a value computed by BIND (BIND)", async function () {
-            let engine = await createEngine({ treeOrder: 15 });
+            const engine = await createEngine({ treeOrder: 15 });
 
             let query =
                 'BASE <http://example.org/book/>\
@@ -882,7 +883,7 @@ describe("QueryEngine graph patterns", function () {
                                     ?x dc:title ?title .\
                                  }";
 
-            let results = await execute(engine, query);
+            const results = await execute(engine, query);
             expect(results.length).toBe(1);
             expect(results[0].price.value).toBe("17.25");
             expect(results[0].title.value).toBe("The Semantic Web");

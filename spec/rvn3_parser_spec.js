@@ -1,10 +1,10 @@
-let RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
-let Utils = require("../src/utils");
-let fs = require("fs");
-let path = require("path");
+const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
+const Utils = require("../src/utils");
+const fs = require("fs");
+const path = require("path");
 
 // Auxiliary functions
-let compare = function (compa, compb) {
+const compare = function (compa, compb) {
     if (compa == null) {
         expect(compb == null).toBe(true);
     } else if (compa.token && compa.token === "uri") {
@@ -19,7 +19,7 @@ let compare = function (compa, compb) {
     }
 };
 
-let compareTriple = function (ta, tb) {
+const compareTriple = function (ta, tb) {
     compare(ta.subject, tb.subject);
     compare(ta.predicate, tb.predicate);
     compare(ta.object, tb.object);
@@ -27,38 +27,38 @@ let compareTriple = function (ta, tb) {
 };
 
 // expected terms and triples in the shape the parser returns them
-let uri = function (value) {
+const uri = function (value) {
     return { token: "uri", value: value, prefix: null, suffix: null };
 };
 
 // a term in the rdf: namespace, e.g. rdf("first")
-let rdf = function (name) {
+const rdf = function (name) {
     return uri("http://www.w3.org/1999/02/22-rdf-syntax-ns#" + name);
 };
 
-let blank = function (label) {
+const blank = function (label) {
     return { blank: label };
 };
 
-let literal = function (lexical) {
+const literal = function (lexical) {
     return { literal: lexical };
 };
 
-let triple = function (subject, predicate, object) {
+const triple = function (subject, predicate, object) {
     return { subject: subject, predicate: predicate, object: object, graph: null };
 };
 
 // promise form of RVN3Parser.parser.parse: takes its arguments without the callback
-let parse = function (...args) {
+const parse = function (...args) {
     return Utils.toPromise(function (cb) {
         RVN3Parser.parser.parse(...args, cb);
     });
 };
 
-let shouldParse = async function (input, output, options) {
+const shouldParse = async function (input, output, options) {
     options = options || {};
     RVN3Parser.parser.resetBlankNodeIds();
-    let result = await parse(input, options);
+    const result = await parse(input, options);
     expect(result.constructor).toBe(output.constructor);
     expect(result.length).toBe(output.length);
 
@@ -73,7 +73,7 @@ describe("RVN3Parser", function () {
             it("should parse N3 data with a provided graph", async function () {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
                 data = data.toString("utf8");
-                let result = await parse(data, "http://test.com/graph1", {});
+                const result = await parse(data, "http://test.com/graph1", {});
                 expect(result.length).toBe(43);
 
                 for (let i = 0; i < result.length; i++) {
@@ -84,7 +84,7 @@ describe("RVN3Parser", function () {
             it("should parse N3 data with a null graph", async function () {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
                 data = data.toString("utf8");
-                let result = await parse(data, {});
+                const result = await parse(data, {});
                 expect(result.length).toBe(43);
 
                 for (let i = 0; i < result.length; i++) {
@@ -95,7 +95,7 @@ describe("RVN3Parser", function () {
             it("should parse N3 data with comments", async function () {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "./data/with_comments.n3"));
                 data = data.toString("utf8");
-                let result = await parse(data, {});
+                const result = await parse(data, {});
                 expect(result.length).toBe(9);
             });
 

@@ -1,5 +1,5 @@
 // Comprehensive test script to verify all rdfstore-js functionality
-let rdfstore = require("../src/store");
+const rdfstore = require("../src/store");
 
 console.log("🔧 E2E Test 2/4: Comprehensive Integration");
 console.log("==========================================");
@@ -14,7 +14,7 @@ rdfstore.create(function (err, store) {
     console.log("✅ Store created");
 
     // 2. Load some RDF data in Turtle format
-    let turtleData = `
+    const turtleData = `
         @prefix foaf: <http://xmlns.com/foaf/0.1/> .
         @prefix person: <http://example.org/person/> .
         

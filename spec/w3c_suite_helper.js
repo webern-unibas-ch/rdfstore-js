@@ -1,16 +1,16 @@
-let AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
-let Utils = require("../src/utils");
-let fs = require("fs");
-let path = require("path");
-let N3 = require("n3");
+const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
+const Utils = require("../src/utils");
+const fs = require("fs");
+const path = require("path");
+const N3 = require("n3");
 
-let RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-let MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
-let DAWG_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-dawg#";
+const RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
+const DAWG_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-dawg#";
 
 // Tests the store does not pass yet, by suite and file. Each one runs as pending while it fails as described,
 // and fails once it passes, so that it is removed from this list.
-let KNOWN_EXCEPTIONS = {
+const KNOWN_EXCEPTIONS = {
     // positive tests that raise NonSupportedSparqlFeatureError
     "syntax-query/syntax-subquery-01.rq": "subqueries are not supported",
     "syntax-query/syntax-subquery-02.rq": "subqueries are not supported",
@@ -35,21 +35,21 @@ let KNOWN_EXCEPTIONS = {
 };
 
 // The approved syntax tests of a manifest: {file, isPositive, queryText}
-let readManifest = function (manifestPath) {
-    let dir = path.dirname(manifestPath);
-    let quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
-    let subjects = {};
+const readManifest = function (manifestPath) {
+    const dir = path.dirname(manifestPath);
+    const quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
+    const subjects = {};
     quads.forEach(function (quad) {
-        let properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
+        const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
         properties[quad.predicate.value] = quad.object.value;
     });
 
-    let tests = [];
+    const tests = [];
     Object.keys(subjects).forEach(function (subject) {
-        let properties = subjects[subject];
-        let type = properties[RDF_NS + "type"];
+        const properties = subjects[subject];
+        const type = properties[RDF_NS + "type"];
         if (!/SyntaxTest11$/.test(type) || properties[DAWG_NS + "approval"] !== DAWG_NS + "Approved") return;
-        let file = properties[MF_NS + "action"].split("/").pop();
+        const file = properties[MF_NS + "action"].split("/").pop();
         tests.push({
             file: file,
             isPositive: type.indexOf(MF_NS + "Positive") === 0,
@@ -61,10 +61,10 @@ let readManifest = function (manifestPath) {
 
 // Parses the query and builds every executable unit with the AQT (what QueryEngine.execute does before evaluating);
 // returns the error, if any
-let checkQuery = function (queryText) {
-    let aqt = new AbstractQueryTree();
+const checkQuery = function (queryText) {
+    const aqt = new AbstractQueryTree();
     try {
-        let syntaxTree = aqt.parseQueryString(Utils.normalizeUnicodeLiterals(queryText));
+        const syntaxTree = aqt.parseQueryString(Utils.normalizeUnicodeLiterals(queryText));
         syntaxTree.units.forEach(function (unit) {
             aqt.parseExecutableUnit(unit);
         });
@@ -75,9 +75,9 @@ let checkQuery = function (queryText) {
 };
 
 // Defines one spec per approved test of the manifest; call it inside a describe
-let defineW3CSyntaxSpecs = function (manifestPath) {
-    let suite = path.basename(path.dirname(manifestPath));
-    let tests = readManifest(manifestPath);
+const defineW3CSyntaxSpecs = function (manifestPath) {
+    const suite = path.basename(path.dirname(manifestPath));
+    const tests = readManifest(manifestPath);
     if (tests.length === 0) throw new Error("no approved syntax tests in " + manifestPath);
     Object.keys(KNOWN_EXCEPTIONS).forEach(function (key) {
         if (
@@ -91,11 +91,11 @@ let defineW3CSyntaxSpecs = function (manifestPath) {
 
     tests.forEach(function (test) {
         it((test.isPositive ? "should accept " : "should reject ") + test.file, function () {
-            let error = checkQuery(test.queryText);
+            const error = checkQuery(test.queryText);
             // an unsupported feature says nothing about the syntax a negative test checks
-            let unsupported = error != null && error.name === "NonSupportedSparqlFeatureError";
-            let passes = test.isPositive ? error == null : error != null && !unsupported;
-            let knownException = KNOWN_EXCEPTIONS[suite + "/" + test.file];
+            const unsupported = error != null && error.name === "NonSupportedSparqlFeatureError";
+            const passes = test.isPositive ? error == null : error != null && !unsupported;
+            const knownException = KNOWN_EXCEPTIONS[suite + "/" + test.file];
             if (knownException != null) {
                 if (passes) fail(test.file + " passes now: remove it from the known exceptions");
                 else if (error != null && !unsupported)

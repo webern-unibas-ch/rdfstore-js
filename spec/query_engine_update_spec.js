@@ -1,25 +1,25 @@
-let { checkQueries, createEngine, execute, lexiconTermCount } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, lexiconTermCount } = require("./helpers/engine");
 
 describe("QueryEngine update", function () {
     // the title of book3 alone, or with its page count; book4 likewise
-    let book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
-    let book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
-    let book4WithPages =
+    const book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
+    const book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
+    const book4WithPages =
         "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
 
     // resolves with the registered graphs of the lexicon
-    let registeredGraphs = function (lexicon) {
+    const registeredGraphs = function (lexicon) {
         return new Promise(function (resolve) {
             lexicon.registeredGraphs(true, resolve);
         });
     };
 
     it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3Title + " }");
 
-        let result = await execute(engine, "SELECT * { ?s ?p ?o }");
+        const result = await execute(engine, "SELECT * { ?s ?p ?o }");
         expect(result.length).toBe(1);
         expect(result[0]["s"].value).toBe("http://example/book3");
         expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
@@ -27,11 +27,11 @@ describe("QueryEngine update", function () {
     });
 
     it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
-        let result = await execute(engine, "SELECT * { ?s ?p ?o }");
+        const result = await execute(engine, "SELECT * { ?s ?p ?o }");
         expect(result.length).toBe(2);
         expect(result[0]["s"].value).toBe("http://example/book3");
         expect(result[1]["s"].value).toBe("http://example/book3");
@@ -56,13 +56,13 @@ describe("QueryEngine update", function () {
     });
 
     it("should insert data in two requests (InsertDataTrivialRecovery3)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
         await execute(engine, "INSERT DATA { " + book4WithPages + " }");
 
-        let result = await execute(engine, "SELECT * { <http://example/book3> ?p ?o }");
+        const result = await execute(engine, "SELECT * { <http://example/book3> ?p ?o }");
         expect(result.length).toBe(2);
 
         if (result[0]["p"].value === "http://example.com/vocab#title") {
@@ -85,7 +85,7 @@ describe("QueryEngine update", function () {
     });
 
     it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3Title + " }");
 
@@ -100,12 +100,12 @@ describe("QueryEngine update", function () {
         result = await execute(engine, "SELECT * { ?s ?p ?o }");
         expect(result.length).toBe(0);
 
-        let count = await lexiconTermCount(engine.lexicon);
+        const count = await lexiconTermCount(engine.lexicon);
         expect(count).toBe(0);
     });
 
     it("should delete a triple from one named graph only (InsertionDeletion2)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { GRAPH <a> { " + book3Title + " } }");
 
@@ -134,12 +134,12 @@ describe("QueryEngine update", function () {
         expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
         expect(result[0]["o"].value).toBe("http://test.com/example");
 
-        let count = await lexiconTermCount(engine.lexicon);
+        const count = await lexiconTermCount(engine.lexicon);
         expect(count).toBe(8);
     });
 
     // given and family name of the presidents the update specs insert
-    let presidents = {
+    const presidents = {
         22: { givenName: "Grover", familyName: "Cleveland" },
         25: { givenName: "Bill", familyName: "McKinley" },
         27: { givenName: "Bill", familyName: "Taft" },
@@ -147,16 +147,16 @@ describe("QueryEngine update", function () {
     };
 
     // inserts the two name triples of a president into the given graph, or into the default graph
-    let insertPresident = async function (engine, number, graph) {
-        let president = "<http://example/president" + number + ">";
-        let name = presidents[number];
-        let triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
-        let data = graph ? "GRAPH <" + graph + "> { " + triples + " }" : triples;
+    const insertPresident = async function (engine, number, graph) {
+        const president = "<http://example/president" + number + ">";
+        const name = presidents[number];
+        const triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
+        const data = graph ? "GRAPH <" + graph + "> { " + triples + " }" : triples;
         await execute(engine, "PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { " + data + " }");
     };
 
     it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
         await insertPresident(engine, 27, "http://example/addresses");
@@ -171,7 +171,7 @@ describe("QueryEngine update", function () {
                               WHERE  { ?person foaf:givenName 'Bill' }",
         );
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
                               SELECT * FROM NAMED <http://example/addresses> { \
@@ -195,7 +195,7 @@ describe("QueryEngine update", function () {
     });
 
     it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await insertPresident(engine, 25);
         await insertPresident(engine, 27);
@@ -209,7 +209,7 @@ describe("QueryEngine update", function () {
                               WHERE  { ?person foaf:givenName 'Bill' }",
         );
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
                               SELECT * { ?s ?p ?o }\
@@ -232,7 +232,7 @@ describe("QueryEngine update", function () {
     });
 
     it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
         await insertPresident(engine, 27, "http://example/addresses");
@@ -247,7 +247,7 @@ describe("QueryEngine update", function () {
                               WHERE  { ?person foaf:givenName 'Bill' }",
         );
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
                               SELECT * FROM <http://example/addresses_bis> \
@@ -265,7 +265,7 @@ describe("QueryEngine update", function () {
     });
 
     it("should delete with WITH and USING (ModifyOnlyDelete)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
         await insertPresident(engine, 27, "http://example/addresses");
@@ -280,7 +280,7 @@ describe("QueryEngine update", function () {
                               WHERE  { ?person foaf:givenName 'Bill' }",
         );
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
                               SELECT * FROM <http://example/addresses> \
@@ -335,7 +335,7 @@ describe("QueryEngine update", function () {
         },
     ].forEach(function (testCase) {
         it(testCase.name, async function () {
-            let engine = await createEngine();
+            const engine = await createEngine();
 
             await insertPresident(engine, 22);
             await insertPresident(engine, 25, "http://example/president25");
@@ -353,21 +353,21 @@ describe("QueryEngine update", function () {
             expect(results.length).toBe(testCase.triplesLeft.president27);
 
             if (testCase.registeredGraphs !== undefined) {
-                let graphs = await registeredGraphs(engine.lexicon);
+                const graphs = await registeredGraphs(engine.lexicon);
                 expect(graphs.length).toBe(testCase.registeredGraphs);
             }
         });
     });
 
     it("should accept CREATE GRAPH (Create)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let result = await execute(engine, "CREATE GRAPH <a>");
+        const result = await execute(engine, "CREATE GRAPH <a>");
         expect(result).toBe(true);
     });
 
     it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await insertPresident(engine, 25);
         await insertPresident(engine, 27);
@@ -379,7 +379,7 @@ describe("QueryEngine update", function () {
                               DELETE WHERE  { ?person foaf:givenName 'Bill'}",
         );
 
-        let results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
                               SELECT *  \
@@ -413,17 +413,17 @@ describe("QueryEngine update", function () {
 
     it("should create a new blank node for a template label that the store already has (InsertTemplateBlankLabels)", async function () {
         // a template label equal to the label of a blank node of the store is still a new blank node
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let prefix = "PREFIX : <http://example/> ";
+        const prefix = "PREFIX : <http://example/> ";
         await execute(engine, prefix + "INSERT DATA { _:d :p 1 }");
 
         let results = await execute(engine, prefix + "SELECT ?b { ?b :p 1 }");
 
-        let label = results[0].b.value;
+        const label = results[0].b.value;
         await execute(engine, prefix + "INSERT { " + label + " :q ?o } WHERE { ?b :p ?o }");
 
-        let result = await execute(engine, prefix + "ASK { ?b :p 1 ; :q 1 }");
+        const result = await execute(engine, prefix + "ASK { ?b :p 1 ; :q 1 }");
         expect(result).toBe(false);
 
         results = await execute(engine, prefix + "SELECT ?b { ?b :q 1 FILTER(isBlank(?b)) }");
@@ -454,13 +454,13 @@ describe("QueryEngine update", function () {
 
     it("should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async function () {
         // deleting quads the store does not have leaves no graph and no blank node in the lexicon
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let lexicon = engine.lexicon;
+        const lexicon = engine.lexicon;
         let registered = 0,
             released = 0;
-        let registerBlank = lexicon.registerBlank.bind(lexicon);
-        let unregisterTerm = lexicon._unregisterTerm.bind(lexicon);
+        const registerBlank = lexicon.registerBlank.bind(lexicon);
+        const unregisterTerm = lexicon._unregisterTerm.bind(lexicon);
         lexicon.registerBlank = function (cb) {
             registered++;
             registerBlank(cb);
@@ -469,7 +469,7 @@ describe("QueryEngine update", function () {
             if (kind === "blank") released++;
             unregisterTerm(kind, oid, cb);
         };
-        let prefix = "PREFIX : <http://example/> ";
+        const prefix = "PREFIX : <http://example/> ";
         await execute(engine, prefix + "DELETE DATA { GRAPH :g { :a :b :c } }");
         expect(await registeredGraphs(lexicon)).toEqual([]);
 
@@ -482,7 +482,7 @@ describe("QueryEngine update", function () {
 
     it("should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", async function () {
         // every GRAPH block of INSERT DATA, DELETE DATA and update templates counts, and so do the triples between them
-        let named = "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
+        const named = "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
         await checkQueries(
             ":a :p 1 . GRAPH :g1 { :a :p 2 } :a :p 3 . GRAPH :g2 { :a :p 4 } GRAPH :g3 { :a :p 5 } :a :p 6",
             [

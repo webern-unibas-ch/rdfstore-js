@@ -1,4 +1,4 @@
-let defineW3CSyntaxSpecs = require("./w3c_suite_helper").defineW3CSyntaxSpecs;
+const defineW3CSyntaxSpecs = require("./w3c_suite_helper").defineW3CSyntaxSpecs;
 
 describe("W3C > syntax-query test cases", function () {
     defineW3CSyntaxSpecs("./spec/w3c/syntax-query/manifest.ttl");

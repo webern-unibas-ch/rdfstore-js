@@ -1,12 +1,14 @@
 import globals from "globals";
 
 // no-undef: ES module builds run in strict mode, where an implicit global
-// throws instead of silently landing on `window`. no-redeclare and no-var
-// keep each name declared once and block-scoped.
+// throws instead of silently landing on `window`. no-redeclare, no-var and
+// prefer-const keep each name declared once, block-scoped, and const unless
+// it is reassigned.
 const rules = {
     "no-undef": "error",
     "no-redeclare": "error",
     "no-var": "error",
+    "prefer-const": "error",
     // Unused parameters keep shared callback signatures readable; unused
     // catch bindings belong to the question of swallowed exceptions.
     "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }],

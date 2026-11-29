@@ -1,30 +1,30 @@
-let Store = require("../src/store");
+const Store = require("../src/store");
 
 describe("Store", function () {
     // two people who know each other
-    let people = {
+    const people = {
         alice: ':alice rdf:type foaf:Person ; foaf:name "Alice" ; foaf:mbox <mailto:alice@work> ; foaf:knows :bob .',
         bob: ':bob rdf:type foaf:Person ; foaf:name "Bob" ; foaf:knows :alice ; foaf:mbox <mailto:bob@home> .',
     };
 
     // inserts the triples of a person into the given graph, or into the default graph
-    let insertPerson = async function (store, name, graph) {
-        let prefixes =
+    const insertPerson = async function (store, name, graph) {
+        const prefixes =
             "PREFIX foaf: <http://xmlns.com/foaf/0.1/> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> PREFIX : <http://example.org/people/> ";
-        let data = graph ? "GRAPH <" + graph + "> { " + people[name] + " }" : people[name];
+        const data = graph ? "GRAPH <" + graph + "> { " + people[name] + " }" : people[name];
         await store.promises.execute(prefixes + "INSERT DATA { " + data + " }");
     };
 
     describe("execute", function () {
         // the title of book3
-        let book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
+        const book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
 
         it("should insert a triple and select it", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
-            let results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
             expect(results[0].s.value).toBe("http://example/book3");
             expect(results[0].p.value).toBe("http://example.com/vocab#title");
@@ -34,11 +34,11 @@ describe("Store", function () {
         });
 
         it("should insert a triple and select it with B-tree order 50", async function () {
-            let store = await Store.promises.create({ treeOrder: 50, name: "test", overwrite: true });
+            const store = await Store.promises.create({ treeOrder: 50, name: "test", overwrite: true });
 
             await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
-            let results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
             expect(results[0].s.value).toBe("http://example/book3");
             expect(results[0].p.value).toBe("http://example.com/vocab#title");
@@ -48,13 +48,13 @@ describe("Store", function () {
         });
 
         it("should store a triple inserted twice once (DuplicatedInsert)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
             await store.promises.execute("INSERT DATA { " + book3Title + " }");
 
-            let results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
             expect(results[0].s.value).toBe("http://example/book3");
             expect(results[0].p.value).toBe("http://example.com/vocab#title");
@@ -64,15 +64,15 @@ describe("Store", function () {
         });
 
         it("should return one blank node per solution from a CONSTRUCT template (ConstructBlankNodes)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            let uriGraph = "http://www.example.com/data.ttl";
-            let triplesTTL =
+            const uriGraph = "http://www.example.com/data.ttl";
+            const triplesTTL =
                 "@prefix foaf: <http://xmlns.com/foaf/0.1/> . <http://www.example.com/resource/12645> a foaf:Person . ";
 
             await store.promises.load("text/turtle", triplesTTL, uriGraph);
 
-            let query =
+            const query =
                 'PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
                          PREFIX test: <http://vocab.netlabs.org/test#>\
                          CONSTRUCT {\
@@ -89,10 +89,10 @@ describe("Store", function () {
                            ?s a foaf:Person .\
                          }";
 
-            let graph = await store.promises.execute(query);
+            const graph = await store.promises.execute(query);
 
-            let distinctBlankSubjects = {};
-            let triples = graph.toArray();
+            const distinctBlankSubjects = {};
+            const triples = graph.toArray();
             let triple;
             expect(triples.length).toBe(4);
 
@@ -108,7 +108,7 @@ describe("Store", function () {
                 }
             }
 
-            let numDistinctBlankSujects = Object.keys(distinctBlankSubjects).length;
+            const numDistinctBlankSujects = Object.keys(distinctBlankSubjects).length;
 
             expect(numDistinctBlankSujects).toBe(1);
 
@@ -143,18 +143,18 @@ describe("Store", function () {
             },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
-                let store = await Store.promises.create({ name: "test", overwrite: true });
+                const store = await Store.promises.create({ name: "test", overwrite: true });
 
                 await store.promises.load("text/n3", testCase.data);
 
-                let results = await store.promises.execute(testCase.query);
+                const results = await store.promises.execute(testCase.query);
                 expect(results.length).toBe(testCase.count);
             });
         });
 
         it("should execute requests that end in whitespace", async function () {
-            let store = await Store.promises.create();
-            let requests = [
+            const store = await Store.promises.create();
+            const requests = [
                 "INSERT DATA { <http://example/s> <http://example/p> <http://example/o> }\n",
                 "CREATE SILENT GRAPH <http://example/g> ;\n# comment\n",
                 "DELETE WHERE { ?s ?p ?o }\n",
@@ -170,11 +170,11 @@ describe("Store", function () {
         });
 
         it("should report a VALUES block after the query as not supported, not as a syntax error", async function () {
-            let store = await Store.promises.create();
+            const store = await Store.promises.create();
             await store.promises.execute(
                 "INSERT DATA { <http://example/a> <http://example/p> 1 . <http://example/b> <http://example/p> 2 }",
             );
-            let queries = [
+            const queries = [
                 "SELECT ?s { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
                 "SELECT ?s { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
             ];
@@ -188,19 +188,19 @@ describe("Store", function () {
 
     describe("graphs and nodes", function () {
         it("should return the default graph and filter it", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice");
             await insertPerson(store, "bob");
 
-            let graph = await store.promises.graph();
+            const graph = await store.promises.graph();
 
-            let results = graph.filter(store.rdf.filters.describes("http://example.org/people/alice"));
+            const results = graph.filter(store.rdf.filters.describes("http://example.org/people/alice"));
 
-            let resultsCount = results.toArray().length;
+            const resultsCount = results.toArray().length;
 
-            let resultsSubject = results.filter(store.rdf.filters.s("http://example.org/people/alice"));
-            let resultsObject = results.filter(store.rdf.filters.o("http://example.org/people/alice"));
+            const resultsSubject = results.filter(store.rdf.filters.s("http://example.org/people/alice"));
+            const resultsObject = results.filter(store.rdf.filters.o("http://example.org/people/alice"));
 
             expect(resultsObject.toArray().length).toBe(1);
             expect(resultsObject.toArray().length + resultsSubject.toArray().length).toBe(resultsCount);
@@ -209,42 +209,42 @@ describe("Store", function () {
         });
 
         it("should return the default graph and a named graph", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            let graph = await store.promises.graph();
+            const graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
 
-            let results = await store.promises.graph("http://example.org/people/alice");
+            const results = await store.promises.graph("http://example.org/people/alice");
             expect(results.toArray().length).toBe(4);
 
             await store.promises.close();
         });
 
         it("should return the triples of a node", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice");
             await insertPerson(store, "bob");
 
-            let graph = await store.promises.node("http://example.org/people/alice");
+            const graph = await store.promises.node("http://example.org/people/alice");
             expect(graph.toArray().length).toBe(4);
 
             await store.promises.close();
         });
 
         it("should return the triples of a node in a named graph", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            let graph = await store.promises.graph();
+            const graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
 
-            let results = await store.promises.node(
+            const results = await store.promises.node(
                 "http://example.org/people/alice",
                 "http://example.org/people/alice",
             );
@@ -254,15 +254,15 @@ describe("Store", function () {
         });
 
         it("should list the registered graphs (RegisteredGraph)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            let graphs = await store.promises.registeredGraphs();
+            const graphs = await store.promises.registeredGraphs();
             expect(graphs.length).toBe(2);
 
-            let values = [];
+            const values = [];
             for (let i = 0; i < graphs.length; i++) {
                 values.push(graphs[i].valueOf());
             }
@@ -274,7 +274,7 @@ describe("Store", function () {
         });
 
         it("should bind GRAPH variables to the graph names", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.load(
                 "text/n3",
@@ -299,7 +299,7 @@ describe("Store", function () {
                 "http://example.org/alice",
             );
 
-            let results = await store.promises.execute(
+            const results = await store.promises.execute(
                 "PREFIX foaf: <http://xmlns.com/foaf/0.1/>\
                                             PREFIX dc: <http://purl.org/dc/elements/1.1/>\
                                             SELECT ?who ?g ?mbox\
@@ -332,39 +332,39 @@ describe("Store", function () {
 
     describe("prefixes", function () {
         it("should resolve CURIEs with the prefixes set by setPrefix", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
             store.setPrefix("ex", "http://example.org/people/");
-            let graph = await store.promises.graph();
+            const graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
 
-            let results = await store.promises.node("ex:alice", "ex:alice");
+            const results = await store.promises.node("ex:alice", "ex:alice");
             expect(results.toArray().length).toBe(4);
 
             await store.promises.close();
         });
 
         it("should resolve CURIEs with the default prefix", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
             store.setDefaultPrefix("http://example.org/people/");
-            let graph = await store.promises.graph();
+            const graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
 
-            let results = await store.promises.node(":alice", ":alice");
+            const results = await store.promises.node(":alice", ":alice");
             expect(results.toArray().length).toBe(4);
 
             await store.promises.close();
         });
 
         it("should register the default profile namespaces (DefaultPrefixes)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 'INSERT DATA {  <http://example/person1> <http://xmlns.com/foaf/0.1/name> "Celia" }',
@@ -385,8 +385,8 @@ describe("Store", function () {
 
     describe("insert, delete and clear", function () {
         // two triples about ex:Alice; the store must map the prefix ex to http://example.org/people/
-        let aliceGraph = function (store) {
-            let graph = store.rdf.createGraph();
+        const aliceGraph = function (store) {
+            const graph = store.rdf.createGraph();
             graph.add(
                 store.rdf.createTriple(
                     store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
@@ -406,33 +406,33 @@ describe("Store", function () {
         };
 
         it("should insert a graph into the default graph (Insert1)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
             await store.promises.insert(aliceGraph(store));
 
-            let graph = await store.promises.node("ex:Alice");
+            const graph = await store.promises.node("ex:Alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.close();
         });
 
         it("should insert a graph into a named graph (Insert2)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
             await store.promises.insert(aliceGraph(store), "ex:alice");
 
-            let graph = await store.promises.node("ex:Alice", "ex:alice");
+            const graph = await store.promises.node("ex:Alice", "ex:alice");
             expect(graph.toArray().length).toBe(2);
 
             await store.promises.close();
         });
 
         it("should delete a graph from the default graph (Delete1)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
@@ -450,7 +450,7 @@ describe("Store", function () {
         });
 
         it("should delete a graph from a named graph (Delete2)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
@@ -468,7 +468,7 @@ describe("Store", function () {
         });
 
         it("should clear the default graph (Clear)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
@@ -488,11 +488,11 @@ describe("Store", function () {
 
     describe("load", function () {
         it("should load JSON-LD into a named graph (Load1)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             store.setPrefix("ex", "http://example.org/people/");
 
-            let input = {
+            const input = {
                 "@context": {
                     rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
                     xsd: "http://www.w3.org/2001/XMLSchema#",
@@ -508,7 +508,7 @@ describe("Store", function () {
             };
             await store.promises.load("application/json", input, "ex:test");
 
-            let graph = await store.promises.node("ex:john_smith", "ex:test");
+            const graph = await store.promises.node("ex:john_smith", "ex:test");
             expect(graph.toArray().length).toBe(3);
 
             await store.promises.close();
@@ -542,14 +542,14 @@ describe("Store", function () {
             },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
-                let store = await Store.promises.create({ name: "test", overwrite: true });
+                const store = await Store.promises.create({ name: "test", overwrite: true });
 
                 store.setPrefix("ex", "http://example.org/examples/");
 
                 await store.promises.load("text/n3", testCase.data, ...testCase.loadArgs);
 
-                let results = await store.promises.execute(testCase.query);
-                let subjects = new Set(
+                const results = await store.promises.execute(testCase.query);
+                const subjects = new Set(
                     results.map(function (result) {
                         return result.s.value;
                     }),
@@ -561,14 +561,14 @@ describe("Store", function () {
         });
 
         it("should store a JSON-LD triple loaded twice once (DuplicatedParsing)", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            let data = { "@id": "http://test.com/me", "http://somproperty.org/prop": "data" };
+            const data = { "@id": "http://test.com/me", "http://somproperty.org/prop": "data" };
             await store.promises.load("application/json", data);
 
             await store.promises.load("application/json", data);
 
-            let results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
             expect(results.length).toBe(1);
             expect(results[0].s.value).toBe("http://test.com/me");
 
@@ -576,7 +576,7 @@ describe("Store", function () {
         });
 
         it("should load JSON-LD with every JSON-LD media type (ShouldLoadJSONLDWithAllMediaTypes)", async function () {
-            let input = {
+            const input = {
                 "@type": "foaf:Person",
                 "foaf:name": "Manu Sporny",
                 "foaf:homepage": "http://manu.sporny.org/",
@@ -614,7 +614,7 @@ describe("Store", function () {
     describe("events API", function () {
         it("should notify a node observer of changes (EventsAPI1)", async function () {
             let counter = 0;
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 "INSERT DATA {  <http://example/book> <http://example.com/vocab#title> <http://test.com/example> }",
@@ -622,7 +622,7 @@ describe("Store", function () {
 
             await new Promise(function (resolve) {
                 store.startObservingNode("http://example/book", function (graph) {
-                    let observerFn = arguments.callee;
+                    const observerFn = arguments.callee;
                     if (counter === 0) {
                         counter++;
                         expect(graph.toArray().length).toBe(1);
@@ -652,7 +652,7 @@ describe("Store", function () {
 
         it("should notify a node observer of changes in a named graph (EventsAPI2)", async function () {
             let counter = 0;
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title> <http://test.com/example> } }",
@@ -660,7 +660,7 @@ describe("Store", function () {
 
             await new Promise(function (resolve) {
                 store.startObservingNode("http://example/book", "http://example/graph", function (graph) {
-                    let observerFn = arguments.callee;
+                    const observerFn = arguments.callee;
                     if (counter === 0) {
                         counter++;
                         expect(graph.toArray().length).toBe(1);
@@ -690,7 +690,7 @@ describe("Store", function () {
 
         it("should notify a subscription of matching changes (EventsAPI3)", async function () {
             let counter = 0;
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await new Promise(function (resolve) {
                 store.subscribe(
@@ -699,7 +699,7 @@ describe("Store", function () {
                     null,
                     null,
                     function (event, triples) {
-                        let observerFn = arguments.callee;
+                        const observerFn = arguments.callee;
                         if (counter === 0) {
                             counter++;
                             expect(event).toBe("added");
@@ -762,7 +762,7 @@ describe("Store", function () {
             },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
-                let store = await Store.promises.create({ name: "test", overwrite: true });
+                const store = await Store.promises.create({ name: "test", overwrite: true });
 
                 await store.promises.load(
                     "text/n3",
@@ -774,11 +774,11 @@ describe("Store", function () {
                 );
 
                 store.registerCustomFunction(testCase.functionName, function (engine, args) {
-                    let v1 = engine.effectiveTypeValue(args[0]);
-                    let v2 = engine.effectiveTypeValue(args[1]);
+                    const v1 = engine.effectiveTypeValue(args[0]);
+                    const v2 = engine.effectiveTypeValue(args[1]);
                     return engine.ebvBoolean(v1 + v2 < 5);
                 });
-                let results = await store.promises.execute(
+                const results = await store.promises.execute(
                     "PREFIX test: <http://test.com/> SELECT * { ?x test:prop ?v1 . ?y test:prop ?v2 . filter(" +
                         testCase.call +
                         ") }",
@@ -792,7 +792,7 @@ describe("Store", function () {
         });
 
         it("should call a custom function inside an aggregate", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.load(
                 "text/n3",
@@ -803,19 +803,19 @@ describe("Store", function () {
             );
 
             store.registerCustomFunction("http://test.com/my_double", function (engine, args) {
-                let v = engine.effectiveTypeValue(args[0]);
+                const v = engine.effectiveTypeValue(args[0]);
                 return {
                     token: "literal",
                     type: "http://www.w3.org/2001/XMLSchema#integer",
                     value: "" + v * 2,
                 };
             });
-            let results = await store.promises.execute(
+            const results = await store.promises.execute(
                 "PREFIX test: <http://test.com/> SELECT ?x (SUM(test:my_double(?v)) AS ?sum) { ?x test:prop ?v } GROUP BY ?x",
             );
             expect(results.length).toBe(2);
 
-            let sums = {};
+            const sums = {};
             for (let i = 0; i < results.length; i++) {
                 sums[results[i].x.value] = results[i].sum.value;
             }
@@ -824,7 +824,7 @@ describe("Store", function () {
         });
 
         it("should evaluate a custom function in a BIND expression", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: false });
+            const store = await Store.promises.create({ name: "test", overwrite: false });
 
             await store.promises.load(
                 "text/n3",
@@ -842,7 +842,7 @@ describe("Store", function () {
                     type: "http://www.w3.org/2001/XMLSchema#string",
                 };
             });
-            let results = await store.promises.execute(
+            const results = await store.promises.execute(
                 "PREFIX test: <http://test.com/> SELECT * { OPTIONAL { ?x test:prop ?v1 . BIND(test:my_default_value(?v1) AS ?default_value) } }",
             );
             expect(results.length).toBe(4);
@@ -855,7 +855,7 @@ describe("Store", function () {
 
     describe("filters", function () {
         it("should evaluate EXISTS and NOT EXISTS filters", async function () {
-            let query =
+            const query =
                 "SELECT ?s WHERE { \
                      FILTER NOT EXISTS {\
                        ?s <c> ?c\
@@ -867,7 +867,7 @@ describe("Store", function () {
                      }\
                    }";
 
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 "INSERT DATA {  <a> <b> <b1> . \
@@ -879,10 +879,10 @@ describe("Store", function () {
                                           <a4> <c> <c1> }",
             );
 
-            let results = await store.promises.execute(query);
+            const results = await store.promises.execute(query);
             expect(results.length).toBe(2);
 
-            let vars = {};
+            const vars = {};
             for (let i = 0; i < results.length; i++) {
                 vars[results[i]["s"].value] = true;
             }
@@ -891,13 +891,13 @@ describe("Store", function () {
         });
 
         it("should evaluate regex filters", async function () {
-            let query =
+            const query =
                 'SELECT ?s { \
                      ?s ?p ?o .\
                      FILTER regex(?o, "test")\
                    }';
 
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 'INSERT DATA {  <a1> <b> "atestofsomething" . \
@@ -909,10 +909,10 @@ describe("Store", function () {
                                           <a4> <c> 3 }',
             );
 
-            let results = await store.promises.execute(query);
+            const results = await store.promises.execute(query);
             expect(results.length).toBe(2);
 
-            let vars = {};
+            const vars = {};
             for (let i = 0; i < results.length; i++) {
                 vars[results[i]["s"].value] = true;
             }
@@ -921,14 +921,14 @@ describe("Store", function () {
         });
 
         it("should evaluate numeric filters", async function () {
-            let query =
+            const query =
                 'PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\
                    SELECT ?s { \
                      ?s ?p ?o .\
                      FILTER (xsd:double(?o) > "10.0"^^<http://www.w3.org/2001/XMLSchema#double>)\
                    }';
 
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await store.promises.execute(
                 'INSERT DATA {  <a1> <b> 16.0 . \
@@ -939,10 +939,10 @@ describe("Store", function () {
                                           <a6> <c> "3"^^<http://www.w3.org/2001/XMLSchema#integer> }',
             );
 
-            let results = await store.promises.execute(query);
+            const results = await store.promises.execute(query);
             expect(results.length).toBe(3);
 
-            let vars = {};
+            const vars = {};
             for (let i = 0; i < results.length; i++) {
                 vars[results[i]["s"].value] = true;
             }
@@ -952,9 +952,9 @@ describe("Store", function () {
         });
 
         it("should evaluate filters on variables and URIs", async function () {
-            let store = await Store.promises.create({ name: "test", overwrite: true });
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            let rdf =
+            const rdf =
                 "@prefix test: <http://test.com/> .\
                        test:A test:prop 5.\
                        test:B test:prop 4.\
@@ -963,12 +963,12 @@ describe("Store", function () {
 
             await store.promises.load("text/turtle", rdf);
 
-            let query = `SELECT ?s ?p ?o WHERE {
+            const query = `SELECT ?s ?p ?o WHERE {
                     ?s ?p ?o.
              FILTER (?s=<http://test.com/A>)
              } `;
 
-            let results = await store.promises.execute(query);
+            const results = await store.promises.execute(query);
             expect(results.length).toBe(2);
         });
     });

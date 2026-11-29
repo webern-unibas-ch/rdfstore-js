@@ -1,11 +1,11 @@
-let { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
 
 describe("QueryFilters via the engine", function () {
     // every value of these variables is a blank node; the labels of different rows differ
-    let expectNewBlanks = function (vars) {
+    const expectNewBlanks = function (vars) {
         return function (results, query) {
             expect(results.length).withContext(query).toBeGreaterThan(0);
-            let labels = [];
+            const labels = [];
             results.forEach(function (result) {
                 vars.forEach(function (v) {
                     expect(result[v] && result[v].token)
@@ -19,9 +19,9 @@ describe("QueryFilters via the engine", function () {
     };
 
     it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query = 'PREFIX : <http://example/> INSERT DATA { :a :p "x"@en . :b :p 2 . :c :p :u }';
+        const query = 'PREFIX : <http://example/> INSERT DATA { :a :p "x"@en . :b :p 2 . :c :p :u }';
 
         await execute(engine, query);
 
@@ -40,9 +40,9 @@ describe("QueryFilters via the engine", function () {
     });
 
     it("should compute arithmetic results and errors (ArithmeticResults)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p :u }";
+        const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p :u }";
 
         await execute(engine, query);
 
@@ -68,10 +68,10 @@ describe("QueryFilters via the engine", function () {
     });
 
     it("should read computed infinities and large integers back (ComputedLiteralForms)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
-        let query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 }";
-        let xsd = "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+        const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 }";
+        const xsd = "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
 
         await execute(engine, query);
 
@@ -104,7 +104,7 @@ describe("QueryFilters via the engine", function () {
     });
 
     it("should evaluate IN and NOT IN with IRIs (InWithIris)", async function () {
-        let engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :a :p :c . :a :p :d . :a :p 2 }");
 
@@ -121,7 +121,7 @@ describe("QueryFilters via the engine", function () {
         expect(termRows(results, ["o"])).toEqual(["o=d", "o=2^^integer"]);
     });
 
-    let mixedTypes =
+    const mixedTypes =
         ':a :v 1 . :b :v 2 . :c :v "x"@en . :e :v "y" . :f :v :iri . :g :v "z"^^:custom . ' +
         ':a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime';
 
@@ -171,10 +171,10 @@ describe("QueryFilters via the engine", function () {
                 ["x=a y=k", "x=b y=k"],
             ],
         ]);
-        let engine = await createEngine();
+        const engine = await createEngine();
         await execute(engine, "INSERT DATA { <r> <http://example/p> 1 }");
         // BASE resolves relative IRIs of the query, not the stored IRI <r>
-        let results = await execute(
+        const results = await execute(
             engine,
             "BASE <http://example/> SELECT (<d> AS ?x) (?s AS ?y) ?z { ?s <p> ?o BIND(?s AS ?z) }",
         );
@@ -215,7 +215,7 @@ describe("QueryFilters via the engine", function () {
             [
                 "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
                 function (graph, query) {
-                    let subjects = graph.toArray().map(function (triple) {
+                    const subjects = graph.toArray().map(function (triple) {
                         return triple.subject;
                     });
                     expect(subjects.length).withContext(query).toBe(4);
@@ -239,7 +239,7 @@ describe("QueryFilters via the engine", function () {
     });
 
     it("should filter with EXISTS (FILTER EXISTS)", async function () {
-        let engine = await createEngine({ treeOrder: 15 });
+        const engine = await createEngine({ treeOrder: 15 });
 
         let query =
             'BASE <http://example.org/book/>\
@@ -264,13 +264,13 @@ describe("QueryFilters via the engine", function () {
                                    ?x dc:title ?title .\
                                     FILTER EXISTS { ?x ns:price ?p FILTER (?p = 23) } .\
                                  }";
-        let result = await execute(engine, query);
+        const result = await execute(engine, query);
         expect(result.length).toEqual(1);
         expect(result[0].title.value).toEqual("The Semantic Web");
     });
 
     it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async function () {
-        let engine = await createEngine({ treeOrder: 15 });
+        const engine = await createEngine({ treeOrder: 15 });
 
         let query =
             'BASE <http://example.org/book/>\
@@ -294,7 +294,7 @@ describe("QueryFilters via the engine", function () {
                               {  ?x ns:price ?p .\
                                  FILTER (?p = 23 || EXISTS { ?x ns:price 42 })  .\
                               }";
-        let result = await execute(engine, query);
+        const result = await execute(engine, query);
         expect(result.length).toEqual(2);
     });
 });
