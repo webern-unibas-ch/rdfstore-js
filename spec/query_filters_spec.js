@@ -250,9 +250,66 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(false);
     });
 
-    it("should run an IRI or ref function", function () {
-        /** @todo */
-        //expect("not implemented").toBe("implemented");
+    describe("runIriRefOrFunction", function () {
+        const xsd = "http://www.w3.org/2001/XMLSchema#";
+        const iriEnv = { namespaces: { xsd: xsd, ex: "http://example.org/" }, base: "http://example.org/dir/" };
+        const varX = {
+            token: "expression",
+            expressionType: "atomic",
+            primaryexpression: "var",
+            value: { token: "var", value: "x" },
+        };
+        const xsdInteger = { token: "uri", prefix: "xsd", suffix: "integer", value: null };
+
+        [
+            {
+                name: "should resolve a prefixed IRI without arguments",
+                iriref: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                args: null,
+                bindings: {},
+                expected: { token: "uri", value: "http://example.org/a" },
+            },
+            {
+                name: "should resolve a relative IRI against the base",
+                iriref: { token: "uri", prefix: null, suffix: null, value: "b" },
+                args: null,
+                bindings: {},
+                expected: { token: "uri", value: "http://example.org/dir/b" },
+            },
+            {
+                name: "should cast a boolean with xsd:integer",
+                iriref: xsdInteger,
+                args: [varX],
+                bindings: { x: { token: "literal", type: xsd + "boolean", value: "true" } },
+                expected: { token: "literal", type: xsd + "integer", value: 1 },
+            },
+            {
+                name: "should truncate a float cast with xsd:integer",
+                iriref: xsdInteger,
+                args: [varX],
+                bindings: { x: { token: "literal", type: xsd + "float", value: "2.7" } },
+                expected: { token: "literal", type: xsd + "integer", value: 2 },
+            },
+            {
+                name: "should report a malformed string cast with xsd:integer as an error",
+                iriref: xsdInteger,
+                args: [varX],
+                bindings: { x: { token: "literal", type: xsd + "string", value: "1.5" } },
+                expected: QueryFilters.ebvError(),
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, function () {
+                const result = QueryFilters.runIriRefOrFunction(
+                    testCase.iriref,
+                    testCase.args,
+                    testCase.bindings,
+                    null,
+                    null,
+                    iriEnv,
+                );
+                expect(result).toEqual(testCase.expected);
+            });
+        });
     });
 });
 
