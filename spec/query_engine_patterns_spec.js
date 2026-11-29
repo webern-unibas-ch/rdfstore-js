@@ -806,7 +806,7 @@ describe("QueryEngine graph patterns", function () {
             await execute(engine, prefixes + "INSERT DATA { " + data.join(" . ") + " }");
 
             for (let testCase of cases) {
-                var err = null;
+                let err = null;
                 let result = await execute(engine, testCase[0]).catch(function (e) {
                     err = e;
                 });

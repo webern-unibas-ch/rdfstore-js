@@ -12,7 +12,7 @@ describe("Property paths", function () {
         return store;
     };
 
-    var load = function (store, turtle, graph) {
+    const load = function (store, turtle, graph) {
         return store.promises.load(
             "text/turtle",
             "@prefix : <http://example/> . " + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . " + turtle,

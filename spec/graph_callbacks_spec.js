@@ -71,7 +71,7 @@ describe("Events API", function () {
                         store.startObservingNode("http://b", listenerB);
                     }
                 };
-                var listenerB = function (node) {
+                const listenerB = function (node) {
                     nodesB.push(node);
                     if (nodesB.length === 1) {
                         store.stopObservingNode(listenerA);

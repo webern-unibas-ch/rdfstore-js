@@ -26,7 +26,7 @@ let nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
     for (let i = 0; i < bindingsA.length; i++) {
         let bindingA = bindingsA[i];
         let matched = false;
-        for (var j = 0; j < bindingsB.length; j++) {
+        for (let j = 0; j < bindingsB.length; j++) {
             let bindingB = bindingsB[j];
             if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
                 matched = true;
@@ -34,7 +34,7 @@ let nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
             }
         }
         if (matched === false) {
-            for (j = 0; j < bindingsB.length; j++) {
+            for (let j = 0; j < bindingsB.length; j++) {
                 QueryPlan.augmentMissingBindings(bindingA, bindingsB[j]);
             }
             result.push(bindingA);
@@ -206,10 +206,10 @@ describe("QueryPlan", function () {
         it("should compare bound rows only with the rows sharing their key", function () {
             let left = [];
             let right = [];
-            for (var i = 0; i < 2000; i++) {
+            for (let i = 0; i < 2000; i++) {
                 left.push({ s: i, o: 100000 + i });
             }
-            for (i = 0; i < 1000; i++) {
+            for (let i = 0; i < 1000; i++) {
                 right.push({ s: i * 2, x: 200000 + i });
             }
             spyOn(QueryPlan, "areCompatibleBindings").and.callThrough();

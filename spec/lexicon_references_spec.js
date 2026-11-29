@@ -47,7 +47,7 @@ let observeNode = function (store, uri) {
                 resolve(listener);
             }
         };
-        var first = true;
+        let first = true;
         store.startObservingNode(uri, listener);
     });
 };

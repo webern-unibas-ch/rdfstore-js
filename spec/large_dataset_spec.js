@@ -34,7 +34,7 @@ describe("Store with a large dataset", function () {
         let numSubjects = 32000;
 
         let turtle = "@prefix ex: <http://example.org/> .\n";
-        for (var i = 0; i < numSubjects; i++) {
+        for (let i = 0; i < numSubjects; i++) {
             turtle += "ex:s" + i + ' ex:p "v' + i + '" .\n';
             if (i % 2 === 0) {
                 turtle += "ex:s" + i + ' ex:q "w' + i + '" .\n';
@@ -51,7 +51,7 @@ describe("Store with a large dataset", function () {
         expect(results.length).toBe(numSubjects);
 
         let bound = 0;
-        for (i = 0; i < results.length; i++) {
+        for (let i = 0; i < results.length; i++) {
             if (results[i].x != null) {
                 expect(results[i].x.value).toBe("w" + results[i].o.value.substring(1));
 

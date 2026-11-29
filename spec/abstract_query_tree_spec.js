@@ -280,7 +280,7 @@ describe("AbstractQueryTree", function () {
             "Ask { ?s ?p ?o Minus { ?s a ?c } }",
             "Construct { ?s ?p ?o } From Named <http://example/g> Where { Graph ?g { ?s ?p ?o } Bind(IsIri(?s) As ?i) }",
         ];
-        for (var i = 0; i < queries.length; i++) {
+        for (let i = 0; i < queries.length; i++) {
             expect(function () {
                 aqt.parseQueryString(queries[i]);
             }).not.toThrow();

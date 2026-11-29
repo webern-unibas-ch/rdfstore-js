@@ -7,7 +7,7 @@ let turtleData =
     "<http://dbpedia.org/resource/Tim_Berners-Lee> " +
     "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type> " +
     "<http://xmlns.com/foaf/0.1/Person> .";
-var server = http.createServer(function (_req, res) {
+const server = http.createServer(function (_req, res) {
     res.writeHead(200, { "Content-Type": "text/turtle" });
     res.end(turtleData);
     server.close();
