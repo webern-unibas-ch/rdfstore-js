@@ -621,8 +621,7 @@ describe("Store", function () {
             );
 
             await new Promise(function (resolve) {
-                store.startObservingNode("http://example/book", function (graph) {
-                    const observerFn = arguments.callee;
+                store.startObservingNode("http://example/book", function observerFn(graph) {
                     if (counter === 0) {
                         counter++;
                         expect(graph.toArray().length).toBe(1);
@@ -659,8 +658,7 @@ describe("Store", function () {
             );
 
             await new Promise(function (resolve) {
-                store.startObservingNode("http://example/book", "http://example/graph", function (graph) {
-                    const observerFn = arguments.callee;
+                store.startObservingNode("http://example/book", "http://example/graph", function observerFn(graph) {
                     if (counter === 0) {
                         counter++;
                         expect(graph.toArray().length).toBe(1);
@@ -698,8 +696,7 @@ describe("Store", function () {
                     null,
                     null,
                     null,
-                    function (event, triples) {
-                        const observerFn = arguments.callee;
+                    function observerFn(event, triples) {
                         if (counter === 0) {
                             counter++;
                             expect(event).toBe("added");
