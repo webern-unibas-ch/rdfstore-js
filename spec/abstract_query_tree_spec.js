@@ -1,4 +1,5 @@
 const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
+const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
 const aqt = new AbstractQueryTree();
 
 // parses a SELECT query and rewrites it into SPARQL algebra
@@ -290,10 +291,6 @@ describe("AbstractQueryTree", function () {
             aqt.parseQueryString("SELECT * { ?s A ?o }");
         }).toThrow();
     });
-});
-
-describe("SparqlParserError", function () {
-    const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
 
     it("should create a SparqlParserError", function () {
         const error = new SparqlParserError("Error parsing graph pattern");
