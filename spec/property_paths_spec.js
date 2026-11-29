@@ -1,4 +1,5 @@
 const rdfstore = require("../src/store");
+const { rejection } = require("./helpers/promises_helper");
 
 describe("Property paths", function () {
     const prefixes = "PREFIX : <http://example/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ";
@@ -57,12 +58,7 @@ describe("Property paths", function () {
         it("should report negated property sets and {n,m} as not supported", async function () {
             const store = await storeWith(chain);
             for (const pattern of ["?s !:p ?o", "?s !(:p|^:q) ?o", "?s :p{2} ?o", "?s :p{1,2} ?o"]) {
-                let error = null;
-                try {
-                    await store.promises.execute(prefixes + "SELECT * { " + pattern + " }");
-                } catch (e) {
-                    error = e;
-                }
+                const error = await rejection(store.promises.execute(prefixes + "SELECT * { " + pattern + " }"));
                 expect(pattern + ": " + (error && error.name)).toBe(pattern + ": NonSupportedSparqlFeatureError");
             }
         });

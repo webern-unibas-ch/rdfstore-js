@@ -8,10 +8,6 @@ const newStore = function (options) {
     return rdfstore.promises.create(Object.assign({ treeOrder: 2 }, options));
 };
 
-const termCount = function (store) {
-    return lexiconTermCount(store.engine.lexicon);
-};
-
 const triples = function (n) {
     const lines = [];
     for (let i = 0; i < n; i++) {
@@ -57,9 +53,9 @@ describe("Lexicon references", function () {
     it("should remove the terms of many deleted triples, also those in inner B-tree nodes", async function () {
         const store = await newStore();
         await store.promises.execute("INSERT DATA { " + triples(20) + " }");
-        expect(await termCount(store)).toBeGreaterThan(0);
+        expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
         await store.promises.execute("DELETE DATA { " + triples(20) + " }");
-        expect(await termCount(store)).toBe(0);
+        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
     });
 
     it("should not count a duplicate INSERT DATA as a reference", async function () {
@@ -67,7 +63,7 @@ describe("Lexicon references", function () {
         await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
         await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
         await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-        expect(await termCount(store)).toBe(0);
+        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
     });
 
     it("should not count a duplicate loaded triple as a reference", async function () {
@@ -76,7 +72,7 @@ describe("Lexicon references", function () {
         await store.promises.load("text/turtle", data);
         await store.promises.load("text/turtle", data);
         await store.promises.execute('DELETE DATA { <http://s> <http://p> "o" }');
-        expect(await termCount(store)).toBe(0);
+        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
     });
 
     it("should keep the terms another triple still uses", async function () {
@@ -87,7 +83,7 @@ describe("Lexicon references", function () {
         expect(results.length).toBe(1);
         expect(results[0].o.value).toBe("b");
         await store.promises.execute('DELETE DATA { <http://s> <http://p> "b" }');
-        expect(await termCount(store)).toBe(0);
+        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
     });
 
     it("should not use up an OID when it removes a literal", async function () {
@@ -117,7 +113,7 @@ describe("Lexicon references", function () {
             expect((await registeredGraphs(store.engine.lexicon)).length).toBe(10);
             await store.promises.execute("DELETE DATA { " + graphData(10, "http://o2") + " }");
             expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should keep an empty graph listed while its IRI is used elsewhere", async function () {
@@ -143,7 +139,7 @@ describe("Lexicon references", function () {
                 await store.promises.execute("INSERT DATA { " + graphData(5) + " }");
                 await store.promises.execute(update);
                 expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
-                expect(await termCount(store)).toBe(0);
+                expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
             });
         });
     });
@@ -192,9 +188,9 @@ describe("Lexicon references", function () {
             const store = await newStore();
             const listener = function () {};
             await subscribe(store, "http://s", listener);
-            expect(await termCount(store)).toBeGreaterThan(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
             await released(store, "unsubscribe", listener);
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should keep an IRI another listener still subscribes to", async function () {
@@ -210,9 +206,9 @@ describe("Lexicon references", function () {
             await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
             expect(events).toEqual(["added"]);
             await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await termCount(store)).toBeGreaterThan(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
             await released(store, "unsubscribe", second);
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should keep the terms of a stored triple after unsubscribe", async function () {
@@ -224,7 +220,7 @@ describe("Lexicon references", function () {
             const results = await store.promises.execute("SELECT ?o { <http://s> <http://p> ?o }");
             expect(results.length).toBe(1);
             await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should release the terms of an observed query, also when it is observed twice", async function () {
@@ -232,17 +228,17 @@ describe("Lexicon references", function () {
             const query = 'SELECT ?s { ?s <http://p> "a" . ?s <http://q> <http://o> }';
             await observeQuery(store, query);
             await observeQuery(store, query);
-            expect(await termCount(store)).toBeGreaterThan(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
             await released(store, "stopObservingQuery", query);
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should release the IRI of an observed node", async function () {
             const store = await newStore();
             const listener = await observeNode(store, "http://s");
-            expect(await termCount(store)).toBeGreaterThan(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
             await released(store, "stopObservingNode", listener);
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should release nothing more when a listener is removed twice", async function () {
@@ -260,7 +256,7 @@ describe("Lexicon references", function () {
             const results = await store.promises.execute("SELECT ?o { <http://s> <http://p> ?o }");
             expect(results.length).toBe(1);
             await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should keep a stopped listener's terms until the next update or load", async function () {
@@ -268,9 +264,9 @@ describe("Lexicon references", function () {
             const listener = function () {};
             await subscribe(store, "http://s", listener);
             store.unsubscribe(listener);
-            expect(await termCount(store)).toBeGreaterThan(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
             await store.promises.load("text/turtle", "");
-            expect(await termCount(store)).toBe(0);
+            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
         });
 
         it("should drop a subscription that is unsubscribed before it is set up", async function () {

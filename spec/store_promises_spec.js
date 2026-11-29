@@ -78,13 +78,13 @@ describe("Promise API", function () {
         it("should reject bad Turtle with an Error", async function () {
             const store = await newStore();
             const err = await rejection(store.promises.load("text/turtle", "not turtle @@"));
-            expect(err instanceof Error).toBe(true);
+            expect(err).toEqual(jasmine.any(Error));
         });
 
         it("should reject an unknown media type with an Error", async function () {
             const store = await newStore();
             const err = await rejection(store.promises.load("foo/bar", TURTLE));
-            expect(err instanceof Error).toBe(true);
+            expect(err).toEqual(jasmine.any(Error));
         });
     });
 
@@ -132,20 +132,20 @@ describe("Promise API", function () {
 
         it("should reject graphs that are not arrays", async function () {
             const err = await rejection(store.promises.execute("SELECT * { ?s ?p ?o }", "http://g"));
-            expect(err instanceof TypeError).toBe(true);
+            expect(err).toEqual(jasmine.any(TypeError));
             // Array.prototype.map passes the index and the array as the graphs
             const errors = await Promise.all(["ASK { ?s ?p ?o }"].map(store.promises.execute).map(rejection));
-            expect(errors[0] instanceof TypeError).toBe(true);
+            expect(errors[0]).toEqual(jasmine.any(TypeError));
         });
 
         it("should reject a syntax error with an Error", async function () {
             const err = await rejection(store.promises.execute("SELECT * WHERE { ?s "));
-            expect(err instanceof Error).toBe(true);
+            expect(err).toEqual(jasmine.any(Error));
         });
 
         it("should reject an unsupported builtin with an Error", async function () {
             const err = await rejection(store.promises.execute('SELECT (COALESCE(?o, "x") AS ?c) { ?s ?p ?o }'));
-            expect(err instanceof Error).toBe(true);
+            expect(err).toEqual(jasmine.any(Error));
         });
     });
 
@@ -193,7 +193,7 @@ describe("Promise API", function () {
                 promise = store.promises.insert(null);
             }).not.toThrow();
             const err = await rejection(promise);
-            expect(err instanceof Error).toBe(true);
+            expect(err).toEqual(jasmine.any(Error));
         });
     });
 

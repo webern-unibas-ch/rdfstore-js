@@ -252,7 +252,7 @@ describe("QueryFilters", function () {
 
     describe("runIriRefOrFunction", function () {
         const xsd = "http://www.w3.org/2001/XMLSchema#";
-        const iriEnv = { namespaces: { xsd: xsd, ex: "http://example.org/" }, base: "http://example.org/dir/" };
+        const env = { namespaces: { xsd: xsd, ex: "http://example.org/" }, base: "http://example.org/dir/" };
         const varX = {
             token: "expression",
             expressionType: "atomic",
@@ -305,7 +305,7 @@ describe("QueryFilters", function () {
                     testCase.bindings,
                     null,
                     null,
-                    iriEnv,
+                    env,
                 );
                 expect(result).toEqual(testCase.expected);
             });
