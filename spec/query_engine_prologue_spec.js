@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 
 describe("QueryEngine parsing and prologue", function () {
     it("should resolve an empty prefix against BASE", async function () {

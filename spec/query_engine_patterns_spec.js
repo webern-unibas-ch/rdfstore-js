@@ -1,4 +1,5 @@
-const { checkQueries, createEngine, execute, rejection, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
+const { rejection } = require("./helpers/promises_helper");
 const fs = require("fs");
 
 describe("QueryEngine graph patterns", function () {

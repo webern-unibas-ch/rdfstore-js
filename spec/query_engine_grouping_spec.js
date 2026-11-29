@@ -1,4 +1,5 @@
-const { checkQueries, createEngine, execute, rejection } = require("./helpers/engine");
+const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
+const { rejection } = require("./helpers/promises_helper");
 
 describe("QueryEngine aggregates and grouping", function () {
     it("should project a grouped variable under an alias (AliasedVar)", async function () {

@@ -59,32 +59,6 @@ function execute(engine, query, defaultDataset, namedDataset) {
 }
 
 /**
- * Resolves with the number of entries in the in-memory lexicon's term maps (URI and literal,
- * both directions). A fully released term set counts 0.
- */
-async function lexiconTermCount(lexicon) {
-    let count = 0;
-    for (const tree of [lexicon.uris, lexicon.oidUris, lexicon.literals, lexicon.oidLiterals]) {
-        count += (await walkTree(tree)).length;
-    }
-    return count;
-}
-
-/**
- * Resolves with the error the promise rejects with, or with null if it resolves.
- */
-function rejection(promise) {
-    return promise.then(
-        function () {
-            return null;
-        },
-        function (err) {
-            return err;
-        },
-    );
-}
-
-/**
  * One "var=value^^type" string per result for the given variables, in result order: "http://example/" is removed
  * from the value, the type is cut after its last "#" and only shown for typed literals, "-" stands for unbound.
  */
@@ -107,21 +81,4 @@ function termRows(results, vars) {
     });
 }
 
-/**
- * Resolves with the nodes of a B-tree ({ key, data }) in key order.
- */
-function walkTree(tree) {
-    const nodes = [];
-    return new Promise(function (resolve) {
-        tree.walk(
-            function (node) {
-                nodes.push(node);
-            },
-            function () {
-                resolve(nodes);
-            },
-        );
-    });
-}
-
-module.exports = { checkQueries, createEngine, execute, lexiconTermCount, rejection, termRows, walkTree };
+module.exports = { checkQueries, createEngine, execute, termRows };

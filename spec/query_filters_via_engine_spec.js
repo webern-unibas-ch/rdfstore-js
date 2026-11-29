@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 
 describe("QueryFilters via the engine", function () {
     // every value of these variables is a blank node; the labels of different rows differ

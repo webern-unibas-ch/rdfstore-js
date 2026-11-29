@@ -1,5 +1,5 @@
 const btree = require("../src/btree");
-const { walkTree } = require("./helpers/engine");
+const { walkTree } = require("./helpers/lexicon_helper");
 
 const shuffle = function (values) {
     for (let i = values.length - 1; i > 0; i--) {

@@ -1,4 +1,5 @@
-const { checkQueries, createEngine, execute, lexiconTermCount } = require("./helpers/engine");
+const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
+const { lexiconTermCount } = require("./helpers/lexicon_helper");
 
 describe("QueryEngine update", function () {
     // the title of book3 alone, or with its page count; book4 likewise

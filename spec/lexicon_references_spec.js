@@ -1,5 +1,5 @@
 const rdfstore = require("../src/store");
-const { lexiconTermCount } = require("./helpers/engine");
+const { lexiconTermCount } = require("./helpers/lexicon_helper");
 
 // The lexicon counts how many quads (and subscriptions) use each URI and literal, and removes a term
 // once nothing uses it anymore. Its B-trees have order 2, so after a few inserts most terms sit in inner nodes.

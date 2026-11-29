@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 
 describe("QueryEngine solution modifiers", function () {
     it("should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async function () {

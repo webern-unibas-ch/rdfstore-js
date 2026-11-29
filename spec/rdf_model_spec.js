@@ -1,5 +1,5 @@
 const RDFModel = require("../src/rdf_model");
-const { createEngine, execute } = require("./helpers/engine");
+const { createEngine, execute } = require("./helpers/engine_helper");
 
 describe("RDFModel", function () {
     it("should filter graphs", async function () {
