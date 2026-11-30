@@ -1116,7 +1116,7 @@ InlineDataFull "[64] InlineDataFull"
 */
 
 DataBlockValue "[65] DataBlockValue"
-    = WS* v:(IRI_REF / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i) WS* {
+    = WS* v:(IRIref / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i) WS* {
     return v;
 }
 

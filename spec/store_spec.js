@@ -177,6 +177,22 @@ describe("Store", function () {
             const queries = [
                 "SELECT ?s { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
                 "SELECT ?s { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
+                "PREFIX ex: <http://example/> SELECT ?s { ?s ?p ?o } VALUES ?s { ex:a }",
+                "PREFIX ex: <http://example/> SELECT ?s { ?s ?p ?o } VALUES (?s) { (ex:a) }",
+            ];
+            for (let i = 0; i < queries.length; i++) {
+                await expectAsync(store.promises.execute(queries[i]))
+                    .withContext(JSON.stringify(queries[i]))
+                    .toBeRejectedWith(jasmine.objectContaining({ name: "NonSupportedSparqlFeatureError" }));
+            }
+        });
+
+        it("should report an inline VALUES block as not supported, not as a syntax error", async function () {
+            const store = await Store.promises.create();
+            const queries = [
+                "SELECT ?s { VALUES ?s { <http://example/a> } ?s ?p ?o }",
+                "PREFIX ex: <http://example/> SELECT ?s { VALUES ?s { ex:a } ?s ?p ?o }",
+                "PREFIX ex: <http://example/> SELECT ?s { VALUES (?s) { (ex:a) } ?s ?p ?o }",
             ];
             for (let i = 0; i < queries.length; i++) {
                 await expectAsync(store.promises.execute(queries[i]))

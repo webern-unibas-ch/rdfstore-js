@@ -6650,7 +6650,7 @@ return fcall;
       if (s2 === peg$FAILED) { break; }
       s1.push(s2);
     }
-    s2 = peg$parseIRI_REF();
+    s2 = peg$parseIRIref();
     if (s2 === peg$FAILED) {
       s2 = peg$parseRDFLiteral();
       if (s2 === peg$FAILED) {
