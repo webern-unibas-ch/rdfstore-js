@@ -299,4 +299,72 @@ describe("AbstractQueryTree", function () {
         expect(error.message).toBe("Error parsing graph pattern");
         expect(new SparqlParserError().message).toBe("Error parsing SPARQL query");
     });
+
+    describe("syntax errors", function () {
+        // the error parseQueryString throws, or null
+        const syntaxError = function (query) {
+            try {
+                aqt.parseQueryString(query);
+                return null;
+            } catch (e) {
+                return e;
+            }
+        };
+
+        [
+            {
+                name: "should report an unknown keyword after the prologue on its own line",
+                query: "PREFIX ex: <http://example/>\nSELEC ?s WHERE { ?s ?p ?o }",
+                start: { line: 2, column: 1 },
+            },
+            {
+                name: "should report a missing closing brace at the end of the input",
+                query: "SELECT ?s WHERE { ?s ?p ?o",
+                start: { line: 1, column: 27 },
+            },
+            {
+                name: "should report a missing operand at the closing parenthesis",
+                query: "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o > ) }",
+                start: { line: 1, column: 42 },
+            },
+            {
+                name: "should report a missing object at the closing brace on a later line",
+                query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
+                start: { line: 4, column: 1 },
+            },
+            {
+                name: "should report an unknown function at its name",
+                query: "SELECT (SAMPLE(?o) AS ?v) WHERE { ?s ?p ?o }",
+                start: { line: 1, column: 9 },
+            },
+            {
+                name: "should report an incomplete update at the end of the input",
+                query: "INSERT DATA { <http://example/s> <http://example/p> ",
+                start: { line: 1, column: 53 },
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, function () {
+                const error = syntaxError(testCase.query);
+
+                expect(error && error.name).toBe("SyntaxError");
+                expect(error && error.location && error.location.start).toEqual(
+                    jasmine.objectContaining(testCase.start),
+                );
+            });
+        });
+
+        it("should name the expected tokens, not the enclosing rule", function () {
+            const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
+
+            expect(error && error.message).toContain('"}"');
+            expect(error && error.message).not.toContain("QueryUnit");
+        });
+
+        it("should name the expected terms for a missing object", function () {
+            const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
+
+            expect(error && error.message).toContain("[93] Var");
+            expect(error && error.message).toContain("[119] IRIref");
+        });
+    });
 });

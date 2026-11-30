@@ -305,6 +305,8 @@ store.execute("SELECT * WHERE { ?s ", function(err, results) {
 });
 ```
 
+A SPARQL syntax error has `err.name === 'SyntaxError'` and gives the position of the mistake in the query text as `err.location.start` (`offset`, `line`, `column`, counted from 1), and `err.message` lists what was expected there. *Since v0.9.18-alpha.27; before, most syntax errors pointed to the start of the query.*
+
 Two cases still throw synchronously: calling a method with the wrong arguments (a programming error), and an exception thrown by your own callback, which the store does not catch and never reports back to you as `err`.
 
 ### Promise API

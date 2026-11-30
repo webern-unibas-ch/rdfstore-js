@@ -1,4 +1,5 @@
 const Store = require("../src/store");
+const { rejection } = require("./helpers/promises_helper");
 
 describe("Store", function () {
     // two people who know each other
@@ -199,6 +200,17 @@ describe("Store", function () {
                     .withContext(JSON.stringify(queries[i]))
                     .toBeRejectedWith(jasmine.objectContaining({ name: "NonSupportedSparqlFeatureError" }));
             }
+        });
+
+        it("should report the position of a syntax error in the query text", async function () {
+            const store = await Store.promises.create();
+
+            const err = await rejection(store.promises.execute("# comment\n\nSELECT ?s WHERE { ?s ?p }"));
+
+            expect(err && err.name).toBe("SyntaxError");
+            expect(err && err.location && err.location.start).toEqual(
+                jasmine.objectContaining({ offset: 35, line: 3, column: 25 }),
+            );
         });
     });
 
