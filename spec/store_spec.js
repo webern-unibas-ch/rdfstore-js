@@ -212,6 +212,22 @@ describe("Store", function () {
                 jasmine.objectContaining({ offset: 35, line: 3, column: 25 }),
             );
         });
+
+        it("should report the position of a syntax error after \\u escapes in the query text", async function () {
+            const store = await Store.promises.create();
+
+            const sameLine = await rejection(store.promises.execute('SELECT ?s { ?s ?p "\\u00e9\\u00e9" . ?s ?p }'));
+
+            expect(sameLine && sameLine.location && sameLine.location.start).toEqual(
+                jasmine.objectContaining({ offset: 41, line: 1, column: 42 }),
+            );
+
+            const nextLine = await rejection(store.promises.execute('SELECT ?s { ?s ?p "\\u00e9" .\n?s ?p }'));
+
+            expect(nextLine && nextLine.location && nextLine.location.start).toEqual(
+                jasmine.objectContaining({ offset: 35, line: 2, column: 7 }),
+            );
+        });
     });
 
     describe("graphs and nodes", function () {

@@ -41,6 +41,9 @@
     }
 }
 
+// Display names ("[n] Name") only on terminals and on rules that are a plain choice of them (Var, IRIref, …):
+// Peggy reports any failure inside a named rule at that rule's start. On a token that is the token's start
+// (an unclosed string or IRI); on a larger rule it would hide where the syntax error is.
 DOCUMENT =
     SPARQL
 

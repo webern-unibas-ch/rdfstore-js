@@ -78,9 +78,10 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
     const that = this;
     const done = Utils.once(callback);
     let modificationStarted = false;
+    let normalized = queryString;
     try {
-        queryString = Utils.normalizeUnicodeLiterals(queryString);
-        const syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
+        normalized = Utils.normalizeUnicodeLiterals(queryString);
+        const syntaxTree = this.abstractQueryTree.parseQueryString(normalized);
         if (syntaxTree == null) {
             done(new Error("Error parsing query string"));
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
@@ -107,6 +108,11 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
         // an exception from the caller's own callback is not a query error: let it propagate
         if (done.called) throw e;
         if (modificationStarted) this.callbacksBackend.cancelGraphModification();
+        // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
+        if (e != null && e.location != null && normalized !== queryString) {
+            e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
+            e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
+        }
         done(Utils.toError(e));
     }
 };

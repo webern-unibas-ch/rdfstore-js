@@ -251,6 +251,17 @@ const normalizeUnicodeLiterals = function (string) {
     });
 };
 
+// The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each \uXXXX escape
+// before it decodes to one character, five fewer
+const originalLocation = function (string, normalizedOffset) {
+    const escape = /\\u[0-9a-fA-F]{4}/g;
+    let offset = normalizedOffset;
+    let match;
+    while ((match = escape.exec(string)) !== null && match.index < offset) offset += 5;
+    const lines = string.slice(0, offset).split("\n");
+    return { offset: offset, line: lines.length, column: lines[lines.length - 1].length + 1 };
+};
+
 // Persistence relies on the native IndexedDB of the runtime (browser window or worker).
 const registerIndexedDB = function (that) {
     // In the following line, you should include the prefixes of implementations you want to test.
@@ -562,6 +573,7 @@ module.exports = {
     parseISO8601: parseISO8601,
     iso8601: iso8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
+    originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,
     registerIndexedDB: registerIndexedDB,
     guid: guid,

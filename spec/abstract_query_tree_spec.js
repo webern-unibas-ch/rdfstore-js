@@ -333,6 +333,7 @@ describe("AbstractQueryTree", function () {
                 start: { line: 4, column: 1 },
             },
             {
+                // SAMPLE is not in the grammar yet; once it is, use another missing function here
                 name: "should report an unknown function at its name",
                 query: "SELECT (SAMPLE(?o) AS ?v) WHERE { ?s ?p ?o }",
                 start: { line: 1, column: 9 },
