@@ -19,6 +19,7 @@ jobs:
   test:
     name: Run tests (Node v${{ matrix.node-version }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       matrix:
         os: [ubuntu-latest]
@@ -64,7 +65,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          yarn unit
+          yarn unit:verbose
 
       # e2e:esm imports the freshly built dist/rdfstore.mjs, so build first
       - name: Test build

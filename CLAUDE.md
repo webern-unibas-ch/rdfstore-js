@@ -10,6 +10,8 @@ Fork of Antonio Garrote's `rdfstore-js` (maintained by musicEnfanthen): an RDF g
 yarn install --immutable     # install (as CI does)
 yarn unit                    # regenerate parser, then run all Jasmine specs
 yarn specs                   # Jasmine specs only (no parser regeneration)
+yarn unit:verbose            # unit, listing each spec with its duration as it runs (finds hangs; used by CI)
+yarn specs:verbose           # the same without parser regeneration
 yarn e2e                     # all e2e scripts in e2e/ (basic, comprehensive, readme, esm)
 yarn test                    # parse-grammar + specs + e2e
 yarn build                   # parse-grammar + esbuild -> dist/rdfstore{,_min}.js (IIFE) + dist/rdfstore{,_min}.mjs (ESM)
@@ -23,7 +25,7 @@ yarn jasmine spec/store_spec.js [--filter="describe/it text"]   # one spec file
 
 Single e2e scripts: `yarn e2e:basic`, `e2e:comprehensive`, `e2e:readme`, `e2e:esm` (imports the package as Node does, checks that the `browser` condition resolves to `dist/rdfstore.mjs`, and queries that bundle). Run `yarn build` before `yarn e2e` or `yarn test`, otherwise they fail (no bundle) or check a stale one.
 
-CI ([.github/workflows/main.yml](.github/workflows/main.yml)) runs `yarn lint`, `types`, `unit`, `build`, `e2e` on Node 22.x, 24.x and 26.x (newest patch, `check-latest`).
+CI ([.github/workflows/main.yml](.github/workflows/main.yml)) runs `yarn lint`, `types`, `unit:verbose`, `build`, `e2e` (job timeout 15 min) on Node 22.x, 24.x and 26.x (newest patch, `check-latest`).
 
 ## Generated / committed artifacts
 

@@ -38,6 +38,8 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - [lexicon_helper.js](helpers/lexicon_helper.js): `lexiconTermCount(lexicon)`, `registeredGraphs(lexicon)`, `walkTree(tree)` (a B-tree's nodes in key order).
 - [promises_helper.js](helpers/promises_helper.js): `rejection(promise)` resolves with the error, or `null`.
 
+[support/spec_names_reporter.js](support/spec_names_reporter.js) is no helper: it adds a reporter and loads only with `yarn specs:verbose` (or `--helper=support/spec_names_reporter.js`, not with `--parallel`).
+
 ## W3C suites
 
 [w3c_spec.js](w3c_spec.js) runs the W3C SPARQL 1.1 syntax suites in `spec/w3c/` via [w3c_suite_helper.js](w3c_suite_helper.js), which supports only syntax tests: one spec per approved test, each query checked with the parser and the AQT (what `execute` does before evaluating). Tests that don't pass yet are listed in `KNOWN_EXCEPTIONS` and run as pending; a listed test that passes fails, so it gets removed from the list. Use them to check parser and grammar changes. For evaluation cases, turn individual tests from [w3c/rdf-tests](https://github.com/w3c/rdf-tests) into regular specs.

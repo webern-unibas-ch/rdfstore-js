@@ -387,13 +387,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@xmldom/xmldom@npm:^0.8.5":
-  version: 0.8.15
-  resolution: "@xmldom/xmldom@npm:0.8.15"
-  checksum: 10c0/59d09b85824b684fba5a0a224d5b43abea1a0d745e8d8b8136a7013e996eb6da122fdbb3deb32ed1621923a10e1937b1f7917cea43481d9d5b976e8c1ff836c1
-  languageName: node
-  linkType: hard
-
 "abort-controller@npm:^3.0.0":
   version: 3.0.0
   resolution: "abort-controller@npm:3.0.0"
@@ -928,16 +921,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jasmine-reporters@npm:^2.5.2":
-  version: 2.5.2
-  resolution: "jasmine-reporters@npm:2.5.2"
-  dependencies:
-    "@xmldom/xmldom": "npm:^0.8.5"
-    mkdirp: "npm:^1.0.4"
-  checksum: 10c0/ffd73a5481ddd4141f436141b611f524919a3af8706a7c37b0a1d6059ed2110c15c32d5bf218f3fe3ba34d8176f6c4da510d87da0ddf4fae8b0e6d99cf45b7b2
-  languageName: node
-  linkType: hard
-
 "jasmine@npm:^7.0.0":
   version: 7.0.0
   resolution: "jasmine@npm:7.0.0"
@@ -1075,15 +1058,6 @@ __metadata:
   version: 7.1.3
   resolution: "minipass@npm:7.1.3"
   checksum: 10c0/539da88daca16533211ea5a9ee98dc62ff5742f531f54640dd34429e621955e91cc280a91a776026264b7f9f6735947629f920944e9c1558369e8bf22eb33fbb
-  languageName: node
-  linkType: hard
-
-"mkdirp@npm:^1.0.4":
-  version: 1.0.4
-  resolution: "mkdirp@npm:1.0.4"
-  bin:
-    mkdirp: bin/cmd.js
-  checksum: 10c0/46ea0f3ffa8bc6a5bc0c7081ffc3907777f0ed6516888d40a518c5111f8366d97d2678911ad1a6882bf592fa9de6c784fea32e1687bb94e1f4944170af48a5cf
   languageName: node
   linkType: hard
 
@@ -1261,7 +1235,6 @@ __metadata:
     globals: "npm:^17.13.0"
     husky: "npm:^9.1.7"
     jasmine: "npm:^7.0.0"
-    jasmine-reporters: "npm:^2.5.2"
     jsonld: "npm:^9.0.0"
     lint-staged: "npm:^17.6.1"
     n3: "npm:^2.13.0"
