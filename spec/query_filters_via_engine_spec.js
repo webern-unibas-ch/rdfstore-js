@@ -188,6 +188,27 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
+    it("should read years before 1 and after 9999 in dates and dateTimes", async function () {
+        await checkQueries(
+            ':a :d "-0100-01-01"^^xsd:date . :b :d "-0044-03-15"^^xsd:date . :c :d "0014-08-19"^^xsd:date . ' +
+                ':e :d "12345-01-01"^^xsd:date . :f :d "2020-01-01"^^xsd:date . :b :t "-0044-03-15T12:00:00Z"^^xsd:dateTime',
+            [
+                [
+                    'SELECT ?s { ?s :d ?d FILTER(?d < "1000-01-01"^^xsd:date) } ORDER BY ?s',
+                    ["s"],
+                    ["s=a", "s=b", "s=c"],
+                ],
+                ['SELECT ?s { ?s :d ?d FILTER(?d > "9999-12-31"^^xsd:date) }', ["s"], ["s=e"]],
+                ['SELECT ?s { ?s :t ?t FILTER(?t > "-0044-03-15T11:59:59Z"^^xsd:dateTime) }', ["s"], ["s=b"]],
+                [
+                    'SELECT (xsd:date("-0044-03-15") AS ?x) (xsd:dateTime("12345-01-01T00:00:00Z") AS ?y) (xsd:date("012345-01-01") AS ?z) { :f :d ?d }',
+                    ["x", "y", "z"],
+                    ["x=-0044-03-15^^date y=12345-01-01T00:00:00Z^^dateTime z=-"],
+                ],
+            ],
+        );
+    });
+
     it("should give an error for the effective boolean value of a dateTime", async function () {
         await checkQueries(':a :t "2020-01-01T00:00:00Z"^^xsd:dateTime', [
             ["SELECT ?t { :a :t ?t FILTER(?t) }", ["t"], []],
