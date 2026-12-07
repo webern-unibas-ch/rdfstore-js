@@ -26,6 +26,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
       it(testCase.name, async function () { … });
   });
   ```
+- When the rows share one expectation and differ in a single point, the shared `should …` sentence goes into a `describe` and each row names only its case, so the full name still reads as one sentence: `describe("should pass the error to the ready callback and register nothing")` with rows `"for a syntax error"`, `"for an update"`, … ([graph_callbacks_spec.js](graph_callbacks_spec.js)). A longer shared check can go into a helper above the table; a short one stays inline in the `it`.
 - Expected values are objects with named keys where they name something, arrays only for result order.
 - A case with its own steps or checks stays a separate `it`.
 - Multi-line test data that three or more specs share goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, "http://example/addresses")`). Fixtures are not shared across spec files. W3C test data stays verbatim.
