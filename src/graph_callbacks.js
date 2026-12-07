@@ -430,9 +430,18 @@ Callbacks.CallbacksBackend.prototype.stopObservingNode = function (callback) {
 // Queries
 
 Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, endCallback) {
-    const queryParsed = this.aqt.parseQueryString(query);
-    const parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
-    const patterns = this.aqt.collectBasicTriples(parsedTree);
+    // a query that does not parse, is not supported or is an update is reported to endCallback, and nothing
+    // is registered
+    let queryParsed, parsedTree, patterns;
+    try {
+        queryParsed = this.aqt.parseQueryString(query);
+        if (queryParsed.kind !== "query") throw new Error("Only queries can be observed, not updates");
+        parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
+        patterns = this.aqt.collectBasicTriples(parsedTree);
+    } catch (e) {
+        if (endCallback != null) endCallback(Utils.toError(e));
+        return;
+    }
     const that = this;
     const queryEnv = { blanks: {}, outCache: {} };
     // the query's PREFIX and BASE, so that its patterns are registered under the IRIs that change

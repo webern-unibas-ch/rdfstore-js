@@ -293,6 +293,54 @@ describe("Events API", function () {
             });
         });
 
+        describe("should pass the error to the ready callback and register nothing", function () {
+            const expectRejectedObservation = async function (query, errorName) {
+                const store = await new Promise(withStore);
+                const backend = store.engine.callbacksBackend;
+                let calls = 0;
+                const errors = [];
+                store.startObservingQuery(
+                    query,
+                    function () {
+                        calls++;
+                    },
+                    function (err) {
+                        errors.push(err);
+                    },
+                );
+                await new Promise(function (resolve) {
+                    insertAB(store, resolve);
+                });
+                expect(errors.length).toBe(1);
+                expect(errors[0]).toEqual(jasmine.any(Error));
+                expect(errors[0].name).toBe(errorName);
+                expect(calls).toBe(0);
+                expect(backend.queriesList).toEqual([]);
+            };
+
+            [
+                {
+                    name: "for a syntax error",
+                    query: "SELECT ?o { ?s ?p ?o",
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for an unsupported feature",
+                    query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://o1> } }",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for an update",
+                    query: "INSERT DATA { <http://a> <http://p> <http://o3> }",
+                    errorName: "Error",
+                },
+            ].forEach(function (testCase) {
+                it(testCase.name, async function () {
+                    await expectRejectedObservation(testCase.query, testCase.errorName);
+                });
+            });
+        });
+
         it("should notify a query with PREFIX and BASE declarations", function (done) {
             withStore(function (store) {
                 const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
