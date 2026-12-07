@@ -1,5 +1,6 @@
 const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
 const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
+const SparqlParser = require("../src/parser");
 const aqt = new AbstractQueryTree();
 
 // parses a SELECT query and rewrites it into SPARQL algebra
@@ -300,6 +301,85 @@ describe("AbstractQueryTree", function () {
         expect(new SparqlParserError().message).toBe("Error parsing SPARQL query");
     });
 
+    describe("SPARQL 1.1 builtins", function () {
+        // the parser itself: parseQueryString rejects builtins the store does not implement
+        const firstCall = function (node) {
+            if (node == null || typeof node !== "object") return null;
+            if (node.expressionType === "builtincall" || node.expressionType === "aggregate") return node;
+            for (const key in node) {
+                const found = firstCall(node[key]);
+                if (found != null) return found;
+            }
+            return null;
+        };
+        const parseFilter = function (expression) {
+            return firstCall(SparqlParser.parse("SELECT * { ?s ?p ?o FILTER(" + expression + ") }"));
+        };
+        const expectBuiltins = function (names, args) {
+            names.forEach(function (name) {
+                const call = parseFilter(name + "(" + args.join(", ") + ")");
+
+                expect(call && call.builtincall).toBe(name.toLowerCase());
+                expect(call && call.args.length).toBe(args.length);
+            });
+        };
+
+        it("should parse RAND, NOW, UUID and STRUUID without arguments", function () {
+            expectBuiltins(["RAND", "NOW", "UUID", "STRUUID"], []);
+        });
+
+        it("should parse the builtins with one argument", function () {
+            expectBuiltins(
+                ["STRLEN", "UCASE", "LCASE", "ENCODE_FOR_URI", "ABS", "CEIL", "FLOOR", "ROUND", "isNUMERIC"],
+                ["?o"],
+            );
+            expectBuiltins(["YEAR", "MONTH", "DAY", "HOURS", "MINUTES", "SECONDS", "TIMEZONE", "TZ"], ["?o"]);
+            expectBuiltins(["MD5", "SHA1", "SHA256", "SHA384", "SHA512"], ["?o"]);
+        });
+
+        it("should parse the builtins with two arguments", function () {
+            expectBuiltins(["STRSTARTS", "STRENDS", "CONTAINS", "STRBEFORE", "STRAFTER"], ["?o", '"x"']);
+            expectBuiltins(["STRLANG", "STRDT"], ["?o", "?t"]);
+        });
+
+        it("should parse CONCAT with any number of arguments", function () {
+            expectBuiltins(["CONCAT"], []);
+            expectBuiltins(["CONCAT"], ["?o"]);
+            expectBuiltins(["CONCAT"], ["?o", '"-"', "?s"]);
+        });
+
+        it("should parse SUBSTR and REPLACE with and without their optional argument", function () {
+            expectBuiltins(["SUBSTR"], ["?o", "1"]);
+            expectBuiltins(["SUBSTR"], ["?o", "1", "2"]);
+            expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"']);
+            expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"', '"i"']);
+        });
+
+        it("should match builtin names in any case", function () {
+            expectBuiltins(["strlen", "isnumeric", "Encode_For_Uri"], ["?o"]);
+            expectBuiltins(["StrStarts"], ["?o", '"x"']);
+        });
+
+        it("should parse SAMPLE with and without DISTINCT", function () {
+            const sample = firstCall(SparqlParser.parse("SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }"));
+            const distinct = firstCall(SparqlParser.parse("SELECT (sample(DISTINCT ?o) AS ?v) { ?s ?p ?o }"));
+
+            expect(sample && sample.aggregateType).toBe("sample");
+            expect(sample && sample.distinct).toBe(null);
+            expect(distinct && distinct.aggregateType).toBe("sample");
+            expect(distinct && distinct.distinct).toBe("DISTINCT");
+        });
+
+        it("should keep a prefixed name like a builtin a function call", function () {
+            const tree = SparqlParser.parse(
+                "PREFIX strlen: <http://example/> SELECT * { ?s ?p ?o FILTER(strlen:f(?o)) }",
+            );
+
+            expect(firstCall(tree)).toBe(null);
+            expect(tree.units[0].pattern.filters[0].value.expressionType).toBe("irireforfunction");
+        });
+    });
+
     describe("syntax errors", function () {
         // the error parseQueryString throws, or null
         const syntaxError = function (query) {
@@ -333,10 +413,20 @@ describe("AbstractQueryTree", function () {
                 start: { line: 4, column: 1 },
             },
             {
-                // SAMPLE is not in the grammar yet; once it is, use another missing function here
+                // LENGTH is no SPARQL builtin
                 name: "should report an unknown function at its name",
-                query: "SELECT (SAMPLE(?o) AS ?v) WHERE { ?s ?p ?o }",
+                query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",
                 start: { line: 1, column: 9 },
+            },
+            {
+                name: "should report a builtin with too many arguments at the extra comma",
+                query: "SELECT * WHERE { ?s ?p ?o FILTER(STRLEN(?o, 1)) }",
+                start: { line: 1, column: 43 },
+            },
+            {
+                name: "should report a builtin without arguments called with one at its parenthesis",
+                query: "SELECT * WHERE { ?s ?p ?o FILTER(RAND(?o)) }",
+                start: { line: 1, column: 38 },
             },
             {
                 name: "should report an incomplete update at the end of the input",

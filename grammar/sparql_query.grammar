@@ -2293,8 +2293,17 @@ BrackettedExpression
 }
 
 /*
- @todo
- @incomplete
+ Every builtin of SPARQL 1.1 (its rule [121]) parses; AbstractQueryTree.parseQueryString rejects the ones
+ QueryFilters.runBuiltInCall does not implement as NonSupportedSparqlFeatureError.
+ Below the draft rule this grammar started from; SPARQL 1.1 adds
+ |  'RAND' NIL  |  'NOW' NIL  |  'UUID' NIL  |  'STRUUID' NIL
+ |  'STRLEN' | 'UCASE' | 'LCASE' | 'ENCODE_FOR_URI' | 'ABS' | 'CEIL' | 'FLOOR' | 'ROUND'
+    | 'YEAR' | 'MONTH' | 'DAY' | 'HOURS' | 'MINUTES' | 'SECONDS' | 'TIMEZONE' | 'TZ'
+    | 'MD5' | 'SHA1' | 'SHA256' | 'SHA384' | 'SHA512'  '(' Expression ')'
+ |  'STRSTARTS' | 'STRENDS' | 'CONTAINS' | 'STRBEFORE' | 'STRAFTER'  '(' Expression ',' Expression ')'
+ |  'CONCAT' ExpressionList
+ |  'SUBSTR' '(' Expression ',' Expression ( ',' Expression )? ')'
+ |  'REPLACE' '(' Expression ',' Expression ',' Expression ( ',' Expression )? ')'
  [106]		BuiltInCall	  ::=	  'STR' '(' Expression ')'
  |  'LANG' '(' Expression ')'
  |  'LANGMATCHES' '(' Expression ',' Expression ')'
@@ -2416,6 +2425,64 @@ BuiltInCall
 
     return ex;
 }
+/ name:('RAND'i / 'NOW'i / 'UUID'i / 'STRUUID'i) WS* NIL {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = name.toLowerCase();
+    ex.args = [];
+
+    return ex;
+}
+/ name:('STRLEN'i / 'UCASE'i / 'LCASE'i / 'ENCODE_FOR_URI'i / 'ABS'i / 'CEIL'i / 'FLOOR'i / 'ROUND'i /
+        'YEAR'i / 'MONTH'i / 'DAY'i / 'HOURS'i / 'MINUTES'i / 'SECONDS'i / 'TIMEZONE'i / 'TZ'i /
+        'MD5'i / 'SHA1'i / 'SHA256'i / 'SHA384'i / 'SHA512'i / 'isNUMERIC'i) WS* '(' WS* e:Expression WS* ')' {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = name.toLowerCase();
+    ex.args = [e];
+
+    return ex;
+}
+/ name:('STRSTARTS'i / 'STRENDS'i / 'CONTAINS'i / 'STRBEFORE'i / 'STRAFTER'i / 'STRLANG'i / 'STRDT'i)
+        WS* '(' WS* e1:Expression WS* ',' WS* e2:Expression WS* ')' {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = name.toLowerCase();
+    ex.args = [e1,e2];
+
+    return ex;
+}
+/ 'CONCAT'i WS* args:ExpressionList {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = 'concat';
+    ex.args = args.value;
+
+    return ex;
+}
+/ 'SUBSTR'i WS* '(' WS* e1:Expression WS* ',' WS* e2:Expression WS* e3:(',' WS* e:Expression WS* { return e; })? ')' {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = 'substr';
+    ex.args = e3 != null ? [e1,e2,e3] : [e1,e2];
+
+    return ex;
+}
+/ 'REPLACE'i WS* '(' WS* e1:Expression WS* ',' WS* e2:Expression WS* ',' WS* e3:Expression WS*
+        e4:(',' WS* e:Expression WS* { return e; })? ')' {
+    var ex = {};
+    ex.token = 'expression';
+    ex.expressionType = 'builtincall';
+    ex.builtincall = 'replace';
+    ex.args = e4 != null ? [e1,e2,e3,e4] : [e1,e2,e3];
+
+    return ex;
+}
 / 'ISLITERAL'i WS* '(' WS* arg:Expression WS* ')' {
     var ex = {};
     ex.token = 'expression';
@@ -2514,8 +2581,6 @@ NotExistsFunc
 }
 
 /*
- @todo
- @incomplete
  [110]		Aggregate	  ::=	( 'COUNT' '(' 'DISTINCT'? ( '*' | Expression ) ')' |
  'SUM' '(' 'DISTINCT'? Expression ')' |
  'MIN' '(' 'DISTINCT'? Expression ')' |
@@ -2592,6 +2657,16 @@ exp.expression = e
 
 return exp
 
+}
+/ 'SAMPLE'i WS* '(' WS* d:'DISTINCT'i? WS* e:Expression WS* ')' WS* {
+    var exp = {};
+    exp.token = 'expression';
+    exp.expressionType = 'aggregate';
+    exp.aggregateType = 'sample';
+    exp.distinct = ((d != "" && d != null) ? 'DISTINCT' : d);
+    exp.expression = e;
+
+    return exp;
 }
 
 /*
