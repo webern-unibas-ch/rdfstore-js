@@ -1,3 +1,4 @@
+const QueryFilters = require("../src/query_filters").QueryFilters;
 const Utils = require("../src/utils");
 
 describe("Utils", function () {
@@ -136,6 +137,20 @@ describe("Utils", function () {
             });
         });
 
+        it("should copy a blank node without a null field", function () {
+            expect(Utils.resultTerm({ token: "blank", value: "_:b1", label: null })).toEqual({
+                token: "blank",
+                value: "_:b1",
+            });
+        });
+
+        it("should keep the null value of an error literal", function () {
+            const error = QueryFilters.ebvError();
+
+            expect(Utils.resultTerm(error)).toBe(error);
+            expect(error.value).toBeNull();
+        });
+
         it("should return a copy and leave the given term unchanged", function () {
             const term = { token: "literal", value: "x", lang: null, type: null };
             const before = { ...term };
@@ -152,7 +167,6 @@ describe("Utils", function () {
                 { token: "literal", value: "x", lang: "en" },
                 { token: "uri", value: "http://example/a" },
                 { token: "blank", value: "_:b1" },
-                { token: "blank", value: "_:b1", prefix: null },
             ].forEach(function (term) {
                 expect(Utils.resultTerm(term)).toBe(term);
             });

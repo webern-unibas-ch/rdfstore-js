@@ -203,26 +203,21 @@ const iso8601 = function (date) {
     return date.toISOString();
 };
 
-// The optional fields of a term, per token: unset in a term from the lexicon, null in computed ones.
-const optionalTermFields = { literal: ["lang", "type"], uri: ["prefix", "suffix"] };
-
-// A term as SELECT results and custom functions get it: optional fields only when set, like a term from the
-// lexicon. Computed terms and query constants carry null there and get a copy without them: the term may be
-// shared (a node of the query or a cached value).
+// A term as SELECT results and custom functions get it: no null field, like a term from the lexicon (`lang`,
+// `type`, `prefix`, `suffix` only when set). Computed terms and query constants carry null fields and get a
+// copy without them: the term may be shared (a node of the query or a cached value). `value` stays, also when
+// null: the error literal of QueryFilters.ebvError has none.
 const resultTerm = function (term) {
-    const fields =
-        term != null && Object.hasOwn(optionalTermFields, term.token) ? optionalTermFields[term.token] : null;
-    if (
-        fields == null ||
-        !fields.some(function (field) {
-            return term[field] === null;
-        })
-    ) {
+    const isTerm = term != null && (term.token === "literal" || term.token === "uri" || term.token === "blank");
+    const dropped = function (p) {
+        return p !== "value" && term[p] === null;
+    };
+    if (!isTerm || !Object.keys(term).some(dropped)) {
         return term;
     }
     const copy = {};
-    for (const p in term) {
-        if (!(term[p] === null && fields.includes(p))) {
+    for (const p of Object.keys(term)) {
+        if (!dropped(p)) {
             copy[p] = term[p];
         }
     }
