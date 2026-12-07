@@ -988,6 +988,33 @@ describe("Store", function () {
             expect(results[0].r).toEqual({ token: "literal", value: "ok" });
         });
 
+        // functionName: the name the function is registered under; call: how the BIND calls it
+        describe("should keep the values of a solution when a custom function changes its arguments", function () {
+            [
+                { name: "when it is registered by name", functionName: "change", call: "custom:change" },
+                {
+                    name: "when it is registered under a URI",
+                    functionName: "http://test.com/change",
+                    call: "<http://test.com/change>",
+                },
+            ].forEach(function (testCase) {
+                it(testCase.name, async function () {
+                    const store = await Store.promises.create({ name: "test", overwrite: true });
+                    await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
+                    store.registerCustomFunction(testCase.functionName, function (engine, args) {
+                        args[0].value = "changed";
+                        return { token: "literal", value: "ok" };
+                    });
+
+                    const results = await store.promises.execute(
+                        "SELECT ?o ?r { ?s ?p ?o BIND(" + testCase.call + "(?o) AS ?r) }",
+                    );
+                    expect(results.length).toBe(1);
+                    expect(results[0].o).toEqual({ token: "literal", value: "x" });
+                });
+            });
+        });
+
         it("should not call a custom function registered under the name of an unimplemented builtin", async function () {
             const store = await Store.promises.create({ name: "test", overwrite: true });
             await store.promises.load("text/n3", "<http://test.com/A> <http://test.com/prop> 1.");

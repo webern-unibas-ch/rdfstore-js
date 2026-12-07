@@ -144,6 +144,12 @@ describe("Utils", function () {
             });
         });
 
+        it("should copy a term without an undefined field", function () {
+            const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
+
+            expect(Object.keys(result)).toEqual(["token", "value"]);
+        });
+
         it("should keep the null value of an error literal", function () {
             const error = QueryFilters.ebvError();
 

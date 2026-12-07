@@ -203,21 +203,27 @@ const iso8601 = function (date) {
     return date.toISOString();
 };
 
-// A term as SELECT results and custom functions get it: no null field, like a term from the lexicon (`lang`,
-// `type`, `prefix`, `suffix` only when set). Computed terms and query constants carry null fields and get a
-// copy without them: the term may be shared (a node of the query or a cached value). `value` stays, also when
-// null: the error literal of QueryFilters.ebvError has none.
+// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
+// lexicon. Computed terms and query constants carry null fields and get a copy without them, since the term may
+// be shared (a node of the query or a cached value). `value` stays even when null (the error literal of
+// QueryFilters.ebvError). Runs for every result value: checks before it allocates.
 const resultTerm = function (term) {
-    const isTerm = term != null && (term.token === "literal" || term.token === "uri" || term.token === "blank");
-    const dropped = function (p) {
-        return p !== "value" && term[p] === null;
-    };
-    if (!isTerm || !Object.keys(term).some(dropped)) {
+    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
+        return term;
+    }
+    let needsCopy = false;
+    for (const p in term) {
+        if (p !== "value" && term[p] == null) {
+            needsCopy = true;
+            break;
+        }
+    }
+    if (!needsCopy) {
         return term;
     }
     const copy = {};
-    for (const p of Object.keys(term)) {
-        if (!dropped(p)) {
+    for (const p in term) {
+        if (p === "value" || term[p] != null) {
             copy[p] = term[p];
         }
     }

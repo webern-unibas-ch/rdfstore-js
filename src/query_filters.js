@@ -1273,6 +1273,14 @@ QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env)
     return ops;
 };
 
+// The arguments a custom function gets: copies, so that changing one leaves the solution's values alone.
+const customFunctionArguments = function (ops) {
+    return ops.map(function (op) {
+        const term = Utils.resultTerm(op);
+        return term === op && term != null && typeof term === "object" ? Object.assign({}, term) : term;
+    });
+};
+
 // A custom:name call. parseQueryString rejects unregistered names before the query runs; a name missing here
 // all the same (a tree parsed without customFns) is an expression error, like an unknown IRI function.
 QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, dataset, env) {
@@ -1285,7 +1293,7 @@ QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, da
     if (fn == null) {
         return QueryFilters.ebvError();
     }
-    return fn(QueryFilters, ops.map(Utils.resultTerm));
+    return fn(QueryFilters, customFunctionArguments(ops));
 };
 
 QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
@@ -1789,7 +1797,7 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
                 return QueryFilters.ebvError();
             }
         } else if (queryEngine.customFns[fun] != null) {
-            return queryEngine.customFns[fun](QueryFilters, ops.map(Utils.resultTerm));
+            return queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops));
         } else {
             // unknown function
             return QueryFilters.ebvError();
