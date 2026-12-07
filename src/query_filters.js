@@ -908,7 +908,7 @@ QueryFilters.effectiveTypeValue = function (val) {
         if (QueryFilters.isNumeric(val)) {
             return QueryFilters.numericValue(val.value);
         } else if (val.type == xmlSchema + "date" || val.type == xmlSchema + "dateTime") {
-            return Utils.parseISO8601(val.value);
+            return dateValue(val.value, val.type);
         } else if (val.type == xmlSchema + "boolean") {
             return val.value === true ||
                 val.value === "true" ||
@@ -1608,7 +1608,7 @@ const INTEGER_RANGES = new Map(
     }),
 );
 
-// A computed number as it is, a lexical form trimmed; null if the lexical form isn't one of the numeric type.
+// A computed number as it is, a lexical form trimmed; null for a lexical form that isn't valid for the type.
 const numericSourceValue = function (value, type) {
     if (typeof value === "number") {
         return value;
@@ -1701,12 +1701,10 @@ const castToString = function (fun, from) {
         } else if (value != null && from.type !== xmlSchema + "float" && from.type !== xmlSchema + "double") {
             value = canonicalDecimal(value);
         }
-    } else if (
-        from.type == null ||
-        from.type === xmlSchema + "string" ||
-        from.type === xmlSchema + "dateTime" ||
-        from.type === xmlSchema + "date"
-    ) {
+    } else if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
+        const lexical = ("" + from.value).trim();
+        value = isNaN(dateValue(lexical, from.type)) ? null : lexical;
+    } else if (from.type == null || from.type === xmlSchema + "string") {
         value = "" + from.value;
     }
     return value == null ? QueryFilters.ebvError() : { token: "literal", value: value, type: fun };
@@ -1729,20 +1727,52 @@ const castToBoolean = function (from) {
     return bool ? QueryFilters.ebvTrue() : QueryFilters.ebvFalse();
 };
 
-// Keeps the lexical form and its time zone: a date becomes the dateTime of its start, a dateTime its date.
+// The milliseconds of a date or dateTime, NaN if the lexical form isn't valid for the type: a date has no time.
+const dateValue = function (value, type) {
+    const lexical = ("" + value).trim();
+    const parts = Utils.splitISO8601(lexical);
+    return parts == null || (parts.time != null) !== (type === xmlSchema + "dateTime")
+        ? NaN
+        : Utils.parseISO8601(lexical);
+};
+
+// The XSD date of a day after another one (milliseconds of its start): "-0044-03-16" for the day after -0044-03-15
+const nextDate = function (start) {
+    const day = new Date(start + 24 * 60 * 60 * 1000);
+    const year = day.getUTCFullYear();
+    const pad = function (number, digits) {
+        return String(number).padStart(digits, "0");
+    };
+    return (
+        (year < 0 ? "-" : "") +
+        pad(Math.abs(year), 4) +
+        "-" +
+        pad(day.getUTCMonth() + 1, 2) +
+        "-" +
+        pad(day.getUTCDate(), 2)
+    );
+};
+
+// Keeps the lexical form and its time zone: a date becomes the dateTime of its start, a dateTime its date. A string
+// must have the lexical form of the target type, a date or dateTime that of its own type.
 const castToDate = function (fun, from) {
-    const toDateTime = fun === xmlSchema + "dateTime";
     const fromString = from.type == null || from.type === xmlSchema + "string";
     if (!fromString && from.type !== xmlSchema + "dateTime" && from.type !== xmlSchema + "date") {
         return QueryFilters.ebvError();
     }
     const lexical = ("" + from.value).trim();
-    const parts = Utils.splitISO8601(lexical);
-    // a string must have the lexical form of the target type
-    if (parts == null || isNaN(Utils.parseISO8601(lexical)) || (fromString && (parts.time != null) !== toDateTime)) {
+    if (isNaN(dateValue(lexical, fromString ? fun : from.type))) {
         return QueryFilters.ebvError();
     }
-    const value = parts.date + (toDateTime ? parts.time || "T00:00:00" : "") + (parts.zone || "");
+    const parts = Utils.splitISO8601(lexical);
+    let date = parts.date;
+    let time = parts.time || "T00:00:00";
+    if (time.startsWith("T24")) {
+        // 24:00:00 is the start of the next day
+        date = nextDate(Utils.parseISO8601(parts.date + "T00:00:00Z"));
+        time = "T00:00:00";
+    }
+    const value = date + (fun === xmlSchema + "dateTime" ? time : "") + (parts.zone || "");
     return { token: "literal", value: value, type: fun };
 };
 

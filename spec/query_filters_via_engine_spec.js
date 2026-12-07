@@ -140,6 +140,21 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
+    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async function () {
+        await checkQueries(mixedTypes, [
+            // literals of different known types are unequal; a literal of an unknown type can't be compared
+            ['SELECT ?s { ?s :v ?o FILTER(?o != "y") } ORDER BY ?s', ["s"], ["s=a", "s=b", "s=c", "s=f"]],
+            ['SELECT ?s { ?s :v ?o FILTER(?o NOT IN ("y", 2)) } ORDER BY ?s', ["s"], ["s=a", "s=c", "s=f"]],
+            // an unbound value can't be compared either
+            ['SELECT ?s { ?s :v ?o OPTIONAL { ?s :d ?d } FILTER(?d != "x") }', ["s"], ["s=a"]],
+            [
+                'SELECT (1 = "1" AS ?x) (true = 1 AS ?y) ("z"^^:c = 1 AS ?z) ("z"^^:c = "z"^^:d AS ?w) (1 = 1.0 AS ?n) { :a :v 1 }',
+                ["x", "y", "z", "w", "n"],
+                ["x=false^^boolean y=false^^boolean z=- w=- n=true^^boolean"],
+            ],
+        ]);
+    });
+
     it("should read dates and dateTimes without a time zone as UTC, whatever the zone of the host", async function () {
         const hostZone = process.env.TZ;
         process.env.TZ = "Europe/Zurich";
@@ -209,25 +224,17 @@ describe("QueryFilters via the engine", function () {
         );
     });
 
+    it("should compare a date with whitespace, and give an error for a date or dateTime of the wrong form", async function () {
+        await checkQueries(':a :d " 2020-01-01 "^^xsd:date . :b :t "2020-01-01"^^xsd:dateTime', [
+            ['SELECT ?s { ?s :d ?d FILTER(?d < "2021-01-01"^^xsd:date) }', ["s"], ["s=a"]],
+            ['SELECT (?t = "2020-01-01T00:00:00"^^xsd:dateTime AS ?eq) { :b :t ?t }', ["eq"], ["eq=-"]],
+        ]);
+    });
+
     it("should give an error for the effective boolean value of a dateTime", async function () {
         await checkQueries(':a :t "2020-01-01T00:00:00Z"^^xsd:dateTime', [
             ["SELECT ?t { :a :t ?t FILTER(?t) }", ["t"], []],
             ["SELECT ?t { :a :t ?t FILTER(!?t) }", ["t"], []],
-        ]);
-    });
-
-    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async function () {
-        await checkQueries(mixedTypes, [
-            // literals of different known types are unequal; a literal of an unknown type can't be compared
-            ['SELECT ?s { ?s :v ?o FILTER(?o != "y") } ORDER BY ?s', ["s"], ["s=a", "s=b", "s=c", "s=f"]],
-            ['SELECT ?s { ?s :v ?o FILTER(?o NOT IN ("y", 2)) } ORDER BY ?s', ["s"], ["s=a", "s=c", "s=f"]],
-            // an unbound value can't be compared either
-            ['SELECT ?s { ?s :v ?o OPTIONAL { ?s :d ?d } FILTER(?d != "x") }', ["s"], ["s=a"]],
-            [
-                'SELECT (1 = "1" AS ?x) (true = 1 AS ?y) ("z"^^:c = 1 AS ?z) ("z"^^:c = "z"^^:d AS ?w) (1 = 1.0 AS ?n) { :a :v 1 }',
-                ["x", "y", "z", "w", "n"],
-                ["x=false^^boolean y=false^^boolean z=- w=- n=true^^boolean"],
-            ],
         ]);
     });
 
@@ -543,6 +550,11 @@ describe("QueryFilters via the engine", function () {
                 expected: { token: "literal", value: "1", type: xsd + "string" },
             },
             {
+                name: "a dateTime at 24:00:00 to xsd:date, as the next day",
+                call: 'xsd:date("2020-12-31T24:00:00+02:00"^^xsd:dateTime)',
+                expected: { token: "literal", value: "2021-01-01+02:00", type: xsd + "date" },
+            },
+            {
                 name: "zero to xsd:boolean",
                 call: "xsd:boolean(0.0)",
                 expected: { token: "literal", value: "false", type: xsd + "boolean" },
@@ -586,6 +598,9 @@ describe("QueryFilters via the engine", function () {
             { name: "an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
             { name: "an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
             { name: "a time zone beyond 14 hours to xsd:dateTime", call: 'xsd:dateTime("2020-01-01T10:00:00+14:30")' },
+            { name: "an xsd:date with a time to xsd:date", call: 'xsd:date("2020-01-01T10:00:00"^^xsd:date)' },
+            { name: "an impossible xsd:date to xsd:string", call: 'xsd:string("2021-02-29"^^xsd:date)' },
+            { name: "an invalid xsd:dateTime to xsd:string", call: 'xsd:string("abc"^^xsd:dateTime)' },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
                 const engine = await createEngine();

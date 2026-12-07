@@ -177,6 +177,12 @@ const splitISO8601 = function (str) {
         : { date: match[1], sign: match[2], year: match[3], time: match[4] || null, zone: match[5] || null };
 };
 
+// no zone, Z, or an offset of at most 14 hours
+const isTimeZone = function (zone) {
+    const match = /^[+-](\d{2}):(\d{2})$/.exec(zone);
+    return zone == null || zone === "Z" || (match != null && match[2] < 60 && match[1] * 60 + +match[2] <= 14 * 60);
+};
+
 // The milliseconds since the epoch of an xsd:dateTime or xsd:date, NaN if malformed or beyond the range of a JavaScript
 // date (about 275000 years). A date is its start (00:00), a value without a time zone is read as UTC, so results don't
 // depend on the time zone of the host. Years count as in XSD 1.1 and JavaScript: 0000 is 1 BC, -0001 is 2 BC.
@@ -185,10 +191,10 @@ const parseISO8601 = function (str) {
     if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
         return NaN;
     }
-    // Date.parse reads four-digit years and signed six-digit ones: -0044 becomes -000044, 12345 becomes +012345
+    // Date.parse reads four-digit years and signed six-digit ones (-0044 becomes -000044, 12345 becomes +012345), and
+    // rolls an impossible day over (2021-02-29 to 2021-03-01), so the day is checked
     const year = (parts.sign || "+") + parts.year.padStart(6, "0");
     const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
-    // and rolls an impossible day over: 2021-02-29 would become 2021-03-01
     const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
     if (
         isNaN(start) ||
@@ -198,12 +204,6 @@ const parseISO8601 = function (str) {
         return NaN;
     }
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
-};
-
-// no zone, Z, or an offset of at most 14 hours
-const isTimeZone = function (zone) {
-    const match = /^[+-](\d{2}):(\d{2})$/.exec(zone);
-    return zone == null || zone === "Z" || (match != null && match[2] < 60 && match[1] * 60 + +match[2] <= 14 * 60);
 };
 
 // A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
