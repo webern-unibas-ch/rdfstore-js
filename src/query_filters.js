@@ -1516,13 +1516,148 @@ QueryFilters.runRegex = function (text, pattern, flags, bindings, queryEngine, d
     }
 };
 
-QueryFilters.normalizeLiteralDatatype = function (literal, queryEngine, env) {
-    if (literal.value.type == null || typeof literal.value.type != "object") {
-        return literal;
+const INTEGER_TYPES = new Set(
+    [
+        "integer",
+        "nonPositiveInteger",
+        "negativeInteger",
+        "long",
+        "int",
+        "short",
+        "byte",
+        "nonNegativeInteger",
+        "unsignedLong",
+        "unsignedInt",
+        "unsignedShort",
+        "unsignedByte",
+        "positiveInteger",
+    ].map(function (name) {
+        return xmlSchema + name;
+    }),
+);
+const NUMERIC_TYPES = new Set([...INTEGER_TYPES, xmlSchema + "decimal", xmlSchema + "float", xmlSchema + "double"]);
+const CAST_TYPES = new Set([
+    ...NUMERIC_TYPES,
+    xmlSchema + "string",
+    xmlSchema + "boolean",
+    xmlSchema + "dateTime",
+    xmlSchema + "date",
+]);
+
+// The XSD constructor functions (xsd:integer(?x), …). Each cast builds a new literal: the argument may be a shared
+// term (a cached value of a variable or a node of the query) and stays unchanged.
+QueryFilters.runXsdCast = function (fun, from) {
+    if (from == null || QueryFilters.isEbvError(from)) {
+        return QueryFilters.ebvError();
+    } else if (fun === xmlSchema + "string") {
+        return castToString(fun, from);
+    } else if (from.token !== "literal") {
+        return QueryFilters.ebvError();
+    } else if (fun === xmlSchema + "boolean") {
+        return castToBoolean(from);
+    } else if (fun === xmlSchema + "dateTime" || fun === xmlSchema + "date") {
+        return castToDate(fun, from);
     } else {
-        // type can be parsed as a hash using namespaces
-        literal.value.type = Utils.lexicalFormBaseUri(literal.value.type, env);
-        return literal;
+        return castToNumber(fun, from);
+    }
+};
+
+const isTrueBoolean = function (value) {
+    return value === true || value === "true" || value === "1" || value === 1;
+};
+
+const castToNumber = function (fun, from) {
+    const toInteger = INTEGER_TYPES.has(fun);
+    if (INTEGER_TYPES.has(from.type) && toInteger) {
+        return { token: "literal", value: from.value, type: fun };
+    } else if (NUMERIC_TYPES.has(from.type)) {
+        const value = QueryFilters.numericValue(from.value);
+        if ((toInteger || fun === xmlSchema + "decimal") && !isFinite(value)) {
+            return QueryFilters.ebvError();
+        }
+        return { token: "literal", value: toInteger ? Math.trunc(value) : value, type: fun };
+    } else if (from.type === xmlSchema + "boolean") {
+        return { token: "literal", value: isTrueBoolean(from.value) ? 1 : 0, type: fun };
+    } else if (from.type == null || from.type === xmlSchema + "string") {
+        const lexical = "" + from.value;
+        // some forms JavaScript parses as numbers, but XSD doesn't
+        if (
+            lexical.split(".").length > 2 ||
+            lexical.split("-").length > 2 ||
+            lexical.split("/").length > 2 ||
+            lexical.split("+").length > 2
+        ) {
+            return QueryFilters.ebvError();
+        }
+        // @todo improve this with regular expressions for each lexical representation
+        const exponent = lexical.indexOf("e") !== -1 || lexical.indexOf("E") !== -1;
+        if (fun === xmlSchema + "decimal" && exponent) {
+            return QueryFilters.ebvError();
+        }
+        if ((fun === xmlSchema + "int" || fun === xmlSchema + "integer") && (exponent || lexical.indexOf(".") !== -1)) {
+            return QueryFilters.ebvError();
+        }
+        const value = toInteger ? parseInt(parseFloat(lexical)) : parseFloat(lexical);
+        if (isNaN(value)) {
+            return QueryFilters.ebvError();
+        }
+        return { token: "literal", value: value, type: fun };
+    } else {
+        return QueryFilters.ebvError();
+    }
+};
+
+const castToString = function (fun, from) {
+    if (from.token === "uri") {
+        // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
+        return { token: "literal", value: from.value, type: fun };
+    } else if (from.token !== "literal") {
+        return QueryFilters.ebvError();
+    }
+    let value;
+    if (from.type === xmlSchema + "boolean") {
+        value = QueryFilters.ebv(from) ? "true" : "false";
+    } else if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
+        value = typeof from.value === "string" ? from.value : Utils.iso8601(from.value);
+    } else if (from.type == null || from.type === xmlSchema + "string" || NUMERIC_TYPES.has(from.type)) {
+        value = "" + from.value;
+    } else {
+        return QueryFilters.ebvError();
+    }
+    // a new literal without the language tag of the argument
+    return { token: "literal", value: value, type: fun };
+};
+
+const castToBoolean = function (from) {
+    if (from.type == null || from.type === xmlSchema + "string") {
+        if (from.value === "true" || from.value === "1") {
+            return QueryFilters.ebvTrue();
+        } else if (from.value === "false" || from.value === "0") {
+            return QueryFilters.ebvFalse();
+        } else {
+            return QueryFilters.ebvError();
+        }
+    } else if (from.type === xmlSchema + "boolean") {
+        return isTrueBoolean(from.value) ? QueryFilters.ebvTrue() : QueryFilters.ebvFalse();
+    } else if (NUMERIC_TYPES.has(from.type)) {
+        const value = QueryFilters.numericValue(from.value);
+        return value === 0 || isNaN(value) ? QueryFilters.ebvFalse() : QueryFilters.ebvTrue();
+    } else {
+        return QueryFilters.ebvError();
+    }
+};
+
+const castToDate = function (fun, from) {
+    if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
+        return from;
+    } else if (from.type == null || from.type === xmlSchema + "string") {
+        try {
+            return { token: "literal", value: Utils.iso8601(Utils.parseISO8601(from.value)), type: fun };
+        } catch (e) {
+            return QueryFilters.ebvError();
+        }
+    } else {
+        return QueryFilters.ebvError();
     }
 };
 
@@ -1538,264 +1673,8 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
 
         const fun = Utils.lexicalFormBaseUri(iriref, env);
 
-        if (
-            fun == xmlSchema + "integer" ||
-            fun == xmlSchema + "decimal" ||
-            fun == xmlSchema + "double" ||
-            fun == xmlSchema + "nonPositiveInteger" ||
-            fun == xmlSchema + "negativeInteger" ||
-            fun == xmlSchema + "long" ||
-            fun == xmlSchema + "int" ||
-            fun == xmlSchema + "short" ||
-            fun == xmlSchema + "byte" ||
-            fun == xmlSchema + "nonNegativeInteger" ||
-            fun == xmlSchema + "unsignedLong" ||
-            fun == xmlSchema + "unsignedInt" ||
-            fun == xmlSchema + "unsignedShort" ||
-            fun == xmlSchema + "unsignedByte" ||
-            fun == xmlSchema + "positiveInteger"
-        ) {
-            let from = ops[0];
-            if (from.token === "literal") {
-                from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
-                if (
-                    from.type == xmlSchema + "integer" ||
-                    from.type == xmlSchema + "decimal" ||
-                    from.type == xmlSchema + "double" ||
-                    from.type == xmlSchema + "nonPositiveInteger" ||
-                    from.type == xmlSchema + "negativeInteger" ||
-                    from.type == xmlSchema + "long" ||
-                    from.type == xmlSchema + "int" ||
-                    from.type == xmlSchema + "short" ||
-                    from.type == xmlSchema + "byte" ||
-                    from.type == xmlSchema + "nonNegativeInteger" ||
-                    from.type == xmlSchema + "unsignedLong" ||
-                    from.type == xmlSchema + "unsignedInt" ||
-                    from.type == xmlSchema + "unsignedShort" ||
-                    from.type == xmlSchema + "unsignedByte" ||
-                    from.type == xmlSchema + "positiveInteger"
-                ) {
-                    from.type = fun;
-                    return from;
-                } else if (from.type == "http://www.w3.org/2001/XMLSchema#boolean") {
-                    if (QueryFilters.ebv(from) == true) {
-                        from.type = fun;
-                        from.value = 1;
-                    } else {
-                        from.type = fun;
-                        from.value = 0;
-                    }
-                    return from;
-                } else if (
-                    from.type == "http://www.w3.org/2001/XMLSchema#float" ||
-                    from.type == "http://www.w3.org/2001/XMLSchema#double"
-                ) {
-                    from.type = fun;
-                    from.value = parseInt(from.value);
-                    return from;
-                } else if (from.type == "http://www.w3.org/2001/XMLSchema#string" || from.type == null) {
-                    if (from.value.split(".").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("-").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("/").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("+").length > 2) {
-                        return QueryFilters.ebvError();
-                    }
-
-                    // @todo improve this with regular expressions for each lexical representation
-                    if (fun == xmlSchema + "decimal") {
-                        if (from.value.indexOf("e") != -1 || from.value.indexOf("E") != -1) {
-                            return QueryFilters.ebvError();
-                        }
-                    }
-
-                    // @todo improve this with regular expressions for each lexical representation
-                    if (fun == xmlSchema + "int" || fun == xmlSchema + "integer") {
-                        if (
-                            from.value.indexOf("e") != -1 ||
-                            from.value.indexOf("E") != -1 ||
-                            from.value.indexOf(".") != -1
-                        ) {
-                            return QueryFilters.ebvError();
-                        }
-                    }
-
-                    try {
-                        from.value = parseInt(parseFloat(from.value));
-                        if (isNaN(from.value)) {
-                            return QueryFilters.ebvError();
-                        } else {
-                            from.type = fun;
-                            return from;
-                        }
-                    } catch (e) {
-                        return QueryFilters.ebvError();
-                    }
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
-        } else if (fun == xmlSchema + "boolean") {
-            const from = ops[0];
-            if (from.token === "literal" && from.type == null) {
-                if (from.value === "true" || from.value === "1") {
-                    return QueryFilters.ebvTrue();
-                } else if (from.value === "false" || from.value === "0") {
-                    return QueryFilters.ebvFalse();
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else if (from.token === "literal") {
-                if (QueryFilters.isEbvError(from)) {
-                    return from;
-                } else {
-                    return QueryFilters.ebvBoolean(from);
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
-        } else if (fun == xmlSchema + "string") {
-            let from = ops[0];
-            if (from.token === "literal") {
-                from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
-                if (
-                    from.type == xmlSchema + "integer" ||
-                    from.type == xmlSchema + "decimal" ||
-                    from.type == xmlSchema + "double" ||
-                    from.type == xmlSchema + "nonPositiveInteger" ||
-                    from.type == xmlSchema + "negativeInteger" ||
-                    from.type == xmlSchema + "long" ||
-                    from.type == xmlSchema + "int" ||
-                    from.type == xmlSchema + "short" ||
-                    from.type == xmlSchema + "byte" ||
-                    from.type == xmlSchema + "nonNegativeInteger" ||
-                    from.type == xmlSchema + "unsignedLong" ||
-                    from.type == xmlSchema + "unsignedInt" ||
-                    from.type == xmlSchema + "unsignedShort" ||
-                    from.type == xmlSchema + "unsignedByte" ||
-                    from.type == xmlSchema + "positiveInteger" ||
-                    from.type == xmlSchema + "float"
-                ) {
-                    from.type = fun;
-                    from.value = "" + from.value;
-                    return from;
-                } else if (from.type == xmlSchema + "string") {
-                    return from;
-                } else if (from.type == xmlSchema + "boolean") {
-                    if (QueryFilters.ebv(from)) {
-                        from.type = fun;
-                        from.value = "true";
-                    } else {
-                        from.type = fun;
-                        from.value = "false";
-                    }
-                    return from;
-                } else if (from.type == xmlSchema + "dateTime" || from.type == xmlSchema + "date") {
-                    from.type = fun;
-                    if (typeof from.value != "string") {
-                        from.value = Utils.iso8601(from.value);
-                    }
-                    return from;
-                } else if (from.type == null) {
-                    from.value = "" + from.value;
-                    from.type = fun;
-                    return from;
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else if (from.token === "uri") {
-                // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
-                return { token: "literal", value: from.value, type: fun };
-            } else {
-                return QueryFilters.ebvError();
-            }
-        } else if (fun == xmlSchema + "dateTime" || fun == xmlSchema + "date") {
-            const from = ops[0];
-            if (from.type == xmlSchema + "dateTime" || from.type == xmlSchema + "date") {
-                return from;
-            } else if (from.type == xmlSchema + "string" || from.type == null) {
-                try {
-                    from.value = Utils.iso8601(Utils.parseISO8601(from.value));
-                    from.type = fun;
-                    return from;
-                } catch (e) {
-                    return QueryFilters.ebvError();
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
-        } else if (fun == xmlSchema + "float") {
-            let from = ops[0];
-            if (from.token === "literal") {
-                from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
-                if (
-                    from.type == "http://www.w3.org/2001/XMLSchema#decimal" ||
-                    from.type == "http://www.w3.org/2001/XMLSchema#int"
-                ) {
-                    from.type = fun;
-                    from.value = parseFloat(from.value);
-                    return from;
-                } else if (from.type == "http://www.w3.org/2001/XMLSchema#boolean") {
-                    if (QueryFilters.ebv(from) == true) {
-                        from.type = fun;
-                        from.value = 1.0;
-                    } else {
-                        from.type = fun;
-                        from.value = 0.0;
-                    }
-                    return from;
-                } else if (
-                    from.type == "http://www.w3.org/2001/XMLSchema#float" ||
-                    from.type == "http://www.w3.org/2001/XMLSchema#double"
-                ) {
-                    from.type = fun;
-                    from.value = parseFloat(from.value);
-                    return from;
-                } else if (from.type == "http://www.w3.org/2001/XMLSchema#string") {
-                    try {
-                        from.value = parseFloat(from.value);
-                        if (isNaN(from.value)) {
-                            return QueryFilters.ebvError();
-                        } else {
-                            from.type = fun;
-                            return from;
-                        }
-                    } catch (e) {
-                        return QueryFilters.ebvError();
-                    }
-                } else if (from.type == null) {
-                    // checking some exceptions that are parsed as Floats by JS
-                    if (from.value.split(".").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("-").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("/").length > 2) {
-                        return QueryFilters.ebvError();
-                    } else if (from.value.split("+").length > 2) {
-                        return QueryFilters.ebvError();
-                    }
-
-                    try {
-                        from.value = parseFloat(from.value);
-                        if (isNaN(from.value)) {
-                            return QueryFilters.ebvError();
-                        } else {
-                            from.type = fun;
-                            return from;
-                        }
-                    } catch (e) {
-                        return QueryFilters.ebvError();
-                    }
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
+        if (CAST_TYPES.has(fun)) {
+            return QueryFilters.runXsdCast(fun, ops[0]);
         } else if (queryEngine.customFns[fun] != null) {
             return queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops));
         } else {

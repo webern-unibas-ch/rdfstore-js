@@ -338,6 +338,89 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
+    describe("should cast with the XSD constructor functions", function () {
+        const xsd = "http://www.w3.org/2001/XMLSchema#";
+        [
+            {
+                name: "a double to xsd:integer, truncating it",
+                call: 'xsd:integer("2.7"^^xsd:double)',
+                expected: { token: "literal", value: "2", type: xsd + "integer" },
+            },
+            {
+                name: "a negative decimal to xsd:integer, truncating it",
+                call: 'xsd:integer("-2.7"^^xsd:decimal)',
+                expected: { token: "literal", value: "-2", type: xsd + "integer" },
+            },
+            {
+                name: "a string to xsd:double, keeping its fraction",
+                call: 'xsd:double("2.7")',
+                expected: { token: "literal", value: "2.7", type: xsd + "double" },
+            },
+            {
+                name: "a string to xsd:decimal, keeping its fraction",
+                call: 'xsd:decimal("2.7")',
+                expected: { token: "literal", value: "2.7", type: xsd + "decimal" },
+            },
+            {
+                name: "an integer to xsd:float",
+                call: "xsd:float(3)",
+                expected: { token: "literal", value: "3", type: xsd + "float" },
+            },
+            {
+                name: "a long to xsd:float",
+                call: 'xsd:float("3"^^xsd:long)',
+                expected: { token: "literal", value: "3", type: xsd + "float" },
+            },
+            {
+                name: "a language-tagged literal to xsd:string, without its tag",
+                call: 'xsd:string("y"@en)',
+                expected: { token: "literal", value: "y", type: xsd + "string" },
+            },
+            {
+                name: "an xsd:string to xsd:boolean",
+                call: 'xsd:boolean("true"^^xsd:string)',
+                expected: { token: "literal", value: "true", type: xsd + "boolean" },
+            },
+            {
+                name: "a non-zero number to xsd:boolean",
+                call: "xsd:boolean(2)",
+                expected: { token: "literal", value: "true", type: xsd + "boolean" },
+            },
+            {
+                name: "zero to xsd:boolean",
+                call: "xsd:boolean(0.0)",
+                expected: { token: "literal", value: "false", type: xsd + "boolean" },
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                const engine = await createEngine();
+
+                const results = await execute(
+                    engine,
+                    "PREFIX xsd: <" + xsd + "> SELECT ?v { BIND(" + testCase.call + " AS ?v) }",
+                );
+                expect(results.length).toBe(1);
+                expect(results[0].v).toEqual(testCase.expected);
+            });
+        });
+    });
+
+    it("should leave the cast variable unchanged in every solution sharing its value", async function () {
+        const engine = await createEngine();
+
+        await execute(engine, 'PREFIX : <http://example/> INSERT DATA { :a :p "y"@en . :b :p "y"@en }');
+
+        const results = await execute(
+            engine,
+            "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?s ?o ?v { ?s :p ?o BIND(xsd:string(?o) AS ?v) } ORDER BY ?s",
+        );
+        expect(results.length).toBe(2);
+        results.forEach(function (result) {
+            expect(result.o).toEqual({ token: "literal", value: "y", lang: "en" });
+            expect(result.v).toEqual({ token: "literal", value: "y", type: "http://www.w3.org/2001/XMLSchema#string" });
+        });
+    });
+
     it("should return STR of a stored simple literal equal to the literal itself", async function () {
         const engine = await createEngine();
 

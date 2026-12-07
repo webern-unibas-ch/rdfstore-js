@@ -310,6 +310,16 @@ describe("QueryFilters", function () {
                 expect(result).toEqual(testCase.expected);
             });
         });
+
+        it("should leave the argument of a cast unchanged", function () {
+            const xsdString = { token: "uri", prefix: "xsd", suffix: "string", value: null };
+            const bindings = { x: { token: "literal", value: "y", lang: "en" } };
+
+            const result = QueryFilters.runIriRefOrFunction(xsdString, [varX], bindings, null, null, env);
+
+            expect(result).toEqual({ token: "literal", value: "y", type: xsd + "string" });
+            expect(bindings.x).toEqual({ token: "literal", value: "y", lang: "en" });
+        });
     });
 });
 
