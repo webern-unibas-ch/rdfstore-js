@@ -299,6 +299,50 @@ describe("QueryFilters via the engine", function () {
         expect(result.length).toEqual(2);
     });
 
+    describe("should return a computed literal without null lang or type, like a stored one", function () {
+        const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
+        [
+            {
+                name: "for STR of a language-tagged literal",
+                query: 'SELECT ?v { BIND(STR("x"@en) AS ?v) }',
+                expected: { token: "literal", value: "x" },
+            },
+            {
+                name: "for a simple literal in BIND",
+                query: 'SELECT ?v { BIND("lit" AS ?v) }',
+                expected: { token: "literal", value: "lit" },
+            },
+            {
+                name: "for a language-tagged literal in BIND",
+                query: 'SELECT ?v { BIND("lit"@de AS ?v) }',
+                expected: { token: "literal", value: "lit", lang: "de" },
+            },
+            {
+                name: "for a number in BIND",
+                query: "SELECT ?v { BIND(1 AS ?v) }",
+                expected: { token: "literal", value: "1", type: xsdInteger },
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                const engine = await createEngine();
+
+                const results = await execute(engine, testCase.query);
+                expect(results.length).toBe(1);
+                expect(results[0].v).toEqual(testCase.expected);
+            });
+        });
+    });
+
+    it("should return STR of a stored simple literal equal to the literal itself", async function () {
+        const engine = await createEngine();
+
+        await execute(engine, 'PREFIX : <http://example/> INSERT DATA { :a :p "x" }');
+
+        const results = await execute(engine, "PREFIX : <http://example/> SELECT ?o (STR(?o) AS ?v) { :a :p ?o }");
+        expect(results.length).toBe(1);
+        expect(results[0].v).toEqual(results[0].o);
+    });
+
     describe("should reject an unimplemented function as unsupported, also without solutions", function () {
         // the first function of the query, in a pattern without solutions on an empty store
         const expectUnsupported = async function (query, name) {

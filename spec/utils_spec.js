@@ -108,4 +108,45 @@ describe("Utils", function () {
             expect(Utils.normalizeUnicodeLiterals("\\u12 \\uZZZZ")).toBe("\\u12 \\uZZZZ");
         });
     });
+
+    describe("resultTerm", function () {
+        const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
+
+        it("should copy a literal without its null lang and type, keeping the set ones", function () {
+            expect(Utils.resultTerm({ token: "literal", value: "x", lang: null, type: null })).toEqual({
+                token: "literal",
+                value: "x",
+            });
+            expect(Utils.resultTerm({ token: "literal", value: "x", lang: "de", type: null })).toEqual({
+                token: "literal",
+                value: "x",
+                lang: "de",
+            });
+            expect(Utils.resultTerm({ token: "literal", value: "1", lang: null, type: xsdInteger })).toEqual({
+                token: "literal",
+                value: "1",
+                type: xsdInteger,
+            });
+        });
+
+        it("should leave the given literal unchanged", function () {
+            const term = { token: "literal", value: "x", lang: null, type: null };
+
+            Utils.resultTerm(term);
+
+            expect(term).toEqual({ token: "literal", value: "x", lang: null, type: null });
+        });
+
+        it("should return other terms and literals without null fields as they are", function () {
+            [
+                { token: "literal", value: "x" },
+                { token: "literal", value: "x", lang: "en" },
+                { token: "uri", value: "http://example/a" },
+                { token: "blank", value: "_:b1" },
+            ].forEach(function (term) {
+                expect(Utils.resultTerm(term)).toBe(term);
+            });
+            expect(Utils.resultTerm(null)).toBeNull();
+        });
+    });
 });

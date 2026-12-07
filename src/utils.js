@@ -203,6 +203,22 @@ const iso8601 = function (date) {
     return date.toISOString();
 };
 
+// A term as results and custom functions get it: a literal has `lang` and `type` only when set, like one
+// read from the lexicon. Computed literals and query constants carry them as null; those get a copy without
+// them, since the term may be shared (a node of the query or a cached value). Other terms come back as they are.
+const resultTerm = function (term) {
+    if (term == null || term.token !== "literal" || (term.lang !== null && term.type !== null)) {
+        return term;
+    }
+    const copy = {};
+    for (const p in term) {
+        if (!((p === "lang" || p === "type") && term[p] === null)) {
+            copy[p] = term[p];
+        }
+    }
+    return copy;
+};
+
 const lexicalFormLiteral = function (term, env) {
     const value = term.value;
     const lang = term.lang;
@@ -575,6 +591,7 @@ module.exports = {
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,
+    resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     hashTerm: hashTerm,

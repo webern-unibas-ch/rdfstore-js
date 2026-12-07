@@ -200,6 +200,18 @@ QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback
     );
 };
 
+// The denormalized solutions of a SELECT as the caller gets them: each value through Utils.resultTerm.
+// Replaces the values in the solution objects, which belong to this query; the values themselves are not changed.
+QueryEngineTerms.resultBindingsList = function (bindingsList) {
+    for (let i = 0; i < bindingsList.length; i++) {
+        const bindings = bindingsList[i];
+        for (const variable in bindings) {
+            bindings[variable] = Utils.resultTerm(bindings[variable]);
+        }
+    }
+    return bindingsList;
+};
+
 /**
  * Receives a bindings map (var -> oid) and an out cache (oid -> value)
  * returns a bindings map (var -> value) storing in cache all the missing values for oids

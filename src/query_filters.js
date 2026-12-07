@@ -333,7 +333,7 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
         if (aggregateType === "count" || aggregateType === "sum" || aggregateType === "avg") {
             return { token: "literal", type: xmlSchema + "integer", value: "0" };
         } else if (aggregateType === "group_concat") {
-            return { token: "literal", type: null, value: "" };
+            return { token: "literal", value: "" };
         }
         // MIN, MAX and anything else stay unbound, like an unmatched OPTIONAL variable
         return null;
@@ -452,7 +452,7 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                     }
                 }
 
-                return { token: "literal", type: null, value: values.join(separator) };
+                return { token: "literal", value: values.join(separator) };
             }
         }
     }
@@ -1285,7 +1285,7 @@ QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, da
     if (fn == null) {
         return QueryFilters.ebvError();
     }
-    return fn(QueryFilters, ops);
+    return fn(QueryFilters, ops.map(Utils.resultTerm));
 };
 
 QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
@@ -1307,10 +1307,10 @@ QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine
         if (builtincall === "str") {
             if (ops[0].token === "literal") {
                 // lexical form literals
-                return { token: "literal", type: null, value: "" + ops[0].value }; // type null? or xmlSchema+"string"
+                return { token: "literal", value: "" + ops[0].value };
             } else if (ops[0].token === "uri") {
                 // codepoint URIs
-                return { token: "literal", type: null, value: ops[0].value }; // idem
+                return { token: "literal", value: ops[0].value };
             } else {
                 return QueryFilters.ebvFalse();
             }
@@ -1789,7 +1789,7 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
                 return QueryFilters.ebvError();
             }
         } else if (queryEngine.customFns[fun] != null) {
-            return queryEngine.customFns[fun](QueryFilters, ops);
+            return queryEngine.customFns[fun](QueryFilters, ops.map(Utils.resultTerm));
         } else {
             // unknown function
             return QueryFilters.ebvError();

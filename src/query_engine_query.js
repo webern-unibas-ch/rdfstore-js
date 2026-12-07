@@ -25,10 +25,10 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
         this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function (err, result) {
             if (err == null) {
                 if (typeof result === "object" && result.denorm === true) {
-                    callback(null, result["bindings"]);
+                    callback(null, that.resultBindingsList(result["bindings"]));
                 } else {
                     that.denormalizeBindingsList(result, queryEnv, function (result) {
-                        callback(null, result);
+                        callback(null, that.resultBindingsList(result));
                     });
                 }
             } else {

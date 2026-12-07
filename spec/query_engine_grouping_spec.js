@@ -221,7 +221,7 @@ describe("QueryEngine aggregates and grouping", function () {
         expect(results[0].count.value).toBe("0");
         expect(results[0].sum.value).toBe("0");
         expect(results[0].avg.value).toBe("0");
-        expect(results[0].all.value).toBe("");
+        expect(results[0].all).toEqual({ token: "literal", value: "" });
         expect(results[0].max).toBeNull();
     });
 
@@ -518,7 +518,7 @@ describe("QueryEngine aggregates and grouping", function () {
             concats[results[i].s.value] = results[i].concat;
         }
         expect(concats["http://example/s1"].value.split(" ").sort()).toEqual(["1", "22"]);
-        expect(concats["http://example/s1"].type).toBeNull();
+        expect(Object.keys(concats["http://example/s1"]).sort()).toEqual(["token", "value"]);
         expect(concats["http://example/s2"].value).toBe("3");
     });
 
