@@ -268,13 +268,14 @@ describe("Events API", function () {
                 insertAB(store, function () {
                     let calls = 0;
                     store.startObservingQuery(
-                        "SELECT ?o { ?s ?p ?o FILTER(COALESCE(?o)) }",
+                        // parses, but fails when it runs: ?o is neither grouped nor aggregated
+                        "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
                         function () {
                             calls++;
                         },
                         function (err) {
                             expect(err instanceof Error).toBe(true);
-                            expect(err.name).toBe("NonSupportedSparqlFeatureError");
+                            expect(err.message).toBe("Incompatible Group and Projection variables");
                             expect(calls).toBe(0);
                             store.startObservingQuery(
                                 "SELECT ?o { ?s ?p ?o }",

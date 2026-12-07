@@ -27,10 +27,46 @@ SparqlParserError.constructor = SparqlParserError;
  */
 const AbstractQueryTree = function () {};
 
+// The builtins QueryFilters.runBuiltInCall evaluates; the grammar parses every SPARQL 1.1 builtin.
+const IMPLEMENTED_BUILTINS = new Set([
+    "bnode",
+    "bound",
+    "datatype",
+    "exists",
+    "isblank",
+    "isliteral",
+    "isuri",
+    "lang",
+    "langmatches",
+    "notexists",
+    "sameterm",
+    "str",
+]);
+
+// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, so that
+// a query using one fails whatever the data.
+const rejectUnsupportedFunctions = function (node) {
+    if (node == null || typeof node !== "object") return;
+    let name = null;
+    if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
+        name = node.builtincall;
+    } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
+        name = node.aggregateType;
+    }
+    if (name != null) {
+        name = name.toUpperCase();
+        throw new NonSupportedSparqlFeatureError(name, name + " is not supported");
+    }
+    for (const key in node) {
+        rejectUnsupportedFunctions(node[key]);
+    }
+};
+
 AbstractQueryTree.prototype.parseQueryString = function (query_string) {
     const syntaxTree = SparqlParser.parse(query_string);
     // the VALUES block after a query is parsed, but its bindings are not evaluated
     if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
+    rejectUnsupportedFunctions(syntaxTree);
     return syntaxTree;
 };
 
