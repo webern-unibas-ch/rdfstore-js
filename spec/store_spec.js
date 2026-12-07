@@ -892,6 +892,35 @@ describe("Store", function () {
                 expect(results[i].default_value.value).toBe("test_value");
             }
         });
+
+        it("should reject a query with an unregistered custom function, also without solutions", async function () {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+            store.registerCustomFunction("registered", function (engine, args) {
+                return args[0];
+            });
+
+            const err = await rejection(
+                store.promises.execute("SELECT * { ?x ?p ?v FILTER(custom:registered(?v) || custom:missing(?v)) }"),
+            );
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            expect(err && err.message).toBe("custom:missing is not supported");
+        });
+
+        it("should not call a custom function registered under the name of an unimplemented builtin", async function () {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+            await store.promises.load("text/n3", "<http://test.com/A> <http://test.com/prop> 1.");
+            let calls = 0;
+            store.registerCustomFunction("coalesce", function (engine, args) {
+                calls++;
+                return args[0];
+            });
+
+            const err = await rejection(store.promises.execute("SELECT (COALESCE(?v) AS ?c) { ?x ?p ?v }"));
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            expect(calls).toBe(0);
+        });
     });
 
     describe("filters", function () {

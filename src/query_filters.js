@@ -1,7 +1,6 @@
 "use strict";
 
 const Utils = require("./utils");
-const NonSupportedSparqlFeatureError = require("./abstract_query_tree").NonSupportedSparqlFeatureError;
 
 const QueryFilters = {};
 
@@ -461,14 +460,11 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
 
 // Evaluates an expression; every sub-expression goes through here as well. An exception while evaluating
 // (e.g. a builtin applied to an unbound variable, or a failing custom function) is an expression error, as
-// in SPARQL, so || and && can still decide. An unsupported feature is noted on the query environment, and
-// the query reports it once it has finished (see QueryEngine.executeSelect).
+// in SPARQL, so || and && can still decide. Unsupported builtins never get here: parseQueryString rejects them.
 QueryFilters.runFilter = function (filterExpr, bindings, queryEngine, dataset, env) {
     try {
         return QueryFilters.runExpression(filterExpr, bindings, queryEngine, dataset, env);
     } catch (e) {
-        if (e instanceof NonSupportedSparqlFeatureError && env != null && env.unsupportedFeature == null)
-            env.unsupportedFeature = e;
         return QueryFilters.ebvError();
     }
 };
@@ -540,7 +536,14 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
                 env,
             );
         } else if (expressionType == "custom") {
-            return QueryFilters.runBuiltInCall(filterExpr.name, filterExpr.args, bindings, queryEngine, dataset, env);
+            return QueryFilters.runCustomFunction(
+                filterExpr.name,
+                filterExpr.args,
+                bindings,
+                queryEngine,
+                dataset,
+                env,
+            );
         } else if (expressionType == "atomic") {
             if (filterExpr.primaryexpression == "var") {
                 // lookup the var in the bindings
@@ -1253,6 +1256,37 @@ QueryFilters.runDivFunction = function (faca, facb) {
     }
 };
 
+// The values of a call's arguments, or the first argument's expression error; a bare variable stays as it is.
+QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env) {
+    const ops = [];
+    for (let i = 0; i < args.length; i++) {
+        if (args[i].token === "var") {
+            ops.push(args[i]);
+        } else {
+            const op = QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env);
+            if (QueryFilters.isEbvError(op)) {
+                return op;
+            }
+            ops.push(op);
+        }
+    }
+    return ops;
+};
+
+// A custom:name call. parseQueryString rejects a query whose custom functions are not registered when the
+// query is run; one that is missing all the same is an expression error, like an unknown IRI function.
+QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, dataset, env) {
+    const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
+    if (QueryFilters.isEbvError(ops)) {
+        return ops;
+    }
+    const fn = queryEngine.customFns[name];
+    if (fn == null) {
+        return QueryFilters.ebvError();
+    }
+    return fn(QueryFilters, ops);
+};
+
 QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
     if (builtincall === "notexists" || builtincall === "exists") {
         // args hast to be the boolean value preprocessed already so we can keep this function sync
@@ -1264,17 +1298,9 @@ QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine
 
         return args[bindingsKey];
     } else {
-        const ops = [];
-        for (let i = 0; i < args.length; i++) {
-            if (args[i].token === "var") {
-                ops.push(args[i]);
-            } else {
-                const op = QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env);
-                if (QueryFilters.isEbvError(op)) {
-                    return op;
-                }
-                ops.push(op);
-            }
+        const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
+        if (QueryFilters.isEbvError(ops)) {
+            return ops;
         }
 
         if (builtincall === "str") {
@@ -1388,13 +1414,9 @@ QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine
                 labels.set(ops[0].value, "_:bnode" + ++queryEngine.bnodeCounter);
             }
             return { token: "blank", value: labels.get(ops[0].value) };
-        } else if (queryEngine.customFns[builtincall] != null) {
-            return queryEngine.customFns[builtincall](QueryFilters, ops);
         } else {
-            throw new NonSupportedSparqlFeatureError(
-                builtincall,
-                "Builtin call " + builtincall + " not implemented yet",
-            );
+            // unreachable: parseQueryString rejects the builtins not handled above (IMPLEMENTED_BUILTINS)
+            throw new Error("Unknown builtin call " + builtincall);
         }
     }
 };

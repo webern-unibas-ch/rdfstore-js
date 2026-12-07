@@ -434,7 +434,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
     // is registered
     let queryParsed, parsedTree, patterns;
     try {
-        queryParsed = this.aqt.parseQueryString(query);
+        queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
         if (queryParsed.kind !== "query") throw new Error("Only queries can be observed, not updates");
         parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
         patterns = this.aqt.collectBasicTriples(parsedTree);

@@ -126,13 +126,6 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
         const order = unit.order;
         const that = this;
 
-        // an unsupported feature met while evaluating an expression (see QueryFilters.runFilter) fails the query
-        const reply = callback;
-        callback = function (err, result) {
-            if (err == null && env.unsupportedFeature != null) reply(env.unsupportedFeature);
-            else reply(err, result);
-        };
-
         if (defaultDataset != null || namedDataset != null) {
             dataset.implicit = defaultDataset || [];
             dataset.named = namedDataset || [];

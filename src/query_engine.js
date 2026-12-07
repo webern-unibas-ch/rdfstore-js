@@ -81,7 +81,7 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
     let normalized = queryString;
     try {
         normalized = Utils.normalizeUnicodeLiterals(queryString);
-        const syntaxTree = this.abstractQueryTree.parseQueryString(normalized);
+        const syntaxTree = this.abstractQueryTree.parseQueryString(normalized, this.customFns);
         if (syntaxTree == null) {
             done(new Error("Error parsing query string"));
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {

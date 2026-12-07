@@ -43,30 +43,33 @@ const IMPLEMENTED_BUILTINS = new Set([
     "str",
 ]);
 
-// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, so that
-// a query using one fails whatever the data.
-const rejectUnsupportedFunctions = function (node) {
+// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, and,
+// given the registered custom functions, for the first custom:name call not among them, so that a query
+// using one fails whatever the data.
+const rejectUnsupportedFunctions = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
     let name = null;
     if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
-        name = node.builtincall;
+        name = node.builtincall.toUpperCase();
     } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
-        name = node.aggregateType;
+        name = "SAMPLE";
+    } else if (node.expressionType === "custom" && customFns != null && customFns[node.name] == null) {
+        name = "custom:" + node.name;
     }
     if (name != null) {
-        name = name.toUpperCase();
         throw new NonSupportedSparqlFeatureError(name, name + " is not supported");
     }
     for (const key in node) {
-        rejectUnsupportedFunctions(node[key]);
+        rejectUnsupportedFunctions(node[key], customFns);
     }
 };
 
-AbstractQueryTree.prototype.parseQueryString = function (query_string) {
+// customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
+AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
     const syntaxTree = SparqlParser.parse(query_string);
     // the VALUES block after a query is parsed, but its bindings are not evaluated
     if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
-    rejectUnsupportedFunctions(syntaxTree);
+    rejectUnsupportedFunctions(syntaxTree, customFns);
     return syntaxTree;
 };
 

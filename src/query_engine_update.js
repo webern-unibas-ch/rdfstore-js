@@ -633,7 +633,7 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
 QueryEngineUpdate._executeNestedUpdate = function (queryString, callback) {
     let syntaxTree;
     try {
-        syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
+        syntaxTree = this.abstractQueryTree.parseQueryString(queryString, this.customFns);
     } catch (e) {
         return callback(Utils.toError(e));
     }

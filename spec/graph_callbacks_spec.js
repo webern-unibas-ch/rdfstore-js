@@ -331,6 +331,11 @@ describe("Events API", function () {
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
+                    name: "for an unregistered custom function",
+                    query: "SELECT ?o { ?s ?p ?o FILTER(custom:missing(?o)) }",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
                     name: "for an update",
                     query: "INSERT DATA { <http://a> <http://p> <http://o3> }",
                     errorName: "Error",

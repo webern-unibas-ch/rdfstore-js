@@ -247,7 +247,6 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
             extended.push(extendedResult);
         }
 
-        if (env.unsupportedFeature == null) env.unsupportedFeature = expressionEnv.unsupportedFeature;
         callback(extended);
     });
 };
