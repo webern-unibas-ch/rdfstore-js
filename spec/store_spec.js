@@ -64,6 +64,7 @@ describe("Store", function () {
             await store.promises.close();
         });
 
+        // CONSTRUCT bypasses Utils.resultTerm: RDFModel.Literal drops a null language or datatype itself
         it("should build CONSTRUCT literals from computed values without language or datatype", async function () {
             const store = await Store.promises.create({ name: "test", overwrite: true });
 
@@ -941,7 +942,7 @@ describe("Store", function () {
         });
 
         // functionName: the name the function is registered under; call: how the BIND calls it
-        describe("should pass the arguments to a custom function without null lang or type", function () {
+        describe("should pass the arguments to a custom function without null fields", function () {
             [
                 { name: "when it is registered by name", functionName: "record", call: "custom:record" },
                 {
@@ -962,7 +963,7 @@ describe("Store", function () {
                     await store.promises.execute(
                         'SELECT ?r { ?s ?p ?o BIND("c" AS ?c) BIND(' +
                             testCase.call +
-                            '(?o, "k", 1, ?c, STR(?o)) AS ?r) }',
+                            '(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                     );
                     expect(received).toEqual([
                         { token: "literal", value: "x" },
@@ -970,6 +971,7 @@ describe("Store", function () {
                         { token: "literal", value: "1", type: "http://www.w3.org/2001/XMLSchema#integer" },
                         { token: "literal", value: "c" },
                         { token: "literal", value: "x" },
+                        { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
                     ]);
                 });
             });

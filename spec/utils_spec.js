@@ -129,20 +129,30 @@ describe("Utils", function () {
             });
         });
 
-        it("should leave the given literal unchanged", function () {
-            const term = { token: "literal", value: "x", lang: null, type: null };
-
-            Utils.resultTerm(term);
-
-            expect(term).toEqual({ token: "literal", value: "x", lang: null, type: null });
+        it("should copy a URI without its null prefix and suffix", function () {
+            expect(Utils.resultTerm({ token: "uri", value: "http://example/a", prefix: null, suffix: null })).toEqual({
+                token: "uri",
+                value: "http://example/a",
+            });
         });
 
-        it("should return other terms and literals without null fields as they are", function () {
+        it("should return a copy and leave the given term unchanged", function () {
+            const term = { token: "literal", value: "x", lang: null, type: null };
+            const before = { ...term };
+
+            const result = Utils.resultTerm(term);
+
+            expect(result).not.toBe(term);
+            expect(term).toEqual(before);
+        });
+
+        it("should return terms without null fields as they are", function () {
             [
                 { token: "literal", value: "x" },
                 { token: "literal", value: "x", lang: "en" },
                 { token: "uri", value: "http://example/a" },
                 { token: "blank", value: "_:b1" },
+                { token: "blank", value: "_:b1", prefix: null },
             ].forEach(function (term) {
                 expect(Utils.resultTerm(term)).toBe(term);
             });

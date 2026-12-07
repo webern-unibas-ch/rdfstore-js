@@ -299,7 +299,7 @@ describe("QueryFilters via the engine", function () {
         expect(result.length).toEqual(2);
     });
 
-    describe("should return a computed literal without null lang or type, like a stored one", function () {
+    describe("should return a computed term without null fields, like a stored one", function () {
         const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
         [
             {
@@ -321,6 +321,11 @@ describe("QueryFilters via the engine", function () {
                 name: "for a number in BIND",
                 query: "SELECT ?v { BIND(1 AS ?v) }",
                 expected: { token: "literal", value: "1", type: xsdInteger },
+            },
+            {
+                name: "for the URI of DATATYPE",
+                query: 'SELECT ?v { BIND(DATATYPE("x") AS ?v) }',
+                expected: { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
             },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {

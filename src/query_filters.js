@@ -1701,7 +1701,7 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
                 }
             } else if (from.token === "uri") {
                 // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
-                return { token: "literal", value: from.value, type: fun, lang: null };
+                return { token: "literal", value: from.value, type: fun };
             } else {
                 return QueryFilters.ebvError();
             }

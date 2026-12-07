@@ -203,16 +203,26 @@ const iso8601 = function (date) {
     return date.toISOString();
 };
 
-// A term as results and custom functions get it: a literal has `lang` and `type` only when set, like one
-// read from the lexicon. Computed literals and query constants carry them as null; those get a copy without
-// them, since the term may be shared (a node of the query or a cached value). Other terms come back as they are.
+// The optional fields of a term, per token: unset in a term from the lexicon, null in computed ones.
+const optionalTermFields = { literal: ["lang", "type"], uri: ["prefix", "suffix"] };
+
+// A term as SELECT results and custom functions get it: optional fields only when set, like a term from the
+// lexicon. Computed terms and query constants carry null there and get a copy without them: the term may be
+// shared (a node of the query or a cached value).
 const resultTerm = function (term) {
-    if (term == null || term.token !== "literal" || (term.lang !== null && term.type !== null)) {
+    const fields =
+        term != null && Object.hasOwn(optionalTermFields, term.token) ? optionalTermFields[term.token] : null;
+    if (
+        fields == null ||
+        !fields.some(function (field) {
+            return term[field] === null;
+        })
+    ) {
         return term;
     }
     const copy = {};
     for (const p in term) {
-        if (!((p === "lang" || p === "type") && term[p] === null)) {
+        if (!(term[p] === null && fields.includes(p))) {
             copy[p] = term[p];
         }
     }
