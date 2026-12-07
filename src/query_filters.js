@@ -776,8 +776,6 @@ QueryFilters.ebv = function (term) {
                 return term.value === "true" || term.value === true || term.value === "True";
             } else if (term.type === xmlSchema + "string") {
                 return term.value != "";
-            } else if (term.type === xmlSchema + "dateTime") {
-                return new Date(term.value) != null;
             } else if (QueryFilters.isEbvError(term)) {
                 return term;
             } else if (term.type == null) {
@@ -910,12 +908,7 @@ QueryFilters.effectiveTypeValue = function (val) {
         if (QueryFilters.isNumeric(val)) {
             return QueryFilters.numericValue(val.value);
         } else if (val.type == xmlSchema + "date" || val.type == xmlSchema + "dateTime") {
-            try {
-                const d = Utils.parseISO8601(val.value);
-                return d;
-            } catch (e) {
-                return null;
-            }
+            return Utils.parseISO8601(val.value);
         } else if (val.type == xmlSchema + "boolean") {
             return val.value === true ||
                 val.value === "true" ||
@@ -1647,18 +1640,21 @@ const castToBoolean = function (from) {
     }
 };
 
+// Keeps the lexical form and its time zone: a date becomes the dateTime of its start, a dateTime its date.
 const castToDate = function (fun, from) {
-    if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
-        return from;
-    } else if (from.type == null || from.type === xmlSchema + "string") {
-        try {
-            return { token: "literal", value: Utils.iso8601(Utils.parseISO8601(from.value)), type: fun };
-        } catch (e) {
-            return QueryFilters.ebvError();
-        }
-    } else {
+    const toDateTime = fun === xmlSchema + "dateTime";
+    const fromString = from.type == null || from.type === xmlSchema + "string";
+    if (!fromString && from.type !== xmlSchema + "dateTime" && from.type !== xmlSchema + "date") {
         return QueryFilters.ebvError();
     }
+    const lexical = "" + from.value;
+    const parts = Utils.splitISO8601(lexical);
+    // a string must have the lexical form of the target type
+    if (parts == null || isNaN(Utils.parseISO8601(lexical)) || (fromString && (parts.time != null) !== toDateTime)) {
+        return QueryFilters.ebvError();
+    }
+    const value = parts.date + (toDateTime ? parts.time || "T00:00:00" : "") + (parts.zone || "");
+    return { token: "literal", value: value, type: fun };
 };
 
 QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine, dataset, env) {

@@ -140,6 +140,61 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
+    it("should read dates and dateTimes without a time zone as UTC, whatever the zone of the host", async function () {
+        const hostZone = process.env.TZ;
+        process.env.TZ = "Europe/Zurich";
+        try {
+            await checkQueries(
+                ':a :t "2020-01-01T00:00:00"^^xsd:dateTime . :b :t "2020-01-01T00:00:00Z"^^xsd:dateTime . ' +
+                    ':c :d "2020-01-01Z"^^xsd:date . :e :d "2020-01-01+02:00"^^xsd:date . :g :d "2019-12-31"^^xsd:date',
+                [
+                    [
+                        'SELECT ?s { ?s :t ?t FILTER(?t = "2020-01-01T00:00:00Z"^^xsd:dateTime) } ORDER BY ?s',
+                        ["s"],
+                        ["s=a", "s=b"],
+                    ],
+                    // a date with a time zone is a value too: 2020-01-01+02:00 starts at 2019-12-31T22:00:00Z
+                    ['SELECT ?s { ?s :d ?d FILTER(?d > "2019-12-31"^^xsd:date) } ORDER BY ?s', ["s"], ["s=c", "s=e"]],
+                    ["SELECT ?s { ?s :d ?d } ORDER BY ?d", ["s"], ["s=g", "s=e", "s=c"]],
+                ],
+            );
+        } finally {
+            if (hostZone === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = hostZone;
+            }
+        }
+    });
+
+    it("should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", async function () {
+        await checkQueries(':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime', [
+            [
+                'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
+                ["x", "y"],
+                ["x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date"],
+            ],
+            [
+                "SELECT (xsd:dateTime(?d) AS ?x) (xsd:date(?t) AS ?y) { :a :d ?d ; :t ?t }",
+                ["x", "y"],
+                ["x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date"],
+            ],
+            // a string must have the lexical form of the target type and a valid value
+            [
+                'SELECT (xsd:dateTime("2020-01-01") AS ?x) (xsd:date("2020-01-01T10:00:00") AS ?y) (xsd:dateTime("2020-13-01T00:00:00") AS ?z) { :a :d ?d }',
+                ["x", "y", "z"],
+                ["x=- y=- z=-"],
+            ],
+        ]);
+    });
+
+    it("should give an error for the effective boolean value of a dateTime", async function () {
+        await checkQueries(':a :t "2020-01-01T00:00:00Z"^^xsd:dateTime', [
+            ["SELECT ?t { :a :t ?t FILTER(?t) }", ["t"], []],
+            ["SELECT ?t { :a :t ?t FILTER(!?t) }", ["t"], []],
+        ]);
+    });
+
     it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async function () {
         await checkQueries(mixedTypes, [
             // literals of different known types are unequal; a literal of an unknown type can't be compared

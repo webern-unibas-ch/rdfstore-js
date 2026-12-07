@@ -165,8 +165,18 @@ const resolveIri = function (base, iri) {
     );
 };
 
+// The parts of an xsd:dateTime or xsd:date lexical form: date ("2020-01-01"), time ("T10:00:00", null for a date)
+// and zone ("Z", "+02:00", null without one); null if malformed.
+const splitISO8601 = function (str) {
+    const match = /^(-?\d{4,}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(str);
+    return match == null ? null : { date: match[1], time: match[2] || null, zone: match[3] || null };
+};
+
+// The milliseconds since the epoch of an xsd:dateTime or xsd:date, NaN if malformed. A date is its start (00:00), a
+// value without a time zone is read as UTC, so results don't depend on the time zone of the host.
 const parseISO8601 = function (str) {
-    return Date.parse(str);
+    const parts = splitISO8601(str);
+    return parts == null ? NaN : Date.parse(parts.date + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
 if (!Date.prototype.toISOString) {
@@ -598,6 +608,7 @@ module.exports = {
     lexicalFormBaseUri: lexicalFormBaseUri,
     resolveIri: resolveIri,
     parseISO8601: parseISO8601,
+    splitISO8601: splitISO8601,
     iso8601: iso8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
