@@ -602,7 +602,7 @@ The optional third argument of *startObservingQuery* is called once the initial 
 
 *Since v0.9.18-alpha.27.*
 
-A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed; `startObservingQuery` itself does not throw.
+A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed. Without a third argument, `startObservingQuery` throws them.
 
 ### Custom Filter Functions
 
@@ -657,7 +657,7 @@ new Store({name:'test', overwrite:true}, function(err,store) {
 
 *Since v0.9.18-alpha.27.*
 
-A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. A function registered under the name of a SPARQL built-in (`coalesce`) is called only as `custom:coalesce(…)`, never for the built-in `COALESCE(…)`.
+A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. Custom functions and SPARQL built-ins never stand in for each other, even with the same name: a function registered as `coalesce` runs only for `custom:coalesce(…)`, never for `COALESCE(…)`, and `custom:coalesce(…)` never runs the built-in `COALESCE(…)`.
 
 ### Persistence
 

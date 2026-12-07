@@ -430,8 +430,8 @@ Callbacks.CallbacksBackend.prototype.stopObservingNode = function (callback) {
 // Queries
 
 Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, endCallback) {
-    // a query that does not parse, is not supported or is an update is reported to endCallback, and nothing
-    // is registered
+    // a query that does not parse, is not supported or is an update registers nothing; its error goes to
+    // endCallback, or is thrown without one
     let queryParsed, parsedTree, patterns;
     try {
         queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
@@ -439,7 +439,8 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
         patterns = this.aqt.collectBasicTriples(parsedTree);
     } catch (e) {
-        if (endCallback != null) endCallback(Utils.toError(e));
+        if (endCallback == null) throw e;
+        endCallback(Utils.toError(e));
         return;
     }
     const that = this;

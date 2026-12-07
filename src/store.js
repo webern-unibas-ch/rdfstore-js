@@ -381,17 +381,13 @@ Store.prototype.stopObservingNode = function (callback) {
  * @arguments
  * @param {String} query SELECT or CONSTRUCT SPARQL query
  * @param {Function} eventListener the function that will receive the notifications
- * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null.
+ * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null. A query that does not parse, is not supported or is an update is passed to it at once and nothing is observed; without it, that error is thrown.
  */
 Store.prototype.startObservingQuery = function () {
     const query = arguments[0];
     const callback = arguments[1];
     const endCallback = arguments[2];
-    if (endCallback != null) {
-        this.engine.callbacksBackend.observeQuery(query, callback, endCallback);
-    } else {
-        this.engine.callbacksBackend.observeQuery(query, callback, function () {});
-    }
+    this.engine.callbacksBackend.observeQuery(query, callback, endCallback);
 };
 
 /**

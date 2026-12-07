@@ -370,7 +370,7 @@ describe("AbstractQueryTree", function () {
             expect(distinct && distinct.distinct).toBe("DISTINCT");
         });
 
-        it("should keep a prefixed name like a builtin a function call", function () {
+        it("should parse a prefixed name that starts like a builtin as a function call", function () {
             const tree = SparqlParser.parse(
                 "PREFIX strlen: <http://example/> SELECT * { ?s ?p ?o FILTER(strlen:f(?o)) }",
             );

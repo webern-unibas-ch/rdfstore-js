@@ -347,6 +347,17 @@ describe("Events API", function () {
             });
         });
 
+        it("should throw the error without a ready callback and register nothing", async function () {
+            const store = await new Promise(withStore);
+
+            expect(function () {
+                store.startObservingQuery("SELECT ?o { ?s ?p ?o", function () {});
+            }).toThrowMatching(function (e) {
+                return e.name === "SyntaxError";
+            });
+            expect(store.engine.callbacksBackend.queriesList).toEqual([]);
+        });
+
         it("should notify a query with PREFIX and BASE declarations", function (done) {
             withStore(function (store) {
                 const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";

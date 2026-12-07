@@ -907,6 +907,15 @@ describe("Store", function () {
             expect(err && err.message).toBe("custom:missing is not supported");
         });
 
+        it("should reject an unregistered custom function named like an Object method", async function () {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            const err = await rejection(store.promises.execute("SELECT * { ?x ?p ?v FILTER(custom:toString(?v)) }"));
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            expect(err && err.message).toBe("custom:toString is not supported");
+        });
+
         it("should not call a custom function registered under the name of an unimplemented builtin", async function () {
             const store = await Store.promises.create({ name: "test", overwrite: true });
             await store.promises.load("text/n3", "<http://test.com/A> <http://test.com/prop> 1.");

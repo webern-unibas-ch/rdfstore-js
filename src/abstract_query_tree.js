@@ -53,7 +53,7 @@ const rejectUnsupportedFunctions = function (node, customFns) {
         name = node.builtincall.toUpperCase();
     } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
         name = "SAMPLE";
-    } else if (node.expressionType === "custom" && customFns != null && customFns[node.name] == null) {
+    } else if (node.expressionType === "custom" && customFns != null && !Object.hasOwn(customFns, node.name)) {
         name = "custom:" + node.name;
     }
     if (name != null) {

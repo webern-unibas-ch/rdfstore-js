@@ -1273,14 +1273,15 @@ QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env)
     return ops;
 };
 
-// A custom:name call. parseQueryString rejects a query whose custom functions are not registered when the
-// query is run; one that is missing all the same is an expression error, like an unknown IRI function.
+// A custom:name call. parseQueryString rejects unregistered names before the query runs; a name missing here
+// all the same (a tree parsed without customFns) is an expression error, like an unknown IRI function.
 QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, dataset, env) {
     const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
     if (QueryFilters.isEbvError(ops)) {
         return ops;
     }
-    const fn = queryEngine.customFns[name];
+    // own properties only: custom:toString must not reach Object.prototype.toString
+    const fn = Object.hasOwn(queryEngine.customFns, name) ? queryEngine.customFns[name] : null;
     if (fn == null) {
         return QueryFilters.ebvError();
     }
