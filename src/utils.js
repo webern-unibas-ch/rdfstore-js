@@ -182,47 +182,28 @@ const splitISO8601 = function (str) {
 // depend on the time zone of the host. Years count as in XSD 1.1 and JavaScript: 0000 is 1 BC, -0001 is 2 BC.
 const parseISO8601 = function (str) {
     const parts = splitISO8601(str);
-    if (parts == null || parts.year.length > 6) {
+    if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
         return NaN;
     }
     // Date.parse reads four-digit years and signed six-digit ones: -0044 becomes -000044, 12345 becomes +012345
     const year = (parts.sign || "+") + parts.year.padStart(6, "0");
-    const date = year + parts.date.slice(parts.sign.length + parts.year.length);
-    return Date.parse(date + (parts.time || "T00:00:00") + (parts.zone || "Z"));
+    const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
+    // and rolls an impossible day over: 2021-02-29 would become 2021-03-01
+    const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
+    if (
+        isNaN(start) ||
+        start.getUTCMonth() + 1 !== Number(monthDay.slice(1, 3)) ||
+        start.getUTCDate() !== Number(monthDay.slice(4))
+    ) {
+        return NaN;
+    }
+    return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
-if (!Date.prototype.toISOString) {
-    (function () {
-        function pad(number) {
-            if (number < 10) {
-                return "0" + number;
-            }
-            return number;
-        }
-
-        Date.prototype.toISOString = function () {
-            return (
-                this.getUTCFullYear() +
-                "-" +
-                pad(this.getUTCMonth() + 1) +
-                "-" +
-                pad(this.getUTCDate()) +
-                "T" +
-                pad(this.getUTCHours()) +
-                ":" +
-                pad(this.getUTCMinutes()) +
-                ":" +
-                pad(this.getUTCSeconds()) +
-                "." +
-                (this.getUTCMilliseconds() / 1000).toFixed(3).slice(2, 5) +
-                "Z"
-            );
-        };
-    })();
-}
-
-const iso8601 = function (date) {
-    return date.toISOString();
+// no zone, Z, or an offset of at most 14 hours
+const isTimeZone = function (zone) {
+    const match = /^[+-](\d{2}):(\d{2})$/.exec(zone);
+    return zone == null || zone === "Z" || (match != null && match[2] < 60 && match[1] * 60 + +match[2] <= 14 * 60);
 };
 
 // A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
@@ -621,7 +602,6 @@ module.exports = {
     resolveIri: resolveIri,
     parseISO8601: parseISO8601,
     splitISO8601: splitISO8601,
-    iso8601: iso8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,

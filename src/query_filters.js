@@ -1558,8 +1558,15 @@ QueryFilters.runXsdCast = function (fun, from) {
     }
 };
 
-const isTrueBoolean = function (value) {
-    return value === true || value === "true" || value === "1" || value === 1;
+// true or false for a boolean value or lexical form (true, false, 1, 0), null for any other
+const booleanValue = function (value) {
+    const lexical = typeof value === "string" ? value.trim() : value;
+    if (lexical === true || lexical === "true" || lexical === "1" || lexical === 1) {
+        return true;
+    } else if (lexical === false || lexical === "false" || lexical === "0" || lexical === 0) {
+        return false;
+    }
+    return null;
 };
 
 // the lexical forms of the numeric types, without the whitespace XSD allows around them
@@ -1601,12 +1608,25 @@ const INTEGER_RANGES = new Map(
     }),
 );
 
+// A computed number as it is, a lexical form trimmed; null if the lexical form isn't one of the numeric type.
+const numericSourceValue = function (value, type) {
+    if (typeof value === "number") {
+        return value;
+    }
+    const lexical = ("" + value).trim();
+    return numericLexical(type).test(lexical) ? lexical : null;
+};
+
 // A string or a numeric literal cast to a numeric type. The value of a string must have the lexical form of the
 // target type, the value of a numeric literal that of its own type.
 const castToNumber = function (fun, from) {
     let sourceType;
     if (from.type === xmlSchema + "boolean") {
-        const bit = isTrueBoolean(from.value) ? 1 : 0;
+        const bool = booleanValue(from.value);
+        if (bool == null) {
+            return QueryFilters.ebvError();
+        }
+        const bit = bool ? 1 : 0;
         return { token: "literal", value: INTEGER_TYPES.has(fun) ? "" + bit : bit, type: fun };
     } else if (from.type == null || from.type === xmlSchema + "string") {
         sourceType = fun;
@@ -1615,13 +1635,9 @@ const castToNumber = function (fun, from) {
     } else {
         return QueryFilters.ebvError();
     }
-    let value = from.value;
-    // a computed number is valid, a lexical form is checked
-    if (typeof value !== "number") {
-        value = ("" + value).trim();
-        if (!numericLexical(sourceType).test(value)) {
-            return QueryFilters.ebvError();
-        }
+    const value = numericSourceValue(from.value, sourceType);
+    if (value == null) {
+        return QueryFilters.ebvError();
     }
     if (INTEGER_TYPES.has(fun)) {
         return castToInteger(fun, sourceType, value);
@@ -1656,6 +1672,16 @@ const castToInteger = function (fun, sourceType, value) {
     return { token: "literal", value: integer.toString(), type: fun };
 };
 
+// The canonical form of an integer or decimal lexical form, as XPath casts it to xsd:string: "01" is "1", "1.50" is
+// "1.5", and a decimal without a fraction is written as an integer ("1.0" is "1")
+const canonicalDecimal = function (lexical) {
+    const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(lexical);
+    const whole = (match[2] || "0").replace(/^0+(?=\d)/, "");
+    const fraction = (match[3] || "").replace(/0+$/, "");
+    const sign = match[1] === "-" && (whole !== "0" || fraction !== "") ? "-" : "";
+    return sign + whole + (fraction === "" ? "" : "." + fraction);
+};
+
 const castToString = function (fun, from) {
     if (from.token === "uri") {
         // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
@@ -1665,34 +1691,42 @@ const castToString = function (fun, from) {
     }
     let value;
     if (from.type === xmlSchema + "boolean") {
-        value = QueryFilters.ebv(from) ? "true" : "false";
-    } else if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
-        value = typeof from.value === "string" ? from.value : Utils.iso8601(from.value);
-    } else if (from.type == null || from.type === xmlSchema + "string" || NUMERIC_TYPES.has(from.type)) {
+        const bool = booleanValue(from.value);
+        value = bool == null ? null : "" + bool;
+    } else if (NUMERIC_TYPES.has(from.type)) {
+        value = numericSourceValue(from.value, from.type);
+        if (typeof value === "number") {
+            // a computed number in its XSD form: INF, not Infinity, and no exponent for an integer or a decimal
+            value = QueryFilters.lexicalForm(value, from.type);
+        } else if (value != null && from.type !== xmlSchema + "float" && from.type !== xmlSchema + "double") {
+            value = canonicalDecimal(value);
+        }
+    } else if (
+        from.type == null ||
+        from.type === xmlSchema + "string" ||
+        from.type === xmlSchema + "dateTime" ||
+        from.type === xmlSchema + "date"
+    ) {
         value = "" + from.value;
-    } else {
-        return QueryFilters.ebvError();
     }
-    return { token: "literal", value: value, type: fun };
+    return value == null ? QueryFilters.ebvError() : { token: "literal", value: value, type: fun };
 };
 
 const castToBoolean = function (from) {
-    if (from.type == null || from.type === xmlSchema + "string") {
-        if (from.value === "true" || from.value === "1") {
-            return QueryFilters.ebvTrue();
-        } else if (from.value === "false" || from.value === "0") {
-            return QueryFilters.ebvFalse();
-        } else {
-            return QueryFilters.ebvError();
-        }
-    } else if (from.type === xmlSchema + "boolean") {
-        return isTrueBoolean(from.value) ? QueryFilters.ebvTrue() : QueryFilters.ebvFalse();
+    let bool = null;
+    if (from.type == null || from.type === xmlSchema + "string" || from.type === xmlSchema + "boolean") {
+        bool = booleanValue(from.value);
     } else if (NUMERIC_TYPES.has(from.type)) {
-        const value = QueryFilters.numericValue(from.value);
-        return value === 0 || isNaN(value) ? QueryFilters.ebvFalse() : QueryFilters.ebvTrue();
-    } else {
+        const value = numericSourceValue(from.value, from.type);
+        if (value != null) {
+            const number = QueryFilters.numericValue(value);
+            bool = number !== 0 && !isNaN(number);
+        }
+    }
+    if (bool == null) {
         return QueryFilters.ebvError();
     }
+    return bool ? QueryFilters.ebvTrue() : QueryFilters.ebvFalse();
 };
 
 // Keeps the lexical form and its time zone: a date becomes the dateTime of its start, a dateTime its date.
@@ -1702,7 +1736,7 @@ const castToDate = function (fun, from) {
     if (!fromString && from.type !== xmlSchema + "dateTime" && from.type !== xmlSchema + "date") {
         return QueryFilters.ebvError();
     }
-    const lexical = "" + from.value;
+    const lexical = ("" + from.value).trim();
     const parts = Utils.splitISO8601(lexical);
     // a string must have the lexical form of the target type
     if (parts == null || isNaN(Utils.parseISO8601(lexical)) || (fromString && (parts.time != null) !== toDateTime)) {
@@ -1725,7 +1759,7 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
         const fun = Utils.lexicalFormBaseUri(iriref, env);
 
         if (CAST_TYPES.has(fun)) {
-            return QueryFilters.runXsdCast(fun, ops[0]);
+            return ops.length === 1 ? QueryFilters.runXsdCast(fun, ops[0]) : QueryFilters.ebvError();
         } else if (queryEngine.customFns[fun] != null) {
             return queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops));
         } else {

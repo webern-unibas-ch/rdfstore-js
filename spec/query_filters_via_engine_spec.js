@@ -503,6 +503,46 @@ describe("QueryFilters via the engine", function () {
                 expected: { token: "literal", value: "NaN", type: xsd + "double" },
             },
             {
+                name: "INF to xsd:string, in its XSD form",
+                call: 'xsd:string(xsd:double("INF"))',
+                expected: { token: "literal", value: "INF", type: xsd + "string" },
+            },
+            {
+                name: "the boolean 1 to xsd:string, in canonical form",
+                call: 'xsd:string("1"^^xsd:boolean)',
+                expected: { token: "literal", value: "true", type: xsd + "string" },
+            },
+            {
+                name: "a string with whitespace to xsd:boolean",
+                call: 'xsd:boolean(" true ")',
+                expected: { token: "literal", value: "true", type: xsd + "boolean" },
+            },
+            {
+                name: "a string with whitespace to xsd:date",
+                call: 'xsd:date(" 2020-01-01 ")',
+                expected: { token: "literal", value: "2020-01-01", type: xsd + "date" },
+            },
+            {
+                name: "February 29 of a leap year to xsd:date",
+                call: 'xsd:date("2020-02-29")',
+                expected: { token: "literal", value: "2020-02-29", type: xsd + "date" },
+            },
+            {
+                name: "an integer to xsd:string, in canonical form",
+                call: 'xsd:string("+007"^^xsd:integer)',
+                expected: { token: "literal", value: "7", type: xsd + "string" },
+            },
+            {
+                name: "a decimal to xsd:string, in canonical form",
+                call: 'xsd:string("1.50"^^xsd:decimal)',
+                expected: { token: "literal", value: "1.5", type: xsd + "string" },
+            },
+            {
+                name: "a decimal without a fraction to xsd:string, as an integer",
+                call: 'xsd:string("1.0"^^xsd:decimal)',
+                expected: { token: "literal", value: "1", type: xsd + "string" },
+            },
+            {
                 name: "zero to xsd:boolean",
                 call: "xsd:boolean(0.0)",
                 expected: { token: "literal", value: "false", type: xsd + "boolean" },
@@ -541,6 +581,11 @@ describe("QueryFilters via the engine", function () {
             { name: "zero to xsd:negativeInteger", call: "xsd:negativeInteger(0)" },
             { name: "a positive number to xsd:nonPositiveInteger", call: "xsd:nonPositiveInteger(1)" },
             { name: "a negative string to xsd:nonNegativeInteger", call: 'xsd:nonNegativeInteger("-1")' },
+            { name: "an invalid boolean to xsd:integer", call: 'xsd:integer("yes"^^xsd:boolean)' },
+            { name: "an invalid integer to xsd:boolean", call: 'xsd:boolean("abc"^^xsd:integer)' },
+            { name: "an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
+            { name: "an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
+            { name: "a time zone beyond 14 hours to xsd:dateTime", call: 'xsd:dateTime("2020-01-01T10:00:00+14:30")' },
         ].forEach(function (testCase) {
             it(testCase.name, async function () {
                 const engine = await createEngine();
@@ -574,6 +619,10 @@ describe("QueryFilters via the engine", function () {
                 expect(results[0].v).toBeNull();
             });
         });
+    });
+
+    it("should give an error for a cast with more than one argument", async function () {
+        await checkQueries(":a :p 1", [['SELECT ?v { BIND(xsd:integer("1", "2") AS ?v) }', ["v"], ["v=-"]]]);
     });
 
     it("should leave the cast variable unchanged in every solution sharing its value", async function () {
