@@ -427,9 +427,9 @@ describe("QueryFilters via the engine", function () {
                 expected: { token: "literal", value: "3", type: xsd + "float" },
             },
             {
-                name: "a language-tagged literal to xsd:string, without its tag",
-                call: 'xsd:string("y"@en)',
-                expected: { token: "literal", value: "y", type: xsd + "string" },
+                name: "the string of a language-tagged literal to xsd:integer",
+                call: 'xsd:integer(STR("3"@en))',
+                expected: { token: "literal", value: "3", type: xsd + "integer" },
             },
             {
                 name: "an xsd:string to xsd:boolean",
@@ -534,10 +534,31 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
+    describe("should give an error for a cast of a language-tagged literal", function () {
+        [
+            { name: "to xsd:string", call: 'xsd:string("y"@en)' },
+            { name: "to xsd:integer", call: 'xsd:integer("3"@en)' },
+            { name: "to xsd:double", call: 'xsd:double("2.5"@en)' },
+            { name: "to xsd:boolean", call: 'xsd:boolean("true"@en)' },
+            { name: "to xsd:dateTime", call: 'xsd:dateTime("2020-01-01T00:00:00Z"@en)' },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                const engine = await createEngine();
+
+                const results = await execute(
+                    engine,
+                    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?v { BIND(" + testCase.call + " AS ?v) }",
+                );
+                expect(results.length).toBe(1);
+                expect(results[0].v).toBeNull();
+            });
+        });
+    });
+
     it("should leave the cast variable unchanged in every solution sharing its value", async function () {
         const engine = await createEngine();
 
-        await execute(engine, 'PREFIX : <http://example/> INSERT DATA { :a :p "y"@en . :b :p "y"@en }');
+        await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p 3 . :b :p 3 }");
 
         const results = await execute(
             engine,
@@ -545,8 +566,12 @@ describe("QueryFilters via the engine", function () {
         );
         expect(results.length).toBe(2);
         results.forEach(function (result) {
-            expect(result.o).toEqual({ token: "literal", value: "y", lang: "en" });
-            expect(result.v).toEqual({ token: "literal", value: "y", type: "http://www.w3.org/2001/XMLSchema#string" });
+            expect(result.o).toEqual({
+                token: "literal",
+                value: "3",
+                type: "http://www.w3.org/2001/XMLSchema#integer",
+            });
+            expect(result.v).toEqual({ token: "literal", value: "3", type: "http://www.w3.org/2001/XMLSchema#string" });
         });
     });
 

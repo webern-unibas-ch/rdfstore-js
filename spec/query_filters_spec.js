@@ -313,12 +313,12 @@ describe("QueryFilters", function () {
 
         it("should leave the argument of a cast unchanged", function () {
             const xsdString = { token: "uri", prefix: "xsd", suffix: "string", value: null };
-            const bindings = { x: { token: "literal", value: "y", lang: "en" } };
+            const bindings = { x: { token: "literal", value: "3", type: xsd + "integer" } };
 
             const result = QueryFilters.runIriRefOrFunction(xsdString, [varX], bindings, null, null, env);
 
-            expect(result).toEqual({ token: "literal", value: "y", type: xsd + "string" });
-            expect(bindings.x).toEqual({ token: "literal", value: "y", lang: "en" });
+            expect(result).toEqual({ token: "literal", value: "3", type: xsd + "string" });
+            expect(bindings.x).toEqual({ token: "literal", value: "3", type: xsd + "integer" });
         });
     });
 });

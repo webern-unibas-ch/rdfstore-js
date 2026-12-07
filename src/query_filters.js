@@ -1542,6 +1542,9 @@ const CAST_TYPES = new Set([
 QueryFilters.runXsdCast = function (fun, from) {
     if (from == null || QueryFilters.isEbvError(from)) {
         return QueryFilters.ebvError();
+    } else if (from.token === "literal" && from.lang != null) {
+        // SPARQL 1.1 (17.5) casts simple literals and typed ones, not language-tagged literals: use STR() first
+        return QueryFilters.ebvError();
     } else if (fun === xmlSchema + "string") {
         return castToString(fun, from);
     } else if (from.token !== "literal") {
@@ -1670,7 +1673,6 @@ const castToString = function (fun, from) {
     } else {
         return QueryFilters.ebvError();
     }
-    // a new literal without the language tag of the argument
     return { token: "literal", value: value, type: fun };
 };
 
