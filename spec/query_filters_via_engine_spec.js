@@ -442,6 +442,46 @@ describe("QueryFilters via the engine", function () {
                 expected: { token: "literal", value: "true", type: xsd + "boolean" },
             },
             {
+                name: "a string beyond 2^53 to xsd:integer, keeping every digit",
+                call: 'xsd:integer("12345678901234567890")',
+                expected: { token: "literal", value: "12345678901234567890", type: xsd + "integer" },
+            },
+            {
+                name: "a decimal beyond 2^53 to xsd:integer, keeping every digit",
+                call: 'xsd:integer("123456789012345678901.9"^^xsd:decimal)',
+                expected: { token: "literal", value: "123456789012345678901", type: xsd + "integer" },
+            },
+            {
+                name: "the largest xsd:unsignedLong",
+                call: 'xsd:unsignedLong("18446744073709551615")',
+                expected: { token: "literal", value: "18446744073709551615", type: xsd + "unsignedLong" },
+            },
+            {
+                name: "the smallest xsd:byte",
+                call: 'xsd:byte("-128")',
+                expected: { token: "literal", value: "-128", type: xsd + "byte" },
+            },
+            {
+                name: "a string with whitespace and a sign to xsd:integer, in canonical form",
+                call: 'xsd:integer(" +03 ")',
+                expected: { token: "literal", value: "3", type: xsd + "integer" },
+            },
+            {
+                name: "a string without leading digits to xsd:decimal",
+                call: 'xsd:decimal(".5")',
+                expected: { token: "literal", value: "0.5", type: xsd + "decimal" },
+            },
+            {
+                name: "INF to xsd:double",
+                call: 'xsd:double("-INF")',
+                expected: { token: "literal", value: "-INF", type: xsd + "double" },
+            },
+            {
+                name: "NaN to xsd:double",
+                call: 'xsd:double("NaN")',
+                expected: { token: "literal", value: "NaN", type: xsd + "double" },
+            },
+            {
                 name: "zero to xsd:boolean",
                 call: "xsd:boolean(0.0)",
                 expected: { token: "literal", value: "false", type: xsd + "boolean" },
@@ -456,6 +496,40 @@ describe("QueryFilters via the engine", function () {
                 );
                 expect(results.length).toBe(1);
                 expect(results[0].v).toEqual(testCase.expected);
+            });
+        });
+    });
+
+    describe("should give an error for a cast with an invalid lexical form or a value out of range", function () {
+        [
+            { name: "a string with trailing characters to xsd:integer", call: 'xsd:integer("3abc")' },
+            { name: "a hexadecimal string to xsd:integer", call: 'xsd:integer("0x10")' },
+            { name: "a string with a fraction to xsd:long", call: 'xsd:long("1.5")' },
+            { name: "a string with an exponent to xsd:short", call: 'xsd:short("1e2")' },
+            { name: "an xsd:integer with an invalid lexical form", call: 'xsd:integer("abc"^^xsd:integer)' },
+            { name: "a string with trailing characters to xsd:decimal", call: 'xsd:decimal("2.5x")' },
+            { name: "a string with an exponent to xsd:decimal", call: 'xsd:decimal("1e3")' },
+            { name: "a string with trailing characters to xsd:double", call: 'xsd:double("2.5abc")' },
+            { name: "INF to xsd:decimal", call: 'xsd:decimal("INF"^^xsd:double)' },
+            { name: "a number above the range of xsd:byte", call: "xsd:byte(300)" },
+            { name: "a string below the range of xsd:byte", call: 'xsd:byte("-129")' },
+            { name: "a string above the range of xsd:int", call: 'xsd:int("2147483648")' },
+            { name: "a string above the range of xsd:long", call: 'xsd:long("9223372036854775808")' },
+            { name: "a negative number to xsd:unsignedInt", call: "xsd:unsignedInt(-1)" },
+            { name: "zero to xsd:positiveInteger", call: "xsd:positiveInteger(0)" },
+            { name: "zero to xsd:negativeInteger", call: "xsd:negativeInteger(0)" },
+            { name: "a positive number to xsd:nonPositiveInteger", call: "xsd:nonPositiveInteger(1)" },
+            { name: "a negative string to xsd:nonNegativeInteger", call: 'xsd:nonNegativeInteger("-1")' },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                const engine = await createEngine();
+
+                const results = await execute(
+                    engine,
+                    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?v { BIND(" + testCase.call + " AS ?v) }",
+                );
+                expect(results.length).toBe(1);
+                expect(results[0].v).toBeNull();
             });
         });
     });

@@ -281,14 +281,14 @@ describe("QueryFilters", function () {
                 iriref: xsdInteger,
                 args: [varX],
                 bindings: { x: { token: "literal", type: xsd + "boolean", value: "true" } },
-                expected: { token: "literal", type: xsd + "integer", value: 1 },
+                expected: { token: "literal", type: xsd + "integer", value: "1" },
             },
             {
                 name: "should truncate a float cast with xsd:integer",
                 iriref: xsdInteger,
                 args: [varX],
                 bindings: { x: { token: "literal", type: xsd + "float", value: "2.7" } },
-                expected: { token: "literal", type: xsd + "integer", value: 2 },
+                expected: { token: "literal", type: xsd + "integer", value: "2" },
             },
             {
                 name: "should report a malformed string cast with xsd:integer as an error",

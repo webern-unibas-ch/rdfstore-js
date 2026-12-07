@@ -1559,45 +1559,98 @@ const isTrueBoolean = function (value) {
     return value === true || value === "true" || value === "1" || value === 1;
 };
 
+// the lexical forms of the numeric types, without the whitespace XSD allows around them
+const INTEGER_LEXICAL = /^[+-]?\d+$/;
+const DECIMAL_LEXICAL = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+const DOUBLE_LEXICAL = /^([+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|[+-]?INF|NaN)$/;
+
+const numericLexical = function (type) {
+    if (INTEGER_TYPES.has(type)) {
+        return INTEGER_LEXICAL;
+    }
+    return type === xmlSchema + "decimal" ? DECIMAL_LEXICAL : DOUBLE_LEXICAL;
+};
+
+const signedRange = function (bits) {
+    const bound = 2n ** BigInt(bits - 1);
+    return [-bound, bound - 1n];
+};
+const unsignedRange = function (bits) {
+    return [0n, 2n ** BigInt(bits) - 1n];
+};
+// [min, max] of the integer types with a bounded range, null for no bound
+const INTEGER_RANGES = new Map(
+    [
+        ["byte", signedRange(8)],
+        ["short", signedRange(16)],
+        ["int", signedRange(32)],
+        ["long", signedRange(64)],
+        ["unsignedByte", unsignedRange(8)],
+        ["unsignedShort", unsignedRange(16)],
+        ["unsignedInt", unsignedRange(32)],
+        ["unsignedLong", unsignedRange(64)],
+        ["nonNegativeInteger", [0n, null]],
+        ["positiveInteger", [1n, null]],
+        ["nonPositiveInteger", [null, 0n]],
+        ["negativeInteger", [null, -1n]],
+    ].map(function (entry) {
+        return [xmlSchema + entry[0], entry[1]];
+    }),
+);
+
+// A string or a numeric literal cast to a numeric type. The value of a string must have the lexical form of the
+// target type, the value of a numeric literal that of its own type.
 const castToNumber = function (fun, from) {
-    const toInteger = INTEGER_TYPES.has(fun);
-    if (INTEGER_TYPES.has(from.type) && toInteger) {
-        return { token: "literal", value: from.value, type: fun };
-    } else if (NUMERIC_TYPES.has(from.type)) {
-        const value = QueryFilters.numericValue(from.value);
-        if ((toInteger || fun === xmlSchema + "decimal") && !isFinite(value)) {
-            return QueryFilters.ebvError();
-        }
-        return { token: "literal", value: toInteger ? Math.trunc(value) : value, type: fun };
-    } else if (from.type === xmlSchema + "boolean") {
-        return { token: "literal", value: isTrueBoolean(from.value) ? 1 : 0, type: fun };
+    let sourceType;
+    if (from.type === xmlSchema + "boolean") {
+        const bit = isTrueBoolean(from.value) ? 1 : 0;
+        return { token: "literal", value: INTEGER_TYPES.has(fun) ? "" + bit : bit, type: fun };
     } else if (from.type == null || from.type === xmlSchema + "string") {
-        const lexical = "" + from.value;
-        // some forms JavaScript parses as numbers, but XSD doesn't
-        if (
-            lexical.split(".").length > 2 ||
-            lexical.split("-").length > 2 ||
-            lexical.split("/").length > 2 ||
-            lexical.split("+").length > 2
-        ) {
-            return QueryFilters.ebvError();
-        }
-        // @todo improve this with regular expressions for each lexical representation
-        const exponent = lexical.indexOf("e") !== -1 || lexical.indexOf("E") !== -1;
-        if (fun === xmlSchema + "decimal" && exponent) {
-            return QueryFilters.ebvError();
-        }
-        if ((fun === xmlSchema + "int" || fun === xmlSchema + "integer") && (exponent || lexical.indexOf(".") !== -1)) {
-            return QueryFilters.ebvError();
-        }
-        const value = toInteger ? parseInt(parseFloat(lexical)) : parseFloat(lexical);
-        if (isNaN(value)) {
-            return QueryFilters.ebvError();
-        }
-        return { token: "literal", value: value, type: fun };
+        sourceType = fun;
+    } else if (NUMERIC_TYPES.has(from.type)) {
+        sourceType = from.type;
     } else {
         return QueryFilters.ebvError();
     }
+    let value = from.value;
+    // a computed number is valid, a lexical form is checked
+    if (typeof value !== "number") {
+        value = ("" + value).trim();
+        if (!numericLexical(sourceType).test(value)) {
+            return QueryFilters.ebvError();
+        }
+    }
+    if (INTEGER_TYPES.has(fun)) {
+        return castToInteger(fun, sourceType, value);
+    }
+    const number = QueryFilters.numericValue(value);
+    if (fun === xmlSchema + "decimal" && !isFinite(number)) {
+        return QueryFilters.ebvError();
+    }
+    return { token: "literal", value: number, type: fun };
+};
+
+// Exact with BigInt, also beyond 2^53; the value is the canonical lexical form, checked against the range of the type.
+const castToInteger = function (fun, sourceType, value) {
+    let integer;
+    if (typeof value === "number" || sourceType === xmlSchema + "float" || sourceType === xmlSchema + "double") {
+        const number = QueryFilters.numericValue(value);
+        if (!isFinite(number)) {
+            return QueryFilters.ebvError();
+        }
+        integer = BigInt(Math.trunc(number));
+    } else if (sourceType === xmlSchema + "decimal") {
+        // the digits before the point: "-.5" truncates to 0
+        const whole = value.split(".")[0];
+        integer = /\d/.test(whole) ? BigInt(whole) : 0n;
+    } else {
+        integer = BigInt(value);
+    }
+    const range = INTEGER_RANGES.get(fun);
+    if (range != null && ((range[0] != null && integer < range[0]) || (range[1] != null && integer > range[1]))) {
+        return QueryFilters.ebvError();
+    }
+    return { token: "literal", value: integer.toString(), type: fun };
 };
 
 const castToString = function (fun, from) {
