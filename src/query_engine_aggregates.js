@@ -69,7 +69,10 @@ QueryEngineAggregates.expressionVariables = function (expression, vars) {
 // The variables a GROUP BY binds: grouped variables and the aliases of grouped expressions.
 QueryEngineAggregates.groupVariables = function (group) {
     const vars = [];
-    for (let i = 0; group !== "singleGroup" && i < group.length; i++) {
+    if (group === "singleGroup") {
+        return vars;
+    }
+    for (let i = 0; i < group.length; i++) {
         if (group[i].token === "var") {
             vars.push(group[i].value);
         } else if (group[i].token === "aliased_expression") {
@@ -105,16 +108,20 @@ QueryEngineAggregates.planGroups = function (group, projection, having, order) {
             expressions.push(plan.projection[i].expression);
         }
     }
-    for (let i = 0; having != null && i < having.length; i++) {
-        plan.having.push(QueryEngineAggregates.extractAggregates(having[i], plan.aggregates));
-        expressions.push(plan.having[i]);
+    if (having != null) {
+        for (let i = 0; i < having.length; i++) {
+            plan.having.push(QueryEngineAggregates.extractAggregates(having[i], plan.aggregates));
+            expressions.push(plan.having[i]);
+        }
     }
-    for (let i = 0; order != null && i < order.length; i++) {
-        plan.order.push({
-            direction: order[i].direction,
-            expression: QueryEngineAggregates.extractAggregates(order[i].expression, plan.aggregates),
-        });
-        expressions.push(plan.order[i].expression);
+    if (order != null) {
+        for (let i = 0; i < order.length; i++) {
+            plan.order.push({
+                direction: order[i].direction,
+                expression: QueryEngineAggregates.extractAggregates(order[i].expression, plan.aggregates),
+            });
+            expressions.push(plan.order[i].expression);
+        }
     }
 
     const inScope = {};

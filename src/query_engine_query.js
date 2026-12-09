@@ -168,9 +168,11 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                     foundUniqueGroup = true;
                                 }
                             }
-                            for (let i = 0; order != null && i < order.length; i++) {
-                                if (QueryEngineAggregates.containsAggregate(order[i].expression)) {
-                                    foundUniqueGroup = true;
+                            if (order != null) {
+                                for (let i = 0; i < order.length; i++) {
+                                    if (QueryEngineAggregates.containsAggregate(order[i].expression)) {
+                                        foundUniqueGroup = true;
+                                    }
                                 }
                             }
                             if (foundUniqueGroup === true) {
