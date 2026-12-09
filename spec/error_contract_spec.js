@@ -27,10 +27,15 @@ const callsBackOnce = function (run, verify, done) {
         fail("callback was never called");
         done();
     }, 2000);
-    const finish = function () {
+    const finish = async function () {
         clearTimeout(guard);
         expect(calls).toBe(1);
-        verify.apply(null, args);
+        try {
+            // an async verify (a follow-up query) ends before the spec does
+            await verify.apply(null, args);
+        } catch (e) {
+            fail(e);
+        }
         done();
     };
     try {
@@ -182,13 +187,12 @@ describe("Error contract", () => {
                             (cb) => {
                                 store.execute('INSERT DATA { <http://a> <http://p> "1" }', cb);
                             },
-                            (err, result) => {
+                            async (err, result) => {
                                 expectNoError(err);
                                 expect(result).toBe(true);
                                 expect(handlerCalls).toBe(1);
-                                store.execute("SELECT * { ?s ?p ?o }", (queryErr, results) => {
-                                    expect(results.length).toBe(1);
-                                });
+                                const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+                                expect(results.length).toBe(1);
                             },
                             done,
                         );
@@ -310,12 +314,10 @@ describe("Error contract", () => {
                     (cb) => {
                         store.execute('CLEAR DEFAULT ; INSERT DATA { <http://c> <http://p> "3" }', cb);
                     },
-                    (err) => {
+                    async (err) => {
                         expectNoError(err);
-                        store.execute("SELECT ?s { ?s ?p ?o }", (queryErr, results) => {
-                            expectNoError(queryErr);
-                            expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
-                        });
+                        const results = await store.promises.execute("SELECT ?s { ?s ?p ?o }");
+                        expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
                     },
                     done,
                 );
@@ -331,12 +333,10 @@ describe("Error contract", () => {
                             cb,
                         );
                     },
-                    (err) => {
+                    async (err) => {
                         expectNoError(err);
-                        store.execute("SELECT ?s { ?s ?p ?o }", (queryErr, results) => {
-                            expectNoError(queryErr);
-                            expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
-                        });
+                        const results = await store.promises.execute("SELECT ?s { ?s ?p ?o }");
+                        expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
                     },
                     done,
                 );
@@ -422,11 +422,10 @@ describe("Error contract", () => {
                     (cb) => {
                         store.load("x-test/half-broken", "data", cb);
                     },
-                    (err) => {
+                    async (err) => {
                         expectError(err);
-                        store.execute("SELECT * { ?s ?p ?o }", (queryErr, results) => {
-                            expect(results.length).toBe(0);
-                        });
+                        const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+                        expect(results.length).toBe(0);
                     },
                     done,
                 );
