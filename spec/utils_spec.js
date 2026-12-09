@@ -14,24 +14,6 @@ describe("Utils", () => {
         expect(values[1]).toBe("c");
     });
 
-    it("should run computations in parallel", (done) => {
-        const totals = {};
-        Utils.eachParallel(
-            [1, 2, 3, 4],
-            (i, k) => {
-                totals[i] = i;
-                k();
-            },
-            () => {
-                expect(totals[1]).toBe(1);
-                expect(totals[2]).toBe(2);
-                expect(totals[3]).toBe(3);
-                expect(totals[4]).toBe(4);
-                done();
-            },
-        );
-    });
-
     describe("toPromise", () => {
         it("should resolve with the callback's result", async () => {
             const result = await Utils.toPromise((cb) => {

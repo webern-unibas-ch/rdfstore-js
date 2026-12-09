@@ -436,39 +436,6 @@ const eachSeries = function (arr, iterator, callback) {
     iterate();
 };
 
-const eachParallel = function (arr, iterator, callback) {
-    callback = callback || function () {};
-    if (!arr.length) {
-        return callback();
-    }
-    let failed = false;
-    let completed = 0;
-
-    const innerCallback = function (err) {
-        if (err) {
-            failed = true;
-            throw new Error(err);
-        }
-
-        if (!failed) {
-            completed++;
-            if (completed === arr.length) callback();
-        }
-    };
-
-    for (let i = 0; i < arr.length; i++) {
-        nextTick(() => {
-            try {
-                iterator(arr[i], () => {
-                    innerCallback();
-                });
-            } catch (e) {
-                innerCallback(e);
-            }
-        });
-    }
-};
-
 const reduce = function (arr, memo, iterator, callback) {
     eachSeries(
         arr,
@@ -593,7 +560,6 @@ module.exports = {
     clone: clone,
     whilst: whilst,
     eachSeries: eachSeries,
-    eachParallel: eachParallel,
     seq: seq,
     once: once,
     toError: toError,

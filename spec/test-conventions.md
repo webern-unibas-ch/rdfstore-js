@@ -14,7 +14,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 
 - Specs use `async`/`await`: over `store.promises` and `rdfstore.promises.create` for the store, over the engine helpers for a bare engine.
 - The low-level specs (btree, lexicon, quad index/backend) wrap the callback methods in small promise helpers in the spec file (`insert(tree, key, data)`) and await each call inside plain `for` loops.
-- Callback style stays where the callback itself is under test: error contract, events and observers, `Utils.eachParallel`, "… via the callback".
+- Callback style stays where the callback itself is under test: error contract, events and observers, "… via the callback".
 - An `await` sits directly above the `expect`s that check its result (a value derived from it may stand in between), with one blank line between such blocks.
 - A spec that expects an error gets it via `rejection()` and checks it so that an unexpected success fails with a message, not a `TypeError`: `expect(err).toEqual(jasmine.any(Error))`, or fields as `expect(err && err.message)`.
 
