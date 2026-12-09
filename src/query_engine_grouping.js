@@ -10,13 +10,12 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
     const order = [];
     const filteredBindings = [];
     let initialized = false;
-    const that = this;
     if (group === "singleGroup") {
         callback([bindings]);
     } else {
         Utils.eachSeries(
             bindings,
-            function (currentBindings, k) {
+            (currentBindings, k) => {
                 let mustAddBindings = true;
 
                 /**
@@ -27,7 +26,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                  */
                 Utils.eachSeries(
                     group,
-                    function (currentOrderClause, kk) {
+                    (currentOrderClause, kk) => {
                         let orderVariable = null;
 
                         if (currentOrderClause.token === "var") {
@@ -48,14 +47,14 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                     currentBindings[currentOrderClause.expression.value.value];
                                 kk();
                             } else {
-                                that.copyDenormalizedBindings(
+                                this.copyDenormalizedBindings(
                                     [currentBindings],
                                     queryEnv.outCache,
-                                    function (denormBindings) {
+                                    (denormBindings) => {
                                         const filterResultEbv = QueryFilters.runFilter(
                                             currentOrderClause.expression,
                                             denormBindings[0],
-                                            that,
+                                            this,
                                             dataset,
                                             queryEnv,
                                         );
@@ -76,25 +75,21 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                             if (initialized == false) {
                                 order.push(orderVariable);
                             }
-                            that.copyDenormalizedBindings(
-                                [currentBindings],
-                                queryEnv.outCache,
-                                function (denormBindings) {
-                                    const filterResultEbv = QueryFilters.runFilter(
-                                        currentOrderClause,
-                                        denormBindings[0],
-                                        that,
-                                        dataset,
-                                        queryEnv,
-                                    );
-                                    if (!QueryFilters.isEbvError(filterResultEbv)) {
-                                        currentBindings[orderVariable] = filterResultEbv;
-                                    } else {
-                                        mustAddBindings = false;
-                                    }
-                                    kk();
-                                },
-                            );
+                            this.copyDenormalizedBindings([currentBindings], queryEnv.outCache, (denormBindings) => {
+                                const filterResultEbv = QueryFilters.runFilter(
+                                    currentOrderClause,
+                                    denormBindings[0],
+                                    this,
+                                    dataset,
+                                    queryEnv,
+                                );
+                                if (!QueryFilters.isEbvError(filterResultEbv)) {
+                                    currentBindings[orderVariable] = filterResultEbv;
+                                } else {
+                                    mustAddBindings = false;
+                                }
+                                kk();
+                            });
                         }
                     },
                     function () {

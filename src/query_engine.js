@@ -74,7 +74,6 @@ QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
 };
 
 QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
-    const that = this;
     const done = Utils.once(callback);
     let modificationStarted = false;
     let normalized = queryString;
@@ -86,14 +85,14 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
             this.callbacksBackend.startGraphModification();
             modificationStarted = true;
-            this.executeUpdate(syntaxTree, function (err, result) {
-                if (that.lexicon.updateAfterWrite) that.lexicon.updateAfterWrite();
+            this.executeUpdate(syntaxTree, (err, result) => {
+                if (this.lexicon.updateAfterWrite) this.lexicon.updateAfterWrite();
 
                 if (err) {
-                    that.callbacksBackend.cancelGraphModification();
+                    this.callbacksBackend.cancelGraphModification();
                     done(err, result);
                 } else {
-                    that.callbacksBackend.endGraphModification(function () {
+                    this.callbacksBackend.endGraphModification(function () {
                         done(null, result);
                     });
                 }
