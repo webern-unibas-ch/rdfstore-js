@@ -285,27 +285,26 @@ Tree.prototype.__insertNonFull = function (tree, node, idx, key, data, callback)
             return tree._diskWrite(node, callback);
         }
         idx++;
-        const that = tree;
         tree._diskRead(node.children[idx], function (child) {
-            if (child.numberActives === 2 * that.order - 1) {
-                that._splitChild(node, idx, child, function () {
+            if (child.numberActives === 2 * tree.order - 1) {
+                tree._splitChild(node, idx, child, function () {
                     // the split may have moved the key itself up into this node
-                    if (that.comparator(key, node.keys[idx].key) === 0) {
+                    if (tree.comparator(key, node.keys[idx].key) === 0) {
                         node.keys[idx].data = data;
-                        return that._diskWrite(node, callback);
+                        return tree._diskWrite(node, callback);
                     }
-                    if (that.comparator(key, node.keys[idx].key) === 1) {
+                    if (tree.comparator(key, node.keys[idx].key) === 1) {
                         idx++;
                     }
-                    that._diskRead(node.children[idx], function (node) {
+                    tree._diskRead(node.children[idx], function (node) {
                         idx = node.numberActives - 1;
-                        that.__insertNonFull(tree, node, idx, key, data, callback);
+                        tree.__insertNonFull(tree, node, idx, key, data, callback);
                     });
                 });
             } else {
-                that._diskRead(node.children[idx], function (node) {
+                tree._diskRead(node.children[idx], function (node) {
                     idx = node.numberActives - 1;
-                    that.__insertNonFull(tree, node, idx, key, data, callback);
+                    tree.__insertNonFull(tree, node, idx, key, data, callback);
                 });
             }
         });

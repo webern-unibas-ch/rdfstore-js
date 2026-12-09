@@ -27,7 +27,7 @@ const rules = {
     "no-restricted-syntax": [
         "error",
         ...[
-            "VariableDeclarator[init.type='ThisExpression']",
+            "VariableDeclarator[id.type='Identifier'][init.type='ThisExpression']",
             "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
         ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
     ],
