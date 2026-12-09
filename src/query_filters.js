@@ -1010,7 +1010,8 @@ QueryFilters.runCompare = function (op1, op2) {
     const isValid = function (op, value) {
         return (
             value !== undefined &&
-            (value === value || (QueryFilters.isNumeric(op) && (op.value === "NaN" || typeof op.value === "number")))
+            (!Number.isNaN(value) ||
+                (QueryFilters.isNumeric(op) && (op.value === "NaN" || typeof op.value === "number")))
         );
     };
     const v1 = QueryFilters.effectiveTypeValue(op1);
