@@ -48,15 +48,14 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
 };
 
 QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
-    const that = this;
     Utils.eachSeries(
         datasets,
-        function (dataset, k) {
-            if (dataset.value === that.lexicon.defaultGraphUri) {
-                dataset.oid = that.lexicon.defaultGraphOid;
+        (dataset, k) => {
+            if (dataset.value === this.lexicon.defaultGraphUri) {
+                dataset.oid = this.lexicon.defaultGraphOid;
                 k();
             } else {
-                that.normalizeTerm(dataset, outerEnv, false, function (oid) {
+                this.normalizeTerm(dataset, outerEnv, false, function (oid) {
                     if (oid != null) {
                         dataset.oid = oid;
                     }
@@ -76,8 +75,7 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
  * graphs are cached on the dataset, which belongs to one query or update operation.
  */
 QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
-    const that = this;
-    this.normalizeTerm(graph, env, false, function (oid) {
+    this.normalizeTerm(graph, env, false, (oid) => {
         if (oid == null || oid === -1) {
             callback(false);
         } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
@@ -89,7 +87,7 @@ QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
         } else if (dataset.registeredGraphs != null) {
             callback(dataset.registeredGraphs.indexOf(oid) !== -1);
         } else {
-            that.lexicon.registeredGraphs(false, function (graphs) {
+            this.lexicon.registeredGraphs(false, function (graphs) {
                 dataset.registeredGraphs = graphs;
                 callback(graphs.indexOf(oid) !== -1);
             });
@@ -102,17 +100,16 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
     let predicate = null;
     let object = null;
     let graph = null;
-    const that = this;
     let error = false;
 
     Utils.seq(
-        function (k) {
-            if (quad.graph == null || quad.graph.value === that.lexicon.defaultGraphUri) {
+        (k) => {
+            if (quad.graph == null || quad.graph.value === this.lexicon.defaultGraphUri) {
                 graph = 0; // default graph
                 k();
             } else {
                 // the graph is registered as a known graph only once a quad is added to it (_executeQuadInsert)
-                that.normalizeTerm(quad.graph, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.graph, queryEnv, shouldIndex, function (oid) {
                     if (oid != null) {
                         graph = oid;
                         k();
@@ -123,9 +120,9 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
                 });
             }
         },
-        function (k) {
+        (k) => {
             if (error === false) {
-                that.normalizeTerm(quad.subject, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.subject, queryEnv, shouldIndex, function (oid) {
                     if (oid != null) {
                         subject = oid;
                         k();
@@ -138,9 +135,9 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
                 k();
             }
         },
-        function (k) {
+        (k) => {
             if (error === false) {
-                that.normalizeTerm(quad.predicate, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.predicate, queryEnv, shouldIndex, function (oid) {
                     if (oid != null) {
                         predicate = oid;
                         k();
@@ -153,9 +150,9 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
                 k();
             }
         },
-        function (k) {
+        (k) => {
             if (error === false) {
-                that.normalizeTerm(quad.object, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.object, queryEnv, shouldIndex, function (oid) {
                     if (oid != null) {
                         object = oid;
                         k();
@@ -183,13 +180,12 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
 };
 
 QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback) {
-    const that = this;
     const denormList = [];
 
     Utils.eachSeries(
         bindingsList,
-        function (bindings, k) {
-            that.denormalizeBindings(bindings, env, function (denorm) {
+        (bindings, k) => {
+            this.denormalizeBindings(bindings, env, function (denorm) {
                 denormList.push(denorm);
                 k();
             });
@@ -218,16 +214,15 @@ QueryEngineTerms.resultBindingsList = function (bindingsList) {
  * This is required just to save lookups when final results are generated.
  */
 QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callback) {
-    const that = this;
     const denormList = [];
     Utils.eachSeries(
         bindingsList,
-        function (bindings, k) {
+        (bindings, k) => {
             const denorm = {};
             const variables = Utils.keys(bindings);
             Utils.eachSeries(
                 variables,
-                function (variable, kk) {
+                (variable, kk) => {
                     const oid = bindings[variable];
                     if (oid == null) {
                         // this can be null, e.g. union different variables (check SPARQL recommendation examples UNION)
@@ -244,7 +239,7 @@ QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callbac
                             denorm[variable] = inOut;
                             kk();
                         } else {
-                            that.lexicon.retrieve(oid, function (val) {
+                            this.lexicon.retrieve(oid, function (val) {
                                 out[oid] = val;
                                 denorm[variable] = val;
                                 kk();
@@ -267,10 +262,9 @@ QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callbac
 QueryEngineTerms.denormalizeBindings = function (bindings, env, callback) {
     const variables = Utils.keys(bindings);
     const envOut = env.outCache;
-    const that = this;
     Utils.eachSeries(
         variables,
-        function (variable, k) {
+        (variable, k) => {
             const oid = bindings[variable];
             if (oid == null) {
                 // this can be null, e.g. union different variables (check SPARQL recommendation examples UNION)
@@ -285,7 +279,7 @@ QueryEngineTerms.denormalizeBindings = function (bindings, env, callback) {
                     bindings[variable] = envOut[oid];
                     k();
                 } else {
-                    that.lexicon.retrieve(oid, function (val) {
+                    this.lexicon.retrieve(oid, function (val) {
                         bindings[variable] = val;
                         k();
                     });
