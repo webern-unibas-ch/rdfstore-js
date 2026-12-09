@@ -102,12 +102,14 @@ describe("BTree", () => {
         expect(found).toEqual([]);
     });
 
-    it("should pass null once for a missing subtree to _getMinKeyPos and _getMaxKeyPos", async () => {
+    it("should pass null once for a missing or empty subtree to _getMinKeyPos and _getMaxKeyPos", async () => {
         const tree = await newTree(2);
         for (const getKeyPos of [tree._getMinKeyPos, tree._getMaxKeyPos]) {
-            const results = [];
-            getKeyPos.call(tree, tree, null, (pos) => results.push(pos));
-            expect(results).toEqual([null]);
+            for (const subtree of [null, makeNode(tree, [])]) {
+                const results = [];
+                getKeyPos.call(tree, tree, subtree, (pos) => results.push(pos));
+                expect(results).toEqual([null]);
+            }
         }
     });
 
@@ -176,6 +178,32 @@ describe("BTree", () => {
                         ],
                     ),
                 key: 5,
+            },
+            {
+                name: "when the subtree of the predecessor ends in an empty leaf",
+                order: 2,
+                root: (tree) =>
+                    makeNode(
+                        tree,
+                        [5],
+                        [
+                            makeNode(tree, [2, 3], [makeNode(tree, [1]), makeNode(tree, [2.5]), makeNode(tree, [])]),
+                            makeNode(tree, [7, 8]),
+                        ],
+                    ),
+                key: 5,
+            },
+            {
+                name: "when the inner node holding the key misses a child",
+                order: 2,
+                root: (tree) => makeNode(tree, [5], [null, makeNode(tree, [7, 8])]),
+                key: 5,
+            },
+            {
+                name: "when an inner node on the search path misses a child",
+                order: 2,
+                root: (tree) => makeNode(tree, [5], [null, makeNode(tree, [7, 8])]),
+                key: 1,
             },
         ].forEach((testCase) => {
             it(

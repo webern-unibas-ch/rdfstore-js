@@ -323,10 +323,10 @@ Tree.prototype.__insertNonFull = function (tree, node, idx, key, data, callback)
     }
 };
 
-// Only a tree that already breaks the B-tree invariant gets here (another bug put it there). The
-// callers take one boolean, so this warning is the only trace; nothing has been deleted yet.
-const brokenTreeDelete = function (key, callback) {
-    console.warn("BTree delete: the tree breaks the B-tree invariant, key " + key + " not deleted");
+// Only a tree that already breaks the B-tree invariant gets here (another bug put it there): the
+// delete stops, possibly halfway. The callers take one boolean, so this warning is the only trace.
+const brokenTreeDelete = function (callback) {
+    console.warn("BTree delete stopped: the tree breaks the B-tree invariant");
     callback(false);
 };
 
@@ -336,7 +336,7 @@ const brokenTreeDelete = function (key, callback) {
  * Deletes the key from the tree.
  *
  * @param key the key to be deleted
- * @param callback called with true if the key was deleted, false otherwise
+ * @param callback called with true if the key was deleted, false if it was not found or the tree is broken
  */
 Tree.prototype.delete = function (key, callback) {
     const node = this.root;
@@ -366,7 +366,7 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
     const parent = node;
     tree._diskRead(node.children[i], (childNode) => {
         if (childNode === null) {
-            return callback(false);
+            return brokenTreeDelete(callback);
         }
 
         let isLsiblingNull = false;
@@ -418,7 +418,7 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });
                     } else {
-                        brokenTreeDelete(key, callback);
+                        brokenTreeDelete(callback);
                     }
                 } else {
                     tree.__deleteSearchNode(tree, key, childNode, callback);
@@ -448,72 +448,76 @@ Tree.prototype.__deleteNodeFound = function (tree, idx, key, node, callback) {
     }
 
     if (node.isLeaf) {
-        return brokenTreeDelete(key, callback);
+        return brokenTreeDelete(callback);
     }
 
     //Case 2: The node containing the key is found and is an internal node
-    if (node.isLeaf === false) {
-        tree._diskRead(node.children[idx], (tmpNode) => {
-            if (tmpNode.numberActives > tree.order - 1) {
-                tree._getMaxKeyPos(tree, tmpNode, (subNodeIdx) => {
-                    if (subNodeIdx === null) {
-                        return brokenTreeDelete(key, callback);
-                    }
-                    key = subNodeIdx.node.keys[subNodeIdx.index];
+    tree._diskRead(node.children[idx], (tmpNode) => {
+        if (tmpNode === null) {
+            return brokenTreeDelete(callback);
+        }
+        if (tmpNode.numberActives > tree.order - 1) {
+            tree._getMaxKeyPos(tree, tmpNode, (subNodeIdx) => {
+                if (subNodeIdx === null) {
+                    return brokenTreeDelete(callback);
+                }
+                key = subNodeIdx.node.keys[subNodeIdx.index];
 
-                    node.keys[idx] = key;
+                node.keys[idx] = key;
 
-                    tree._diskWrite(node, () => {
-                        key = key.key;
-                        tree.__deleteSearchNode(tree, key, tmpNode, callback);
+                tree._diskWrite(node, () => {
+                    key = key.key;
+                    tree.__deleteSearchNode(tree, key, tmpNode, callback);
+                });
+            });
+        } else {
+            tree._diskRead(node.children[idx + 1], (tmpNode2) => {
+                if (tmpNode2 === null) {
+                    return brokenTreeDelete(callback);
+                }
+                if (tmpNode2.numberActives > tree.order - 1) {
+                    tree._getMinKeyPos(tree, tmpNode2, (subNodeIdx) => {
+                        if (subNodeIdx === null) {
+                            return brokenTreeDelete(callback);
+                        }
+                        key = subNodeIdx.node.keys[subNodeIdx.index];
+
+                        node.keys[idx] = key;
+
+                        tree._diskWrite(node, () => {
+                            key = key.key;
+                            tree.__deleteSearchNode(tree, key, tmpNode2, callback);
+                        });
                     });
-                });
-            } else {
-                tree._diskRead(node.children[idx + 1], (tmpNode2) => {
-                    if (tmpNode2.numberActives > tree.order - 1) {
-                        tree._getMinKeyPos(tree, tmpNode2, (subNodeIdx) => {
-                            if (subNodeIdx === null) {
-                                return brokenTreeDelete(key, callback);
-                            }
-                            key = subNodeIdx.node.keys[subNodeIdx.index];
+                } else if (tmpNode.numberActives === tree.order - 1 && tmpNode2.numberActives === tree.order - 1) {
+                    tree._mergeNodes(tmpNode, node.keys[idx], tmpNode2, (combNode) => {
+                        node.children[idx] = combNode;
 
-                            node.keys[idx] = key;
+                        idx++;
+                        let i;
+                        for (i = idx; i < node.numberActives; i++) {
+                            node.children[i] = node.children[i + 1];
+                            node.keys[i - 1] = node.keys[i];
+                        }
+                        // freeing unused references
+                        node.children[i] = null;
+                        node.keys[i - 1] = null;
 
-                            tree._diskWrite(node, () => {
-                                key = key.key;
-                                tree.__deleteSearchNode(tree, key, tmpNode2, callback);
-                            });
+                        node.numberActives--;
+                        if (node.numberActives === 0 && tree.root === node) {
+                            tree.root = combNode;
+                        }
+
+                        tree._diskWrite(node, () => {
+                            tree.__deleteSearchNode(tree, key, combNode, callback);
                         });
-                    } else if (tmpNode.numberActives === tree.order - 1 && tmpNode2.numberActives === tree.order - 1) {
-                        tree._mergeNodes(tmpNode, node.keys[idx], tmpNode2, (combNode) => {
-                            node.children[idx] = combNode;
-
-                            idx++;
-                            let i;
-                            for (i = idx; i < node.numberActives; i++) {
-                                node.children[i] = node.children[i + 1];
-                                node.keys[i - 1] = node.keys[i];
-                            }
-                            // freeing unused references
-                            node.children[i] = null;
-                            node.keys[i - 1] = null;
-
-                            node.numberActives--;
-                            if (node.numberActives === 0 && tree.root === node) {
-                                tree.root = combNode;
-                            }
-
-                            tree._diskWrite(node, () => {
-                                tree.__deleteSearchNode(tree, key, combNode, callback);
-                            });
-                        });
-                    } else {
-                        brokenTreeDelete(key, callback);
-                    }
-                });
-            }
-        });
-    } // end case 2
+                    });
+                } else {
+                    brokenTreeDelete(callback);
+                }
+            });
+        }
+    });
 };
 
 /**
@@ -727,7 +731,8 @@ Tree.prototype._mergeNodes = function (n1, key, n2, callback) {
 Tree.prototype._getMaxKeyPos = function (tree, node, callback) {
     const node_pos = {};
 
-    if (node === null) {
+    // no key in a missing or empty subtree (only in a broken tree)
+    if (node === null || node.numberActives === 0) {
         return callback(null);
     }
 
@@ -751,7 +756,8 @@ Tree.prototype._getMaxKeyPos = function (tree, node, callback) {
 Tree.prototype._getMinKeyPos = function (tree, node, callback) {
     const node_pos = {};
 
-    if (node === null) {
+    // no key in a missing or empty subtree (only in a broken tree)
+    if (node === null || node.numberActives === 0) {
         return callback(null);
     }
 
