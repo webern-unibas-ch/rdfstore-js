@@ -494,17 +494,6 @@ Tree.prototype.__deleteNodeFound = function (tree, idx, key, node, callback) {
             }
         });
     } // end case 2
-
-    // Case 3:
-    // In this case start from the top of the tree and continue
-    // moving to the leaf node making sure that each node that
-    // we encounter on the way has atleast 't' (order of the tree)
-    // keys
-    if (node.isLeaf && node.numberActives > tree.order - 1) {
-        tree._deleteKeyFromNode(node, idx, (updatedNode) => {
-            tree.__deleteSearchNode(tree, key, updatedNode, callback);
-        });
-    }
 };
 
 /**
@@ -736,14 +725,14 @@ Tree.prototype._getMaxKeyPos = function (tree, node, callback) {
 /**
  *  _getMinKeyPos
  *
- *  Used to get the position of the MAX key within the subtree
+ *  Used to get the position of the MIN key within the subtree
  *  @return An object containing the key and position of the key
  */
 Tree.prototype._getMinKeyPos = function (tree, node, callback) {
     const node_pos = {};
 
     if (node === null) {
-        callback(null);
+        return callback(null);
     }
 
     if (node.isLeaf === true) {

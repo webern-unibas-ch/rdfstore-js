@@ -92,6 +92,15 @@ describe("BTree", () => {
         expect(found).toEqual([]);
     });
 
+    it("should pass null once for a missing subtree to _getMinKeyPos and _getMaxKeyPos", async () => {
+        const tree = await newTree(2);
+        for (const getKeyPos of [tree._getMinKeyPos, tree._getMaxKeyPos]) {
+            const results = [];
+            getKeyPos.call(tree, tree, null, (pos) => results.push(pos));
+            expect(results).toEqual([null]);
+        }
+    });
+
     it("should update a key", async () => {
         const tree = await newTree(2);
         await insert(tree, 1, 5);
