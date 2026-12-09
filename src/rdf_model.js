@@ -260,8 +260,8 @@ RDFModel.RDFEnvironment.prototype.createTriple = function (subject, predicate, o
 RDFModel.RDFEnvironment.prototype.createGraph = function (triples) {
     const graph = new RDFModel.Graph();
     if (triples != null) {
-        for (let i = 0; i < triples.length; i++) {
-            graph.add(triples[i]);
+        for (const triple of triples) {
+            graph.add(triple);
         }
     }
     return graph;
@@ -330,8 +330,7 @@ RDFModel.RDFNode.prototype.equals = function (otherNode) {
     if (otherNode.interfaceName == null) {
         return this.valueOf() == otherNode;
     } else {
-        for (const i in this.attributes) {
-            const attribute = this.attributes[i];
+        for (const attribute of this.attributes) {
             if (this[attribute] != otherNode[attribute]) {
                 return false;
             }
@@ -461,8 +460,8 @@ RDFModel.Graph = function () {
 };
 
 RDFModel.Graph.prototype.add = function (triple) {
-    for (let i = 0; i < this.actions.length; i++) {
-        triple = this.actions[i](triple);
+    for (const action of this.actions) {
+        triple = action(triple);
     }
 
     const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
@@ -488,8 +487,8 @@ RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
 
 RDFModel.Graph.prototype.addAll = function (graph) {
     const newTriples = graph.toArray();
-    for (let i = 0; i < newTriples.length; i++) {
-        this.add(newTriples[i]);
+    for (const triple of newTriples) {
+        this.add(triple);
     }
 
     this.length = this.triples.length;
@@ -520,8 +519,8 @@ RDFModel.Graph.prototype.toArray = function () {
 };
 
 RDFModel.Graph.prototype.some = function (p) {
-    for (let i = 0; i < this.triples.length; i++) {
-        if (p(this.triples[i], this) === true) {
+    for (const triple of this.triples) {
+        if (p(triple, this) === true) {
             return true;
         }
     }
@@ -530,8 +529,8 @@ RDFModel.Graph.prototype.some = function (p) {
 };
 
 RDFModel.Graph.prototype.every = function (p) {
-    for (let i = 0; i < this.triples.length; i++) {
-        if (p(this.triples[i], this) === false) {
+    for (const triple of this.triples) {
+        if (p(triple, this) === false) {
             return false;
         }
     }
@@ -542,9 +541,9 @@ RDFModel.Graph.prototype.every = function (p) {
 RDFModel.Graph.prototype.filter = function (f) {
     const tmp = new RDFModel.Graph();
 
-    for (let i = 0; i < this.triples.length; i++) {
-        if (f(this.triples[i], this) === true) {
-            tmp.add(this.triples[i]);
+    for (const triple of this.triples) {
+        if (f(triple, this) === true) {
+            tmp.add(triple);
         }
     }
 
@@ -552,14 +551,14 @@ RDFModel.Graph.prototype.filter = function (f) {
 };
 
 RDFModel.Graph.prototype.forEach = function (f) {
-    for (let i = 0; i < this.triples.length; i++) {
-        f(this.triples[i], this);
+    for (const triple of this.triples) {
+        f(triple, this);
     }
 };
 
 RDFModel.Graph.prototype.merge = function (g) {
     const newGraph = new RDFModel.Graph();
-    for (let i = 0; i < this.triples.length; i++) newGraph.add(this.triples[i]);
+    for (const triple of this.triples) newGraph.add(triple);
 
     return newGraph;
 };
@@ -568,8 +567,7 @@ RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
     const graph = new RDFModel.Graph();
 
     let matched = 0;
-    for (let i = 0; i < this.triples.length; i++) {
-        const triple = this.triples[i];
+    for (const triple of this.triples) {
         if (subject == null || triple.subject.equals(subject)) {
             if (predicate == null || triple.predicate.equals(predicate)) {
                 if (object == null || triple.object.equals(object)) {
@@ -589,8 +587,7 @@ RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
 
 RDFModel.Graph.prototype.removeMatches = function (subject, predicate, object) {
     const toRemove = [];
-    for (let i = 0; i < this.triples.length; i++) {
-        const triple = this.triples[i];
+    for (const triple of this.triples) {
         if (subject == null || triple.subject.equals(subject)) {
             if (predicate == null || triple.predicate.equals(predicate)) {
                 if (object == null || triple.object.equals(object)) {
@@ -600,8 +597,8 @@ RDFModel.Graph.prototype.removeMatches = function (subject, predicate, object) {
         }
     }
 
-    for (let i = 0; i < toRemove.length; i++) {
-        this.remove(toRemove[i]);
+    for (const triple of toRemove) {
+        this.remove(triple);
     }
 
     return this;
