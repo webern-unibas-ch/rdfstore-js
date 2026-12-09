@@ -11,24 +11,23 @@ const QueryEngineQuery = {};
 QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const prologue = syntaxTree.prologue;
     const units = syntaxTree.units;
-    let that = this;
 
     // environment for the operation -> base ns, declared ns, etc.
     const queryEnv = { blanks: {}, outCache: {} };
     this.registerNsInEnvironment(prologue, queryEnv);
 
     // retrieval queries can only have 1 executable unit
-    const aqt = that.abstractQueryTree.parseExecutableUnit(units[0]);
+    const aqt = this.abstractQueryTree.parseExecutableUnit(units[0]);
 
     // can be anything else but a select???
     if (aqt.kind === "select") {
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function (err, result) {
+        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
             if (err == null) {
                 if (typeof result === "object" && result.denorm === true) {
-                    callback(null, that.resultBindingsList(result["bindings"]));
+                    callback(null, this.resultBindingsList(result["bindings"]));
                 } else {
-                    that.denormalizeBindingsList(result, queryEnv, function (result) {
-                        callback(null, that.resultBindingsList(result));
+                    this.denormalizeBindingsList(result, queryEnv, (result) => {
+                        callback(null, this.resultBindingsList(result));
                     });
                 }
             } else {
@@ -58,10 +57,9 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
             );
         }
         aqt.projection = [{ token: "variable", kind: "*" }];
-        that = this;
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function (err, result) {
+        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
             if (err == null) {
-                that.denormalizeBindingsList(result, queryEnv, function (result) {
+                this.denormalizeBindingsList(result, queryEnv, (result) => {
                     if (result != null) {
                         const graph = new RDFModel.Graph();
 
@@ -87,14 +85,14 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                                         }
                                     }
                                 }
-                                const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings, that, queryEnv);
+                                const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings, this, queryEnv);
                                 const pred = RDFModel.buildRDFResource(
                                     tripleTemplate.predicate,
                                     bindings,
-                                    that,
+                                    this,
                                     queryEnv,
                                 );
-                                const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings, that, queryEnv);
+                                const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings, this, queryEnv);
                                 if (s != null && pred != null && o != null) {
                                     const triple = new RDFModel.Triple(s, pred, o);
                                     graph.add(triple);
@@ -121,38 +119,37 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
         const limit = unit.limit;
         const offset = unit.offset;
         const order = unit.order;
-        const that = this;
 
         if (defaultDataset != null || namedDataset != null) {
             dataset.implicit = defaultDataset || [];
             dataset.named = namedDataset || [];
         }
 
-        const completeDataset = function (next) {
+        const completeDataset = (next) => {
             if (dataset.implicit.length > 0 || dataset.named.length > 0) {
                 next();
-            } else if (that.unionDefaultGraph && unit.kind !== "modify") {
+            } else if (this.unionDefaultGraph && unit.kind !== "modify") {
                 // a query (not an update) without a dataset: the default graph is the merge of all graphs, and the
                 // named graphs are all graphs of the store. As without FROM NAMED, GRAPH <iri> stays unrestricted
                 // (store.graph() reads the default graph by its IRI).
-                that.lexicon.registeredGraphs(true, function (uris) {
+                this.lexicon.registeredGraphs(true, (uris) => {
                     const graphs = uris.map(function (uri) {
                         return { token: "uri", prefix: null, suffix: null, value: uri };
                     });
-                    dataset.implicit = [that.lexicon.defaultGraphUriTerm].concat(graphs);
+                    dataset.implicit = [this.lexicon.defaultGraphUriTerm].concat(graphs);
                     dataset.named = graphs;
                     dataset.union = true;
                     next();
                 });
             } else {
-                dataset.implicit.push(that.lexicon.defaultGraphUriTerm);
+                dataset.implicit.push(this.lexicon.defaultGraphUriTerm);
                 next();
             }
         };
 
-        completeDataset(function () {
-            that.normalizeDatasets(dataset.implicit.concat(dataset.named), env, function () {
-                that.executeSelectUnit(projection, dataset, unit.pattern, env, function (err, result) {
+        completeDataset(() => {
+            this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
+                this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {
                     if (err != null) {
                         callback(err);
                     } else if (result != null) {
@@ -177,7 +174,7 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                             }
                         }
                         if (unit.group && unit.group != "") {
-                            if (that.checkGroupSemantics(unit.group, projection)) {
+                            if (this.checkGroupSemantics(unit.group, projection)) {
                                 const plan = QueryEngineAggregates.planGroups(
                                     unit.group,
                                     projection,
@@ -193,23 +190,23 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                         ),
                                     );
                                 }
-                                that.groupSolution(result, unit.group, dataset, env, function (groupedBindings) {
+                                this.groupSolution(result, unit.group, dataset, env, (groupedBindings) => {
                                     const scopes = [];
                                     Utils.eachSeries(
                                         groupedBindings,
-                                        function (groupedBindingsGroup, k) {
-                                            that.copyDenormalizedBindings(
+                                        (groupedBindingsGroup, k) => {
+                                            this.copyDenormalizedBindings(
                                                 groupedBindingsGroup,
                                                 env.outCache,
-                                                function (denormGroup) {
-                                                    const scope = that.groupScope(plan, denormGroup, dataset, env);
+                                                (denormGroup) => {
+                                                    const scope = this.groupScope(plan, denormGroup, dataset, env);
                                                     for (const having of plan.having) {
                                                         if (
                                                             QueryFilters.ebv(
                                                                 QueryFilters.runFilter(
                                                                     having,
                                                                     scope,
-                                                                    that,
+                                                                    this,
                                                                     dataset,
                                                                     env,
                                                                 ),
@@ -223,33 +220,27 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                                 },
                                             );
                                         },
-                                        function () {
-                                            that.applyOrderBy(
-                                                plan.order,
-                                                scopes,
-                                                dataset,
-                                                env,
-                                                function (orderedScopes) {
-                                                    const aggregatedBindings = [];
-                                                    for (const scope of orderedScopes) {
-                                                        const projected = {};
-                                                        for (const column of plan.projection) {
-                                                            projected[column.name] = scope[column.name];
-                                                        }
-                                                        aggregatedBindings.push(projected);
+                                        () => {
+                                            this.applyOrderBy(plan.order, scopes, dataset, env, (orderedScopes) => {
+                                                const aggregatedBindings = [];
+                                                for (const scope of orderedScopes) {
+                                                    const projected = {};
+                                                    for (const column of plan.projection) {
+                                                        projected[column.name] = scope[column.name];
                                                     }
-                                                    const modifiedBindings = that.applyModifier(
-                                                        modifier,
-                                                        aggregatedBindings,
-                                                    );
-                                                    const limitedBindings = that.applyLimitOffset(
-                                                        offset,
-                                                        limit,
-                                                        modifiedBindings,
-                                                    );
-                                                    callback(null, { bindings: limitedBindings, denorm: true });
-                                                },
-                                            );
+                                                    aggregatedBindings.push(projected);
+                                                }
+                                                const modifiedBindings = this.applyModifier(
+                                                    modifier,
+                                                    aggregatedBindings,
+                                                );
+                                                const limitedBindings = this.applyLimitOffset(
+                                                    offset,
+                                                    limit,
+                                                    modifiedBindings,
+                                                );
+                                                callback(null, { bindings: limitedBindings, denorm: true });
+                                            });
                                         },
                                     );
                                 });
@@ -257,11 +248,11 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                 callback(new Error("Incompatible Group and Projection variables"));
                             }
                         } else {
-                            that.extendBindings(projection, result, dataset, env, function (extendedBindings) {
-                                that.applyOrderBy(order, extendedBindings, dataset, env, function (orderedBindings) {
-                                    const projectedBindings = that.projectBindings(projection, orderedBindings);
-                                    const modifiedBindings = that.applyModifier(modifier, projectedBindings);
-                                    const limitedBindings = that.applyLimitOffset(offset, limit, modifiedBindings);
+                            this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
+                                this.applyOrderBy(order, extendedBindings, dataset, env, (orderedBindings) => {
+                                    const projectedBindings = this.projectBindings(projection, orderedBindings);
+                                    const modifiedBindings = this.applyModifier(modifier, projectedBindings);
+                                    const limitedBindings = this.applyLimitOffset(offset, limit, modifiedBindings);
                                     callback(null, limitedBindings);
                                 });
                             });
