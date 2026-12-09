@@ -17,9 +17,7 @@ const Utils = require("./utils");
  * @return The newly created backend.
  */
 const PersistentQuadBackend = function (configuration, callback) {
-    const that = this;
-
-    Utils.registerIndexedDB(that);
+    Utils.registerIndexedDB(this);
 
     this.indexMap = {};
     this.indices = ["S", "P", "O", "G", "SP", "SO", "SG", "PO", "PG", "OG", "SPO", "SPG", "SOG", "POG", "SPOG"];
@@ -47,19 +45,19 @@ const PersistentQuadBackend = function (configuration, callback) {
         this.componentOrdersMap[key] = index;
     }
 
-    that.dbName = configuration["name"] || "rdfstorejs";
-    const request = that.indexedDB.open(this.dbName + "_db", 1);
+    this.dbName = configuration["name"] || "rdfstorejs";
+    const request = this.indexedDB.open(this.dbName + "_db", 1);
     request.onerror = function (event) {
         callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
     };
-    request.onsuccess = function (event) {
-        that.db = event.target.result;
-        callback(that);
+    request.onsuccess = (event) => {
+        this.db = event.target.result;
+        callback(this);
     };
-    request.onupgradeneeded = function (event) {
+    request.onupgradeneeded = (event) => {
         const db = event.target.result;
-        const objectStore = db.createObjectStore(that.dbName, { keyPath: "SPOG" });
-        Utils.each(that.indices, function (index) {
+        const objectStore = db.createObjectStore(this.dbName, { keyPath: "SPOG" });
+        Utils.each(this.indices, function (index) {
             if (index !== "SPOG") {
                 objectStore.createIndex(index, index, { unique: false });
             }
@@ -68,19 +66,18 @@ const PersistentQuadBackend = function (configuration, callback) {
 };
 
 PersistentQuadBackend.prototype.index = function (quad, callback) {
-    const that = this;
-    Utils.each(this.indices, function (index) {
-        quad[index] = that._genMinIndexKey(quad, index);
+    Utils.each(this.indices, (index) => {
+        quad[index] = this._genMinIndexKey(quad, index);
     });
 
-    const transaction = that.db.transaction([that.dbName], "readwrite");
+    const transaction = this.db.transaction([this.dbName], "readwrite");
     transaction.oncomplete = function (event) {
         //callback(true)
     };
     transaction.onerror = function (event) {
         callback(null, new Error(event.target.statusCode));
     };
-    const objectStore = transaction.objectStore(that.dbName);
+    const objectStore = transaction.objectStore(this.dbName);
     const request = objectStore.add(quad);
     request.onsuccess = function (event) {
         callback(true);
@@ -88,12 +85,11 @@ PersistentQuadBackend.prototype.index = function (quad, callback) {
 };
 
 PersistentQuadBackend.prototype.range = function (pattern, callback) {
-    const that = this;
-    const objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
+    const objectStore = this.db.transaction([this.dbName]).objectStore(this.dbName);
     const indexKey = this._indexForPattern(pattern);
     const minIndexKeyValue = this._genMinIndexKey(pattern, indexKey);
     const maxIndexKeyValue = this._genMaxIndexKey(pattern, indexKey);
-    const keyRange = that.IDBKeyRange.bound(minIndexKeyValue, maxIndexKeyValue, false, false);
+    const keyRange = this.IDBKeyRange.bound(minIndexKeyValue, maxIndexKeyValue, false, false);
     const quads = [];
     let cursorSource;
 
@@ -115,8 +111,7 @@ PersistentQuadBackend.prototype.range = function (pattern, callback) {
 };
 
 PersistentQuadBackend.prototype.search = function (quad, callback) {
-    const that = this;
-    const objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
+    const objectStore = this.db.transaction([this.dbName]).objectStore(this.dbName);
     const indexKey = this._genMinIndexKey(quad, "SPOG");
     const request = objectStore.get(indexKey);
     request.onerror = function (event) {
@@ -128,9 +123,8 @@ PersistentQuadBackend.prototype.search = function (quad, callback) {
 };
 
 PersistentQuadBackend.prototype.delete = function (quad, callback) {
-    const that = this;
-    const indexKey = that._genMinIndexKey(quad, "SPOG");
-    const request = that.db.transaction([that.dbName], "readwrite").objectStore(that.dbName).delete(indexKey);
+    const indexKey = this._genMinIndexKey(quad, "SPOG");
+    const request = this.db.transaction([this.dbName], "readwrite").objectStore(this.dbName).delete(indexKey);
     request.onsuccess = function () {
         callback(true);
     };
@@ -168,10 +162,9 @@ PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
 };
 
 PersistentQuadBackend.prototype._indexForPattern = function (pattern) {
-    const that = this;
     const indexKey = pattern.indexKey;
     const indexKeyString = indexKey.sort().join(".");
-    const index = that.componentOrdersMap[indexKeyString];
+    const index = this.componentOrdersMap[indexKeyString];
     if (index == null) {
         throw new Error("Error, cannot find index for indexKey " + indexKeyString);
     } else {
@@ -180,9 +173,8 @@ PersistentQuadBackend.prototype._indexForPattern = function (pattern) {
 };
 
 PersistentQuadBackend.prototype.clear = function (callback) {
-    const that = this;
-    const transaction = that.db.transaction([that.dbName], "readwrite");
-    const request = transaction.objectStore(that.dbName).clear();
+    const transaction = this.db.transaction([this.dbName], "readwrite");
+    const request = transaction.objectStore(this.dbName).clear();
     request.onsuccess = function () {
         callback();
     };

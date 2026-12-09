@@ -8,35 +8,31 @@ const InMemoryLexicon = require("./lexicon").Lexicon;
  */
 
 const PersistentLexicon = function (callback, dbName) {
-    const that = this;
-
-    Utils.registerIndexedDB(that);
+    Utils.registerIndexedDB(this);
 
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
     this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
     this.oidCounter = 1;
 
-    that.dbName = dbName || "rdfstorejs";
-    const request = that.indexedDB.open(this.dbName + "_lexicon", 1);
+    this.dbName = dbName || "rdfstorejs";
+    const request = this.indexedDB.open(this.dbName + "_lexicon", 1);
     request.onerror = function (event) {
         callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
     };
-    request.onsuccess = function (event) {
-        that.db = event.target.result;
-        callback(that);
+    request.onsuccess = (event) => {
+        this.db = event.target.result;
+        callback(this);
     };
-    request.onupgradeneeded = function (event) {
-        that.db = event.target.result;
+    request.onupgradeneeded = (event) => {
+        this.db = event.target.result;
 
         // graphs
-        const graphStore = that.db.createObjectStore("knownGraphs", { keyPath: "oid" });
+        const graphStore = this.db.createObjectStore("knownGraphs", { keyPath: "oid" });
         graphStore.createIndex("uriToken", "uriToken", { unique: true });
         // uris,literal,blanks mapping
-        const uriStore = that.db.createObjectStore("components", { keyPath: "id", autoIncrement: true });
+        const uriStore = this.db.createObjectStore("components", { keyPath: "id", autoIncrement: true });
         uriStore.createIndex("value", "value", { unique: true });
-
-        //setTimeout(function(){ callback(that); },0);
     };
 };
 
@@ -107,11 +103,10 @@ PersistentLexicon.prototype.registeredGraphs = function (returnUris, callback) {
  * @returns URI's OID.
  */
 PersistentLexicon.prototype.registerUri = function (uri, callback) {
-    const that = this;
     if (uri === this.defaultGraphUri) {
         callback(this.defaultGraphOid);
     } else {
-        const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+        const objectStore = this.db.transaction(["components"], "readwrite").objectStore("components");
         const request = objectStore.index("value").get("_u:" + uri);
         request.onsuccess = function (event) {
             const uriData = event.target.result;
@@ -173,9 +168,8 @@ PersistentLexicon.prototype.resolveUri = function (uri, callback) {
  */
 PersistentLexicon.prototype.registerBlank = function (callback) {
     const oidStr = Utils.guid();
-    const that = this;
 
-    const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+    const objectStore = this.db.transaction(["components"], "readwrite").objectStore("components");
     const requestAdd = objectStore.add({ value: "_b:" + oidStr, counter: 0, label: true });
     requestAdd.onsuccess = function (event) {
         callback(event.target.result);
@@ -192,9 +186,7 @@ PersistentLexicon.prototype.registerBlank = function (callback) {
  * @returns the OID of the newly registered literal
  */
 PersistentLexicon.prototype.registerLiteral = function (literal, callback) {
-    const that = this;
-
-    const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+    const objectStore = this.db.transaction(["components"], "readwrite").objectStore("components");
     const request = objectStore.index("value").get("_l:" + literal);
     request.onsuccess = function (event) {
         const literalData = event.target.result;
@@ -270,8 +262,6 @@ PersistentLexicon.prototype.parseUri = function (uriString) {
  * @returns parsed token or null if not found.
  */
 PersistentLexicon.prototype.retrieve = function (oid, callback) {
-    const that = this;
-
     if (oid === this.defaultGraphOid) {
         callback({
             token: "uri",
@@ -281,17 +271,17 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
             defaultGraph: true,
         });
     } else {
-        const transaction = that.db.transaction(["components"]);
+        const transaction = this.db.transaction(["components"]);
         const request = transaction.objectStore("components").get(oid);
-        request.onsuccess = function (event) {
+        request.onsuccess = (event) => {
             if (event.target.result != null) {
                 if (event.target.result.label != null) {
                     const label = "_:" + event.target.result.id;
                     callback({ token: "blank", value: label });
                 } else if (event.target.result.uri != null) {
-                    callback(that.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
+                    callback(this.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
                 } else if (event.target.result.literal != null) {
-                    callback(that.parseLiteral(event.target.result.value.slice(3, event.target.result.value.length)));
+                    callback(this.parseLiteral(event.target.result.value.slice(3, event.target.result.value.length)));
                 } else {
                     const error = new Error("Unknown type of component " + JSON.stringify(event.target.result));
                     // the callers take one argument, so this warning is the only trace of the error
@@ -313,12 +303,11 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
  * @param callback
  */
 PersistentLexicon.prototype.clear = function (callback) {
-    const that = this;
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
     this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
 
-    const transaction = that.db.transaction(["components"], "readwrite");
+    const transaction = this.db.transaction(["components"], "readwrite");
     const components = transaction.objectStore("components");
 
     const k = function () {
@@ -339,12 +328,11 @@ PersistentLexicon.prototype.clear = function (callback) {
  * @param callback
  */
 PersistentLexicon.prototype.unregister = function (quad, key, callback) {
-    const that = this;
-    const unregisterTerm = function (term, oid, k) {
+    const unregisterTerm = (term, oid, k) => {
         if (term == null || term.token === "blank") {
             k();
         } else {
-            that._unregisterTerm(term.token, oid, k);
+            this._unregisterTerm(term.token, oid, k);
         }
     };
     Utils.seq(
@@ -393,9 +381,8 @@ PersistentLexicon.prototype.unregisterBlank = function (oid, callback) {
  * @private
  */
 PersistentLexicon.prototype._unregisterTerm = function (kind, oid, callback) {
-    const that = this;
     let request;
-    const transaction = that.db.transaction(["components", "knownGraphs"], "readwrite");
+    const transaction = this.db.transaction(["components", "knownGraphs"], "readwrite");
     if (kind === "uri") {
         if (oid != this.defaultGraphOid) {
             const removeKnownGraphs = function () {
