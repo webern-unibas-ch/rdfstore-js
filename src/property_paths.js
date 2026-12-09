@@ -26,11 +26,11 @@ const pairKey = function (pair) {
 const distinctPairs = function (pairs) {
     const seen = new Set();
     const acum = [];
-    for (let i = 0; i < pairs.length; i++) {
-        const key = pairKey(pairs[i]);
+    for (const pair of pairs) {
+        const key = pairKey(pair);
         if (!seen.has(key)) {
             seen.add(key);
-            acum.push(pairs[i]);
+            acum.push(pair);
         }
     }
     return acum;
@@ -78,9 +78,9 @@ const graphKeys = function (ctx, callback) {
         callback(["default"]);
     } else if (ctx.graph.token === "var") {
         const keys = [];
-        for (let i = 0; i < ctx.dataset.named.length; i++) {
-            if (keys.indexOf(ctx.dataset.named[i].oid) === -1) {
-                keys.push(ctx.dataset.named[i].oid);
+        for (const graph of ctx.dataset.named) {
+            if (keys.indexOf(graph.oid) === -1) {
+                keys.push(graph.oid);
             }
         }
         callback(keys);
@@ -116,10 +116,10 @@ const matchTriple = function (ctx, predicate, callback) {
             });
             const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
             results = results || [];
-            for (let i = 0; i < results.length; i++) {
-                const pairs = relation.get(graphVariable == null ? ctx.keys[0] : results[i][graphVariable]);
+            for (const result of results) {
+                const pairs = relation.get(graphVariable == null ? ctx.keys[0] : result[graphVariable]);
                 if (pairs != null) {
-                    pairs.push([results[i]["path:s"], results[i]["path:o"]]);
+                    pairs.push([result["path:s"], result["path:o"]]);
                 }
             }
             // a graph is a set of triples (several default graphs may hold the same triple)
@@ -139,9 +139,9 @@ const graphNodes = function (ctx, callback) {
         }
         ctx.nodes = mapRelation(relation, function (pairs) {
             const nodes = new Set();
-            for (let i = 0; i < pairs.length; i++) {
-                nodes.add(pairs[i][0]);
-                nodes.add(pairs[i][1]);
+            for (const [start, end] of pairs) {
+                nodes.add(start);
+                nodes.add(end);
             }
             return Array.from(nodes);
         });
@@ -197,9 +197,9 @@ const reachable = function (adjacency, start) {
             visited.add(node);
             const next = adjacency.get(node);
             if (next != null) {
-                for (let i = 0; i < next.length; i++) {
-                    if (!visited.has(next[i])) {
-                        pending.push(next[i]);
+                for (const nextNode of next) {
+                    if (!visited.has(nextNode)) {
+                        pending.push(nextNode);
                     }
                 }
             }
@@ -212,9 +212,9 @@ const reachable = function (adjacency, start) {
 const closure = function (pairs, ends) {
     const backwards = ends.starts === undefined && ends.ends !== undefined;
     const adjacency = new Map();
-    for (let i = 0; i < pairs.length; i++) {
-        const from = backwards ? pairs[i][1] : pairs[i][0];
-        const to = backwards ? pairs[i][0] : pairs[i][1];
+    for (const [start, end] of pairs) {
+        const from = backwards ? end : start;
+        const to = backwards ? start : end;
         if (!adjacency.has(from)) {
             adjacency.set(from, []);
         }
@@ -222,9 +222,9 @@ const closure = function (pairs, ends) {
     }
     const starts = ends.starts || ends.ends || Array.from(adjacency.keys());
     const acum = [];
-    for (let j = 0; j < starts.length; j++) {
-        reachable(adjacency, starts[j]).forEach(function (node) {
-            acum.push(backwards ? [node, starts[j]] : [starts[j], node]);
+    for (const start of starts) {
+        reachable(adjacency, start).forEach(function (node) {
+            acum.push(backwards ? [node, start] : [start, node]);
         });
     }
     return acum;
@@ -233,19 +233,19 @@ const closure = function (pairs, ends) {
 // joins two relations on the end of the first and the start of the second
 const compose = function (left, right) {
     const byStart = new Map();
-    for (let i = 0; i < right.length; i++) {
-        const key = nodeKey(right[i][0]);
+    for (const [start, end] of right) {
+        const key = nodeKey(start);
         if (!byStart.has(key)) {
             byStart.set(key, []);
         }
-        byStart.get(key).push(right[i][1]);
+        byStart.get(key).push(end);
     }
     const acum = [];
-    for (let j = 0; j < left.length; j++) {
-        const ends = byStart.get(nodeKey(left[j][1]));
+    for (const [start, middle] of left) {
+        const ends = byStart.get(nodeKey(middle));
         if (ends != null) {
-            for (let k = 0; k < ends.length; k++) {
-                acum.push([left[j][0], ends[k]]);
+            for (const end of ends) {
+                acum.push([start, end]);
             }
         }
     }
@@ -393,8 +393,7 @@ PropertyPaths.execute = function (engine, dataset, pattern, env, candidates, cal
                     const sameVariable = subject.variable != null && subject.variable === object.variable;
                     const solutions = [];
                     relation.forEach(function (pairs, graph) {
-                        for (let i = 0; i < pairs.length; i++) {
-                            const pair = pairs[i];
+                        for (const pair of pairs) {
                             if (
                                 (subject.variable == null && !sameNode(pair[0], subject.node)) ||
                                 (object.variable == null && !sameNode(pair[1], object.node)) ||
