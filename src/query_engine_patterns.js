@@ -13,7 +13,6 @@ const QueryEnginePatterns = {};
  * Here, all the constructions of the SPARQL algebra are handled
  */
 QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, env, callback) {
-    const that = this;
     if (pattern.kind === "BGP") {
         this.executeAndBGP(projection, dataset, pattern, env, callback);
     } else if (pattern.kind === "UNION") {
@@ -24,21 +23,21 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
     } else if (pattern.kind === "FILTER") {
         // Some components may have the filter inside the unit
-        this.executeSelectUnit(projection, dataset, pattern.value, env, function (err, results) {
+        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
             if (err != null) {
                 callback(err);
             } else if (results != null) {
-                QueryFilters.checkFilters(pattern, results, false, dataset, env, that, callback);
+                QueryFilters.checkFilters(pattern, results, false, dataset, env, this, callback);
             } else {
                 callback(null, []);
             }
         });
     } else if (pattern.kind === "EXTEND") {
-        this.executeSelectUnit(projection, dataset, pattern.value, env, function (err, results) {
+        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
             if (err != null) {
                 callback(err);
             } else if (results != null) {
-                that.runBinds(pattern.binds, results, dataset, env, callback);
+                this.runBinds(pattern.binds, results, dataset, env, callback);
             } else {
                 callback(null, []);
             }
@@ -112,21 +111,20 @@ QueryEnginePatterns.executeSelectUnits = function (
     skipIfFirstEmpty,
     callback,
 ) {
-    const that = this;
     let set1, set2;
     Utils.seq(
-        function (k) {
-            that.executeSelectUnit(projection, dataset, setQuery1, env, function (err, result) {
+        (k) => {
+            this.executeSelectUnit(projection, dataset, setQuery1, env, function (err, result) {
                 set1 = result;
                 k(err);
             });
         },
-        function (k) {
+        (k) => {
             if (skipIfFirstEmpty && set1 != null && set1.length === 0) {
                 set2 = [];
                 return k();
             }
-            that.executeSelectUnit(projection, dataset, setQuery2, env, function (err, result) {
+            this.executeSelectUnit(projection, dataset, setQuery2, env, function (err, result) {
                 set2 = result;
                 k(err);
             });
@@ -142,8 +140,7 @@ QueryEnginePatterns.executeUNION = function (projection, dataset, patterns, env,
         return callback(new Error("SPARQL algebra UNION with more than two components"));
     }
 
-    const that = this;
-    this.executeSelectUnits(projection, dataset, patterns[0], patterns[1], env, false, function (err, set1, set2) {
+    this.executeSelectUnits(projection, dataset, patterns[0], patterns[1], env, false, (err, set1, set2) => {
         if (err != null) {
             callback(err);
         } else {
@@ -153,7 +150,7 @@ QueryEnginePatterns.executeUNION = function (projection, dataset, patterns, env,
                 false,
                 dataset,
                 env,
-                that,
+                this,
                 callback,
             );
         }
@@ -199,11 +196,10 @@ const boundValues = function (term, solutions) {
  * at the end.
  */
 QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env, callback) {
-    const that = this;
     let solutions = null;
     Utils.eachSeries(
         parts,
-        function (part, k) {
+        (part, k) => {
             if (solutions != null && solutions.length === 0) {
                 return k();
             }
@@ -218,9 +214,9 @@ QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env,
                     solutions == null
                         ? {}
                         : { starts: boundValues(part.subject, solutions), ends: boundValues(part.object, solutions) };
-                PropertyPaths.execute(that, dataset, part, env, candidates, join);
+                PropertyPaths.execute(this, dataset, part, env, candidates, join);
             } else {
-                that.executeSelectUnit(projection, dataset, part, env, join);
+                this.executeSelectUnit(projection, dataset, part, env, join);
             }
         },
         function (err) {
@@ -234,8 +230,7 @@ QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env,
 };
 
 QueryEnginePatterns.executeAndBGP = function (projection, dataset, pattern, env, callback) {
-    const that = this;
-    QueryPlan.executeAndBGPsDPSize(pattern.value, dataset, this, env, function (err, result) {
+    QueryPlan.executeAndBGPsDPSize(pattern.value, dataset, this, env, (err, result) => {
         if (err != null) {
             callback(err);
         } else if (result != null) {
@@ -246,7 +241,7 @@ QueryEnginePatterns.executeAndBGP = function (projection, dataset, pattern, env,
                 false,
                 dataset,
                 env,
-                that,
+                this,
                 callback,
             );
         } else {
@@ -298,8 +293,7 @@ const restoreFailedLeftSolutions = function (bindings, leftSolutions, set2) {
 QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, env, callback) {
     const setQuery1 = patterns.lvalue;
     const setQuery2 = patterns.rvalue;
-    const that = this;
-    this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function (err, set1, set2) {
+    this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, (err, set1, set2) => {
         if (err != null) {
             callback(err);
         } else {
@@ -309,7 +303,7 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
             if (leftSolutions == null) {
                 callback(null, result);
             } else {
-                QueryFilters.checkFilters(patterns, result, true, dataset, env, that, function (err, bindings) {
+                QueryFilters.checkFilters(patterns, result, true, dataset, env, this, function (err, bindings) {
                     if (err != null) {
                         callback(err);
                     } else {
@@ -324,9 +318,8 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
 QueryEnginePatterns.executeJOIN = function (projection, dataset, patterns, env, callback) {
     const setQuery1 = patterns.lvalue;
     const setQuery2 = patterns.rvalue;
-    const that = this;
 
-    this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function (err, set1, set2) {
+    this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, (err, set1, set2) => {
         if (err != null) {
             callback(err);
         } else if (set1.length === 0 || set2.length === 0) {
@@ -338,7 +331,7 @@ QueryEnginePatterns.executeJOIN = function (projection, dataset, patterns, env, 
                 false,
                 dataset,
                 env,
-                that,
+                this,
                 callback,
             );
         }
@@ -346,10 +339,9 @@ QueryEnginePatterns.executeJOIN = function (projection, dataset, patterns, env, 
 };
 
 QueryEnginePatterns.rangeQuery = function (quad, queryEnv, callback) {
-    const that = this;
-    that.normalizeQuad(quad, queryEnv, false, function (key) {
+    this.normalizeQuad(quad, queryEnv, false, (key) => {
         if (key != null) {
-            that.backend.range(new QuadIndex.Pattern(key), function (quads) {
+            this.backend.range(new QuadIndex.Pattern(key), function (quads) {
                 if (quads == null || quads.length == 0) {
                     callback([]);
                 } else {
@@ -363,16 +355,15 @@ QueryEnginePatterns.rangeQuery = function (quad, queryEnv, callback) {
 };
 
 QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback) {
-    const that = this;
     const originalBindings = bindings;
     if (binds != null && binds.length > 0) {
-        that.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
+        this.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
             // IRIs and literals to replace by their OID
             const terms = [];
             for (let i = 0; i < bindings.length; i++) {
                 const thisDenormBindings = denormBindings[i];
                 for (const bind of binds) {
-                    const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
+                    const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, this, dataset, env);
                     // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
                     // otherwise the following BINDs see it
                     if (!QueryFilters.isEbvError(ebv)) {
@@ -408,7 +399,7 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
             const oids = new Map();
             Utils.eachSeries(
                 terms,
-                function (entry, k) {
+                (entry, k) => {
                     const key =
                         entry.term.token === "uri"
                             ? "u" + entry.term.value
@@ -422,7 +413,7 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     if (oids.has(key)) {
                         replace(oids.get(key));
                     } else {
-                        that.normalizeTerm(entry.term, env, false, function (oid) {
+                        this.normalizeTerm(entry.term, env, false, function (oid) {
                             oids.set(key, oid);
                             replace(oid);
                         });
