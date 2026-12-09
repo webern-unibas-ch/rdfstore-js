@@ -32,9 +32,9 @@ server.listen(0, "127.0.0.1", () => {
             "LOAD <http://127.0.0.1:" +
                 server.address().port +
                 "/tim-berners-lee.ttl> INTO GRAPH <http://example.org/people>",
-            (err) => {
-                if (err) {
-                    console.error("❌ Remote load failed:", err);
+            (loadErr) => {
+                if (loadErr) {
+                    console.error("❌ Remote load failed:", loadErr);
                     return;
                 }
 
@@ -44,9 +44,9 @@ server.listen(0, "127.0.0.1", () => {
                 store.setPrefix("dbp", "http://dbpedia.org/resource/");
 
                 // Get node and filter as in README
-                store.node(store.rdf.resolve("dbp:Tim_Berners-Lee"), "http://example.org/people", (err, graph) => {
-                    if (err) {
-                        console.error("❌ Failed to get node:", err);
+                store.node(store.rdf.resolve("dbp:Tim_Berners-Lee"), "http://example.org/people", (nodeErr, graph) => {
+                    if (nodeErr) {
+                        console.error("❌ Failed to get node:", nodeErr);
                         return;
                     }
 
@@ -62,9 +62,9 @@ server.listen(0, "127.0.0.1", () => {
                             " PREFIX foaf: <http://xmlns.com/foaf/0.1/>" +
                             " PREFIX : <http://example.org/>" +
                             " SELECT ?s FROM NAMED :people { GRAPH ?g { ?s rdf:type foaf:Person } }",
-                        (err, results) => {
-                            if (err) {
-                                console.error("❌ SPARQL query failed:", err);
+                        (queryErr, results) => {
+                            if (queryErr) {
+                                console.error("❌ SPARQL query failed:", queryErr);
                                 return;
                             }
 

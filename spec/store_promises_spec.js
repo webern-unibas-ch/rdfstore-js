@@ -251,11 +251,11 @@ describe("Promise API", () => {
             rdfstore.create((err, store) => {
                 expect(err).toBe(null);
                 expect(typeof store.promises.execute).toBe("function");
-                store.load("text/turtle", TURTLE, (err, count) => {
-                    expect(err).toBe(null);
+                store.load("text/turtle", TURTLE, (loadErr, count) => {
+                    expect(loadErr).toBe(null);
                     expect(count).toBe(2);
-                    store.execute("ASK { <http://a> ?p ?o }", (err, result) => {
-                        expect(err).toBe(null);
+                    store.execute("ASK { <http://a> ?p ?o }", (askErr, result) => {
+                        expect(askErr).toBe(null);
                         expect(result).toBe(true);
                         done();
                     });

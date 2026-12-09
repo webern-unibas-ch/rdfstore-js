@@ -10,14 +10,14 @@ rdfstore.create((err, store) => {
     console.log("✅ Store created");
 
     // Load simple data
-    store.load("text/turtle", '<person:john> <foaf:name> "John Doe" .', (err, count) => {
-        if (err) return console.error("❌ Load failed:", err);
+    store.load("text/turtle", '<person:john> <foaf:name> "John Doe" .', (loadErr, count) => {
+        if (loadErr) return console.error("❌ Load failed:", loadErr);
 
         console.log(`✅ Loaded ${count} triple(s)`);
 
         // Simple query
-        store.execute("SELECT * WHERE { ?s ?p ?o }", (err, results) => {
-            if (err) return console.error("❌ Query failed:", err);
+        store.execute("SELECT * WHERE { ?s ?p ?o }", (queryErr, results) => {
+            if (queryErr) return console.error("❌ Query failed:", queryErr);
 
             console.log("✅ Query results:");
             results.forEach((result, i) => {

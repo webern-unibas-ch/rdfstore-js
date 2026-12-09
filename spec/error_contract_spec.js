@@ -11,8 +11,8 @@ const withStore = function (data, cb) {
         if (data == null) {
             cb(store);
         } else {
-            store.execute("INSERT DATA { " + data + " }", (err) => {
-                expect(err).toBe(null);
+            store.execute("INSERT DATA { " + data + " }", (insertErr) => {
+                expect(insertErr).toBe(null);
                 cb(store);
             });
         }
@@ -186,7 +186,7 @@ describe("Error contract", () => {
                                 expectNoError(err);
                                 expect(result).toBe(true);
                                 expect(handlerCalls).toBe(1);
-                                store.execute("SELECT * { ?s ?p ?o }", (err, results) => {
+                                store.execute("SELECT * { ?s ?p ?o }", (queryErr, results) => {
                                     expect(results.length).toBe(1);
                                 });
                             },
@@ -236,8 +236,8 @@ describe("Error contract", () => {
                     () => {
                         store.execute("CLEAR DEFAULT", (err) => {
                             expectNoError(err);
-                            store.execute('INSERT DATA { <http://a> <http://p> "2" }', (err) => {
-                                expectNoError(err);
+                            store.execute('INSERT DATA { <http://a> <http://p> "2" }', (insertErr) => {
+                                expectNoError(insertErr);
                                 expect(events).toEqual(["deleted:1", "added:1"]);
                                 done();
                             });
@@ -312,8 +312,8 @@ describe("Error contract", () => {
                     },
                     (err) => {
                         expectNoError(err);
-                        store.execute("SELECT ?s { ?s ?p ?o }", (err, results) => {
-                            expectNoError(err);
+                        store.execute("SELECT ?s { ?s ?p ?o }", (queryErr, results) => {
+                            expectNoError(queryErr);
                             expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
                         });
                     },
@@ -333,8 +333,8 @@ describe("Error contract", () => {
                     },
                     (err) => {
                         expectNoError(err);
-                        store.execute("SELECT ?s { ?s ?p ?o }", (err, results) => {
-                            expectNoError(err);
+                        store.execute("SELECT ?s { ?s ?p ?o }", (queryErr, results) => {
+                            expectNoError(queryErr);
                             expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
                         });
                     },
@@ -424,7 +424,7 @@ describe("Error contract", () => {
                     },
                     (err) => {
                         expectError(err);
-                        store.execute("SELECT * { ?s ?p ?o }", (err, results) => {
+                        store.execute("SELECT * { ?s ?p ?o }", (queryErr, results) => {
                             expect(results.length).toBe(0);
                         });
                     },

@@ -196,8 +196,8 @@ describe("Events API", () => {
                                 expect(err).toBe(null);
                                 store.execute(
                                     "DELETE { ?s <http://p> <http://o1> . ?s <http://p> <http://none> } WHERE { ?s <http://p> ?o }",
-                                    (err) => {
-                                        expect(err).toBe(null);
+                                    (deleteWhereErr) => {
+                                        expect(deleteWhereErr).toBe(null);
                                         expect(events).toEqual(["deleted 1"]);
                                         done();
                                     },
@@ -279,8 +279,8 @@ describe("Events API", () => {
                                 () => {
                                     calls++;
                                 },
-                                (err) => {
-                                    expect(err).toBe(null);
+                                (observeErr) => {
+                                    expect(observeErr).toBe(null);
                                     expect(calls).toBe(1);
                                     done();
                                 },
