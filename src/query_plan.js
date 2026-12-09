@@ -24,9 +24,9 @@ QueryPlanDPSize.variablesInBGP = function (bgp) {
     const components = bgp.value || bgp;
     variables = [];
     for (const comp in components) {
-        if (components[comp] && components[comp].token === "var") {
+        if (components[comp]?.token === "var") {
             variables.push(components[comp].value);
-        } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
             // a blank node with an OID is a bound blank node of the store (EXISTS), so a constant
             variables.push("blank:" + components[comp].value);
         }
@@ -479,9 +479,9 @@ QueryPlanDPSize.buildBindingsFromRange = function (results, bgp) {
     const components = bgp.value || bgp;
     const bindings = {};
     for (const comp in components) {
-        if (components[comp] && components[comp].token === "var") {
+        if (components[comp]?.token === "var") {
             bindings[comp] = components[comp].value;
-        } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
             bindings[comp] = "blank:" + components[comp].value;
         }
     }

@@ -85,7 +85,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                             let ast;
                             // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
                             let graph = filter.value.graph;
-                            if (graph != null && graph.token === "var" && denormBinding[graph.value] != null) {
+                            if (graph?.token === "var" && denormBinding[graph.value] != null) {
                                 graph = denormBinding[graph.value];
                             }
                             try {
@@ -99,7 +99,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 const patternBindings = {};
                                 for (const v in denormBinding) {
                                     let bound = denormBinding[v];
-                                    if (bound != null && bound.token === "blank") {
+                                    if (bound?.token === "blank") {
                                         bound = {
                                             token: "blank",
                                             value: bound.value,
@@ -415,7 +415,7 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                 const separator = aggregator.expression.separator ?? " ";
                 for (const solution of bindingsGroup) {
                     const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (ebv != null && ebv.token === "literal") {
+                    if (ebv?.token === "literal") {
                         if (isDistinct) {
                             const key = Utils.hashTerm(ebv);
                             if (distinct[key] == null) {
@@ -696,7 +696,7 @@ QueryFilters.isNumeric = function (val) {
 };
 
 QueryFilters.isSimpleLiteral = function (val) {
-    if (val && val.token == "literal") {
+    if (val?.token == "literal") {
         if (val.type == null && val.lang == null) {
             return true;
         } else {
@@ -708,7 +708,7 @@ QueryFilters.isSimpleLiteral = function (val) {
 };
 
 QueryFilters.isXsdType = function (type, val) {
-    if (val && val.token == "literal") {
+    if (val?.token == "literal") {
         return val.type == xmlSchema + "" + type;
     } else {
         return false;
@@ -871,7 +871,7 @@ const smallDecimal = function (lexical) {
 // A computed literal as a value of a solution: expressions compute literals with a number or boolean
 // value, while stored literals carry their lexical form as a string.
 QueryFilters.resultTerm = function (term) {
-    if (term == null || term.value == null || typeof term.value === "string") {
+    if (term?.value == null || typeof term.value === "string") {
         return term;
     }
     const copy = Utils.clone(term);
@@ -1434,20 +1434,20 @@ QueryFilters.runRegex = function (text, pattern, flags, bindings, queryEngine, d
         flags = QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
     }
 
-    if (pattern != null && pattern.token === "literal" && (flags == null || flags.token === "literal")) {
+    if (pattern?.token === "literal" && (flags == null || flags.token === "literal")) {
         pattern = pattern.value;
         flags = flags == null ? null : flags.value;
     } else {
         return QueryFilters.ebvError();
     }
 
-    if (text != null && text.token == "var") {
+    if (text?.token == "var") {
         if (bindings[text.value] != null) {
             text = bindings[text.value];
         } else {
             return QueryFilters.ebvError();
         }
-    } else if (text != null && text.token === "literal") {
+    } else if (text?.token === "literal") {
         if (text.type == null || QueryFilters.isXsdType("string", text)) {
             text = text.value;
         } else {

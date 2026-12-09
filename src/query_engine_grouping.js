@@ -201,11 +201,7 @@ QueryEngineGrouping.checkGroupSemantics = function (groupVars, projectionVars) {
             if (projection[projectionVar.value.value] == null) {
                 return false;
             }
-        } else if (
-            projectionVar.kind === "aliased" &&
-            projectionVar.expression &&
-            projectionVar.expression.primaryexpression === "var"
-        ) {
+        } else if (projectionVar.kind === "aliased" && projectionVar.expression?.primaryexpression === "var") {
             if (projection[projectionVar.expression.value.value] == null) {
                 return false;
             }

@@ -18,7 +18,7 @@ RVN3Parser.parser = {
 
         // Make sure graph is an object
         if (graph && typeof graph === "string") graph = { token: "uri", value: graph, prefix: null, suffix: null };
-        if (options && options.baseURI) {
+        if (options?.baseURI) {
             options.baseIRI = options.baseURI;
         }
 

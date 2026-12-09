@@ -206,7 +206,7 @@ AbstractQueryTree.translatePathExpressionsInBGP = function (bgp, env) {
     const triples = [];
     const paths = [];
     for (const triple of bgp.value) {
-        if (triple.predicate != null && triple.predicate.token === "path") {
+        if (triple.predicate?.token === "path") {
             const path = AbstractQueryTree.normalizePath(triple.predicate);
             if (isPlainPath(path)) {
                 expandPlainPath(triple.subject, path, triple.object, triple.graph, triples);
@@ -406,14 +406,14 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
-                if (triple[component] != null && triple[component].token === "var") {
+                if (triple[component]?.token === "var") {
                     acum[triple[component].value] = true;
                 }
             });
         }
     } else if (aqt.kind === "PATH") {
         [aqt.subject, aqt.object].forEach((term) => {
-            if (term != null && term.token === "var") {
+            if (term?.token === "var") {
                 acum[term.value] = true;
             }
         });
@@ -498,7 +498,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
  * Replaces bindings in an AQT
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
-    if (aqt.graph != null && aqt.graph.token && aqt.graph.token === "var" && bindings[aqt.graph.value] != null) {
+    if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
     }
     if (aqt.filter != null) {
@@ -568,7 +568,7 @@ AbstractQueryTree.prototype._bindTripleContext = function (triples, bindings) {
         delete triple["variables"];
         for (const p in triple) {
             const comp = triple[p];
-            if (comp != null && comp.token === "var" && bindings[comp.value] != null) {
+            if (comp?.token === "var" && bindings[comp.value] != null) {
                 triple[p] = bindings[comp.value];
             }
         }
@@ -630,7 +630,7 @@ AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
  * Replaces terms in an AQT
  */
 AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
-    if (aqt.graph != null && aqt.graph.token && aqt.graph.token === from.token && aqt.graph.value == from.value) {
+    if (aqt.graph?.token && aqt.graph.token === from.token && aqt.graph.value == from.value) {
         aqt.graph = Utils.clone(to, true);
     }
     if (aqt.filter != null) {

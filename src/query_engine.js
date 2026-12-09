@@ -105,7 +105,7 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
         if (done.called) throw e;
         if (modificationStarted) this.callbacksBackend.cancelGraphModification();
         // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
-        if (e != null && e.location != null && normalized !== queryString) {
+        if (e?.location != null && normalized !== queryString) {
             e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
             e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
         }

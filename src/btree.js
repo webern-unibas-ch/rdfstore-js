@@ -405,12 +405,12 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
                         tree._moveKey(parent, i, right, () => {
                             tree.__deleteSearchNode(tree, key, childNode, callback);
                         });
-                    } else if (lsibling != null && lsibling.numberActives === tree.order - 1) {
+                    } else if (lsibling?.numberActives === tree.order - 1) {
                         // The current node has (t - 1) keys but the left sibling has (t - 1) keys
                         tree._mergeSiblings(parent, i, left, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });
-                    } else if (rsibling != null && rsibling.numberActives === tree.order - 1) {
+                    } else if (rsibling?.numberActives === tree.order - 1) {
                         // The current node has (t - 1) keys but the left sibling has (t - 1) keys
                         tree._mergeSiblings(parent, i, right, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);

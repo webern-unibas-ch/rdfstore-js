@@ -370,11 +370,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                 base: queryEnv.base,
             };
             for (const variable in solution) {
-                if (
-                    typeof solution[variable] === "number" &&
-                    binding[variable] != null &&
-                    binding[variable].token === "blank"
-                ) {
+                if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
                     env.blanks[binding[variable].value] = solution[variable];
                 }
             }
@@ -471,7 +467,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
                                 this.callbacksBackend.nextGraphModification(Callbacks.added, [quad, normalized]);
                                 k();
                             };
-                            if (quad.graph != null && quad.graph.token === "uri") {
+                            if (quad.graph?.token === "uri") {
                                 const graphUri = Utils.lexicalFormBaseUri(quad.graph, queryEnv);
                                 this.lexicon.registerGraph(normalized.graph, graphUri, announce);
                             } else {
