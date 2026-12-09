@@ -51,9 +51,8 @@ QueryEngine.prototype.registerNsInEnvironment = function (prologue, env) {
 
     // in order: a BASE resolves against the BASE before it, a PREFIX IRI against the BASE in effect there
     let base = env.base || null;
-    const declarations = prologue != null && prologue.declarations != null ? prologue.declarations : [];
-    for (let i = 0; i < declarations.length; i++) {
-        const declaration = declarations[i];
+    const declarations = prologue?.declarations ?? [];
+    for (const declaration of declarations) {
         if (declaration.token === "base") {
             base = Utils.resolveIri(base, declaration.value);
         } else if (declaration.token === "prefix") {

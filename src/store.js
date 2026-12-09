@@ -464,8 +464,8 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
  */
 Store.prototype.unsubscribe = function (callback) {
     const adapters = this.functionMap.get(callback) || [];
-    for (let i = 0; i < adapters.length; i++) {
-        this.engine.callbacksBackend.unsubscribe(adapters[i]);
+    for (const adapter of adapters) {
+        this.engine.callbacksBackend.unsubscribe(adapter);
     }
     this.functionMap.delete(callback);
 };

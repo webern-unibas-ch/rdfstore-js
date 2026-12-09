@@ -57,8 +57,7 @@ QuadBackend.componentOrders = {
 QuadBackend.prototype._indexForPattern = function (pattern) {
     const indexKey = pattern.indexKey;
 
-    for (let i = 0; i < QuadBackend.allIndices.length; i++) {
-        const index = QuadBackend.allIndices[i];
+    for (const index of QuadBackend.allIndices) {
         const indexComponents = QuadBackend.componentOrders[index];
         for (let j = 0; j < indexComponents.length; j++) {
             if (Utils.include(indexKey, indexComponents[j]) === false) {

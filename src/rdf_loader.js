@@ -56,9 +56,9 @@ RDFLoader.prototype.registerParser = function (mediaType, parser) {
 RDFLoader.prototype.unregisterParser = function (mediaType) {
     delete this.parsers[mediaType];
     const mediaTypes = [];
-    for (let i = 0; i < this.precedences.length; i++) {
-        if (this.precedences[i] != mediaType) {
-            mediaTypes.push(this.precedences[i]);
+    for (const precedence of this.precedences) {
+        if (precedence != mediaType) {
+            mediaTypes.push(precedence);
         }
     }
 

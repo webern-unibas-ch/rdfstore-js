@@ -203,8 +203,7 @@ QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback
 // The denormalized solutions of a SELECT as the caller gets them: each value through Utils.resultTerm.
 // Replaces the values in the solution objects, which belong to this query; the values themselves are not changed.
 QueryEngineTerms.resultBindingsList = function (bindingsList) {
-    for (let i = 0; i < bindingsList.length; i++) {
-        const bindings = bindingsList[i];
+    for (const bindings of bindingsList) {
         for (const variable in bindings) {
             bindings[variable] = Utils.resultTerm(bindings[variable]);
         }

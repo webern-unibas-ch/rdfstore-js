@@ -38,8 +38,7 @@ const toTriples = async function (input, graph) {
 
     // generate triples
     const triples = normalized;
-    for (let i = 0; i < triples.length; i++) {
-        const triple = triples[i];
+    for (const triple of triples) {
         callback(triple.subject, triple.predicate, triple.object);
     }
 
