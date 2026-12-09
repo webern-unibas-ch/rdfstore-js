@@ -160,15 +160,15 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
         } else {
             maybeBlankOid = blanks[quad[component].blank || quad[component].value];
             if (maybeBlankOid == null) {
-                this.lexicon.registerBlank((maybeBlankOid) => {
-                    blanks[quad[component].blank || quad[component].value] = maybeBlankOid;
+                this.lexicon.registerBlank((blankOid) => {
+                    blanks[quad[component].blank || quad[component].value] = blankOid;
 
                     if (quad[component].token == null) {
                         quad[component].token = "blank";
                         quad[component].value = quad[component].blank;
                         delete quad[component]["blank"];
                     }
-                    newQuad[component] = maybeBlankOid;
+                    newQuad[component] = blankOid;
                     k();
                 });
             } else {
@@ -199,8 +199,8 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
 
                     this.backend.search(key, (result) => {
                         if (!result) {
-                            this.backend.index(key, (result) => {
-                                if (result) {
+                            this.backend.index(key, (indexed) => {
+                                if (indexed) {
                                     if (this.eventsOnBatchLoad)
                                         this.callbacksBackend.nextGraphModification(Callbacks.added, [
                                             originalQuad,
@@ -282,8 +282,8 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                 } else {
                     // keeps the OIDs in result: the data blank nodes of a solution are found by them
                     solutions = result;
-                    this.copyDenormalizedBindings(result, queryEnv.outCache, (result) => {
-                        bindings = result;
+                    this.copyDenormalizedBindings(result, queryEnv.outCache, (denormBindings) => {
+                        bindings = denormBindings;
                         k();
                     });
                 }

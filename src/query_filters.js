@@ -33,9 +33,9 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                         dataset,
                         queryEnv,
                         queryEngine,
-                        (err, filteredBindings) => {
-                            if (err != null) {
-                                return k(err);
+                        (runErr, filteredBindings) => {
+                            if (runErr != null) {
+                                return k(runErr);
                             }
                             const acum = [];
                             for (const filteredBinding of filteredBindings) {
@@ -50,9 +50,9 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                         },
                     );
                 },
-                (err) => {
-                    if (err != null) {
-                        callback(err);
+                (filtersErr) => {
+                    if (filtersErr != null) {
+                        callback(filtersErr);
                     } else {
                         callback(null, bindings.concat(nullified));
                     }
@@ -80,13 +80,13 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                     let index = 0;
                     Utils.eachSeries(
                         denormBindings,
-                        (bindings, kk) => {
+                        (denormBinding, kk) => {
                             const solution = solutionsWithOids[index++];
                             let ast;
                             // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
                             let graph = filter.value.graph;
-                            if (graph != null && graph.token === "var" && bindings[graph.value] != null) {
-                                graph = bindings[graph.value];
+                            if (graph != null && graph.token === "var" && denormBinding[graph.value] != null) {
+                                graph = denormBinding[graph.value];
                             }
                             try {
                                 // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must not throw
@@ -97,8 +97,8 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 // in the pattern a blank node matches like a variable: a bound one keeps its OID, and
                                 // one from BNODE(), not in the store, gets -1 (matches nothing)
                                 const patternBindings = {};
-                                for (const v in bindings) {
-                                    let bound = bindings[v];
+                                for (const v in denormBinding) {
+                                    let bound = denormBinding[v];
                                     if (bound != null && bound.token === "blank") {
                                         bound = {
                                             token: "blank",
@@ -122,7 +122,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 } else {
                                     success = QueryFilters.ebvBoolean(result.length === 0);
                                 }
-                                bindingsResults[solutionKey(bindings)] = success;
+                                bindingsResults[solutionKey(denormBinding)] = success;
                                 kk();
                             });
                         },

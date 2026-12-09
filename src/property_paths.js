@@ -157,13 +157,13 @@ const zeroLength = function (ctx, ends, callback) {
     if (nodes !== undefined) {
         callback(null, new Map(ctx.keys.map((key) => [key, nodes.map((n) => [n, n])])));
     } else {
-        graphNodes(ctx, (err, nodes) => {
+        graphNodes(ctx, (err, nodesByGraph) => {
             if (err != null) {
                 return callback(err);
             }
             callback(
                 null,
-                mapRelation(nodes, (list) => distinctPairs(list.concat(ctx.boundNodes).map((n) => [n, n]))),
+                mapRelation(nodesByGraph, (list) => distinctPairs(list.concat(ctx.boundNodes).map((n) => [n, n]))),
             );
         });
     }
@@ -314,9 +314,9 @@ const evaluate = function (ctx, path, ends, callback) {
             if (path.type === "oneOrMore") {
                 return callback(null, steps);
             }
-            zeroLength(ctx, ends, (err, identity) => {
-                if (err != null) {
-                    return callback(err);
+            zeroLength(ctx, ends, (zeroLengthErr, identity) => {
+                if (zeroLengthErr != null) {
+                    return callback(zeroLengthErr);
                 }
                 callback(
                     null,

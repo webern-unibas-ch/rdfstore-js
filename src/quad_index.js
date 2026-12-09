@@ -166,10 +166,10 @@ QuadIndex.prototype.range = function (pattern, callback) {
     this._rangeTraverse(this, this.root, pattern, callback);
 };
 
-QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
+QuadIndex.prototype._rangeTraverse = function (tree, startNode, pattern, callback) {
     const patternKey = pattern.key;
     const acum = [];
-    const pendingNodes = [node];
+    const pendingNodes = [startNode];
 
     Utils.whilst(
         () => pendingNodes.length > 0,
@@ -213,8 +213,8 @@ QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
                         (kk) => {
                             acum.push(node.keys[idxMax].key);
                             idxMax++;
-                            tree._diskRead(node.children[idxMax], (childNode) => {
-                                pendingNodes.push(childNode);
+                            tree._diskRead(node.children[idxMax], (nextChildNode) => {
+                                pendingNodes.push(nextChildNode);
                                 kk();
                             });
                         },

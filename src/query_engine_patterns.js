@@ -303,9 +303,9 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
             if (leftSolutions == null) {
                 callback(null, result);
             } else {
-                QueryFilters.checkFilters(patterns, result, true, dataset, env, this, (err, bindings) => {
-                    if (err != null) {
-                        callback(err);
+                QueryFilters.checkFilters(patterns, result, true, dataset, env, this, (filterErr, bindings) => {
+                    if (filterErr != null) {
+                        callback(filterErr);
                     } else {
                         callback(null, restoreFailedLeftSolutions(bindings, leftSolutions, set2));
                     }

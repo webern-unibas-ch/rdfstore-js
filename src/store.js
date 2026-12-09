@@ -426,11 +426,11 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         const bindings = [];
 
         Utils.each(triples, (triple) => {
-            const s = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
-            const p = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
-            const o = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
-            if (s != null && p != null && o != null) {
-                triple = new RDFModel.Triple(s, p, o);
+            const subject = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
+            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
+            const object = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
+            if (subject != null && predicate != null && object != null) {
+                triple = new RDFModel.Triple(subject, predicate, object);
                 acum.push(triple);
             }
         });

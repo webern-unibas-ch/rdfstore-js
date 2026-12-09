@@ -26,8 +26,8 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                 if (typeof result === "object" && result.denorm === true) {
                     callback(null, this.resultBindingsList(result["bindings"]));
                 } else {
-                    this.denormalizeBindingsList(result, queryEnv, (result) => {
-                        callback(null, this.resultBindingsList(result));
+                    this.denormalizeBindingsList(result, queryEnv, (denormBindings) => {
+                        callback(null, this.resultBindingsList(denormBindings));
                     });
                 }
             } else {
@@ -59,8 +59,8 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
         aqt.projection = [{ token: "variable", kind: "*" }];
         this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
             if (err == null) {
-                this.denormalizeBindingsList(result, queryEnv, (result) => {
-                    if (result != null) {
+                this.denormalizeBindingsList(result, queryEnv, (denormBindings) => {
+                    if (denormBindings != null) {
                         const graph = new RDFModel.Graph();
 
                         // CONSTRUCT WHERE {} case
@@ -69,7 +69,7 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                         }
                         let blankIdCounter = 1;
                         const toClear = [];
-                        for (const bindings of result) {
+                        for (const bindings of denormBindings) {
                             for (const blank of toClear) delete blank.valuetmp;
 
                             for (const tripleTemplate of aqt.template.triplesContext) {

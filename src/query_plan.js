@@ -64,10 +64,10 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
 
     // Returns true if the any of the passed vars are in the vars
     // associated to the group.
-    const detectVarsInGroup = function (vars, groupVars) {
-        for (const variable of vars) {
+    const detectVarsInGroup = function (bgpVars, varsOfGroup) {
+        for (const variable of bgpVars) {
             const thisVar = "/" + variable + "/";
-            if (groupVars.indexOf(thisVar) != -1) {
+            if (varsOfGroup.indexOf(thisVar) != -1) {
                 return true;
             }
         }
@@ -232,12 +232,12 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
 
     Utils.eachSeries(
         groups,
-        (bgps, k) => {
+        (groupBgps, k) => {
             // @todo
             // this lambda function should be moved to its named function
 
             // Build bushy tree for this group
-            queryEngine.computeCosts(bgps, env, (bgps) => {
+            queryEngine.computeCosts(groupBgps, env, (bgps) => {
                 const bestPlans = {};
                 const plans = {};
                 const sizes = {};
