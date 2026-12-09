@@ -519,15 +519,7 @@ const toPromise = function (fn) {
 };
 
 const isWorker = function () {
-    if (typeof process === "undefined" || process.browser === true) {
-        if (typeof window === "undefined") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return (typeof process === "undefined" || process.browser === true) && typeof window === "undefined";
 };
 
 module.exports = {

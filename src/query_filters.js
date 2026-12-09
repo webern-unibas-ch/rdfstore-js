@@ -543,18 +543,7 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
 };
 
 QueryFilters.isRDFTerm = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (
-        (val.token && val.token == "literal") ||
-        (val.token && val.token == "uri") ||
-        (val.token && val.token == "blank")
-    ) {
-        return true;
-    } else {
-        return false;
-    }
+    return val != null && (val.token == "literal" || val.token == "uri" || val.token == "blank");
 };
 
 /*
@@ -588,12 +577,9 @@ QueryFilters.RDFTermEquality = function (v1, v2, queryEngine, env) {
 };
 
 QueryFilters.isInteger = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (
-            val.type == xmlSchema + "integer" ||
+    return (
+        val?.token === "literal" &&
+        (val.type == xmlSchema + "integer" ||
             val.type == xmlSchema + "decimal" ||
             val.type == xmlSchema + "double" ||
             val.type == xmlSchema + "nonPositiveInteger" ||
@@ -607,69 +593,26 @@ QueryFilters.isInteger = function (val) {
             val.type == xmlSchema + "unsignedInt" ||
             val.type == xmlSchema + "unsignedShort" ||
             val.type == xmlSchema + "unsignedByte" ||
-            val.type == xmlSchema + "positiveInteger"
-        ) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+            val.type == xmlSchema + "positiveInteger")
+    );
 };
 
 QueryFilters.isFloat = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "float") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "float";
 };
 
 QueryFilters.isDecimal = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "decimal") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "decimal";
 };
 
 QueryFilters.isDouble = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "double") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "double";
 };
 
 QueryFilters.isNumeric = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (
-            val.type == xmlSchema + "integer" ||
+    return (
+        val?.token === "literal" &&
+        (val.type == xmlSchema + "integer" ||
             val.type == xmlSchema + "decimal" ||
             val.type == xmlSchema + "float" ||
             val.type == xmlSchema + "double" ||
@@ -684,27 +627,12 @@ QueryFilters.isNumeric = function (val) {
             val.type == xmlSchema + "unsignedInt" ||
             val.type == xmlSchema + "unsignedShort" ||
             val.type == xmlSchema + "unsignedByte" ||
-            val.type == xmlSchema + "positiveInteger"
-        ) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+            val.type == xmlSchema + "positiveInteger")
+    );
 };
 
 QueryFilters.isSimpleLiteral = function (val) {
-    if (val?.token == "literal") {
-        if (val.type == null && val.lang == null) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token == "literal" && val.type == null && val.lang == null;
 };
 
 QueryFilters.isXsdType = function (type, val) {
@@ -749,11 +677,7 @@ QueryFilters.ebv = function (term) {
         } else if (QueryFilters.isEbvError(term)) {
             return term;
         } else if (term.type == null) {
-            if (term.value != "") {
-                return true;
-            } else {
-                return false;
-            }
+            return term.value != "";
         } else {
             return QueryFilters.ebvError();
         }
