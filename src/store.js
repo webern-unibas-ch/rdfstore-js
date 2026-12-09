@@ -757,7 +757,7 @@ Store.prototype.load = function () {
 
         const graphTerm = { token: "uri", value: graph.valueOf() };
 
-        if (data && typeof data === "string" && data.startsWith("file://")) {
+        if (typeof data === "string" && data.startsWith("file://")) {
             this.engine.rdfLoader.loadFromFile(parser, graphTerm, data, options, cb);
         } else {
             this.engine.rdfLoader.tryToParse(parser, graphTerm, data, options, cb);

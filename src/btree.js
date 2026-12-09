@@ -411,7 +411,7 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });
                     } else if (rsibling?.numberActives === tree.order - 1) {
-                        // The current node has (t - 1) keys but the left sibling has (t - 1) keys
+                        // The current node has (t - 1) keys but the right sibling has (t - 1) keys
                         tree._mergeSiblings(parent, i, right, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });

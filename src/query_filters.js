@@ -639,7 +639,7 @@ QueryFilters.isXsdType = function (type, val) {
 QueryFilters.ebv = function (term) {
     if (term == null || QueryFilters.isEbvError(term)) {
         return QueryFilters.ebvError();
-    } else if (term.token && term.token === "literal") {
+    } else if (term.token === "literal") {
         if (
             term.type == xmlSchema + "integer" ||
             term.type == xmlSchema + "decimal" ||
@@ -667,8 +667,6 @@ QueryFilters.ebv = function (term) {
             return term.value === "true" || term.value === true || term.value === "True";
         } else if (term.type === xmlSchema + "string") {
             return term.value != "";
-        } else if (QueryFilters.isEbvError(term)) {
-            return term;
         } else if (term.type == null) {
             return term.value != "";
         } else {

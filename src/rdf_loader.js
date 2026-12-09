@@ -90,7 +90,8 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
                                 return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
                         } else if (mime.includes(mimeParts[1])) {
-                            // the subtype is enough: application/x-turtle finds the parser for text/turtle
+                            // any media type containing the subtype matches: application/x-turtle,
+                            // but also application/sparql-results+json for application/json
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
                     } else if (mime.includes(m)) {
