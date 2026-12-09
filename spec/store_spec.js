@@ -852,7 +852,7 @@ describe("Store", function () {
                 expect(results.length).toBe(3);
 
                 for (let i = 0; i < results.length; i++) {
-                    expect(parseInt(results[i].v1.value) + parseInt(results[i].v2.value)).toBeLessThan(5);
+                    expect(Number.parseInt(results[i].v1.value) + Number.parseInt(results[i].v2.value)).toBeLessThan(5);
                 }
             });
         });

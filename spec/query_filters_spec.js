@@ -147,7 +147,9 @@ describe("QueryFilters", function () {
                 divide(createLiteralExpression("1.0", xsd + "decimal"), createIntegerExpression("0")),
             ),
         ).toBe(true);
-        expect(divide(createLiteralExpression("1", xsd + "double"), createIntegerExpression("0")).value).toBe(Infinity);
+        expect(divide(createLiteralExpression("1", xsd + "double"), createIntegerExpression("0")).value).toBe(
+            Number.POSITIVE_INFINITY,
+        );
     });
 
     it("should compare only comparable values", function () {

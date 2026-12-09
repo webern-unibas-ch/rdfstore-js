@@ -189,7 +189,7 @@ const isTimeZone = function (zone) {
 const parseISO8601 = function (str) {
     const parts = splitISO8601(str);
     if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
-        return NaN;
+        return Number.NaN;
     }
     // Date.parse reads four-digit years and signed six-digit ones (-0044 becomes -000044, 12345 becomes +012345), and
     // rolls an impossible day over (2021-02-29 to 2021-03-01), so the day is checked
@@ -197,11 +197,11 @@ const parseISO8601 = function (str) {
     const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
     const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
     if (
-        isNaN(start) ||
+        Number.isNaN(start.getTime()) ||
         start.getUTCMonth() + 1 !== Number(monthDay.slice(1, 3)) ||
         start.getUTCDate() !== Number(monthDay.slice(4))
     ) {
-        return NaN;
+        return Number.NaN;
     }
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
@@ -277,7 +277,7 @@ const lexicalFormLiteral = function (term, env) {
 // Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
     return string.replace(/\\u([0-9a-fA-F]{4})/g, function (escape, hex) {
-        return String.fromCharCode(parseInt(hex, 16));
+        return String.fromCharCode(Number.parseInt(hex, 16));
     });
 };
 

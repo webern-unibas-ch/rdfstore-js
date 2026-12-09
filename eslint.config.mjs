@@ -14,6 +14,15 @@ const rules = {
     "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }],
     // An intentionally empty block (a swallowed exception) says so in a comment.
     "no-empty": "error",
+    // Number.isNaN and Number.isFinite don't coerce their argument (a Date or a string is never NaN);
+    // the global functions do. Number.parseInt and Number.parseFloat for consistency.
+    "no-restricted-globals": [
+        "error",
+        ...["isNaN", "isFinite", "parseInt", "parseFloat", "NaN", "Infinity"].map((name) => ({
+            name,
+            message: `Use Number.${name === "Infinity" ? "POSITIVE_INFINITY" : name} instead.`,
+        })),
+    ],
 };
 
 export default [

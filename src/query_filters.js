@@ -766,11 +766,11 @@ QueryFilters.ebv = function (term) {
                 term.type == xmlSchema + "unsignedByte" ||
                 term.type == xmlSchema + "positiveInteger"
             ) {
-                const tmp = parseFloat(term.value);
-                if (isNaN(tmp)) {
+                const tmp = Number.parseFloat(term.value);
+                if (Number.isNaN(tmp)) {
                     return false;
                 } else {
-                    return parseFloat(term.value) != 0;
+                    return tmp != 0;
                 }
             } else if (term.type === xmlSchema + "boolean") {
                 return term.value === "true" || term.value === true || term.value === "True";
@@ -865,19 +865,19 @@ QueryFilters.runRelationalFilter = function (filterExpr, op1, op2, bindings, que
 // The number of a numeric literal: its lexical form, or the number of a computed literal.
 QueryFilters.numericValue = function (value) {
     if (value === "INF" || value === "+INF") {
-        return Infinity;
+        return Number.POSITIVE_INFINITY;
     } else if (value === "-INF") {
-        return -Infinity;
+        return Number.NEGATIVE_INFINITY;
     }
-    return typeof value === "number" ? value : parseFloat(value);
+    return typeof value === "number" ? value : Number.parseFloat(value);
 };
 
 // The lexical form of a computed number: INF, -INF and NaN for infinite and undefined results, and no
 // exponent notation (which JavaScript uses from 1e21 and below 1e-6) except for xsd:double and xsd:float.
 QueryFilters.lexicalForm = function (value, type) {
-    if (value === Infinity) {
+    if (value === Number.POSITIVE_INFINITY) {
         return "INF";
-    } else if (value === -Infinity) {
+    } else if (value === Number.NEGATIVE_INFINITY) {
         return "-INF";
     }
     let lexical = "" + value;
@@ -1643,7 +1643,7 @@ const castToNumber = function (fun, from) {
         return castToInteger(fun, sourceType, value);
     }
     const number = QueryFilters.numericValue(value);
-    if (fun === xmlSchema + "decimal" && !isFinite(number)) {
+    if (fun === xmlSchema + "decimal" && !Number.isFinite(number)) {
         return QueryFilters.ebvError();
     }
     return { token: "literal", value: number, type: fun };
@@ -1654,7 +1654,7 @@ const castToInteger = function (fun, sourceType, value) {
     let integer;
     if (typeof value === "number" || sourceType === xmlSchema + "float" || sourceType === xmlSchema + "double") {
         const number = QueryFilters.numericValue(value);
-        if (!isFinite(number)) {
+        if (!Number.isFinite(number)) {
             return QueryFilters.ebvError();
         }
         integer = BigInt(Math.trunc(number));
@@ -1703,7 +1703,7 @@ const castToString = function (fun, from) {
         }
     } else if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
         const lexical = ("" + from.value).trim();
-        value = isNaN(dateValue(lexical, from.type)) ? null : lexical;
+        value = Number.isNaN(dateValue(lexical, from.type)) ? null : lexical;
     } else if (from.type == null || from.type === xmlSchema + "string") {
         value = "" + from.value;
     }
@@ -1718,7 +1718,7 @@ const castToBoolean = function (from) {
         const value = numericSourceValue(from.value, from.type);
         if (value != null) {
             const number = QueryFilters.numericValue(value);
-            bool = number !== 0 && !isNaN(number);
+            bool = number !== 0 && !Number.isNaN(number);
         }
     }
     if (bool == null) {
@@ -1732,7 +1732,7 @@ const dateValue = function (value, type) {
     const lexical = ("" + value).trim();
     const parts = Utils.splitISO8601(lexical);
     return parts == null || (parts.time != null) !== (type === xmlSchema + "dateTime")
-        ? NaN
+        ? Number.NaN
         : Utils.parseISO8601(lexical);
 };
 
@@ -1761,7 +1761,7 @@ const castToDate = function (fun, from) {
         return QueryFilters.ebvError();
     }
     const lexical = ("" + from.value).trim();
-    if (isNaN(dateValue(lexical, fromString ? fun : from.type))) {
+    if (Number.isNaN(dateValue(lexical, fromString ? fun : from.type))) {
         return QueryFilters.ebvError();
     }
     const parts = Utils.splitISO8601(lexical);
