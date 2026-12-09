@@ -261,12 +261,10 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
             } else if (ebv === true) {
                 // true
                 filteredBindings.push(bindings[i]);
-            } else {
-                // false
-                if (nullifyFilters) {
-                    const thisBindings = { __nullify__: true, bindings: bindings[i] };
-                    filteredBindings.push(thisBindings);
-                }
+            } else if (nullifyFilters) {
+                // false: keep the solution, marked for nullifying
+                const thisBindings = { __nullify__: true, bindings: bindings[i] };
+                filteredBindings.push(thisBindings);
             }
         }
         callback(null, filteredBindings);
@@ -526,20 +524,15 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
             if (filterExpr.primaryexpression == "var") {
                 // lookup the var in the bindings
                 return bindings[filterExpr.value.value];
-            } else {
+            } else if (typeof filterExpr.value != "object") {
                 // numeric, literal, etc...
-                if (typeof filterExpr.value != "object") {
-                    return filterExpr.value;
-                } else {
-                    if (filterExpr.value.type == null || typeof filterExpr.value.type != "object") {
-                        return filterExpr.value;
-                    } else {
-                        // type can be parsed as a hash using namespaces
-
-                        filterExpr.value.type = Utils.lexicalFormBaseUri(filterExpr.value.type, env);
-                        return filterExpr.value;
-                    }
-                }
+                return filterExpr.value;
+            } else if (filterExpr.value.type == null || typeof filterExpr.value.type != "object") {
+                return filterExpr.value;
+            } else {
+                // type can be parsed as a hash using namespaces
+                filterExpr.value.type = Utils.lexicalFormBaseUri(filterExpr.value.type, env);
+                return filterExpr.value;
             }
         } else {
             throw "Unknown filter expression type";
@@ -725,52 +718,50 @@ QueryFilters.isXsdType = function (type, val) {
 QueryFilters.ebv = function (term) {
     if (term == null || QueryFilters.isEbvError(term)) {
         return QueryFilters.ebvError();
-    } else {
-        if (term.token && term.token === "literal") {
-            if (
-                term.type == xmlSchema + "integer" ||
-                term.type == xmlSchema + "decimal" ||
-                term.type == xmlSchema + "double" ||
-                term.type == xmlSchema + "nonPositiveInteger" ||
-                term.type == xmlSchema + "negativeInteger" ||
-                term.type == xmlSchema + "long" ||
-                term.type == xmlSchema + "int" ||
-                term.type == xmlSchema + "short" ||
-                term.type == xmlSchema + "byte" ||
-                term.type == xmlSchema + "nonNegativeInteger" ||
-                term.type == xmlSchema + "unsignedLong" ||
-                term.type == xmlSchema + "unsignedInt" ||
-                term.type == xmlSchema + "unsignedShort" ||
-                term.type == xmlSchema + "unsignedByte" ||
-                term.type == xmlSchema + "positiveInteger"
-            ) {
-                const tmp = Number.parseFloat(term.value);
-                if (Number.isNaN(tmp)) {
-                    return false;
-                } else {
-                    return tmp != 0;
-                }
-            } else if (term.type === xmlSchema + "boolean") {
-                return term.value === "true" || term.value === true || term.value === "True";
-            } else if (term.type === xmlSchema + "string") {
-                return term.value != "";
-            } else if (QueryFilters.isEbvError(term)) {
-                return term;
-            } else if (term.type == null) {
-                if (term.value != "") {
-                    return true;
-                } else {
-                    return false;
-                }
+    } else if (term.token && term.token === "literal") {
+        if (
+            term.type == xmlSchema + "integer" ||
+            term.type == xmlSchema + "decimal" ||
+            term.type == xmlSchema + "double" ||
+            term.type == xmlSchema + "nonPositiveInteger" ||
+            term.type == xmlSchema + "negativeInteger" ||
+            term.type == xmlSchema + "long" ||
+            term.type == xmlSchema + "int" ||
+            term.type == xmlSchema + "short" ||
+            term.type == xmlSchema + "byte" ||
+            term.type == xmlSchema + "nonNegativeInteger" ||
+            term.type == xmlSchema + "unsignedLong" ||
+            term.type == xmlSchema + "unsignedInt" ||
+            term.type == xmlSchema + "unsignedShort" ||
+            term.type == xmlSchema + "unsignedByte" ||
+            term.type == xmlSchema + "positiveInteger"
+        ) {
+            const tmp = Number.parseFloat(term.value);
+            if (Number.isNaN(tmp)) {
+                return false;
             } else {
-                return QueryFilters.ebvError();
+                return tmp != 0;
             }
-        } else if (term.token === "uri" || term.token === "blank") {
-            // an IRI or blank node has no effective boolean value
-            return QueryFilters.ebvError();
+        } else if (term.type === xmlSchema + "boolean") {
+            return term.value === "true" || term.value === true || term.value === "True";
+        } else if (term.type === xmlSchema + "string") {
+            return term.value != "";
+        } else if (QueryFilters.isEbvError(term)) {
+            return term;
+        } else if (term.type == null) {
+            if (term.value != "") {
+                return true;
+            } else {
+                return false;
+            }
         } else {
-            return term.value === true;
+            return QueryFilters.ebvError();
         }
+    } else if (term.token === "uri" || term.token === "blank") {
+        // an IRI or blank node has no effective boolean value
+        return QueryFilters.ebvError();
+    } else {
+        return term.value === true;
     }
 };
 
@@ -802,12 +793,10 @@ QueryFilters.isEbvError = function (term) {
 QueryFilters.ebvBoolean = function (bool) {
     if (QueryFilters.isEbvError(bool)) {
         return bool;
+    } else if (bool === true) {
+        return QueryFilters.ebvTrue();
     } else {
-        if (bool === true) {
-            return QueryFilters.ebvTrue();
-        } else {
-            return QueryFilters.ebvFalse();
-        }
+        return QueryFilters.ebvFalse();
     }
 };
 
@@ -948,10 +937,8 @@ QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, datase
             }
         } else if (ebv === true) {
             acum = true;
-        } else {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            }
+        } else if (QueryFilters.isEbvError(acum)) {
+            acum = QueryFilters.ebvError();
         }
     }
 

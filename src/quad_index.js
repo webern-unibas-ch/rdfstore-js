@@ -29,12 +29,10 @@ NodeKey.prototype.comparator = function (keyPattern) {
     for (const component of this.order) {
         if (keyPattern[component] == null) {
             return 0;
-        } else {
-            if (this[component] < keyPattern[component]) {
-                return -1;
-            } else if (this[component] > keyPattern[component]) {
-                return 1;
-            }
+        } else if (this[component] < keyPattern[component]) {
+            return -1;
+        } else if (this[component] > keyPattern[component]) {
+            return 1;
         }
     }
 
@@ -109,12 +107,10 @@ const QuadIndex = function (params, callback) {
             for (const component of tree.componentOrder) {
                 if (b[component] == null || a[component] == null) {
                     return 0;
-                } else {
-                    if (a[component] < b[component]) {
-                        return -1;
-                    } else if (a[component] > b[component]) {
-                        return 1;
-                    }
+                } else if (a[component] < b[component]) {
+                    return -1;
+                } else if (a[component] > b[component]) {
+                    return 1;
                 }
             }
 

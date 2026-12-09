@@ -185,15 +185,13 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
             graph: node.graph,
             internal: internal,
         };
+    } else if (node.token != null) {
+        throw new NonSupportedSparqlFeatureError(
+            node.token,
+            "Non implemented SPARQL graph pattern: '" + node.token + "'",
+        );
     } else {
-        if (node.token != null) {
-            throw new NonSupportedSparqlFeatureError(
-                node.token,
-                "Non implemented SPARQL graph pattern: '" + node.token + "'",
-            );
-        } else {
-            throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
-        }
+        throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
     }
 };
 
@@ -682,15 +680,13 @@ AbstractQueryTree.prototype._replaceTripleContext = function (triples, from, to,
                 triple[p] = to;
             } else if (comp.token === "blank" && from.token === "blank" && comp.value === from.value) {
                 triple[p] = to;
-            } else {
-                if (
-                    (comp.token === "literal" || comp.token === "uri") &&
-                    (from.token === "literal" || from.token === "uri") &&
-                    comp.token === from.token &&
-                    Utils.lexicalFormTerm(comp, ns)[comp.token] === Utils.lexicalFormTerm(from, ns)[comp.token]
-                ) {
-                    triple[p] = to;
-                }
+            } else if (
+                (comp.token === "literal" || comp.token === "uri") &&
+                (from.token === "literal" || from.token === "uri") &&
+                comp.token === from.token &&
+                Utils.lexicalFormTerm(comp, ns)[comp.token] === Utils.lexicalFormTerm(from, ns)[comp.token]
+            ) {
+                triple[p] = to;
             }
         }
     }

@@ -187,12 +187,10 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
             } else {
                 return -1;
             }
+        } else if (direction === "ASC") {
+            return -1;
         } else {
-            if (direction === "ASC") {
-                return -1;
-            } else {
-                return 1;
-            }
+            return 1;
         }
     }
 };

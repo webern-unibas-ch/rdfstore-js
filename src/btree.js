@@ -125,14 +125,12 @@ Tree.prototype.__search = function (tree, key, node, f, checkExists) {
         } else {
             f(node.keys[idx].data);
         }
+    } else if (node.isLeaf === true) {
+        f(null);
     } else {
-        if (node.isLeaf === true) {
-            f(null);
-        } else {
-            tree._diskRead(node.children[idx], (childNode) => {
-                tree.__search(tree, key, childNode, f, checkExists);
-            });
-        }
+        tree._diskRead(node.children[idx], (childNode) => {
+            tree.__search(tree, key, childNode, f, checkExists);
+        });
     }
 };
 

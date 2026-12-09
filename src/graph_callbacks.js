@@ -234,18 +234,16 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
                 this.callbacksInverseMap.set(callback, this.callbackCounter);
                 this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
                 break;
+            } else if (i === indexOrder.length - 1) {
+                index[quadValue] = index[quadValue] || { _: [] };
+                this.callbackCounter++;
+                index[quadValue]["_"].push(this.callbackCounter);
+                this.callbacksMap[this.callbackCounter] = callback;
+                this.callbacksInverseMap.set(callback, this.callbackCounter);
+                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
             } else {
-                if (i === indexOrder.length - 1) {
-                    index[quadValue] = index[quadValue] || { _: [] };
-                    this.callbackCounter++;
-                    index[quadValue]["_"].push(this.callbackCounter);
-                    this.callbacksMap[this.callbackCounter] = callback;
-                    this.callbacksInverseMap.set(callback, this.callbackCounter);
-                    this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
-                } else {
-                    index[quadValue] = index[quadValue] || {};
-                    index = index[quadValue];
-                }
+                index[quadValue] = index[quadValue] || {};
+                index = index[quadValue];
             }
         }
         if (doneCallback != null) doneCallback(true);
@@ -290,12 +288,10 @@ Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g)
 
     if (s == null) {
         pattern["subject"] = Callbacks.ANYTHING;
+    } else if (s.indexOf("_:") == 0) {
+        pattern["subject"] = { token: "blank", value: s };
     } else {
-        if (s.indexOf("_:") == 0) {
-            pattern["subject"] = { token: "blank", value: s };
-        } else {
-            pattern["subject"] = { token: "uri", value: s };
-        }
+        pattern["subject"] = { token: "uri", value: s };
     }
 
     if (p == null) {
@@ -396,9 +392,7 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
 
                 if (doneCallback) doneCallback(true);
             });
-        } else {
-            if (doneCallback) doneCallback(false);
-        }
+        } else if (doneCallback) doneCallback(false);
     });
 };
 
@@ -478,14 +472,12 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
                         }
                         index["_"].push(counter);
                         break;
+                    } else if (j === indexOrder.length - 1) {
+                        index[quadValue] = index[quadValue] || { _: [] };
+                        index[quadValue]["_"].push(counter);
                     } else {
-                        if (j === indexOrder.length - 1) {
-                            index[quadValue] = index[quadValue] || { _: [] };
-                            index[quadValue]["_"].push(counter);
-                        } else {
-                            index[quadValue] = index[quadValue] || {};
-                            index = index[quadValue];
-                        }
+                        index[quadValue] = index[quadValue] || {};
+                        index = index[quadValue];
                     }
                 }
                 k();

@@ -670,21 +670,18 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                 finish(err);
             }
         });
-    } else {
-        // destinyGraph is an URI
-        if (destinyGraph.token == "uri") {
-            const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
-            if (graphUri != null) {
-                this._executeNestedUpdate(
-                    "DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }",
-                    finish,
-                );
-            } else {
-                finish(new Error("wrong graph URI"));
-            }
+    } else if (destinyGraph.token == "uri") {
+        const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
+        if (graphUri != null) {
+            this._executeNestedUpdate(
+                "DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }",
+                finish,
+            );
         } else {
             finish(new Error("wrong graph URI"));
         }
+    } else {
+        finish(new Error("wrong graph URI"));
     }
 };
 

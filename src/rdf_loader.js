@@ -89,17 +89,13 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
                             if (mime.indexOf(mimeParts[0]) != -1) {
                                 return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
-                        } else {
-                            if (mime.indexOf(m) != -1) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            } else if (mime.indexOf(mimeParts[1]) != -1) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            }
-                        }
-                    } else {
-                        if (mime.indexOf(m) != -1) {
+                        } else if (mime.indexOf(m) != -1) {
+                            return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
+                        } else if (mime.indexOf(mimeParts[1]) != -1) {
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
+                    } else if (mime.indexOf(m) != -1) {
+                        return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                     }
                 }
                 callback(new Error("Unknown media type : " + mime));

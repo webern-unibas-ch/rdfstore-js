@@ -253,20 +253,16 @@ const lexicalFormLiteral = function (term, env) {
         } else {
             indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
         }
+    } else if (lang == null && type == null) {
+        indexedValue = '"' + value + '"';
+    } else if (type == null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
+    } else if (type.indexOf("hexBinary") != -1) {
+        // normalization: hexBinary values in lower case
+        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
     } else {
-        if (lang == null && type == null) {
-            indexedValue = '"' + value + '"';
-        } else if (type == null) {
-            // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-            indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-        } else {
-            // normalization
-            if (type.indexOf("hexBinary") != -1) {
-                indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-            } else {
-                indexedValue = '"' + term.value + '"^^<' + type + ">";
-            }
-        }
+        indexedValue = '"' + term.value + '"^^<' + type + ">";
     }
     return indexedValue;
 };

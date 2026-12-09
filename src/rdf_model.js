@@ -651,14 +651,12 @@ RDFModel.buildLiteral = function (value, bindings, engine, env) {
 RDFModel.buildNamedNode = function (value, bindings, engine, env) {
     if (value.value != null) {
         return new RDFModel.NamedNode(value);
+    } else if (value.prefix != null) {
+        const prefix = engine.resolveNsInEnvironment(value.prefix, env);
+        value.value = prefix + value.suffix;
+        return new RDFModel.NamedNode(value);
     } else {
-        if (value.prefix != null) {
-            const prefix = engine.resolveNsInEnvironment(value.prefix, env);
-            value.value = prefix + value.suffix;
-            return new RDFModel.NamedNode(value);
-        } else {
-            return new RDFModel.NamedNode(value);
-        }
+        return new RDFModel.NamedNode(value);
     }
 };
 
