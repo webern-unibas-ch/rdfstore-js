@@ -38,8 +38,7 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                                 return k(err);
                             }
                             const acum = [];
-                            for (let i = 0; i < filteredBindings.length; i++) {
-                                const filteredBinding = filteredBindings[i];
+                            for (const filteredBinding of filteredBindings) {
                                 if (filteredBinding["__nullify__"] != null) {
                                     nullified.push(filteredBinding);
                                 } else {
@@ -306,9 +305,9 @@ QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine
 const solutionKey = function (bindings) {
     const names = Object.keys(bindings).sort();
     const key = [];
-    for (let i = 0; i < names.length; i++) {
-        if (bindings[names[i]] != null) {
-            key.push(names[i], Utils.hashTerm(bindings[names[i]]));
+    for (const name of names) {
+        if (bindings[name] != null) {
+            key.push(name, Utils.hashTerm(bindings[name]));
         }
     }
     return JSON.stringify(key);
@@ -324,7 +323,7 @@ const aggregateValue = function (aggregator, bindings, queryEngine, dataset, env
 QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, dataset, env) {
     if (bindingsGroup == null || bindingsGroup.length === 0) {
         // an aggregate without GROUP BY over no solutions: SPARQL 1.1 defines 0 for COUNT, SUM, AVG and "" for GROUP_CONCAT
-        const aggregateType = aggregator.expression != null ? aggregator.expression.aggregateType : null;
+        const aggregateType = aggregator.expression?.aggregateType ?? null;
         if (aggregateType === "count" || aggregateType === "sum" || aggregateType === "avg") {
             return { token: "literal", type: xmlSchema + "integer", value: "0" };
         } else if (aggregateType === "group_concat") {
@@ -342,8 +341,8 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                 // SPARQL defines MIN and MAX by the ORDER BY order, which also orders values that < can't compare
                 const sign = aggregateType === "max" ? 1 : -1;
                 let best = null;
-                for (let i = 0; i < bindingsGroup.length; i++) {
-                    const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                for (const solution of bindingsGroup) {
+                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
                     if (
                         ebv != null &&
                         (best === null ||
@@ -366,8 +365,8 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                 let count = 0;
                 if (aggregator.expression.expression === "*") {
                     if (isDistinct) {
-                        for (let i = 0; i < bindingsGroup.length; i++) {
-                            const key = solutionKey(bindingsGroup[i]);
+                        for (const solution of bindingsGroup) {
+                            const key = solutionKey(solution);
                             if (distinct[key] == null) {
                                 distinct[key] = true;
                                 count++;
@@ -377,8 +376,8 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                         count = bindingsGroup.length;
                     }
                 } else {
-                    for (let i = 0; i < bindingsGroup.length; i++) {
-                        const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                    for (const solution of bindingsGroup) {
+                        const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
                         if (ebv != null) {
                             if (isDistinct) {
                                 const key = Utils.hashTerm(ebv);
@@ -398,8 +397,8 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                 const distinct = {};
                 let aggregated = { token: "literal", type: xmlSchema + "integer", value: "0" };
                 let count = 0;
-                for (let i = 0; i < bindingsGroup.length; i++) {
-                    const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                for (const solution of bindingsGroup) {
+                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
                     if (ebv == null) {
                         continue;
                     } else if (!QueryFilters.isNumeric(ebv)) {
@@ -431,9 +430,9 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
             } else if (aggregateType === "group_concat") {
                 const distinct = {};
                 const values = [];
-                const separator = aggregator.expression.separator != null ? aggregator.expression.separator : " ";
-                for (let i = 0; i < bindingsGroup.length; i++) {
-                    const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                const separator = aggregator.expression.separator ?? " ";
+                for (const solution of bindingsGroup) {
+                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
                     if (ebv != null && ebv.token === "literal") {
                         if (isDistinct) {
                             const key = Utils.hashTerm(ebv);
@@ -948,8 +947,8 @@ QueryFilters.effectiveTypeValue = function (val) {
 QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
     let acum = null;
 
-    for (let i = 0; i < filterExpr.operands.length; i++) {
-        let ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
+    for (const operand of filterExpr.operands) {
+        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(ebv) == false) {
             ebv = QueryFilters.ebv(ebv);
         }
@@ -982,8 +981,8 @@ QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, datase
 QueryFilters.runAndFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
     let acum = null;
 
-    for (let i = 0; i < filterExpr.operands.length; i++) {
-        let ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
+    for (const operand of filterExpr.operands) {
+        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
 
         if (QueryFilters.isEbvError(ebv) == false) {
             ebv = QueryFilters.ebv(ebv);
@@ -1023,9 +1022,9 @@ QueryFilters.comparisonKind = function (op1, op2) {
         return "string";
     }
     const types = ["boolean", "dateTime", "date"];
-    for (let i = 0; i < types.length; i++) {
-        if (QueryFilters.isXsdType(types[i], op1) && QueryFilters.isXsdType(types[i], op2)) {
-            return types[i];
+    for (const type of types) {
+        if (QueryFilters.isXsdType(type, op1) && QueryFilters.isXsdType(type, op2)) {
+            return type;
         }
     }
     return null;
@@ -1137,12 +1136,12 @@ QueryFilters.runAddition = function (summand, summands, bindings, queryEngine, d
     // a non-numeric operand is a type error
     let acum = summandOp;
     if (QueryFilters.isNumeric(summandOp)) {
-        for (let i = 0; i < summands.length; i++) {
-            const nextSummandOp = QueryFilters.runFilter(summands[i].expression, bindings, queryEngine, dataset, env);
+        for (const summand of summands) {
+            const nextSummandOp = QueryFilters.runFilter(summand.expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextSummandOp)) {
-                if (summands[i].operator === "+") {
+                if (summand.operator === "+") {
                     acum = QueryFilters.runSumFunction(acum, nextSummandOp);
-                } else if (summands[i].operator === "-") {
+                } else if (summand.operator === "-") {
                     acum = QueryFilters.runSubFunction(acum, nextSummandOp);
                 }
             } else {
@@ -1198,12 +1197,12 @@ QueryFilters.runMultiplication = function (factor, factors, bindings, queryEngin
     // a non-numeric operand (or an error) is a type error
     let acum = factorOp;
     if (QueryFilters.isNumeric(factorOp)) {
-        for (let i = 0; i < factors.length; i++) {
-            const nextFactorOp = QueryFilters.runFilter(factors[i].expression, bindings, queryEngine, dataset, env);
+        for (const factor of factors) {
+            const nextFactorOp = QueryFilters.runFilter(factor.expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextFactorOp)) {
-                if (factors[i].operator === "*") {
+                if (factor.operator === "*") {
                     acum = QueryFilters.runMulFunction(acum, nextFactorOp);
-                } else if (factors[i].operator === "/") {
+                } else if (factor.operator === "/") {
                     acum = QueryFilters.runDivFunction(acum, nextFactorOp);
                 }
             } else {
@@ -1256,11 +1255,11 @@ QueryFilters.runDivFunction = function (faca, facb) {
 // The values of a call's arguments, or the first argument's expression error; a bare variable stays as it is.
 QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env) {
     const ops = [];
-    for (let i = 0; i < args.length; i++) {
-        if (args[i].token === "var") {
-            ops.push(args[i]);
+    for (const arg of args) {
+        if (arg.token === "var") {
+            ops.push(arg);
         } else {
-            const op = QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env);
+            const op = QueryFilters.runFilter(arg, bindings, queryEngine, dataset, env);
             if (QueryFilters.isEbvError(op)) {
                 return op;
             }
@@ -1789,8 +1788,8 @@ QueryFilters.runIriRefOrFunction = function (iriref, args, bindings, queryEngine
         return { token: "uri", value: Utils.lexicalFormBaseUri(iriref, env) };
     } else {
         const ops = [];
-        for (let i = 0; i < args.length; i++) {
-            ops.push(QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env));
+        for (const arg of args) {
+            ops.push(QueryFilters.runFilter(arg, bindings, queryEngine, dataset, env));
         }
 
         const fun = Utils.lexicalFormBaseUri(iriref, env);
