@@ -83,14 +83,13 @@ Callbacks.CallbacksBackend.prototype.nextGraphModification = function (event, qu
 
 Callbacks.CallbacksBackend.prototype.endGraphModification = function (callback) {
     if (this.ongoingModification !== true) {
-        const that = this;
         if (this.updateInProgress != null) {
-            const tmp = that.updateInProgress;
-            that.updateInProgress = null;
-            this.sendNotification(Callbacks["deleted"], tmp[Callbacks["deleted"]], function () {
-                that.sendNotification(Callbacks["added"], tmp[Callbacks["added"]], function () {
-                    that.sendEmptyNotification(Callbacks["eventsFlushed"], null, function () {
-                        that.dispatchQueries(function () {
+            const tmp = this.updateInProgress;
+            this.updateInProgress = null;
+            this.sendNotification(Callbacks["deleted"], tmp[Callbacks["deleted"]], () => {
+                this.sendNotification(Callbacks["added"], tmp[Callbacks["added"]], () => {
+                    this.sendEmptyNotification(Callbacks["eventsFlushed"], null, () => {
+                        this.dispatchQueries(function () {
                             callback(true);
                         });
                     });
@@ -211,20 +210,19 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
     const quad = this._tokenizeComponents(s, p, o, g);
     const queryEnv = { blanks: {}, outCache: {} };
     this.engine.registerNsInEnvironment(null, queryEnv);
-    const that = this;
     const pending = { cancelled: false };
     this.pendingSubscriptions.set(callback, pending);
-    this.engine.normalizeQuad(quad, queryEnv, true, function (normalized) {
-        that.pendingSubscriptions.delete(callback);
+    this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
+        this.pendingSubscriptions.delete(callback);
         if (pending.cancelled) {
-            that.termsToRelease.push({ quad: quad, key: normalized });
+            this.termsToRelease.push({ quad: quad, key: normalized });
             if (doneCallback != null) doneCallback(true);
             return;
         }
         const pattern = new Pattern(normalized);
-        const indexKey = that._indexForPattern(pattern);
-        const indexOrder = that.componentOrders[indexKey];
-        let index = that.indexMap[indexKey];
+        const indexKey = this._indexForPattern(pattern);
+        const indexOrder = this.componentOrders[indexKey];
+        let index = this.indexMap[indexKey];
         for (let i = 0; i < indexOrder.length; i++) {
             const component = indexOrder[i];
             const quadValue = normalized[component];
@@ -232,20 +230,20 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
                 if (index["_"] == null) {
                     index["_"] = [];
                 }
-                that.callbackCounter++;
-                index["_"].push(that.callbackCounter);
-                that.callbacksMap[that.callbackCounter] = callback;
-                that.callbacksInverseMap.set(callback, that.callbackCounter);
-                that.callbackTerms[that.callbackCounter] = { quad: quad, key: normalized };
+                this.callbackCounter++;
+                index["_"].push(this.callbackCounter);
+                this.callbacksMap[this.callbackCounter] = callback;
+                this.callbacksInverseMap.set(callback, this.callbackCounter);
+                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
                 break;
             } else {
                 if (i === indexOrder.length - 1) {
                     index[quadValue] = index[quadValue] || { _: [] };
-                    that.callbackCounter++;
-                    index[quadValue]["_"].push(that.callbackCounter);
-                    that.callbacksMap[that.callbackCounter] = callback;
-                    that.callbacksInverseMap.set(callback, that.callbackCounter);
-                    that.callbackTerms[that.callbackCounter] = { quad: quad, key: normalized };
+                    this.callbackCounter++;
+                    index[quadValue]["_"].push(this.callbackCounter);
+                    this.callbacksMap[this.callbackCounter] = callback;
+                    this.callbacksInverseMap.set(callback, this.callbackCounter);
+                    this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
                 } else {
                     index[quadValue] = index[quadValue] || {};
                     index = index[quadValue];
@@ -357,15 +355,14 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         doneCallback = arguments[2];
     }
     const query = "CONSTRUCT { <" + uri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + uri + "> ?p ?o } }";
-    const that = this;
     const queryEnv = { blanks: {}, outCache: {} };
     this.engine.registerNsInEnvironment(null, queryEnv);
     const bindings = [];
-    this.engine.execute(query, function (err, graph) {
+    this.engine.execute(query, (err, graph) => {
         if (!err) {
             const node = graph;
             let mustFlush = false;
-            const observer = function (event, triples) {
+            const observer = (event, triples) => {
                 if (event === "eventsFlushed" && mustFlush) {
                     mustFlush = false;
                     try {
@@ -376,9 +373,9 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                 } else if (event !== "eventsFlushed") {
                     mustFlush = true;
                     for (const quad of triples) {
-                        const s = RDFModel.buildRDFResource(quad.subject, bindings, that.engine, queryEnv);
-                        const p = RDFModel.buildRDFResource(quad.predicate, bindings, that.engine, queryEnv);
-                        const o = RDFModel.buildRDFResource(quad.object, bindings, that.engine, queryEnv);
+                        const s = RDFModel.buildRDFResource(quad.subject, bindings, this.engine, queryEnv);
+                        const p = RDFModel.buildRDFResource(quad.predicate, bindings, this.engine, queryEnv);
+                        const o = RDFModel.buildRDFResource(quad.object, bindings, this.engine, queryEnv);
                         if (s != null && p != null && o != null) {
                             const triple = new RDFModel.Triple(s, p, o);
                             if (event === Callbacks["added"]) {
@@ -390,9 +387,9 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                     }
                 }
             };
-            that.observersMap.set(callback, (that.observersMap.get(callback) || []).concat(observer));
-            that.subscribeEmpty(Callbacks["eventsFlushed"], observer);
-            that.subscribe(uri, null, null, null, observer, function () {
+            this.observersMap.set(callback, (this.observersMap.get(callback) || []).concat(observer));
+            this.subscribeEmpty(Callbacks["eventsFlushed"], observer);
+            this.subscribe(uri, null, null, null, observer, function () {
                 try {
                     callback(node);
                 } catch (e) {
@@ -437,7 +434,6 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         endCallback(Utils.toError(e));
         return;
     }
-    const that = this;
     const queryEnv = { blanks: {}, outCache: {} };
     // the query's PREFIX and BASE, so that its patterns are registered under the IRIs that change
     this.engine.registerNsInEnvironment(queryParsed.prologue, queryEnv);
@@ -455,25 +451,25 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 
     Utils.eachSeries(
         patterns,
-        function (quad, k) {
+        (quad, k) => {
             if (quad.graph == null) {
-                quad.graph = union ? { token: "var", value: "graph:union" } : that.engine.lexicon.defaultGraphUriTerm;
+                quad.graph = union ? { token: "var", value: "graph:union" } : this.engine.lexicon.defaultGraphUriTerm;
             }
 
-            that.engine.normalizeQuad(quad, queryEnv, true, function (normalized) {
-                if (that.queriesMap[counter] != null) {
-                    (that.queriesTerms[counter] = that.queriesTerms[counter] || []).push({
+            this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
+                if (this.queriesMap[counter] != null) {
+                    (this.queriesTerms[counter] = this.queriesTerms[counter] || []).push({
                         quad: quad,
                         key: normalized,
                     });
                 } else {
                     // stopped while its patterns were still being registered
-                    that.termsToRelease.push({ quad: quad, key: normalized });
+                    this.termsToRelease.push({ quad: quad, key: normalized });
                 }
                 const pattern = new Pattern(normalized);
-                const indexKey = that._indexForPattern(pattern);
-                const indexOrder = that.componentOrders[indexKey];
-                let index = that.queriesIndexMap[indexKey];
+                const indexKey = this._indexForPattern(pattern);
+                const indexOrder = this.componentOrders[indexKey];
+                let index = this.queriesIndexMap[indexKey];
 
                 for (let j = 0; j < indexOrder.length; j++) {
                     const component = indexOrder[j];
@@ -497,9 +493,9 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
                 k();
             });
         },
-        function () {
+        () => {
             // ready only after the initial result, so that changes made from it notify after that result
-            that.engine.execute(query, function (err, results) {
+            this.engine.execute(query, function (err, results) {
                 try {
                     if (!err) {
                         callback(results);
@@ -560,20 +556,19 @@ Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, or
 };
 
 Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
-    const that = this;
     let query, queryCallback;
     const toDispatchMap = {};
 
     Utils.eachSeries(
         this.matchedQueries,
-        function (queryId, k) {
+        (queryId, k) => {
             // avoid duplicate notifications
             if (toDispatchMap[queryId] == null) {
                 toDispatchMap[queryId] = true;
-                query = that.queriesMap[queryId];
-                queryCallback = that.queriesCallbacksMap[queryId];
+                query = this.queriesMap[queryId];
+                queryCallback = this.queriesCallbacksMap[queryId];
 
-                that.engine.execute(query, function (err, results) {
+                this.engine.execute(query, function (err, results) {
                     if (!err) {
                         try {
                             queryCallback(results);
