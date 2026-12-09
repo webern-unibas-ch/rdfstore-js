@@ -535,10 +535,10 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
                 return filterExpr.value;
             }
         } else {
-            throw "Unknown filter expression type";
+            throw new Error("Unknown filter expression type");
         }
     } else {
-        throw "Cannot find bound expressions in a no expression token";
+        throw new Error("Cannot find bound expressions in a no expression token");
     }
 };
 
@@ -821,7 +821,7 @@ QueryFilters.runRelationalFilter = function (filterExpr, op1, op2, bindings, que
     } else if (operator === ">=") {
         return QueryFilters.runGtEqFunction(op1, op2, bindings);
     } else {
-        throw "Error applying relational filter, unknown operator";
+        throw new Error("Error applying relational filter, unknown operator");
     }
 };
 
@@ -909,7 +909,7 @@ QueryFilters.effectiveTypeValue = function (val) {
         }
     } else {
         // @todo
-        throw "value not supported in operations yet";
+        throw new Error("value not supported in operations yet");
     }
 };
 

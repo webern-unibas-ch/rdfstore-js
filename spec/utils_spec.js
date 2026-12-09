@@ -35,6 +35,7 @@ describe("Utils", () => {
 
         it("should reject a synchronous throw as an Error", async () => {
             const promise = Utils.toPromise(() => {
+                // eslint-disable-next-line no-throw-literal -- the non-Error throw is what this spec checks
                 throw "not an Error";
             });
             await expectAsync(promise).toBeRejectedWithError(Error, "not an Error");

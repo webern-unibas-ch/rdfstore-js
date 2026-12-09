@@ -488,7 +488,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
-        throw "Unknown pattern: " + aqt.kind;
+        throw new Error("Unknown pattern: " + aqt.kind);
     }
 
     return acum;
@@ -556,7 +556,7 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
-        throw "Unknown pattern: " + aqt.kind;
+        throw new Error("Unknown pattern: " + aqt.kind);
     }
 
     return aqt;
@@ -666,7 +666,7 @@ AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
-        throw "Unknown pattern: " + aqt.kind;
+        throw new Error("Unknown pattern: " + aqt.kind);
     }
 
     return aqt;

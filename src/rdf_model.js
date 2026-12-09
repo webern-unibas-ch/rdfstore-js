@@ -56,14 +56,14 @@ RDFModel.UrisMap.prototype.values = function () {
 
 RDFModel.UrisMap.prototype.get = function (prefix) {
     if (prefix.includes(" ")) {
-        throw "Prefix must not contain any whitespaces";
+        throw new Error("Prefix must not contain any whitespaces");
     }
     return this[prefix];
 };
 
 RDFModel.UrisMap.prototype.remove = function (prefix) {
     if (prefix.includes(" ")) {
-        throw "Prefix must not contain any whitespaces";
+        throw new Error("Prefix must not contain any whitespaces");
     }
 
     delete this[prefix];
@@ -73,7 +73,7 @@ RDFModel.UrisMap.prototype.remove = function (prefix) {
 
 RDFModel.UrisMap.prototype.set = function (prefix, iri) {
     if (prefix.includes(" ")) {
-        throw "Prefix must not contain any whitespaces";
+        throw new Error("Prefix must not contain any whitespaces");
     }
 
     this[prefix] = iri;

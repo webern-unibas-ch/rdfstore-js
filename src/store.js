@@ -43,7 +43,7 @@ const Store = function (arg1, arg2) {
         params = Object.assign({}, arg1);
         callback = arg2;
     } else {
-        throw "An optional argument map and a callback must be provided";
+        throw new Error("An optional argument map and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -247,7 +247,7 @@ Store.prototype.graph = function () {
         callback = arguments[1] || function () {};
         graphUri = arguments[0];
     } else {
-        throw "An optional graph URI and a callback function must be provided";
+        throw new Error("An optional graph URI and a callback function must be provided");
     }
 
     if (this.rdf.resolve(graphUri) != null) {
@@ -290,7 +290,7 @@ Store.prototype.node = function () {
         graphUri = arguments[1];
         callback = arguments[2] || function () {};
     } else {
-        throw "An optional graph URI, node URI and a callback function must be provided";
+        throw new Error("An optional graph URI, node URI and a callback function must be provided");
     }
 
     if (this.rdf.resolve(graphUri) != null) {
@@ -521,7 +521,7 @@ Store.prototype.insert = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw "The triples to insert, an optional graph and callback must be provided";
+        throw new Error("The triples to insert, an optional graph and callback must be provided");
     }
 
     let query = "";
@@ -588,7 +588,7 @@ Store.prototype.delete = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw "The triples to delete, an optional graph and callback must be provided";
+        throw new Error("The triples to delete, an optional graph and callback must be provided");
     }
 
     let query = "";
@@ -637,7 +637,7 @@ Store.prototype.clear = function () {
         graph = this.rdf.createNamedNode(arguments[0]);
         callback = arguments[1] || function () {};
     } else {
-        throw "The optional graph and a callback must be provided";
+        throw new Error("The optional graph and a callback must be provided");
     }
 
     const query = "CLEAR GRAPH " + this._nodeToQuery(graph);
@@ -735,7 +735,7 @@ Store.prototype.load = function () {
         }
         callback = arguments[3] || function () {};
     } else if (arguments.length === 2) {
-        throw "The mediaType of the parser, the data a callback and an optional graph must be provided";
+        throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
     }
 
     if (mediaType === "remote") {
