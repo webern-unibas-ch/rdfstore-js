@@ -57,20 +57,19 @@ const Pattern = function (components) {
 
     const order = [];
     const indiferent = [];
-    const that = this;
 
     // components must have been already normalized and
     // inserted in the lexicon.
     // OIDs retrieved from the lexicon *are* numbers so
     // they can be told apart from variables (strings)
-    Utils.forEach(["subject", "predicate", "object", "graph"], function (component) {
-        if (typeof that[component] === "string") {
+    Utils.forEach(["subject", "predicate", "object", "graph"], (component) => {
+        if (typeof this[component] === "string") {
             indiferent.push(component);
-            that.keyComponents[component] = null;
+            this.keyComponents[component] = null;
         } else {
             order.push(component);
-            that.keyComponents[component] = that[component];
-            that.indexKey.push(component);
+            this.keyComponents[component] = this[component];
+            this.indexKey.push(component);
         }
     });
 
