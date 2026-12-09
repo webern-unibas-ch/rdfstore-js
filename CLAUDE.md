@@ -71,7 +71,7 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
 
 Spec conventions are in [spec/test-conventions.md](spec/test-conventions.md): read it in full before writing or restructuring specs. The essentials:
 
-- [spec/support/jasmine.json](spec/support/jasmine.json) sets `random: false`, but Jasmine 7 still randomizes (the seed is printed). Use `--random=false` or `--seed=<n>` to reproduce an order-dependent failure.
+- [spec/support/jasmine.json](spec/support/jasmine.json) sets its run options under `env` (Jasmine ignores them at the top level): specs run in file order (`random: false`; `--random=true` shuffles, `--seed=<n>` repeats an order), and a spec that runs no expectation fails (`failSpecWithNoExpectations`), also when its `expect`s sit in a helper such as `checkQueries`.
 - One outer describe per spec file, naming the module under test; no two files share one (Jasmine 7 throws `Duplicate suite name`). Spec names read `should <verb> …`, upstream names in parentheses. A new spec goes into the file of its topic.
 - `async`/`await` over `store.promises` or the helpers in `spec/helpers/`; callback style only where the callback is under test. Expected errors via `rejection()`, checked so an unexpected success fails with a message.
 - W3C syntax suites ([spec/w3c_spec.js](spec/w3c_spec.js)): failing tests are listed in `KNOWN_EXCEPTIONS` and run as pending; a listed test that passes fails.

@@ -6,6 +6,9 @@
   "helpers": [
     "helpers/**/*.js"
   ],
-  "stopSpecOnExpectationFailure": false,
-  "random": false
+  "env": {
+    "failSpecWithNoExpectations": true,
+    "random": false,
+    "stopSpecOnExpectationFailure": false
+  }
 }
