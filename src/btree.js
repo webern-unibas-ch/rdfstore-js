@@ -561,9 +561,6 @@ Tree.prototype._moveKey = function (parent, i, position, callback) {
                     rchild.children[_i] = rchild.children[_i - 1];
                     rchild.keys[_i] = rchild.keys[_i - 1];
                 }
-                rchild.keys[0] = null;
-                rchild.children[0] = null;
-
                 rchild.children[0] = lchild.children[lchild.numberActives];
                 rchild.keys[0] = parent.keys[i];
                 rchild.numberActives++;
