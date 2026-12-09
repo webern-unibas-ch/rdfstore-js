@@ -142,15 +142,15 @@ const resolveIri = function (base, iri) {
     let authority = b.authority;
     let path,
         query = r.query;
-    if (r.authority !== undefined) {
+    if (r.authority != null) {
         authority = r.authority;
         path = removeDotSegments(r.path);
     } else if (r.path === "") {
         path = b.path;
-        query = r.query !== undefined ? r.query : b.query;
+        query = r.query != null ? r.query : b.query;
     } else if (r.path[0] === "/") {
         path = removeDotSegments(r.path);
-    } else if (b.authority !== undefined && b.path === "") {
+    } else if (b.authority != null && b.path === "") {
         path = removeDotSegments("/" + r.path);
     } else {
         path = removeDotSegments(b.path.slice(0, b.path.lastIndexOf("/") + 1) + r.path);
@@ -158,10 +158,10 @@ const resolveIri = function (base, iri) {
     return (
         b.scheme +
         ":" +
-        (authority !== undefined ? "//" + authority : "") +
+        (authority != null ? "//" + authority : "") +
         path +
-        (query !== undefined ? "?" + query : "") +
-        (r.fragment !== undefined ? "#" + r.fragment : "")
+        (query != null ? "?" + query : "") +
+        (r.fragment != null ? "#" + r.fragment : "")
     );
 };
 

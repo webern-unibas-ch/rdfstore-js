@@ -59,6 +59,14 @@ describe("Relative IRIs", function () {
             });
         });
 
+        it("should keep an empty authority, query or fragment, unlike an absent one", function () {
+            expect(Utils.resolveIri(base, "?")).toBe("http://a/b/c/d;p?");
+            expect(Utils.resolveIri(base, "#")).toBe("http://a/b/c/d;p?q#");
+            expect(Utils.resolveIri(base, "g?")).toBe("http://a/b/c/g?");
+            expect(Utils.resolveIri(base, "//")).toBe("http://");
+            expect(Utils.resolveIri("file:///x/y", "z")).toBe("file:///x/z");
+        });
+
         it("should keep IRIs as written", function () {
             // no percent-encoding, no case change (unlike WHATWG URL)
             expect(Utils.resolveIri("http://Example.org/dir/", "ä b")).toBe("http://Example.org/dir/ä b");
