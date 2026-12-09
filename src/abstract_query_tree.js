@@ -115,16 +115,16 @@ AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
             scope[variable.value] = true;
         };
         if (Array.isArray(syntaxTree.group)) {
-            for (let i = 0; i < syntaxTree.group.length; i++) {
-                if (syntaxTree.group[i].token === "aliased_expression") {
-                    introduce("GROUP BY", syntaxTree.group[i].alias);
+            for (const condition of syntaxTree.group) {
+                if (condition.token === "aliased_expression") {
+                    introduce("GROUP BY", condition.alias);
                 }
             }
         }
         if (syntaxTree.projection != null) {
-            for (let j = 0; j < syntaxTree.projection.length; j++) {
-                if (syntaxTree.projection[j].kind === "aliased") {
-                    introduce("SELECT", syntaxTree.projection[j].alias);
+            for (const projected of syntaxTree.projection) {
+                if (projected.kind === "aliased") {
+                    introduce("SELECT", projected.alias);
                 }
             }
         }
@@ -154,8 +154,8 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
         return this._buildGroupGraphPattern(node, env, graph);
     } else if (node.token === "basicgraphpattern") {
         if (graph != null) {
-            for (let i = 0; i < node.triplesContext.length; i++) {
-                node.triplesContext[i].graph = Utils.clone(graph, true);
+            for (const triple of node.triplesContext) {
+                triple.graph = Utils.clone(graph, true);
             }
         }
         let bgp = {
@@ -207,8 +207,7 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
 AbstractQueryTree.translatePathExpressionsInBGP = function (bgp, env) {
     const triples = [];
     const paths = [];
-    for (let i = 0; i < bgp.value.length; i++) {
-        const triple = bgp.value[i];
+    for (const triple of bgp.value) {
         if (triple.predicate != null && triple.predicate.token === "path") {
             const path = AbstractQueryTree.normalizePath(triple.predicate);
             if (isPlainPath(path)) {
@@ -316,8 +315,8 @@ AbstractQueryTree.pathLinks = function (path, acum) {
     if (path.type === "link") {
         acum.push(path.iri);
     } else if (path.type === "seq" || path.type === "alt") {
-        for (let i = 0; i < path.paths.length; i++) {
-            AbstractQueryTree.pathLinks(path.paths[i], acum);
+        for (const subpath of path.paths) {
+            AbstractQueryTree.pathLinks(subpath, acum);
         }
     } else {
         AbstractQueryTree.pathLinks(path.path, acum);
@@ -332,15 +331,14 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
         // inside GRAPH the group starts from the active graph(s), see the EMPTY_PATTERN case of
         // QueryEngine.executeSelectUnit, so every solution binds the graph
         g.graph = Utils.clone(graph, true);
-        for (let i = 0; i < f.length; i++) {
-            AbstractQueryTree.setExistsGraph(f[i].value, graph);
+        for (const filter of f) {
+            AbstractQueryTree.setExistsGraph(filter.value, graph);
         }
     }
     // variables in scope of the patterns so far
     const scope = {};
 
-    for (let i = 0; i < node.patterns.length; i++) {
-        const pattern = node.patterns[i];
+    for (const pattern of node.patterns) {
         if (pattern.token === "bind") {
             // Extend the patterns so far; the variable must not be in scope yet (SPARQL 1.1 18.2.1)
             const variable = pattern.as.value;
@@ -408,8 +406,7 @@ AbstractQueryTree.setExistsGraph = function (expression, graph) {
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "BGP") {
-        for (let i = 0; i < aqt.value.length; i++) {
-            const triple = aqt.value[i];
+        for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach(function (component) {
                 if (triple[component] != null && triple[component].token === "var") {
                     acum[triple[component].value] = true;
@@ -441,8 +438,8 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
         AbstractQueryTree.inScopeVariables(aqt.value, acum);
     } else if (aqt.kind === "EXTEND") {
         AbstractQueryTree.inScopeVariables(aqt.value, acum);
-        for (let j = 0; j < aqt.binds.length; j++) {
-            acum[aqt.binds[j].as.value] = true;
+        for (const bind of aqt.binds) {
+            acum[bind.as.value] = true;
         }
     }
     return acum;
@@ -463,10 +460,10 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
     } else if (aqt.kind === "PATH") {
         // a triple pattern for each IRI of the path, so that observers see changes to them
         const links = AbstractQueryTree.pathLinks(aqt.path, []);
-        for (let i = 0; i < links.length; i++) {
+        for (const link of links) {
             const triple = {
                 subject: { token: "var", value: "path:s" },
-                predicate: links[i],
+                predicate: link,
                 object: { token: "var", value: "path:o" },
             };
             if (aqt.graph != null) {
@@ -475,8 +472,8 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
             acum.push(triple);
         }
     } else if (aqt.kind === "BGP_SCOPE") {
-        for (let j = 0; j < aqt.value.length; j++) {
-            acum = this.collectBasicTriples(aqt.value[j], acum);
+        for (const part of aqt.value) {
+            acum = this.collectBasicTriples(part, acum);
         }
     } else if (aqt.kind === "UNION") {
         acum = this.collectBasicTriples(aqt.value[0], acum);
@@ -509,9 +506,9 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     }
     if (aqt.filter != null) {
         const acum = [];
-        for (let i = 0; i < aqt.filter.length; i++) {
-            aqt.filter[i].value = this._bindFilter(aqt.filter[i].value, bindings);
-            acum.push(aqt.filter[i]);
+        for (const filter of aqt.filter) {
+            filter.value = this._bindFilter(filter.value, bindings);
+            acum.push(filter);
         }
         aqt.filter = acum;
     }
@@ -571,13 +568,13 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
 };
 
 AbstractQueryTree.prototype._bindTripleContext = function (triples, bindings) {
-    for (let i = 0; i < triples.length; i++) {
+    for (const triple of triples) {
         // the graph stays: a bound graph variable is replaced like the other components
-        delete triples[i]["variables"];
-        for (const p in triples[i]) {
-            const comp = triples[i][p];
+        delete triple["variables"];
+        for (const p in triple) {
+            const comp = triple[p];
             if (comp != null && comp.token === "var" && bindings[comp.value] != null) {
-                triples[i][p] = bindings[comp.value];
+                triple[p] = bindings[comp.value];
             }
         }
     }
@@ -597,8 +594,8 @@ AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
             }
         } else if (expressionType == "additiveexpression") {
             filterExpr.summand = this._bindFilter(filterExpr.summand, bindings);
-            for (let i = 0; i < filterExpr.summands.length; i++) {
-                filterExpr.summands[i].expression = this._bindFilter(filterExpr.summands[i].expression, bindings);
+            for (const summand of filterExpr.summands) {
+                summand.expression = this._bindFilter(summand.expression, bindings);
             }
         } else if (expressionType == "builtincall") {
             for (let i = 0; i < filterExpr.args.length; i++) {
@@ -606,8 +603,8 @@ AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
             }
         } else if (expressionType == "multiplicativeexpression") {
             filterExpr.factor = this._bindFilter(filterExpr.factor, bindings);
-            for (let i = 0; i < filterExpr.factors.length; i++) {
-                filterExpr.factors[i].expression = this._bindFilter(filterExpr.factors[i].expression, bindings);
+            for (const factor of filterExpr.factors) {
+                factor.expression = this._bindFilter(factor.expression, bindings);
             }
         } else if (expressionType == "unaryexpression") {
             filterExpr.expression = this._bindFilter(filterExpr.expression, bindings);
@@ -643,9 +640,9 @@ AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
     }
     if (aqt.filter != null) {
         const acum = [];
-        for (let i = 0; i < aqt.filter.length; i++) {
-            aqt.filter[i].value = this._replaceFilter(aqt.filter[i].value, from, to, ns);
-            acum.push(aqt.filter[i]);
+        for (const filter of aqt.filter) {
+            filter.value = this._replaceFilter(filter.value, from, to, ns);
+            acum.push(filter);
         }
         aqt.filter = acum;
     }
@@ -684,13 +681,13 @@ AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
 };
 
 AbstractQueryTree.prototype._replaceTripleContext = function (triples, from, to, ns) {
-    for (let i = 0; i < triples.length; i++) {
-        for (const p in triples[i]) {
-            const comp = triples[i][p];
+    for (const triple of triples) {
+        for (const p in triple) {
+            const comp = triple[p];
             if (comp.token === "var" && from.token === "var" && comp.value === from.value) {
-                triples[i][p] = to;
+                triple[p] = to;
             } else if (comp.token === "blank" && from.token === "blank" && comp.value === from.value) {
-                triples[i][p] = to;
+                triple[p] = to;
             } else {
                 if (
                     (comp.token === "literal" || comp.token === "uri") &&
@@ -698,7 +695,7 @@ AbstractQueryTree.prototype._replaceTripleContext = function (triples, from, to,
                     comp.token === from.token &&
                     Utils.lexicalFormTerm(comp, ns)[comp.token] === Utils.lexicalFormTerm(from, ns)[comp.token]
                 ) {
-                    triples[i][p] = to;
+                    triple[p] = to;
                 }
             }
         }
@@ -719,13 +716,8 @@ AbstractQueryTree.prototype._replaceFilter = function (filterExpr, from, to, ns)
             }
         } else if (expressionType == "additiveexpression") {
             filterExpr.summand = this._replaceFilter(filterExpr.summand, from, to, ns);
-            for (let i = 0; i < filterExpr.summands.length; i++) {
-                filterExpr.summands[i].expression = this._replaceFilter(
-                    filterExpr.summands[i].expression,
-                    from,
-                    to,
-                    ns,
-                );
+            for (const summand of filterExpr.summands) {
+                summand.expression = this._replaceFilter(summand.expression, from, to, ns);
             }
         } else if (expressionType == "builtincall") {
             for (let i = 0; i < filterExpr.args.length; i++) {
@@ -733,8 +725,8 @@ AbstractQueryTree.prototype._replaceFilter = function (filterExpr, from, to, ns)
             }
         } else if (expressionType == "multiplicativeexpression") {
             filterExpr.factor = this._replaceFilter(filterExpr.factor, from, to, ns);
-            for (let i = 0; i < filterExpr.factors.length; i++) {
-                filterExpr.factors[i].expression = this._replaceFilter(filterExpr.factors[i].expression, from, to, ns);
+            for (const factor of filterExpr.factors) {
+                factor.expression = this._replaceFilter(factor.expression, from, to, ns);
             }
         } else if (expressionType == "unaryexpression") {
             filterExpr.expression = this._replaceFilter(filterExpr.expression, from, to, ns);
