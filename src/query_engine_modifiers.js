@@ -144,7 +144,7 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
             } else
                 // uris
                 if (a.value[i].token === "uri" && b.value[i].token === "uri") {
-                    if (QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value == true) {
+                    if (QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true) {
                         i++;
                         continue;
                     } else {
@@ -158,7 +158,7 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
                     // literals without a datatype, and xsd:string (the same as a simple literal in RDF 1.1)
                     if (untypedOrString(a.value[i]) && untypedOrString(b.value[i])) {
                         if (
-                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value == true
+                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true
                         ) {
                             i++;
                             continue;
@@ -172,7 +172,7 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
                     } else
                         // literals
                         if (
-                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value == true
+                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true
                         ) {
                             i++;
                             continue;
@@ -181,7 +181,7 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
                         }
 
         // choose value for comparison based on the direction
-        if (filterResult.value == true) {
+        if (filterResult.value === true) {
             if (direction === "ASC") {
                 return 1;
             } else {

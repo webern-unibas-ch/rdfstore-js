@@ -846,7 +846,7 @@ QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, datase
 
     for (const operand of filterExpr.operands) {
         let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-        if (QueryFilters.isEbvError(ebv) == false) {
+        if (!QueryFilters.isEbvError(ebv)) {
             ebv = QueryFilters.ebv(ebv);
         }
         if (acum == null) {
@@ -879,7 +879,7 @@ QueryFilters.runAndFunction = function (filterExpr, bindings, queryEngine, datas
     for (const operand of filterExpr.operands) {
         let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
 
-        if (QueryFilters.isEbvError(ebv) == false) {
+        if (!QueryFilters.isEbvError(ebv)) {
             ebv = QueryFilters.ebv(ebv);
         }
 

@@ -475,7 +475,7 @@ RDFModel.Graph.prototype.add = function (triple) {
 
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
     this.actions.push(tripleAction);
-    if (run == true) {
+    if (run) {
         for (let i = 0; i < this.triples.length; i++) {
             this.triples[i] = tripleAction(this.triples[i]);
         }

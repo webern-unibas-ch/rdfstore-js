@@ -120,7 +120,7 @@ Tree.prototype.__search = function (tree, key, node, f, checkExists) {
     }
 
     if (idx < node.numberActives && tree.comparator(node.keys[idx].key, key) === 0) {
-        if (checkExists != null && checkExists == true) {
+        if (checkExists) {
             f(true);
         } else {
             f(node.keys[idx].data);
