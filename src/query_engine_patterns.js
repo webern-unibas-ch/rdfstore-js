@@ -163,7 +163,7 @@ const withoutInternalVariables = function (results) {
     return results.map((result) => {
         const solution = {};
         for (const name in result) {
-            if (name.indexOf("blank:") !== 0 && name.indexOf("fresh:") !== 0) {
+            if (!name.startsWith("blank:") && !name.startsWith("fresh:")) {
                 solution[name] = result[name];
             }
         }

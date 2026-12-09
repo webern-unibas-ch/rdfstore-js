@@ -97,13 +97,13 @@ const parseReference = function (iri) {
 const removeDotSegments = function (input) {
     let output = "";
     while (input.length > 0) {
-        if (input.indexOf("../") === 0) {
+        if (input.startsWith("../")) {
             input = input.slice(3);
-        } else if (input.indexOf("./") === 0 || input.indexOf("/./") === 0) {
+        } else if (input.startsWith("./") || input.startsWith("/./")) {
             input = input.slice(2);
         } else if (input === "/.") {
             input = "/";
-        } else if (input.indexOf("/../") === 0 || input === "/..") {
+        } else if (input.startsWith("/../") || input === "/..") {
             input = "/" + input.slice(4);
             output = output.slice(0, Math.max(output.lastIndexOf("/"), 0));
         } else if (input === "." || input === "..") {
@@ -145,7 +145,7 @@ const resolveIri = function (base, iri) {
     } else if (r.path === "") {
         path = b.path;
         query = r.query ?? b.query;
-    } else if (r.path[0] === "/") {
+    } else if (r.path.startsWith("/")) {
         path = removeDotSegments(r.path);
     } else if (b.authority != null && b.path === "") {
         path = removeDotSegments("/" + r.path);

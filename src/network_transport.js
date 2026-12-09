@@ -46,7 +46,7 @@ if (!Utils.isWorker()) {
                 const headers = response.headers;
                 let data = "";
 
-                if (("" + response.statusCode)[0] == "2") {
+                if (String(response.statusCode).startsWith("2")) {
                     // decodes characters split across chunks
                     response.setEncoding("utf8");
                     response.on("data", (chunk) => {
@@ -61,7 +61,7 @@ if (!Utils.isWorker()) {
                             done(new Error("Connection closed before the response was complete: " + uri));
                         }
                     });
-                } else if (("" + response.statusCode)[0] == "3") {
+                } else if (String(response.statusCode).startsWith("3")) {
                     // discard the body so the socket is freed
                     response.resume();
                     if (redirection == 0) {

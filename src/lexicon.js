@@ -238,7 +238,7 @@ Lexicon.prototype.parseLiteral = function (literalString) {
         parts != -1 &&
         literalString[parts - 1] === '"' &&
         literalString[parts + 2] === "<" &&
-        literalString[literalString.length - 1] === ">"
+        literalString.endsWith(">")
     ) {
         const value = literalString.substring(1, parts - 1);
         const type = literalString.substring(parts + 3, literalString.length - 1);

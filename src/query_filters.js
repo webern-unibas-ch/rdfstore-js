@@ -863,7 +863,7 @@ QueryFilters.lexicalForm = function (value, type) {
 // A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
 const smallDecimal = function (lexical) {
     const [mantissa, exponent] = lexical.split("e");
-    const sign = mantissa[0] === "-" ? "-" : "";
+    const sign = mantissa.startsWith("-") ? "-" : "";
     const digits = mantissa.replace("-", "").replace(".", "");
     return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
 };
@@ -1344,7 +1344,7 @@ QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine
                     // RFC 4647 basic filtering: the range equals the tag or is a prefix ending before a '-'
                     const tag = lang.value.toLowerCase();
                     const range = langRange.value.toLowerCase();
-                    return QueryFilters.ebvBoolean(tag === range || tag.indexOf(range + "-") === 0);
+                    return QueryFilters.ebvBoolean(tag === range || tag.startsWith(range + "-"));
                 }
             } else {
                 return QueryFilters.ebvError();

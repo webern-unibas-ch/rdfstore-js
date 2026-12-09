@@ -119,7 +119,7 @@ RDFModel.UrisMap.prototype.resolve = function (curie) {
 RDFModel.UrisMap.prototype.shrink = function (iri) {
     for (const ns in this) {
         const prefix = this[ns];
-        if (iri.indexOf(prefix) === 0) {
+        if (iri.startsWith(prefix)) {
             if (prefix !== "" && ns != "defaultNs") {
                 const suffix = iri.split(prefix)[1];
                 return ns + ":" + suffix;
@@ -638,7 +638,7 @@ RDFModel.buildBlankNode = function (value, bindings, engine, env) {
     if (value.valuetmp != null) {
         value.value = value.valuetmp;
     }
-    if (value.value.indexOf("_:") === 0) {
+    if (value.value.startsWith("_:")) {
         value.value = value.value.split("_:")[1];
     }
     return new RDFModel.BlankNode(value.value);

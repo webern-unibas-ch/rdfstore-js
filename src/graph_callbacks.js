@@ -288,7 +288,7 @@ Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g)
 
     if (s == null) {
         pattern["subject"] = Callbacks.ANYTHING;
-    } else if (s.indexOf("_:") == 0) {
+    } else if (s.startsWith("_:")) {
         pattern["subject"] = { token: "blank", value: s };
     } else {
         pattern["subject"] = { token: "uri", value: s };
