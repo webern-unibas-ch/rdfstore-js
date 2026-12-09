@@ -405,7 +405,7 @@ PersistentLexicon.prototype._unregisterTerm = function (kind, oid, callback) {
                 };
             };
             request = transaction.objectStore("components").delete(oid);
-            request.onsuccess = removeKnownGraphs();
+            request.onsuccess = removeKnownGraphs;
         } else {
             callback();
         }
