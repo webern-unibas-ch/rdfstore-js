@@ -35,7 +35,7 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
         } else if (env.blanks[label] != null) {
             callback(env.blanks[label]);
         } else {
-            this.lexicon.registerBlank(function (oid) {
+            this.lexicon.registerBlank((oid) => {
                 env.blanks[label] = oid;
                 callback(oid);
             });
@@ -55,7 +55,7 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
                 dataset.oid = this.lexicon.defaultGraphOid;
                 k();
             } else {
-                this.normalizeTerm(dataset, outerEnv, false, function (oid) {
+                this.normalizeTerm(dataset, outerEnv, false, (oid) => {
                     if (oid != null) {
                         dataset.oid = oid;
                     }
@@ -63,7 +63,7 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
                 });
             }
         },
-        function () {
+        () => {
             callback(true);
         },
     );
@@ -79,15 +79,11 @@ QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
         if (oid == null || oid === -1) {
             callback(false);
         } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
-            callback(
-                dataset.named.some(function (named) {
-                    return named.oid === oid;
-                }),
-            );
+            callback(dataset.named.some((named) => named.oid === oid));
         } else if (dataset.registeredGraphs != null) {
             callback(dataset.registeredGraphs.indexOf(oid) !== -1);
         } else {
-            this.lexicon.registeredGraphs(false, function (graphs) {
+            this.lexicon.registeredGraphs(false, (graphs) => {
                 dataset.registeredGraphs = graphs;
                 callback(graphs.indexOf(oid) !== -1);
             });
@@ -109,7 +105,7 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
                 k();
             } else {
                 // the graph is registered as a known graph only once a quad is added to it (_executeQuadInsert)
-                this.normalizeTerm(quad.graph, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.graph, queryEnv, shouldIndex, (oid) => {
                     if (oid != null) {
                         graph = oid;
                         k();
@@ -122,7 +118,7 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
         },
         (k) => {
             if (error === false) {
-                this.normalizeTerm(quad.subject, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.subject, queryEnv, shouldIndex, (oid) => {
                     if (oid != null) {
                         subject = oid;
                         k();
@@ -137,7 +133,7 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
         },
         (k) => {
             if (error === false) {
-                this.normalizeTerm(quad.predicate, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.predicate, queryEnv, shouldIndex, (oid) => {
                     if (oid != null) {
                         predicate = oid;
                         k();
@@ -152,7 +148,7 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
         },
         (k) => {
             if (error === false) {
-                this.normalizeTerm(quad.object, queryEnv, shouldIndex, function (oid) {
+                this.normalizeTerm(quad.object, queryEnv, shouldIndex, (oid) => {
                     if (oid != null) {
                         object = oid;
                         k();
@@ -165,7 +161,7 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
                 k();
             }
         },
-    )(function () {
+    )(() => {
         if (error === true) {
             callback(null);
         } else {
@@ -185,12 +181,12 @@ QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback
     Utils.eachSeries(
         bindingsList,
         (bindings, k) => {
-            this.denormalizeBindings(bindings, env, function (denorm) {
+            this.denormalizeBindings(bindings, env, (denorm) => {
                 denormList.push(denorm);
                 k();
             });
         },
-        function () {
+        () => {
             callback(denormList);
         },
     );
@@ -239,7 +235,7 @@ QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callbac
                             denorm[variable] = inOut;
                             kk();
                         } else {
-                            this.lexicon.retrieve(oid, function (val) {
+                            this.lexicon.retrieve(oid, (val) => {
                                 out[oid] = val;
                                 denorm[variable] = val;
                                 kk();
@@ -247,13 +243,13 @@ QueryEngineTerms.copyDenormalizedBindings = function (bindingsList, out, callbac
                         }
                     }
                 },
-                function () {
+                () => {
                     denormList.push(denorm);
                     k();
                 },
             );
         },
-        function () {
+        () => {
             callback(denormList);
         },
     );
@@ -279,14 +275,14 @@ QueryEngineTerms.denormalizeBindings = function (bindings, env, callback) {
                     bindings[variable] = envOut[oid];
                     k();
                 } else {
-                    this.lexicon.retrieve(oid, function (val) {
+                    this.lexicon.retrieve(oid, (val) => {
                         bindings[variable] = val;
                         k();
                     });
                 }
             }
         },
-        function () {
+        () => {
             callback(bindings);
         },
     );

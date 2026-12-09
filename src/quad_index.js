@@ -87,7 +87,7 @@ const Pattern = function (components) {
 const QuadIndex = function (params, callback) {
     this.componentOrder = params.componentOrder;
 
-    BaseTree.call(this, params.order, function (tree) {
+    BaseTree.call(this, params.order, (tree) => {
         // For exact matches. Used by search.
         tree.comparator = function (a, b) {
             for (const component of tree.componentOrder) {
@@ -135,7 +135,7 @@ QuadIndex.prototype = Object.create(BaseTree.prototype, {
  * @param callback
  */
 QuadIndex.prototype.insert = function (quad, callback) {
-    BaseTree.prototype.insert.call(this, quad, null, function (result) {
+    BaseTree.prototype.insert.call(this, quad, null, (result) => {
         callback(result);
     });
 };
@@ -149,7 +149,7 @@ QuadIndex.prototype.search = function (quad, callback) {
     BaseTree.prototype.search.call(
         this,
         quad,
-        function (result) {
+        (result) => {
             callback(result);
         },
         true,
@@ -172,10 +172,8 @@ QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
     const pendingNodes = [node];
 
     Utils.whilst(
-        function () {
-            return pendingNodes.length > 0;
-        },
-        function (k) {
+        () => pendingNodes.length > 0,
+        (k) => {
             // next node to process
             const node = pendingNodes.shift();
             let idxMin = 0;
@@ -202,35 +200,32 @@ QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
                 k();
             } else {
                 // the node is not a leaf, push potentially matching nodes requiring processing.
-                tree._diskRead(node.children[idxMin], function (childNode) {
+                tree._diskRead(node.children[idxMin], (childNode) => {
                     // pushing the found node
                     pendingNodes.push(childNode);
                     let idxMax = idxMin;
 
                     Utils.whilst(
-                        function () {
+                        () =>
                             // keep pushing nodes while the key for that nod ematches the pattern
-                            return (
-                                idxMax < node.numberActives &&
-                                tree.rangeComparator(node.keys[idxMax].key, patternKey) === 0
-                            );
-                        },
-                        function (kk) {
+                            idxMax < node.numberActives &&
+                            tree.rangeComparator(node.keys[idxMax].key, patternKey) === 0,
+                        (kk) => {
                             acum.push(node.keys[idxMax].key);
                             idxMax++;
-                            tree._diskRead(node.children[idxMax], function (childNode) {
+                            tree._diskRead(node.children[idxMax], (childNode) => {
                                 pendingNodes.push(childNode);
                                 kk();
                             });
                         },
-                        function () {
+                        () => {
                             k();
                         },
                     );
                 });
             }
         },
-        function () {
+        () => {
             callback(acum);
         },
     );

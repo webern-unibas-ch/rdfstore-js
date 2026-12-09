@@ -62,13 +62,13 @@ JSONLDParser.parser = {
         }
         // call back outside the promise chain, so an exception in the callback is not turned into a rejection
         toTriples(data, graph).then(
-            function (triples) {
-                queueMicrotask(function () {
+            (triples) => {
+                queueMicrotask(() => {
                     callback(null, triples);
                 });
             },
-            function (error) {
-                queueMicrotask(function () {
+            (error) => {
+                queueMicrotask(() => {
                     callback(error);
                 });
             },

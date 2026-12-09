@@ -336,19 +336,19 @@ PersistentLexicon.prototype.unregister = function (quad, key, callback) {
         }
     };
     Utils.seq(
-        function (k) {
+        (k) => {
             unregisterTerm(quad.subject, key.subject, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.predicate, key.predicate, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.object, key.object, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.graph, key.graph, k);
         },
-    )(function () {
+    )(() => {
         callback(true);
     });
 };

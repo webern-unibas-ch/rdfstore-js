@@ -39,7 +39,7 @@ const distinctPairs = function (pairs) {
 // applies fn to the pairs of every graph
 const mapRelation = function (relation, fn) {
     const result = new Map();
-    relation.forEach(function (pairs, graph) {
+    relation.forEach((pairs, graph) => {
         result.set(graph, fn(pairs, graph));
     });
     return result;
@@ -59,7 +59,7 @@ const resolveEndpoint = function (ctx, term, callback) {
             callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
         }
     } else {
-        ctx.engine.normalizeTerm(term, ctx.env, false, function (oid) {
+        ctx.engine.normalizeTerm(term, ctx.env, false, (oid) => {
             if (oid != null && oid !== -1) {
                 callback({ node: oid });
             } else if (term.token === "uri") {
@@ -85,7 +85,7 @@ const graphKeys = function (ctx, callback) {
         }
         callback(keys);
     } else {
-        ctx.engine.isDatasetGraph(ctx.graph, ctx.dataset, ctx.env, function (inDataset) {
+        ctx.engine.isDatasetGraph(ctx.graph, ctx.dataset, ctx.env, (inDataset) => {
             callback(inDataset ? ["graph"] : []);
         });
     }
@@ -106,12 +106,12 @@ const matchTriple = function (ctx, predicate, callback) {
         ctx.dataset,
         { kind: "BGP", value: [triple], scoped: true },
         ctx.env,
-        function (err, results) {
+        (err, results) => {
             if (err != null) {
                 return callback(err);
             }
             const relation = new Map();
-            ctx.keys.forEach(function (key) {
+            ctx.keys.forEach((key) => {
                 relation.set(key, []);
             });
             const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
@@ -133,11 +133,11 @@ const graphNodes = function (ctx, callback) {
     if (ctx.nodes != null) {
         return callback(null, ctx.nodes);
     }
-    matchTriple(ctx, { token: "var", value: "path:p" }, function (err, relation) {
+    matchTriple(ctx, { token: "var", value: "path:p" }, (err, relation) => {
         if (err != null) {
             return callback(err);
         }
-        ctx.nodes = mapRelation(relation, function (pairs) {
+        ctx.nodes = mapRelation(relation, (pairs) => {
             const nodes = new Set();
             for (const [start, end] of pairs) {
                 nodes.add(start);
@@ -155,33 +155,15 @@ const graphNodes = function (ctx, callback) {
 const zeroLength = function (ctx, ends, callback) {
     const nodes = ends.starts || ends.ends;
     if (nodes !== undefined) {
-        callback(
-            null,
-            new Map(
-                ctx.keys.map(function (key) {
-                    return [
-                        key,
-                        nodes.map(function (n) {
-                            return [n, n];
-                        }),
-                    ];
-                }),
-            ),
-        );
+        callback(null, new Map(ctx.keys.map((key) => [key, nodes.map((n) => [n, n])])));
     } else {
-        graphNodes(ctx, function (err, nodes) {
+        graphNodes(ctx, (err, nodes) => {
             if (err != null) {
                 return callback(err);
             }
             callback(
                 null,
-                mapRelation(nodes, function (list) {
-                    return distinctPairs(
-                        list.concat(ctx.boundNodes).map(function (n) {
-                            return [n, n];
-                        }),
-                    );
-                }),
+                mapRelation(nodes, (list) => distinctPairs(list.concat(ctx.boundNodes).map((n) => [n, n]))),
             );
         });
     }
@@ -223,7 +205,7 @@ const closure = function (pairs, ends) {
     const starts = ends.starts || ends.ends || Array.from(adjacency.keys());
     const acum = [];
     for (const start of starts) {
-        reachable(adjacency, start).forEach(function (node) {
+        reachable(adjacency, start).forEach((node) => {
             acum.push(backwards ? [node, start] : [start, node]);
         });
     }
@@ -260,36 +242,28 @@ const evaluate = function (ctx, path, ends, callback) {
     if (path.type === "link") {
         matchTriple(ctx, path.iri, callback);
     } else if (path.type === "inverse") {
-        evaluate(ctx, path.path, { starts: ends.ends, ends: ends.starts }, function (err, relation) {
+        evaluate(ctx, path.path, { starts: ends.ends, ends: ends.starts }, (err, relation) => {
             callback(
                 err,
-                err != null
-                    ? null
-                    : mapRelation(relation, function (pairs) {
-                          return pairs.map(function (pair) {
-                              return [pair[1], pair[0]];
-                          });
-                      }),
+                err != null ? null : mapRelation(relation, (pairs) => pairs.map((pair) => [pair[1], pair[0]])),
             );
         });
     } else if (path.type === "alt") {
         let union = null;
         Utils.eachSeries(
             path.paths,
-            function (part, k) {
-                evaluate(ctx, part, ends, function (err, relation) {
+            (part, k) => {
+                evaluate(ctx, part, ends, (err, relation) => {
                     if (err == null) {
                         union =
                             union == null
                                 ? relation
-                                : mapRelation(union, function (pairs, graph) {
-                                      return pairs.concat(relation.get(graph));
-                                  });
+                                : mapRelation(union, (pairs, graph) => pairs.concat(relation.get(graph)));
                     }
                     k(err);
                 });
             },
-            function (err) {
+            (err) => {
                 callback(err, err != null ? null : union);
             },
         );
@@ -302,23 +276,21 @@ const evaluate = function (ctx, path, ends, callback) {
         let reached = backwards ? ends.ends : ends.starts;
         Utils.eachSeries(
             parts,
-            function (part, k) {
-                evaluate(ctx, part, backwards ? { ends: reached } : { starts: reached }, function (err, relation) {
+            (part, k) => {
+                evaluate(ctx, part, backwards ? { ends: reached } : { starts: reached }, (err, relation) => {
                     if (err != null) {
                         return k(err);
                     }
                     result =
                         result == null
                             ? relation
-                            : mapRelation(result, function (pairs, graph) {
-                                  return backwards
-                                      ? compose(relation.get(graph), pairs)
-                                      : compose(pairs, relation.get(graph));
-                              });
+                            : mapRelation(result, (pairs, graph) =>
+                                  backwards ? compose(relation.get(graph), pairs) : compose(pairs, relation.get(graph)),
+                              );
                     if (reached !== undefined) {
                         const nodes = new Map();
-                        result.forEach(function (pairs) {
-                            pairs.forEach(function (pair) {
+                        result.forEach((pairs) => {
+                            pairs.forEach((pair) => {
                                 const node = backwards ? pair[0] : pair[1];
                                 nodes.set(nodeKey(node), node);
                             });
@@ -328,31 +300,27 @@ const evaluate = function (ctx, path, ends, callback) {
                     k();
                 });
             },
-            function (err) {
+            (err) => {
                 callback(err, err != null ? null : result);
             },
         );
     } else if (path.type === "oneOrMore" || path.type === "zeroOrMore" || path.type === "zeroOrOne") {
         // a closure needs the whole relation of its inner path
-        evaluate(ctx, path.path, path.type === "zeroOrOne" ? ends : {}, function (err, relation) {
+        evaluate(ctx, path.path, path.type === "zeroOrOne" ? ends : {}, (err, relation) => {
             if (err != null) {
                 return callback(err);
             }
-            const steps = mapRelation(relation, function (pairs) {
-                return path.type === "zeroOrOne" ? pairs : closure(pairs, ends);
-            });
+            const steps = mapRelation(relation, (pairs) => (path.type === "zeroOrOne" ? pairs : closure(pairs, ends)));
             if (path.type === "oneOrMore") {
                 return callback(null, steps);
             }
-            zeroLength(ctx, ends, function (err, identity) {
+            zeroLength(ctx, ends, (err, identity) => {
                 if (err != null) {
                     return callback(err);
                 }
                 callback(
                     null,
-                    mapRelation(steps, function (pairs, graph) {
-                        return distinctPairs(identity.get(graph).concat(pairs));
-                    }),
+                    mapRelation(steps, (pairs, graph) => distinctPairs(identity.get(graph).concat(pairs))),
                 );
             });
         });
@@ -371,9 +339,9 @@ const sameNode = function (a, b) {
  */
 PropertyPaths.execute = function (engine, dataset, pattern, env, candidates, callback) {
     const ctx = { engine: engine, dataset: dataset, env: env, graph: pattern.graph };
-    resolveEndpoint(ctx, pattern.subject, function (subject) {
-        resolveEndpoint(ctx, pattern.object, function (object) {
-            graphKeys(ctx, function (keys) {
+    resolveEndpoint(ctx, pattern.subject, (subject) => {
+        resolveEndpoint(ctx, pattern.object, (object) => {
+            graphKeys(ctx, (keys) => {
                 ctx.keys = keys;
                 if (keys.length === 0) {
                     return callback(null, []);
@@ -382,17 +350,15 @@ PropertyPaths.execute = function (engine, dataset, pattern, env, candidates, cal
                     starts: subject.node !== undefined ? [subject.node] : candidates.starts,
                     ends: object.node !== undefined ? [object.node] : candidates.ends,
                 };
-                ctx.boundNodes = [subject.node, object.node].filter(function (node) {
-                    return node !== undefined;
-                });
-                evaluate(ctx, pattern.path, ends, function (err, relation) {
+                ctx.boundNodes = [subject.node, object.node].filter((node) => node !== undefined);
+                evaluate(ctx, pattern.path, ends, (err, relation) => {
                     if (err != null) {
                         return callback(err);
                     }
                     const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
                     const sameVariable = subject.variable != null && subject.variable === object.variable;
                     const solutions = [];
-                    relation.forEach(function (pairs, graph) {
+                    relation.forEach((pairs, graph) => {
                         for (const pair of pairs) {
                             if (
                                 (subject.variable == null && !sameNode(pair[0], subject.node)) ||

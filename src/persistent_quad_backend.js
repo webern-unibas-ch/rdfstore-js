@@ -57,7 +57,7 @@ const PersistentQuadBackend = function (configuration, callback) {
     request.onupgradeneeded = (event) => {
         const db = event.target.result;
         const objectStore = db.createObjectStore(this.dbName, { keyPath: "SPOG" });
-        Utils.each(this.indices, function (index) {
+        Utils.each(this.indices, (index) => {
             if (index !== "SPOG") {
                 objectStore.createIndex(index, index, { unique: false });
             }
@@ -135,7 +135,7 @@ PersistentQuadBackend.prototype.delete = function (quad, callback) {
 
 PersistentQuadBackend.prototype._genMinIndexKey = function (quad, index) {
     const indexComponents = this.componentOrders[index];
-    return Utils.map(indexComponents, function (component) {
+    return Utils.map(indexComponents, (component) => {
         if (typeof quad[component] === "string" || quad[component] == null) {
             return "0";
         } else {
@@ -156,9 +156,7 @@ PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
             acum[i] = componentValue;
         }
     }
-    return Utils.map(acum, function (componentValue) {
-        return "" + componentValue;
-    }).join(".");
+    return Utils.map(acum, (componentValue) => "" + componentValue).join(".");
 };
 
 PersistentQuadBackend.prototype._indexForPattern = function (pattern) {

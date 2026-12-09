@@ -210,9 +210,9 @@ QueryPlanDPSize.executeBushyTree = function (queryPlan, dataset, queryEngine, en
     } else if (queryPlan.right == null) {
         QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
     } else {
-        QueryPlanDPSize.executeBushyTree(queryPlan.left, dataset, queryEngine, env, function (resultsLeft) {
+        QueryPlanDPSize.executeBushyTree(queryPlan.left, dataset, queryEngine, env, (resultsLeft) => {
             if (resultsLeft != null) {
-                QueryPlanDPSize.executeBushyTree(queryPlan.right, dataset, queryEngine, env, function (resultsRight) {
+                QueryPlanDPSize.executeBushyTree(queryPlan.right, dataset, queryEngine, env, (resultsRight) => {
                     if (resultsRight != null) {
                         callback(QueryPlanDPSize.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
                     } else {
@@ -232,12 +232,12 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
 
     Utils.eachSeries(
         groups,
-        function (bgps, k) {
+        (bgps, k) => {
             // @todo
             // this lambda function should be moved to its named function
 
             // Build bushy tree for this group
-            queryEngine.computeCosts(bgps, env, function (bgps) {
+            queryEngine.computeCosts(bgps, env, (bgps) => {
                 const bestPlans = {};
                 const plans = {};
                 const sizes = {};
@@ -337,14 +337,14 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
                 k();
             });
         },
-        function () {
+        () => {
             // now execute the Bushy trees and perform
             // cross products between groups
             let acum = null;
             Utils.eachSeries(
                 groupResults,
-                function (tree, k) {
-                    QueryPlanDPSize.executeBushyTree(tree, dataset, queryEngine, env, function (result) {
+                (tree, k) => {
+                    QueryPlanDPSize.executeBushyTree(tree, dataset, queryEngine, env, (result) => {
                         if (result) {
                             if (acum == null) {
                                 acum = result;
@@ -358,7 +358,7 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
                         }
                     });
                 },
-                function (err) {
+                (err) => {
                     if (err) {
                         callback(err);
                     } else {
@@ -384,11 +384,11 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
         const acum = [];
         Utils.eachSeries(
             dataset.implicit,
-            function (implicitGraph, k) {
+            (implicitGraph, k) => {
                 if (duplicates[implicitGraph.oid] == null) {
                     duplicates[implicitGraph.oid] = true;
                     bgp.graph = implicitGraph; //.oid
-                    queryEngine.rangeQuery(bgp, queryEnv, function (results) {
+                    queryEngine.rangeQuery(bgp, queryEnv, (results) => {
                         results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
                         acum.push(results);
                         k();
@@ -397,7 +397,7 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
                     k();
                 }
             },
-            function () {
+            () => {
                 // the default graph is the RDF merge of these graphs: a triple in several of them counts once
                 callback(
                     acum.length > 1
@@ -413,12 +413,12 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
 
         Utils.eachSeries(
             dataset.named,
-            function (graph, k) {
+            (graph, k) => {
                 if (duplicates[graph.oid] == null) {
                     duplicates[graph.oid] = true;
                     bgp.graph = graph; //.oid
                     if (acum != null) {
-                        queryEngine.rangeQuery(bgp, queryEnv, function (results) {
+                        queryEngine.rangeQuery(bgp, queryEnv, (results) => {
                             if (results != null) {
                                 results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
                                 // add the graph bound variable to the result
@@ -438,7 +438,7 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
                     k();
                 }
             },
-            function () {
+            () => {
                 if (acum == null) {
                     callback(null);
                 } else {
@@ -450,7 +450,7 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
     } else {
         // a graph IRI: match it, if the query names named graphs only one of them
         const match = function () {
-            queryEngine.rangeQuery(bgp, queryEnv, function (results) {
+            queryEngine.rangeQuery(bgp, queryEnv, (results) => {
                 if (results != null) {
                     results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
                     callback(results);
@@ -462,7 +462,7 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
         if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
             match();
         } else {
-            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, function (inDataset) {
+            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, (inDataset) => {
                 if (inDataset) {
                     match();
                 } else {
@@ -739,9 +739,7 @@ QueryPlanDPSize.distinctUnionBindings = function (bindingLists) {
         for (const bindings of bindingList) {
             const key = Object.keys(bindings)
                 .sort()
-                .map(function (name) {
-                    return name + "=" + bindings[name];
-                })
+                .map((name) => name + "=" + bindings[name])
                 .join(" ");
             if (!seen.has(key)) {
                 seen.add(key);

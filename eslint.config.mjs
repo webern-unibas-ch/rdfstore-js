@@ -33,6 +33,13 @@ const rules = {
     ],
 };
 
+// Callbacks are arrow functions, with an expression body where they only return a value.
+// prefer-arrow-callback skips callbacks that read their own this or arguments.
+const arrowRules = {
+    "prefer-arrow-callback": "error",
+    "arrow-body-style": ["error", "as-needed"],
+};
+
 export default [
     {
         ignores: ["src/parser.js", "src/perftest/"],
@@ -47,7 +54,7 @@ export default [
                 ...globals.browser,
             },
         },
-        rules,
+        rules: { ...rules, ...arrowRules },
     },
     {
         files: ["spec/**/*.js"],
@@ -68,7 +75,7 @@ export default [
             sourceType: "commonjs",
             globals: globals.node,
         },
-        rules,
+        rules: { ...rules, ...arrowRules },
     },
     {
         files: ["e2e/**/*.mjs"],
@@ -77,6 +84,6 @@ export default [
             sourceType: "module",
             globals: globals.node,
         },
-        rules,
+        rules: { ...rules, ...arrowRules },
     },
 ];

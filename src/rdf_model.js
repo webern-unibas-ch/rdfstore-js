@@ -606,7 +606,7 @@ RDFModel.Graph.prototype.removeMatches = function (subject, predicate, object) {
 RDFModel.Graph.prototype.toNT = function () {
     let n3 = "";
 
-    this.forEach(function (triple) {
+    this.forEach((triple) => {
         n3 = n3 + triple.toString();
     });
 

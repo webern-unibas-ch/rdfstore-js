@@ -63,7 +63,7 @@ const Lexicon = function (callback) {
  */
 Lexicon.prototype.registerGraph = function (oid, uriToken, callback) {
     if (oid != this.defaultGraphOid) {
-        this.knownGraphs.insert(oid, uriToken, function () {
+        this.knownGraphs.insert(oid, uriToken, () => {
             callback();
         });
     } else {
@@ -79,14 +79,14 @@ Lexicon.prototype.registerGraph = function (oid, uriToken, callback) {
 Lexicon.prototype.registeredGraphs = function (returnUris, callback) {
     const graphs = [];
     this.knownGraphs.walk(
-        function (node) {
+        (node) => {
             if (returnUris === true) {
                 graphs.push(node.data);
             } else {
                 graphs.push(node.key);
             }
         },
-        function () {
+        () => {
             callback(graphs);
         },
     );
@@ -111,16 +111,16 @@ Lexicon.prototype.registerUri = function (uri, callback) {
 
                 Utils.seq(
                     (k) => {
-                        this.uris.insert(uri, [oid, 0], function () {
+                        this.uris.insert(uri, [oid, 0], () => {
                             k();
                         });
                     },
                     (k) => {
-                        this.oidUris.insert(oidStr, uri, function () {
+                        this.oidUris.insert(oidStr, uri, () => {
                             k();
                         });
                     },
-                )(function () {
+                )(() => {
                     callback(oid);
                 });
             } else {
@@ -142,7 +142,7 @@ Lexicon.prototype.resolveUri = function (uri, callback) {
     if (uri === this.defaultGraphUri) {
         callback(this.defaultGraphOid);
     } else {
-        this.uris.search(uri, function (oidData) {
+        this.uris.search(uri, (oidData) => {
             if (oidData != null) {
                 callback(oidData[0]);
             } else {
@@ -161,7 +161,7 @@ Lexicon.prototype.registerBlank = function (callback) {
     const oid = this.oidCounter;
     this.oidCounter++;
     const oidStr = "" + oid;
-    this.oidBlanks.insert(oidStr, oidStr, function () {
+    this.oidBlanks.insert(oidStr, oidStr, () => {
         callback(oid);
     });
 };
@@ -181,16 +181,16 @@ Lexicon.prototype.registerLiteral = function (literal, callback) {
 
             Utils.seq(
                 (k) => {
-                    this.literals.insert(literal, [oid, 0], function () {
+                    this.literals.insert(literal, [oid, 0], () => {
                         k();
                     });
                 },
                 (k) => {
-                    this.oidLiterals.insert(oidStr, literal, function () {
+                    this.oidLiterals.insert(oidStr, literal, () => {
                         k();
                     });
                 },
-            )(function () {
+            )(() => {
                 callback(oid);
             });
         } else {
@@ -207,7 +207,7 @@ Lexicon.prototype.registerLiteral = function (literal, callback) {
  * @param callback
  */
 Lexicon.prototype.resolveLiteral = function (literal, callback) {
-    this.literals.search(literal, function (oidData) {
+    this.literals.search(literal, (oidData) => {
         if (oidData != null) {
             callback(oidData[0]);
         } else {
@@ -302,7 +302,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
             },
             (found, k) => {
                 if (found == null) {
-                    this.oidBlanks.search("" + oid, function (maybeBlank) {
+                    this.oidBlanks.search("" + oid, (maybeBlank) => {
                         if (maybeBlank != null) {
                             k(null, { token: "blank", value: "_:" + oid });
                         } else {
@@ -313,7 +313,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
                     k(null, found);
                 }
             },
-        )(null, function (_, found) {
+        )(null, (_, found) => {
             callback(found);
         });
     }
@@ -366,7 +366,7 @@ Lexicon.prototype.clear = function (callback) {
                 k();
             });
         },
-    )(function () {
+    )(() => {
         if (callback != null) callback();
     });
 };
@@ -388,19 +388,19 @@ Lexicon.prototype.unregister = function (quad, key, callback) {
         }
     };
     Utils.seq(
-        function (k) {
+        (k) => {
             unregisterTerm(quad.subject, key.subject, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.predicate, key.predicate, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.object, key.object, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.graph, key.graph, k);
         },
-    )(function () {
+    )(() => {
         callback(true);
     });
 };
@@ -430,16 +430,16 @@ Lexicon.prototype.unregisterBlank = function (oid, callback) {
  * @private
  */
 Lexicon.prototype._releaseTerm = function (values, oids, oidStr, oid, removeMore, callback) {
-    oids.search(oidStr, function (value) {
+    oids.search(oidStr, (value) => {
         if (value == null) return callback();
-        values.search(value, function (oidData) {
+        values.search(value, (oidData) => {
             if (oidData == null || "" + oidData[0] !== "" + oid) return callback();
             if (oidData[1] > 0) {
                 oidData[1]--;
                 return callback();
             }
-            values.delete(value, function () {
-                oids.delete(oidStr, function () {
+            values.delete(value, () => {
+                oids.delete(oidStr, () => {
                     if (removeMore == null) return callback();
                     removeMore(callback);
                 });
@@ -465,7 +465,7 @@ Lexicon.prototype._unregisterTerm = function (kind, oid, callback) {
                 oid,
                 (k) => {
                     // in case this URI is a graph identifier
-                    this.knownGraphs.delete(oid, function () {
+                    this.knownGraphs.delete(oid, () => {
                         k();
                     });
                 },
@@ -477,7 +477,7 @@ Lexicon.prototype._unregisterTerm = function (kind, oid, callback) {
     } else if (kind === "literal") {
         this._releaseTerm(this.literals, this.oidLiterals, "l" + oid, oid, null, callback);
     } else if (kind === "blank") {
-        this.oidBlanks.delete("" + oid, function () {
+        this.oidBlanks.delete("" + oid, () => {
             callback();
         });
     } else {

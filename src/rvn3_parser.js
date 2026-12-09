@@ -25,7 +25,7 @@ RVN3Parser.parser = {
         // Parse triples into array; after an error the parser must not report anything else
         const triples = [];
         const done = Utils.once(callback);
-        new N3Parser(options).parse(data, function (error, triple) {
+        new N3Parser(options).parse(data, (error, triple) => {
             if (error) done(error);
             else if (!triple) done(null, triples);
             else

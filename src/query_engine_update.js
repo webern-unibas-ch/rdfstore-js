@@ -39,12 +39,12 @@ QueryEngineUpdate._executeUpdateUnits = function (units, prologues, queryEnv, ca
             } catch (e) {
                 return k(e);
             }
-            this._executeUpdateUnit(aqt, queryEnv, function (err, result) {
+            this._executeUpdateUnit(aqt, queryEnv, (err, result) => {
                 lastResult = result;
                 k(err);
             });
         },
-        function (err) {
+        (err) => {
             if (err != null) callback(err);
             else callback(null, lastResult);
         },
@@ -58,7 +58,7 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
             (quad, k) => {
                 this._executeQuadInsert(quad, queryEnv, k);
             },
-            function (err) {
+            (err) => {
                 if (err != null) callback(err);
                 else callback(null, true);
             },
@@ -69,7 +69,7 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
             (quad, k) => {
                 this._executeQuadDelete(quad, queryEnv, null, k);
             },
-            function (err) {
+            (err) => {
                 if (err != null) callback(err);
                 else callback(null, true);
             },
@@ -141,7 +141,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 };
 
                 if (component === "graph") {
-                    this.lexicon.registerGraph(oid, uriValue, function () {
+                    this.lexicon.registerGraph(oid, uriValue, () => {
                         returnUriComponent();
                     });
                 } else {
@@ -153,14 +153,14 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 quad[component] = this.lexicon.parseLiteral(quad[component].literal);
             }
             // the same key as for a literal in a query (lower-case language tag, hexBinary normalization)
-            this.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad[component], {}), function (oid) {
+            this.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad[component], {}), (oid) => {
                 newQuad[component] = oid;
                 k();
             });
         } else {
             maybeBlankOid = blanks[quad[component].blank || quad[component].value];
             if (maybeBlankOid == null) {
-                this.lexicon.registerBlank(function (maybeBlankOid) {
+                this.lexicon.registerBlank((maybeBlankOid) => {
                     blanks[quad[component].blank || quad[component].value] = maybeBlankOid;
 
                     if (quad[component].token == null) {
@@ -189,7 +189,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
             const newQuad = {};
             Utils.eachSeries(
                 components,
-                function (component, kk) {
+                (component, kk) => {
                     registerComponent(quad, component, newQuad, kk);
                 },
                 () => {
@@ -212,7 +212,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                             });
                         } else {
                             // a duplicate: release the references registerComponent added
-                            this.lexicon.release(originalQuad, quad, function () {
+                            this.lexicon.release(originalQuad, quad, () => {
                                 k();
                             });
                         }
@@ -282,7 +282,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                 } else {
                     // keeps the OIDs in result: the data blank nodes of a solution are found by them
                     solutions = result;
-                    this.copyDenormalizedBindings(result, queryEnv.outCache, function (result) {
+                    this.copyDenormalizedBindings(result, queryEnv.outCache, (result) => {
                         bindings = result;
                         k();
                     });
@@ -296,11 +296,11 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                     Utils.eachSeries(
                         instances,
                         (instance, kk) => {
-                            this._executeQuadDelete(instance.quad, instance.env, blanks, function () {
+                            this._executeQuadDelete(instance.quad, instance.env, blanks, () => {
                                 kk();
                             });
                         },
-                        function () {
+                        () => {
                             k();
                         },
                     );
@@ -316,11 +316,11 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                     Utils.eachSeries(
                         instances,
                         (instance, kk) => {
-                            this._executeQuadInsert(instance.quad, instance.env, function () {
+                            this._executeQuadInsert(instance.quad, instance.env, () => {
                                 kk();
                             });
                         },
-                        function () {
+                        () => {
                             k();
                         },
                     );
@@ -330,11 +330,11 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             }
         },
         (k) => {
-            this._releaseBlanks(blanks, function () {
+            this._releaseBlanks(blanks, () => {
                 k();
             });
         },
-    )(function () {
+    )(() => {
         if (querySuccess) callback(null, true);
         else callback(error);
     });
@@ -415,7 +415,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                                 quad[component] = fresh[key];
                                 return kkk();
                             }
-                            this.lexicon.registerBlank(function (oid) {
+                            this.lexicon.registerBlank((oid) => {
                                 fresh[key] = { token: "blank", value: "_:" + oid };
                                 env.blanks[fresh[key].value] = oid;
                                 newBlanks.push(oid);
@@ -423,18 +423,18 @@ QueryEngineUpdate.instantiateTemplate = function (
                                 kkk();
                             });
                         },
-                        function () {
+                        () => {
                             instances.push({ quad: quad, env: env });
                             kk();
                         },
                     );
                 },
-                function () {
+                () => {
                     k();
                 },
             );
         },
-        function () {
+        () => {
             callback(instances);
         },
     );
@@ -446,7 +446,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
     let errorMessage = null;
     Utils.seq(
         (k) => {
-            this.normalizeQuad(quad, queryEnv, true, function (result) {
+            this.normalizeQuad(quad, queryEnv, true, (result) => {
                 if (result != null) {
                     normalized = result;
                 } else {
@@ -462,7 +462,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
                 this.backend.search(key, (found) => {
                     if (found === true) {
                         // no quad added: release the references normalizeQuad registered
-                        this.lexicon.release(quad, normalized, function () {
+                        this.lexicon.release(quad, normalized, () => {
                             k();
                         });
                     } else {
@@ -484,7 +484,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
                 k();
             }
         },
-    )(function () {
+    )(() => {
         if (error) {
             callback(new Error(errorMessage));
         } else {
@@ -502,7 +502,7 @@ QueryEngineUpdate._executeQuadDelete = function (quad, queryEnv, deletedBlanks, 
     let errorMessage, key;
     Utils.seq(
         (k) => {
-            this.normalizeQuad(quad, queryEnv, true, function (result) {
+            this.normalizeQuad(quad, queryEnv, true, (result) => {
                 if (result != null) {
                     normalized = result;
                 } else {
@@ -518,7 +518,7 @@ QueryEngineUpdate._executeQuadDelete = function (quad, queryEnv, deletedBlanks, 
                 this.backend.search(key, (result) => {
                     found = result === true;
                     if (found) {
-                        this.backend.delete(key, function () {
+                        this.backend.delete(key, () => {
                             k();
                         });
                     } else {
@@ -550,12 +550,12 @@ QueryEngineUpdate._executeQuadDelete = function (quad, queryEnv, deletedBlanks, 
                 Array.prototype.push.apply(deletedBlanks, blanks);
                 k();
             } else {
-                this._releaseBlanks(blanks, function () {
+                this._releaseBlanks(blanks, () => {
                     k();
                 });
             }
         },
-    )(function () {
+    )(() => {
         if (error) {
             callback(new Error(errorMessage));
         } else {
@@ -585,7 +585,7 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
                         new QuadIndex.Pattern({ subject: "s", predicate: "p", object: oid, graph: "g" }),
                         (asObject) => {
                             if (asObject != null && asObject.length > 0) return k();
-                            this.lexicon.unregisterBlank(oid, function () {
+                            this.lexicon.unregisterBlank(oid, () => {
                                 k();
                             });
                         },
@@ -593,7 +593,7 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
                 },
             );
         },
-        function () {
+        () => {
             callback();
         },
     );
@@ -636,7 +636,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                                     if (!err) {
                                         this.lexicon.resolveUri(graph, (oid) => {
                                             if (oid != -1) {
-                                                this.lexicon.knownGraphs.delete(oid, function () {
+                                                this.lexicon.knownGraphs.delete(oid, () => {
                                                     k();
                                                 });
                                             } else {
@@ -654,7 +654,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                             k();
                         }
                     },
-                    function () {
+                    () => {
                         finish(foundErrorDeleting);
                     },
                 );

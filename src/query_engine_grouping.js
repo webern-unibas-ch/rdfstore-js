@@ -92,7 +92,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                             });
                         }
                     },
-                    function () {
+                    () => {
                         if (initialized == false) {
                             initialized = true;
                         }
@@ -103,7 +103,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                     },
                 );
             },
-            function () {
+            () => {
                 /**
                  * After processing all the bindings, we build the group using the
                  * information stored about the order of the group variables.

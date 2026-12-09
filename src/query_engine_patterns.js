@@ -45,7 +45,7 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
     } else if (pattern.kind === "GRAPH") {
         // GRAPH ?g: the patterns inside matched an internal variable, which becomes ?g here, as the join with
         // ?g -> graph of SPARQL 1.1 18.6 (a ?g bound inside to another value drops the solution)
-        this.executeSelectUnit(projection, dataset, pattern.value, env, function (err, results) {
+        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
             if (err != null || results == null || pattern.internal == null) {
                 callback(err, results);
             } else {
@@ -87,7 +87,7 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
             }
             callback(null, solutions);
         } else {
-            this.isDatasetGraph(pattern.graph, dataset, env, function (inDataset) {
+            this.isDatasetGraph(pattern.graph, dataset, env, (inDataset) => {
                 callback(null, inDataset ? [{}] : []);
             });
         }
@@ -114,7 +114,7 @@ QueryEnginePatterns.executeSelectUnits = function (
     let set1, set2;
     Utils.seq(
         (k) => {
-            this.executeSelectUnit(projection, dataset, setQuery1, env, function (err, result) {
+            this.executeSelectUnit(projection, dataset, setQuery1, env, (err, result) => {
                 set1 = result;
                 k(err);
             });
@@ -124,12 +124,12 @@ QueryEnginePatterns.executeSelectUnits = function (
                 set2 = [];
                 return k();
             }
-            this.executeSelectUnit(projection, dataset, setQuery2, env, function (err, result) {
+            this.executeSelectUnit(projection, dataset, setQuery2, env, (err, result) => {
                 set2 = result;
                 k(err);
             });
         },
-    )(function (err) {
+    )((err) => {
         if (err != null) callback(err);
         else callback(null, set1, set2);
     });
@@ -160,7 +160,7 @@ QueryEnginePatterns.executeUNION = function (projection, dataset, patterns, env,
 // The blank nodes of a basic graph pattern match like variables (see normalizeTerm), but are scoped to it:
 // they are dropped from its solutions, like the internal variables of property path sequences (fresh:).
 const withoutInternalVariables = function (results) {
-    return results.map(function (result) {
+    return results.map((result) => {
         const solution = {};
         for (const name in result) {
             if (name.indexOf("blank:") !== 0 && name.indexOf("fresh:") !== 0) {
@@ -219,7 +219,7 @@ QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env,
                 this.executeSelectUnit(projection, dataset, part, env, join);
             }
         },
-        function (err) {
+        (err) => {
             if (err != null) {
                 callback(err);
             } else {
@@ -303,7 +303,7 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
             if (leftSolutions == null) {
                 callback(null, result);
             } else {
-                QueryFilters.checkFilters(patterns, result, true, dataset, env, this, function (err, bindings) {
+                QueryFilters.checkFilters(patterns, result, true, dataset, env, this, (err, bindings) => {
                     if (err != null) {
                         callback(err);
                     } else {
@@ -341,7 +341,7 @@ QueryEnginePatterns.executeJOIN = function (projection, dataset, patterns, env, 
 QueryEnginePatterns.rangeQuery = function (quad, queryEnv, callback) {
     this.normalizeQuad(quad, queryEnv, false, (key) => {
         if (key != null) {
-            this.backend.range(new QuadIndex.Pattern(key), function (quads) {
+            this.backend.range(new QuadIndex.Pattern(key), (quads) => {
                 if (quads == null || quads.length == 0) {
                     callback([]);
                 } else {
@@ -413,13 +413,13 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     if (oids.has(key)) {
                         replace(oids.get(key));
                     } else {
-                        this.normalizeTerm(entry.term, env, false, function (oid) {
+                        this.normalizeTerm(entry.term, env, false, (oid) => {
                             oids.set(key, oid);
                             replace(oid);
                         });
                     }
                 },
-                function () {
+                () => {
                     callback(null, bindings);
                 },
             );

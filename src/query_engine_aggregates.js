@@ -126,12 +126,8 @@ QueryEngineAggregates.planGroups = function (group, projection, having, order) {
 
     const inScope = {};
     const names = plan.groupVars.concat(
-        plan.projection.map(function (projected) {
-            return projected.name;
-        }),
-        plan.aggregates.map(function (aggregate) {
-            return aggregate.name;
-        }),
+        plan.projection.map((projected) => projected.name),
+        plan.aggregates.map((aggregate) => aggregate.name),
     );
     for (const name of names) {
         inScope[name] = true;

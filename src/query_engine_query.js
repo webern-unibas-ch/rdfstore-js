@@ -36,7 +36,7 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
         });
     } else if (aqt.kind === "ask") {
         aqt.projection = [{ token: "variable", kind: "*" }];
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function (err, result) {
+        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
             if (err == null) {
                 if (result.length > 0) {
                     callback(null, true);
@@ -133,9 +133,7 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                 // named graphs are all graphs of the store. As without FROM NAMED, GRAPH <iri> stays unrestricted
                 // (store.graph() reads the default graph by its IRI).
                 this.lexicon.registeredGraphs(true, (uris) => {
-                    const graphs = uris.map(function (uri) {
-                        return { token: "uri", prefix: null, suffix: null, value: uri };
-                    });
+                    const graphs = uris.map((uri) => ({ token: "uri", prefix: null, suffix: null, value: uri }));
                     dataset.implicit = [this.lexicon.defaultGraphUriTerm].concat(graphs);
                     dataset.named = graphs;
                     dataset.union = true;

@@ -273,9 +273,7 @@ const lexicalFormLiteral = function (term, env) {
 
 // Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
-    return string.replace(/\\u([0-9a-fA-F]{4})/g, function (escape, hex) {
-        return String.fromCodePoint(Number.parseInt(hex, 16));
-    });
+    return string.replace(/\\u([0-9a-fA-F]{4})/g, (escape, hex) => String.fromCodePoint(Number.parseInt(hex, 16)));
 };
 
 // The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each \uXXXX escape
@@ -400,12 +398,12 @@ const clone = function (value) {
 
 const whilst = function (test, iterator, callback) {
     if (test()) {
-        iterator(function (err) {
+        iterator((err) => {
             if (err) {
                 return callback(err);
             }
             // go through nextTick to periodically release the stack on large iterations
-            nextTick(function () {
+            nextTick(() => {
                 whilst(test, iterator, callback);
             });
         });
@@ -421,7 +419,7 @@ const eachSeries = function (arr, iterator, callback) {
     }
     let completed = 0;
     const iterate = function () {
-        iterator(arr[completed], function (err) {
+        iterator(arr[completed], (err) => {
             if (err) {
                 callback(err);
                 callback = function () {};
@@ -460,9 +458,9 @@ const eachParallel = function (arr, iterator, callback) {
 
     for (let i = 0; i < arr.length; i++) {
         (function (arr, i, callback, iterator) {
-            nextTick(function () {
+            nextTick(() => {
                 try {
-                    iterator(arr[i], function () {
+                    iterator(arr[i], () => {
                         callback();
                     });
                 } catch (e) {
@@ -476,13 +474,13 @@ const eachParallel = function (arr, iterator, callback) {
 const reduce = function (arr, memo, iterator, callback) {
     eachSeries(
         arr,
-        function (x, callback) {
-            iterator(memo, x, function (err, v) {
+        (x, callback) => {
+            iterator(memo, x, (err, v) => {
                 memo = v;
                 callback(err);
             });
         },
-        function (err) {
+        (err) => {
             callback(err, memo);
         },
     );
@@ -538,7 +536,7 @@ const once = function (callback) {
 // is settled by then and would swallow it.
 const toPromise = function (fn) {
     let settle;
-    const promise = new Promise(function (resolve, reject) {
+    const promise = new Promise((resolve, reject) => {
         settle = function (err, result) {
             if (err) {
                 reject(toError(err));

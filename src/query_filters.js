@@ -19,13 +19,13 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
         queryEngine,
         dataset,
         queryEnv,
-        function (err, preProcessedFilters) {
+        (err, preProcessedFilters) => {
             if (err != null) {
                 return callback(err);
             }
             Utils.eachSeries(
                 preProcessedFilters,
-                function (filter, k) {
+                (filter, k) => {
                     QueryFilters.run(
                         filter.value,
                         bindings,
@@ -33,7 +33,7 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                         dataset,
                         queryEnv,
                         queryEngine,
-                        function (err, filteredBindings) {
+                        (err, filteredBindings) => {
                             if (err != null) {
                                 return k(err);
                             }
@@ -50,7 +50,7 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                         },
                     );
                 },
-                function (err) {
+                (err) => {
                     if (err != null) {
                         callback(err);
                     } else {
@@ -66,7 +66,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
     const preProcessedFilters = [];
     Utils.eachSeries(
         filters,
-        function (filter, k) {
+        (filter, k) => {
             if (
                 filter.value.expressionType === "builtincall" &&
                 (filter.value.builtincall === "exists" || filter.value.builtincall === "notexists")
@@ -76,11 +76,11 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
 
                 const bindingsResults = {};
                 const solutionsWithOids = bindings;
-                queryEngine.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
+                queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
                     let index = 0;
                     Utils.eachSeries(
                         denormBindings,
-                        function (bindings, kk) {
+                        (bindings, kk) => {
                             const solution = solutionsWithOids[index++];
                             let ast;
                             // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
@@ -112,7 +112,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                             } catch (e) {
                                 return kk(Utils.toError(e));
                             }
-                            queryEngine.executeSelectUnit([{ kind: "*" }], dataset, ast, env, function (err, result) {
+                            queryEngine.executeSelectUnit([{ kind: "*" }], dataset, ast, env, (err, result) => {
                                 if (err != null) {
                                     return kk(err);
                                 }
@@ -126,7 +126,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 kk();
                             });
                         },
-                        function (err) {
+                        (err) => {
                             if (err != null) {
                                 return k(err);
                             }
@@ -141,64 +141,52 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                 filter.value.expressionType === "conditionalor" ||
                 filter.value.expressionType === "conditionaland"
             ) {
-                const operands = Utils.map(filter.value.operands, function (operand) {
-                    return { value: operand };
-                });
+                const operands = Utils.map(filter.value.operands, (operand) => ({ value: operand }));
                 QueryFilters.preprocessExistentialFilters(
                     operands,
                     bindings,
                     queryEngine,
                     dataset,
                     env,
-                    function (err, preprocessedOperands) {
+                    (err, preprocessedOperands) => {
                         if (err != null) {
                             return k(err);
                         }
-                        filter.value.operands = preprocessedOperands.map(function (operand) {
-                            return operand.value;
-                        });
+                        filter.value.operands = preprocessedOperands.map((operand) => operand.value);
                         preProcessedFilters.push(filter);
                         k();
                     },
                 );
             } else if (filter.value.expressionType === "multiplicativeexpression") {
-                const operands = Utils.map(filter.value.factors, function (operand) {
-                    return { value: operand };
-                });
+                const operands = Utils.map(filter.value.factors, (operand) => ({ value: operand }));
                 QueryFilters.preprocessExistentialFilters(
                     operands,
                     bindings,
                     queryEngine,
                     dataset,
                     env,
-                    function (err, preprocessedOperands) {
+                    (err, preprocessedOperands) => {
                         if (err != null) {
                             return k(err);
                         }
-                        filter.value.factors = preprocessedOperands.map(function (operand) {
-                            return operand.value;
-                        });
+                        filter.value.factors = preprocessedOperands.map((operand) => operand.value);
                         preProcessedFilters.push(filter);
                         k();
                     },
                 );
             } else if (filter.value.expressionType === "additiveexpression") {
-                const operands = Utils.map(filter.value.summands, function (operand) {
-                    return { value: operand };
-                });
+                const operands = Utils.map(filter.value.summands, (operand) => ({ value: operand }));
                 QueryFilters.preprocessExistentialFilters(
                     operands,
                     bindings,
                     queryEngine,
                     dataset,
                     env,
-                    function (err, preprocessedOperands) {
+                    (err, preprocessedOperands) => {
                         if (err != null) {
                             return k(err);
                         }
-                        filter.value.summands = preprocessedOperands.map(function (operand) {
-                            return operand.value;
-                        });
+                        filter.value.summands = preprocessedOperands.map((operand) => operand.value);
                         preProcessedFilters.push(filter);
                         k();
                     },
@@ -211,7 +199,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                     queryEngine,
                     dataset,
                     env,
-                    function (err, preprocessedOperands) {
+                    (err, preprocessedOperands) => {
                         if (err != null) {
                             return k(err);
                         }
@@ -223,22 +211,18 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                 );
             } else if (filter.value.expressionType === "irireforfunction" || filter.value.expressionType === "custom") {
                 if (filter.value.args != null) {
-                    const operands = Utils.map(filter.value.args, function (operand) {
-                        return { value: operand };
-                    });
+                    const operands = Utils.map(filter.value.args, (operand) => ({ value: operand }));
                     QueryFilters.preprocessExistentialFilters(
                         operands,
                         bindings,
                         queryEngine,
                         dataset,
                         env,
-                        function (err, preprocessedOperands) {
+                        (err, preprocessedOperands) => {
                             if (err != null) {
                                 return k(err);
                             }
-                            filter.value.args = preprocessedOperands.map(function (operand) {
-                                return operand.value;
-                            });
+                            filter.value.args = preprocessedOperands.map((operand) => operand.value);
                             preProcessedFilters.push(filter);
                             k();
                         },
@@ -252,14 +236,14 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                 k();
             }
         },
-        function (err) {
+        (err) => {
             cb(err, preProcessedFilters);
         },
     );
 };
 
 QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env, queryEngine, callback) {
-    queryEngine.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
+    queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
         const filteredBindings = [];
         for (let i = 0; i < bindings.length; i++) {
             const thisDenormBindings = denormBindings[i];
@@ -290,7 +274,7 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
 };
 
 QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine, callback) {
-    queryEngine.copyDenormalizedBindings(bindings, env.outCache, function (denormBindings) {
+    queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
         const filteredBindings = [];
         for (let i = 0; i < denormBindings.length; i++) {
             const thisDenormBindings = denormBindings[i];
@@ -1086,18 +1070,10 @@ const relationalFunction = function (test) {
     };
 };
 
-QueryFilters.runGtFunction = relationalFunction(function (comp) {
-    return comp > 0;
-});
-QueryFilters.runLtFunction = relationalFunction(function (comp) {
-    return comp < 0;
-});
-QueryFilters.runGtEqFunction = relationalFunction(function (comp) {
-    return comp >= 0;
-});
-QueryFilters.runLtEqFunction = relationalFunction(function (comp) {
-    return comp <= 0;
-});
+QueryFilters.runGtFunction = relationalFunction((comp) => comp > 0);
+QueryFilters.runLtFunction = relationalFunction((comp) => comp < 0);
+QueryFilters.runGtEqFunction = relationalFunction((comp) => comp >= 0);
+QueryFilters.runLtEqFunction = relationalFunction((comp) => comp <= 0);
 
 /**
  * Total gt function used when sorting bindings in the SORT BY clause.
@@ -1271,7 +1247,7 @@ QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env)
 
 // The arguments a custom function gets: copies, so that changing one leaves the solution's values alone.
 const customFunctionArguments = function (ops) {
-    return ops.map(function (op) {
+    return ops.map((op) => {
         const term = Utils.resultTerm(op);
         return term === op && term != null && typeof term === "object" ? Object.assign({}, term) : term;
     });
@@ -1521,9 +1497,7 @@ const INTEGER_TYPES = new Set(
         "unsignedShort",
         "unsignedByte",
         "positiveInteger",
-    ].map(function (name) {
-        return xmlSchema + name;
-    }),
+    ].map((name) => xmlSchema + name),
 );
 const NUMERIC_TYPES = new Set([...INTEGER_TYPES, xmlSchema + "decimal", xmlSchema + "float", xmlSchema + "double"]);
 const CAST_TYPES = new Set([
@@ -1600,9 +1574,7 @@ const INTEGER_RANGES = new Map(
         ["positiveInteger", [1n, null]],
         ["nonPositiveInteger", [null, 0n]],
         ["negativeInteger", [null, -1n]],
-    ].map(function (entry) {
-        return [xmlSchema + entry[0], entry[1]];
-    }),
+    ].map((entry) => [xmlSchema + entry[0], entry[1]]),
 );
 
 // A computed number as it is, a lexical form trimmed; null for a lexical form that isn't valid for the type.

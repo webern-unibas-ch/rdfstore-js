@@ -89,7 +89,7 @@ Callbacks.CallbacksBackend.prototype.endGraphModification = function (callback) 
             this.sendNotification(Callbacks["deleted"], tmp[Callbacks["deleted"]], () => {
                 this.sendNotification(Callbacks["added"], tmp[Callbacks["added"]], () => {
                     this.sendEmptyNotification(Callbacks["eventsFlushed"], null, () => {
-                        this.dispatchQueries(function () {
+                        this.dispatchQueries(() => {
                             callback(true);
                         });
                     });
@@ -199,9 +199,7 @@ Callbacks.CallbacksBackend.prototype.subscribeEmpty = function (event, callback)
 Callbacks.CallbacksBackend.prototype.unsubscribeEmpty = function (event, callback) {
     let callbacks = this.emptyNotificationsMap[event];
     if (callbacks != null) {
-        callbacks = Utils.reject(callbacks, function (cb) {
-            return cb === callback;
-        });
+        callbacks = Utils.reject(callbacks, (cb) => cb === callback);
     }
     this.emptyNotificationsMap[event] = callbacks;
 };
@@ -276,12 +274,12 @@ Callbacks.CallbacksBackend.prototype.releasePendingTerms = function (callback) {
     const lexicon = this.engine.lexicon;
     Utils.eachSeries(
         terms,
-        function (entry, k) {
-            lexicon.release(entry.quad, entry.key, function () {
+        (entry, k) => {
+            lexicon.release(entry.quad, entry.key, () => {
                 k();
             });
         },
-        function () {
+        () => {
             callback();
         },
     );
@@ -389,7 +387,7 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
             };
             this.observersMap.set(callback, (this.observersMap.get(callback) || []).concat(observer));
             this.subscribeEmpty(Callbacks["eventsFlushed"], observer);
-            this.subscribe(uri, null, null, null, observer, function () {
+            this.subscribe(uri, null, null, null, observer, () => {
                 try {
                     callback(node);
                 } catch (e) {
@@ -495,7 +493,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         },
         () => {
             // ready only after the initial result, so that changes made from it notify after that result
-            this.engine.execute(query, function (err, results) {
+            this.engine.execute(query, (err, results) => {
                 try {
                     if (!err) {
                         callback(results);
@@ -519,9 +517,7 @@ Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query) {
             Array.prototype.push.apply(this.termsToRelease, this.queriesTerms[id] || []);
             delete this.queriesTerms[id];
         }
-        this.queriesList = Utils.reject(this.queriesList, function (queryId) {
-            return Utils.include(ids, queryId);
-        });
+        this.queriesList = Utils.reject(this.queriesList, (queryId) => Utils.include(ids, queryId));
     }
 };
 
@@ -534,9 +530,7 @@ Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, or
         const filteredIds = [];
         for (const queryId of matched) {
             if (Utils.include(this.pendingQueries, queryId)) {
-                Utils.remove(this.pendingQueries, function (pendingQueryId) {
-                    return pendingQueryId === queryId;
-                });
+                Utils.remove(this.pendingQueries, (pendingQueryId) => pendingQueryId === queryId);
                 this.matchedQueries.push(queryId);
             }
             // removing IDs for queries no longer being observed
@@ -568,7 +562,7 @@ Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
                 query = this.queriesMap[queryId];
                 queryCallback = this.queriesCallbacksMap[queryId];
 
-                this.engine.execute(query, function (err, results) {
+                this.engine.execute(query, (err, results) => {
                     if (!err) {
                         try {
                             queryCallback(results);
@@ -582,7 +576,7 @@ Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
                 k();
             }
         },
-        function () {
+        () => {
             callback();
         },
     );

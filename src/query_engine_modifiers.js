@@ -72,12 +72,12 @@ QueryEngineModifiers.applySingleOrderBy = function (orderFilters, modifiedBindin
     Utils.eachSeries(
         orderFilters,
         (orderFilter, k) => {
-            QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, this, function (results) {
+            QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, this, (results) => {
                 acum.push(results[0].value);
                 k();
             });
         },
-        function () {
+        () => {
             callback({ binding: modifiedBindings, value: acum });
         },
     );
@@ -89,15 +89,13 @@ QueryEngineModifiers.applyOrderBy = function (order, modifiedBindings, dataset, 
         Utils.eachSeries(
             modifiedBindings,
             (bindings, k) => {
-                this.applySingleOrderBy(order, bindings, dataset, outEnv, function (results) {
+                this.applySingleOrderBy(order, bindings, dataset, outEnv, (results) => {
                     acum.push(results);
                     k();
                 });
             },
             () => {
-                acum.sort((a, b) => {
-                    return this.compareFilteredBindings(a, b, order, outEnv);
-                });
+                acum.sort((a, b) => this.compareFilteredBindings(a, b, order, outEnv));
 
                 const toReturn = [];
                 for (const entry of acum) {
@@ -213,7 +211,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     if (aliased.length === 0) {
         return callback(results);
     }
-    const usedBindings = results.map(function (result) {
+    const usedBindings = results.map((result) => {
         const usedResult = {};
         for (const variable of used) {
             usedResult[variable] = result[variable];
@@ -243,7 +241,7 @@ QueryEngineModifiers.projectBindings = function (projection, results) {
     if (projection[0].kind === "*") {
         return results;
     }
-    return results.map(function (result) {
+    return results.map((result) => {
         const projected = {};
         for (const item of projection) {
             const name = item.kind === "aliased" ? item.alias.value : item.value.value;

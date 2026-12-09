@@ -407,20 +407,20 @@ AbstractQueryTree.setExistsGraph = function (expression, graph) {
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
-            ["subject", "predicate", "object"].forEach(function (component) {
+            ["subject", "predicate", "object"].forEach((component) => {
                 if (triple[component] != null && triple[component].token === "var") {
                     acum[triple[component].value] = true;
                 }
             });
         }
     } else if (aqt.kind === "PATH") {
-        [aqt.subject, aqt.object].forEach(function (term) {
+        [aqt.subject, aqt.object].forEach((term) => {
             if (term != null && term.token === "var") {
                 acum[term.value] = true;
             }
         });
     } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value.forEach(function (part) {
+        aqt.value.forEach((part) => {
             AbstractQueryTree.inScopeVariables(part, acum);
         });
     } else if (aqt.kind === "UNION") {
@@ -525,9 +525,7 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             aqt.object = bindings[aqt.object.value];
         }
     } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map((part) => {
-            return this.bind(part, bindings);
-        });
+        aqt.value = aqt.value.map((part) => this.bind(part, bindings));
     } else if (aqt.kind === "UNION") {
         aqt.value[0] = this.bind(aqt.value[0], bindings);
         aqt.value[1] = this.bind(aqt.value[1], bindings);
@@ -549,14 +547,14 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
         aqt.rvalue = this.bind(aqt.rvalue, bindings);
     } else if (aqt.kind === "FILTER") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.filter = aqt.filter.map((f) => {
-            return { token: "filter", value: this._bindFilter(f.value, bindings) };
-        });
+        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
     } else if (aqt.kind === "EXTEND") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.binds = aqt.binds.map((b) => {
-            return { token: "bind", expression: this._bindFilter(b.expression, bindings), as: b.as };
-        });
+        aqt.binds = aqt.binds.map((b) => ({
+            token: "bind",
+            expression: this._bindFilter(b.expression, bindings),
+            as: b.as,
+        }));
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
@@ -654,9 +652,7 @@ AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
         aqt.subject = endpoints.subject;
         aqt.object = endpoints.object;
     } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map((part) => {
-            return this.replace(part, from, to, ns);
-        });
+        aqt.value = aqt.value.map((part) => this.replace(part, from, to, ns));
     } else if (aqt.kind === "UNION") {
         aqt.value[0] = this.replace(aqt.value[0], from, to, ns);
         aqt.value[1] = this.replace(aqt.value[1], from, to, ns);

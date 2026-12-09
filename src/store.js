@@ -216,12 +216,8 @@ Store.prototype.executeWithEnvironment = function () {
         namedGraphs = arguments[2];
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, function (graph) {
-        return { token: "uri", value: graph };
-    });
-    namedGraphs = Utils.map(namedGraphs, function (graph) {
-        return { token: "uri", value: graph };
-    });
+    defaultGraphs = Utils.map(defaultGraphs, (graph) => ({ token: "uri", value: graph }));
+    namedGraphs = Utils.map(namedGraphs, (graph) => ({ token: "uri", value: graph }));
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -341,12 +337,12 @@ Store.prototype.startObservingNode = function () {
     if (arguments.length === 2) {
         uri = arguments[0];
         callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, function () {});
+        this.engine.callbacksBackend.observeNode(uri, callback, () => {});
     } else if (arguments.length === 3) {
         uri = arguments[0];
         graphUri = arguments[1];
         callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, function () {});
+        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, () => {});
     }
 };
 
@@ -448,7 +444,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         o,
         g,
         adapterCb,
-        typeof readyCallback === "function" ? readyCallback : function () {},
+        typeof readyCallback === "function" ? readyCallback : () => {},
     );
 };
 
@@ -805,10 +801,8 @@ Store.prototype.registerParser = function (mediaType, parser) {
  * @param {Function} callback function that will receive a success notification and the array of graph URIs
  */
 Store.prototype.registeredGraphs = function (callback) {
-    this.engine.lexicon.registeredGraphs(true, function (graphs) {
-        const graphNodes = Utils.map(graphs, function (graph) {
-            return new RDFModel.NamedNode(graph);
-        });
+    this.engine.lexicon.registeredGraphs(true, (graphs) => {
+        const graphNodes = Utils.map(graphs, (graph) => new RDFModel.NamedNode(graph));
 
         callback(null, graphNodes);
     });
@@ -930,7 +924,7 @@ Store.yieldFrequency = function (val) {
  */
 const promises = {
     create: function (params) {
-        return Utils.toPromise(function (cb) {
+        return Utils.toPromise((cb) => {
             new Store(params || {}, cb);
         });
     },

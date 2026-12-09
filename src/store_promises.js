@@ -20,7 +20,7 @@ const createStorePromises = function (store) {
         if (optional != null) {
             args = args.concat([optional]);
         }
-        return Utils.toPromise(function (cb) {
+        return Utils.toPromise((cb) => {
             store[method].apply(store, args.concat([cb]));
         });
     };
@@ -68,8 +68,8 @@ const createStorePromises = function (store) {
         },
         close: function () {
             // close calls back without arguments
-            return Utils.toPromise(function (cb) {
-                store.close(function () {
+            return Utils.toPromise((cb) => {
+                store.close(() => {
                     cb(null);
                 });
             });

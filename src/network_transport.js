@@ -42,21 +42,21 @@ if (!Utils.isWorker()) {
 
             // a dropped connection can report through the request, the response or both
             const done = Utils.once(callback);
-            const request = client.request(params, function (response) {
+            const request = client.request(params, (response) => {
                 const headers = response.headers;
                 let data = "";
 
                 if (("" + response.statusCode)[0] == "2") {
                     // decodes characters split across chunks
                     response.setEncoding("utf8");
-                    response.on("data", function (chunk) {
+                    response.on("data", (chunk) => {
                         data = data + chunk;
                     });
-                    response.on("end", function () {
+                    response.on("end", () => {
                         done(null, { headers: headers, data: data });
                     });
                     response.on("error", done);
-                    response.on("close", function () {
+                    response.on("close", () => {
                         if (!response.complete) {
                             done(new Error("Connection closed before the response was complete: " + uri));
                         }

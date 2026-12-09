@@ -76,11 +76,11 @@ QuadBackend.prototype.index = function (quad, callback) {
         this.indices,
         (indexKey, k) => {
             const index = this.indexMap[indexKey];
-            index.insert(quad, function () {
+            index.insert(quad, () => {
                 k();
             });
         },
-        function () {
+        () => {
             callback(true);
         },
     );
@@ -90,7 +90,7 @@ QuadBackend.prototype.range = function (pattern, callback) {
     const indexKey = this._indexForPattern(pattern);
     const index = this.indexMap[indexKey];
     if (index != null) {
-        index.range(pattern, function (quads) {
+        index.range(pattern, (quads) => {
             callback(quads);
         });
     }
@@ -99,7 +99,7 @@ QuadBackend.prototype.range = function (pattern, callback) {
 QuadBackend.prototype.search = function (quad, callback) {
     const index = this.indexMap["SPOG"];
     if (index != null) {
-        index.search(quad, function (result) {
+        index.search(quad, (result) => {
             callback(result != null);
         });
     }
@@ -110,11 +110,11 @@ QuadBackend.prototype.delete = function (quad, callback) {
         this.indices,
         (indexKey, k) => {
             const index = this.indexMap[indexKey];
-            index.delete(quad, function () {
+            index.delete(quad, () => {
                 k();
             });
         },
-        function () {
+        () => {
             callback(true);
         },
     );
@@ -135,7 +135,7 @@ QuadBackend.prototype.clear = function (callback) {
                 },
             );
         },
-        function () {
+        () => {
             callback(true);
         },
     );

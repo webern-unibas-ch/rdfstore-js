@@ -92,7 +92,7 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
                     this.callbacksBackend.cancelGraphModification();
                     done(err, result);
                 } else {
-                    this.callbacksBackend.endGraphModification(function () {
+                    this.callbacksBackend.endGraphModification(() => {
                         done(null, result);
                     });
                 }
