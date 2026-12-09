@@ -80,6 +80,7 @@ Spec conventions are in [spec/test-conventions.md](spec/test-conventions.md): re
 
 - Day-to-day work on `develop`; PRs target `develop` (squash merge). Releases go through PRs, not `git flow release finish`: branch `release/vX.Y.Z-alpha.N` from `develop` (version in `package.json`, `Store.VERSION` in [src/store.js](src/store.js) and the README install lines, then `yarn build` and keep `dist/`), PR to `main`, tag `vX.Y.Z-alpha.N` on `main`, then PR `main` back to `develop`. Both release PRs use a merge commit, not squash, or `main` and `develop` diverge. CodeQL flags the rebuilt `dist/` bundles (XSD constants, the bundled N3.js lexer): dismiss them on GitHub, don't exclude `dist/` from scanning.
 - Conventional Commits (`build(deps): …`, `test(e2e): …`, `fix: …`).
+- Open work lives in GitHub issues with an area prefix in the title (`[SPARQL] …`, `[FUNCTIONS] …`); check them before proposing work, and draft new ones for the maintainer.
 - The maintainer reviews and commits each step personally. Do not commit; stop after each step and suggest a commit message.
 - Prettier ([.prettierrc.json](.prettierrc.json): width 120, 4 spaces, double quotes) formats all JS/TS; the husky pre-commit hook runs it on staged files via lint-staged ([.lintstagedrc.json](.lintstagedrc.json)). CI doesn't check formatting: after a commit without the hook, run `yarn format`. Markdown, JSON and YAML are not formatted.
 - LF line endings everywhere ([.gitattributes](.gitattributes), [.editorconfig](.editorconfig)).
