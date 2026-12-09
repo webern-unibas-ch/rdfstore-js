@@ -104,7 +104,8 @@ describe("RDFModel", function () {
     });
 
     it("should serialize a graph to N-Triples", function () {
-        const rdf = RDFModel.rdf;
+        // an own environment: the blank node label and the prefixes don't depend on other specs
+        const rdf = new RDFModel.RDFEnvironment();
         const graph = new rdf.createGraph();
 
         rdf.setPrefix("earl", "http://www.w3.org/ns/earl#");
@@ -168,7 +169,8 @@ describe("RDFModel", function () {
     });
 
     it("should give each node and the environment its own non-enumerable constructor", function () {
-        const rdf = RDFModel.rdf;
+        // an own environment, so the blank node it creates doesn't shift the labels of other specs
+        const rdf = new RDFModel.RDFEnvironment();
         const instances = [
             { instance: rdf, own: RDFModel.RDFEnvironment, parent: RDFModel.Profile },
             { instance: rdf.createBlankNode(), own: RDFModel.BlankNode, parent: RDFModel.RDFNode },
