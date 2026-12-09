@@ -56,8 +56,8 @@ PersistentLexicon.prototype.registerGraph = function (oid, uriToken, callback) {
                 // found graph -> return
                 callback(true);
             } else {
-                const request = objectStore.add({ oid: oid, uriToken: uriToken });
-                request.onsuccess = function (_) {
+                const requestAdd = objectStore.add({ oid: oid, uriToken: uriToken });
+                requestAdd.onsuccess = function (_) {
                     callback(true);
                 };
             }
@@ -118,17 +118,17 @@ PersistentLexicon.prototype.registerUri = function (uri, callback) {
                 requestUpdate.onsuccess = function (_) {
                     callback(oid);
                 };
-                requestUpdate.onerror = function (event) {
-                    callback(null, new Error("Error updating the URI data" + event.target.errorCode));
+                requestUpdate.onerror = function (eventUpdate) {
+                    callback(null, new Error("Error updating the URI data" + eventUpdate.target.errorCode));
                 };
             } else {
                 // not found -> create
                 const requestAdd = objectStore.add({ value: "_u:" + uri, counter: 0, uri: true });
-                requestAdd.onsuccess = function (event) {
-                    callback(event.target.result);
+                requestAdd.onsuccess = function (eventAdd) {
+                    callback(eventAdd.target.result);
                 };
-                requestAdd.onerror = function (event) {
-                    callback(null, new Error("Error inserting the URI data" + event.target.errorCode));
+                requestAdd.onerror = function (eventAdd) {
+                    callback(null, new Error("Error inserting the URI data" + eventAdd.target.errorCode));
                 };
             }
         };
@@ -195,20 +195,20 @@ PersistentLexicon.prototype.registerLiteral = function (literal, callback) {
             literalData.counter++;
             const oid = literalData.id;
             const requestUpdate = objectStore.put(literalData);
-            requestUpdate.onsuccess = function (event) {
+            requestUpdate.onsuccess = function () {
                 callback(oid);
             };
-            requestUpdate.onerror = function (event) {
-                callback(null, new Error("Error updating the literal data" + event.target.errorCode));
+            requestUpdate.onerror = function (eventUpdate) {
+                callback(null, new Error("Error updating the literal data" + eventUpdate.target.errorCode));
             };
         } else {
             // not found -> create
             const requestAdd = objectStore.add({ value: "_l:" + literal, counter: 0, literal: true });
-            requestAdd.onsuccess = function (event) {
-                callback(event.target.result);
+            requestAdd.onsuccess = function (eventAdd) {
+                callback(eventAdd.target.result);
             };
-            requestAdd.onerror = function (event) {
-                callback(null, new Error("Error inserting the literal data" + event.target.errorCode));
+            requestAdd.onerror = function (eventAdd) {
+                callback(null, new Error("Error inserting the literal data" + eventAdd.target.errorCode));
             };
         }
     };
@@ -386,8 +386,8 @@ PersistentLexicon.prototype._unregisterTerm = function (kind, oid, callback) {
     if (kind === "uri") {
         if (oid != this.defaultGraphOid) {
             const removeKnownGraphs = function () {
-                const request = transaction.objectStore("knownGraphs").delete(oid);
-                request.onsuccess = function () {
+                const requestDelete = transaction.objectStore("knownGraphs").delete(oid);
+                requestDelete.onsuccess = function () {
                     callback();
                 };
             };
