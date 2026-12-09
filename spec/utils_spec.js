@@ -105,6 +105,10 @@ describe("Utils", function () {
             expect(Utils.normalizeUnicodeLiterals("a\\u0027b\\u0022c\\u005Cd")).toBe("a'b\"c\\d");
         });
 
+        it("should join the escapes of a surrogate pair into one character", function () {
+            expect(Utils.normalizeUnicodeLiterals("\\uD83D\\uDE00")).toBe("😀");
+        });
+
         it("should leave incomplete escapes alone", function () {
             expect(Utils.normalizeUnicodeLiterals("\\u12 \\uZZZZ")).toBe("\\u12 \\uZZZZ");
         });

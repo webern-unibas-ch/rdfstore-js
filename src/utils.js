@@ -277,7 +277,7 @@ const lexicalFormLiteral = function (term, env) {
 // Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
     return string.replace(/\\u([0-9a-fA-F]{4})/g, function (escape, hex) {
-        return String.fromCharCode(Number.parseInt(hex, 16));
+        return String.fromCodePoint(Number.parseInt(hex, 16));
     });
 };
 
