@@ -71,16 +71,13 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                         }
                         let blankIdCounter = 1;
                         const toClear = [];
-                        for (let i = 0; i < result.length; i++) {
-                            const bindings = result[i];
-                            for (let j = 0; j < toClear.length; j++) delete toClear[j].valuetmp;
+                        for (const bindings of result) {
+                            for (const blank of toClear) delete blank.valuetmp;
 
-                            for (let j = 0; j < aqt.template.triplesContext.length; j++) {
+                            for (const tripleTemplate of aqt.template.triplesContext) {
                                 // fresh IDs for blank nodes in the construct template
                                 const components = ["subject", "predicate", "object"];
-                                const tripleTemplate = aqt.template.triplesContext[j];
-                                for (let p = 0; p < components.length; p++) {
-                                    const component = components[p];
+                                for (const component of components) {
                                     if (tripleTemplate[component].token === "blank") {
                                         if (!tripleTemplate[component].valuetmp) {
                                             const blankId = "_:b" + blankIdCounter;
@@ -163,14 +160,14 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                         // (no group clause leaves `group` unset)
                         if (unit.group == null || unit.group === "") {
                             let foundUniqueGroup = unit.having != null;
-                            for (let i = 0; i < unit.projection.length; i++) {
-                                if (QueryEngineAggregates.containsAggregate(unit.projection[i].expression)) {
+                            for (const projected of unit.projection) {
+                                if (QueryEngineAggregates.containsAggregate(projected.expression)) {
                                     foundUniqueGroup = true;
                                 }
                             }
                             if (order != null) {
-                                for (let i = 0; i < order.length; i++) {
-                                    if (QueryEngineAggregates.containsAggregate(order[i].expression)) {
+                                for (const orderCondition of order) {
+                                    if (QueryEngineAggregates.containsAggregate(orderCondition.expression)) {
                                         foundUniqueGroup = true;
                                     }
                                 }
@@ -206,11 +203,11 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                                 env.outCache,
                                                 function (denormGroup) {
                                                     const scope = that.groupScope(plan, denormGroup, dataset, env);
-                                                    for (let h = 0; h < plan.having.length; h++) {
+                                                    for (const having of plan.having) {
                                                         if (
                                                             QueryFilters.ebv(
                                                                 QueryFilters.runFilter(
-                                                                    plan.having[h],
+                                                                    having,
                                                                     scope,
                                                                     that,
                                                                     dataset,
@@ -234,11 +231,10 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                                                 env,
                                                 function (orderedScopes) {
                                                     const aggregatedBindings = [];
-                                                    for (let s = 0; s < orderedScopes.length; s++) {
+                                                    for (const scope of orderedScopes) {
                                                         const projected = {};
-                                                        for (let p = 0; p < plan.projection.length; p++) {
-                                                            projected[plan.projection[p].name] =
-                                                                orderedScopes[s][plan.projection[p].name];
+                                                        for (const column of plan.projection) {
+                                                            projected[column.name] = scope[column.name];
                                                         }
                                                         aggregatedBindings.push(projected);
                                                     }
