@@ -1,5 +1,6 @@
 const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
 const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
+const NonSupportedSparqlFeatureError = require("../src/abstract_query_tree").NonSupportedSparqlFeatureError;
 const SparqlParser = require("../src/parser");
 const aqt = new AbstractQueryTree();
 
@@ -299,6 +300,22 @@ describe("AbstractQueryTree", function () {
         expect(error.name).toBe("SparqlParserError");
         expect(error.message).toBe("Error parsing graph pattern");
         expect(new SparqlParserError().message).toBe("Error parsing SPARQL query");
+    });
+
+    it("should give its errors their own constructor and the stack of where they are created", function () {
+        const createErrors = function () {
+            return [new SparqlParserError("broken"), new NonSupportedSparqlFeatureError("VALUES")];
+        };
+        const [parserError, featureError] = createErrors();
+        expect(parserError.constructor).toBe(SparqlParserError);
+        expect(featureError.constructor).toBe(NonSupportedSparqlFeatureError);
+        expect(featureError instanceof Error).toBe(true);
+        expect(featureError.feature).toBe("VALUES");
+        expect(featureError.message).toBe("SPARQL feature VALUES non supported");
+        [parserError, featureError].forEach(function (error) {
+            expect(error.stack).toContain(error.name + ": " + error.message);
+            expect(error.stack).toContain("createErrors");
+        });
     });
 
     describe("SPARQL 1.1 builtins", function () {

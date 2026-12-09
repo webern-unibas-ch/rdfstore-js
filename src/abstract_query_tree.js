@@ -4,20 +4,20 @@
 const SparqlParser = require("./parser");
 const Utils = require("./utils");
 
-function NonSupportedSparqlFeatureError(feature, message) {
-    this.name = "NonSupportedSparqlFeatureError";
-    this.feature = feature;
-    this.message = message || "SPARQL feature " + feature + " non supported";
+class NonSupportedSparqlFeatureError extends Error {
+    constructor(feature, message) {
+        super(message || "SPARQL feature " + feature + " non supported");
+        this.name = "NonSupportedSparqlFeatureError";
+        this.feature = feature;
+    }
 }
-NonSupportedSparqlFeatureError.prototype = new Error();
-NonSupportedSparqlFeatureError.constructor = NonSupportedSparqlFeatureError;
 
-function SparqlParserError(message) {
-    this.name = "SparqlParserError";
-    this.message = message || "Error parsing SPARQL query";
+class SparqlParserError extends Error {
+    constructor(message) {
+        super(message || "Error parsing SPARQL query");
+        this.name = "SparqlParserError";
+    }
 }
-SparqlParserError.prototype = new Error();
-SparqlParserError.constructor = SparqlParserError;
 
 /**
  * @doc

@@ -888,7 +888,7 @@ QueryFilters.lexicalForm = function (value, type) {
 };
 
 // The decimal form of a number below 1e-6 from its exponent notation, with the same digits: "1.5e-7" is "0.00000015".
-// Any number with a fraction is below 2^53, so its exponent is negative.
+// A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
 const smallDecimal = function (lexical) {
     const [mantissa, exponent] = lexical.split("e");
     const sign = mantissa[0] === "-" ? "-" : "";
@@ -1670,7 +1670,7 @@ const castToInteger = function (fun, sourceType, value) {
     return { token: "literal", value: integer.toString(), type: fun };
 };
 
-// The digits without their trailing zeros; linear in the length, also for long runs of zeros inside
+// The digits without their trailing zeros, in linear time
 const trimTrailingZeros = function (digits) {
     let end = digits.length;
     while (end > 0 && digits[end - 1] === "0") {

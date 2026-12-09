@@ -170,15 +170,19 @@ describe("RDFModel", function () {
     it("should give each node and the environment its own non-enumerable constructor", function () {
         const rdf = RDFModel.rdf;
         const instances = [
-            [rdf, RDFModel.RDFEnvironment, RDFModel.Profile],
-            [rdf.createBlankNode(), RDFModel.BlankNode, RDFModel.RDFNode],
-            [rdf.createLiteral("alice"), RDFModel.Literal, RDFModel.RDFNode],
-            [rdf.createNamedNode("http://example.org/alice"), RDFModel.NamedNode, RDFModel.RDFNode],
+            { instance: rdf, own: RDFModel.RDFEnvironment, parent: RDFModel.Profile },
+            { instance: rdf.createBlankNode(), own: RDFModel.BlankNode, parent: RDFModel.RDFNode },
+            { instance: rdf.createLiteral("alice"), own: RDFModel.Literal, parent: RDFModel.RDFNode },
+            {
+                instance: rdf.createNamedNode("http://example.org/alice"),
+                own: RDFModel.NamedNode,
+                parent: RDFModel.RDFNode,
+            },
         ];
-        instances.forEach(function ([instance, Constructor, Parent]) {
-            expect(instance.constructor).toBe(Constructor);
-            expect(instance instanceof Parent).toBe(true);
-            expect(Object.getOwnPropertyDescriptor(Constructor.prototype, "constructor").enumerable).toBe(false);
+        instances.forEach(function ({ instance, own, parent }) {
+            expect(instance.constructor).toBe(own);
+            expect(instance instanceof parent).toBe(true);
+            expect(Object.getOwnPropertyDescriptor(own.prototype, "constructor").enumerable).toBe(false);
         });
     });
 });
