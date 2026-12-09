@@ -500,7 +500,6 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
  * Replaces bindings in an AQT
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
-    const that = this;
     if (aqt.graph != null && aqt.graph.token && aqt.graph.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
     }
@@ -526,8 +525,8 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             aqt.object = bindings[aqt.object.value];
         }
     } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map(function (part) {
-            return that.bind(part, bindings);
+        aqt.value = aqt.value.map((part) => {
+            return this.bind(part, bindings);
         });
     } else if (aqt.kind === "UNION") {
         aqt.value[0] = this.bind(aqt.value[0], bindings);
@@ -550,13 +549,13 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
         aqt.rvalue = this.bind(aqt.rvalue, bindings);
     } else if (aqt.kind === "FILTER") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.filter = aqt.filter.map(function (f) {
-            return { token: "filter", value: that._bindFilter(f.value, bindings) };
+        aqt.filter = aqt.filter.map((f) => {
+            return { token: "filter", value: this._bindFilter(f.value, bindings) };
         });
     } else if (aqt.kind === "EXTEND") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.binds = aqt.binds.map(function (b) {
-            return { token: "bind", expression: that._bindFilter(b.expression, bindings), as: b.as };
+        aqt.binds = aqt.binds.map((b) => {
+            return { token: "bind", expression: this._bindFilter(b.expression, bindings), as: b.as };
         });
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
@@ -655,9 +654,8 @@ AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
         aqt.subject = endpoints.subject;
         aqt.object = endpoints.object;
     } else if (aqt.kind === "BGP_SCOPE") {
-        const that = this;
-        aqt.value = aqt.value.map(function (part) {
-            return that.replace(part, from, to, ns);
+        aqt.value = aqt.value.map((part) => {
+            return this.replace(part, from, to, ns);
         });
     } else if (aqt.kind === "UNION") {
         aqt.value[0] = this.replace(aqt.value[0], from, to, ns);

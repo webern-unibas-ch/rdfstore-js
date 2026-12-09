@@ -70,11 +70,10 @@ RDFLoader.prototype.setAcceptHeaderPrecedence = function (mediaTypes) {
 };
 
 RDFLoader.prototype.load = function (uri, graph, callback) {
-    const that = this;
     if (this.networkTransport == null) {
         return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
     }
-    this.networkTransport.load(uri, this.acceptHeaderValue, function (err, results) {
+    this.networkTransport.load(uri, this.acceptHeaderValue, (err, results) => {
         if (err) {
             callback(err);
         } else {
@@ -83,23 +82,23 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
             const data = results && results["data"];
             if (mime != null) {
                 mime = mime.split(";")[0];
-                for (const m in that.parsers) {
+                for (const m in this.parsers) {
                     if (m.indexOf("/") != -1) {
                         const mimeParts = m.split("/");
                         if (mimeParts[1] === "*") {
                             if (mime.indexOf(mimeParts[0]) != -1) {
-                                return that.tryToParse(that.parsers[m], graph, data, { documentURI: uri }, callback);
+                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
                         } else {
                             if (mime.indexOf(m) != -1) {
-                                return that.tryToParse(that.parsers[m], graph, data, { documentURI: uri }, callback);
+                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             } else if (mime.indexOf(mimeParts[1]) != -1) {
-                                return that.tryToParse(that.parsers[m], graph, data, { documentURI: uri }, callback);
+                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
                         }
                     } else {
                         if (mime.indexOf(m) != -1) {
-                            return that.tryToParse(that.parsers[m], graph, data, { documentURI: uri }, callback);
+                            return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
                     }
                 }
@@ -113,7 +112,6 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
 
 RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callback) {
     try {
-        const that = this;
         const fs = require("fs");
         const url = require("url");
         const parseOptions = { documentURI: uri };
@@ -121,12 +119,12 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
             parseOptions[option] = options[option];
         }
         // throws on an invalid file URL, which the catch reports
-        fs.readFile(url.fileURLToPath(uri), function (err, data) {
+        fs.readFile(url.fileURLToPath(uri), (err, data) => {
             if (err) {
                 callback(err);
             } else {
                 data = data.toString("utf8");
-                that.tryToParse(parser, graph, data, parseOptions, callback);
+                this.tryToParse(parser, graph, data, parseOptions, callback);
             }
         });
     } catch (e) {

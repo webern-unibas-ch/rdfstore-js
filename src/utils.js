@@ -491,15 +491,14 @@ const reduce = function (arr, memo, iterator, callback) {
 const seq = function (/* functions... */) {
     const fns = arguments;
     return function () {
-        const that = this;
         const args = Array.prototype.slice.call(arguments);
         const callback = args.pop();
         reduce(
             fns,
             args,
-            function (newargs, fn, cb) {
+            (newargs, fn, cb) => {
                 fn.apply(
-                    that,
+                    this,
                     newargs.concat([
                         function () {
                             const err = arguments[0];
@@ -509,8 +508,8 @@ const seq = function (/* functions... */) {
                     ]),
                 );
             },
-            function (err, results) {
-                callback.apply(that, [err].concat(results));
+            (err, results) => {
+                callback.apply(this, [err].concat(results));
             },
         );
     };

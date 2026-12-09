@@ -172,7 +172,6 @@ RDFModel.Profile.prototype.setTerm = function (term, iri) {
 RDFModel.RDFEnvironment = function () {
     RDFModel.Profile.call(this);
     this.blankNodeCounter = 0;
-    const that = this;
     this.filters = {
         s: function (s) {
             return function (t) {
@@ -214,8 +213,8 @@ RDFModel.RDFEnvironment = function () {
                 return t.subject.equals(v) || t.object.equals(v);
             };
         },
-        type: function (o) {
-            const type = that.resolve("rdf:type");
+        type: (o) => {
+            const type = this.resolve("rdf:type");
             return function (t) {
                 return t.predicate.equals(type) && t.object.equals(o);
             };
