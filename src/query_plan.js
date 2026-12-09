@@ -44,8 +44,8 @@ QueryPlanDPSize.variablesInBGP = function (bgp) {
  */
 QueryPlanDPSize.connected = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
-    for (let i = 0; i < rightPlan.vars.length; i++) {
-        if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
+    for (const variable of rightPlan.vars) {
+        if (varsLeft.indexOf("/" + variable + "/") != -1) {
             return true;
         }
     }
@@ -65,8 +65,8 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
     // Returns true if the any of the passed vars are in the vars
     // associated to the group.
     const detectVarsInGroup = function (vars, groupVars) {
-        for (let j = 0; j < vars.length; j++) {
-            const thisVar = "/" + vars[j] + "/";
+        for (const variable of vars) {
+            const thisVar = "/" + variable + "/";
             if (groupVars.indexOf(thisVar) != -1) {
                 return true;
             }
@@ -93,8 +93,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
         newGroupVars[acumId] = acumVars;
     };
 
-    for (let i = 0; i < bgps.length; i++) {
-        const bgp = bgps[i];
+    for (const bgp of bgps) {
         const newGroups = {};
         const newGroupVars = {};
 
@@ -138,9 +137,9 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
  */
 QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
     const idsRight = rightPlan.i.split("_");
-    for (let i = 0; i < idsRight.length; i++) {
-        if (idsRight[i] == "") continue;
-        if (leftPlan.i.indexOf("_" + idsRight[i] + "_") != -1) {
+    for (const id of idsRight) {
+        if (id == "") continue;
+        if (leftPlan.i.indexOf("_" + id + "_") != -1) {
             return 1; // we just need to know if this value is >0
         }
     }
@@ -161,11 +160,11 @@ QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
 
     // Search for the join vars trying to find shared vars between
     // the left plan and the right plan.
-    for (let i = 0; i < rightPlan.vars.length; i++) {
-        if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
-            join.push(rightPlan.vars[i]);
+    for (const variable of rightPlan.vars) {
+        if (varsLeft.indexOf("/" + variable + "/") != -1) {
+            join.push(variable);
         } else {
-            accumVars.push(rightPlan.vars[i]);
+            accumVars.push(variable);
         }
     }
 
@@ -174,14 +173,14 @@ QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
     const rightIds = rightPlan.i.split("_");
     const leftIds = leftPlan.i.split("_");
     const distinct = {};
-    for (let i = 0; i < rightIds.length; i++) {
-        if (rightIds[i] != "") {
-            distinct[rightIds[i]] = true;
+    for (const id of rightIds) {
+        if (id != "") {
+            distinct[id] = true;
         }
     }
-    for (let i = 0; i < leftIds.length; i++) {
-        if (leftIds[i] != "") {
-            distinct[leftIds[i]] = true;
+    for (const id of leftIds) {
+        if (id != "") {
+            distinct[id] = true;
         }
     }
     const ids = Utils.keys(distinct);
@@ -291,11 +290,11 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
                         const sr = s - sl; // size right plan
                         const leftPlans = sizes["" + sl] || [];
                         const rightPlans = sizes["" + sr] || [];
-                        for (let i = 0; i < leftPlans.length; i++) {
-                            for (let j = 0; j < rightPlans.length; j++) {
-                                if (leftPlans[i] === rightPlans[j]) continue;
-                                const leftPlan = plans[leftPlans[i]];
-                                const rightPlan = plans[rightPlans[j]];
+                        for (const leftId of leftPlans) {
+                            for (const rightId of rightPlans) {
+                                if (leftId === rightId) continue;
+                                const leftPlan = plans[leftId];
+                                const rightPlan = plans[rightId];
 
                                 // condition (1)
                                 if (QueryPlanDPSize.intersectionSize(leftPlan, rightPlan) == 0) {
@@ -423,8 +422,8 @@ QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryE
                             if (results != null) {
                                 results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
                                 // add the graph bound variable to the result
-                                for (let j = 0; j < results.length; j++) {
-                                    results[j][graphVar] = graph.oid;
+                                for (const result of results) {
+                                    result[graphVar] = graph.oid;
                                 }
                                 acum.push(results);
                             } else {
@@ -490,9 +489,8 @@ QueryPlanDPSize.buildBindingsFromRange = function (results, bgp) {
     const resultsBindings = [];
 
     if (results != null) {
-        for (let i = 0; i < results.length; i++) {
+        for (const result of results) {
             const binding = {};
-            const result = results[i];
             let duplicated = false;
             for (const comp in bindings) {
                 const value = result[comp];
@@ -554,11 +552,10 @@ QueryPlanDPSize.mergeBindings = function (bindingsA, bindingsB) {
 
 QueryPlanDPSize.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
     const acum = {};
-    let bindings, variable, variableValue, values, tmp;
+    let variable, variableValue, values, tmp;
     const joined = [];
 
-    for (let i = 0; i < bindingsA.length; i++) {
-        bindings = bindingsA[i];
+    for (const bindings of bindingsA) {
         tmp = acum;
         for (let j = 0; j < bindingVars.length; j++) {
             variable = bindingVars[j];
@@ -575,8 +572,7 @@ QueryPlanDPSize.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
         }
     }
 
-    for (let i = 0; i < bindingsB.length; i++) {
-        bindings = bindingsB[i];
+    for (const bindings of bindingsB) {
         tmp = acum;
         for (let j = 0; j < bindingVars.length; j++) {
             variable = bindingVars[j];
@@ -584,8 +580,8 @@ QueryPlanDPSize.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
 
             if (tmp[variableValue] != null) {
                 if (j == bindingVars.length - 1) {
-                    for (let k = 0; k < tmp[variableValue].length; k++) {
-                        joined.push(QueryPlanDPSize.mergeBindings(tmp[variableValue][k], bindings));
+                    for (const matched of tmp[variableValue]) {
+                        joined.push(QueryPlanDPSize.mergeBindings(matched, bindings));
                     }
                 } else {
                     tmp = tmp[variableValue];
@@ -600,8 +596,8 @@ QueryPlanDPSize.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
 const oidKey = function (vars, bindings) {
     let key = "";
-    for (let i = 0; i < vars.length; i++) {
-        const value = bindings[vars[i]];
+    for (const variable of vars) {
+        const value = bindings[variable];
         if (typeof value !== "number") {
             return null;
         }
@@ -710,10 +706,8 @@ QueryPlanDPSize.leftOuterJoinBindings = function (bindingsA, bindingsB, leftSolu
 QueryPlanDPSize.crossProductBindings = function (bindingsA, bindingsB) {
     const result = [];
 
-    for (let i = 0; i < bindingsA.length; i++) {
-        const bindingA = bindingsA[i];
-        for (let j = 0; j < bindingsB.length; j++) {
-            const bindingB = bindingsB[j];
+    for (const bindingA of bindingsA) {
+        for (const bindingB of bindingsB) {
             result.push(QueryPlanDPSize.mergeBindings(bindingA, bindingB));
         }
     }
@@ -727,8 +721,7 @@ QueryPlanDPSize.unionBindings = function (bindingsA, bindingsB) {
 
 QueryPlanDPSize.unionManyBindings = function (bindingLists) {
     let acum = [];
-    for (let i = 0; i < bindingLists.length; i++) {
-        const bindings = bindingLists[i];
+    for (const bindings of bindingLists) {
         acum = QueryPlanDPSize.unionBindings(acum, bindings);
     }
 
@@ -742,9 +735,8 @@ QueryPlanDPSize.unionManyBindings = function (bindingLists) {
 QueryPlanDPSize.distinctUnionBindings = function (bindingLists) {
     const seen = new Set();
     const acum = [];
-    for (let i = 0; i < bindingLists.length; i++) {
-        for (let j = 0; j < bindingLists[i].length; j++) {
-            const bindings = bindingLists[i][j];
+    for (const bindingList of bindingLists) {
+        for (const bindings of bindingList) {
             const key = Object.keys(bindings)
                 .sort()
                 .map(function (name) {
