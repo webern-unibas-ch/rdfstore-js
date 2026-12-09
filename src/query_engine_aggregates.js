@@ -72,11 +72,11 @@ QueryEngineAggregates.groupVariables = function (group) {
     if (group === "singleGroup") {
         return vars;
     }
-    for (let i = 0; i < group.length; i++) {
-        if (group[i].token === "var") {
-            vars.push(group[i].value);
-        } else if (group[i].token === "aliased_expression") {
-            vars.push(group[i].alias.value);
+    for (const condition of group) {
+        if (condition.token === "var") {
+            vars.push(condition.value);
+        } else if (condition.token === "aliased_expression") {
+            vars.push(condition.alias.value);
         }
     }
     return vars;
@@ -133,8 +133,8 @@ QueryEngineAggregates.planGroups = function (group, projection, having, order) {
             return aggregate.name;
         }),
     );
-    for (let i = 0; i < names.length; i++) {
-        inScope[names[i]] = true;
+    for (const name of names) {
+        inScope[name] = true;
     }
     const used = QueryEngineAggregates.expressionVariables(expressions, []);
     for (let i = 0; i < used.length && plan.ungroupedVariable == null; i++) {

@@ -26,8 +26,7 @@ const NodeKey = function (components, order) {
  * @returns {number}
  */
 NodeKey.prototype.comparator = function (keyPattern) {
-    for (let i = 0; i < this.order.length; i++) {
-        const component = this.order[i];
+    for (const component of this.order) {
         if (keyPattern[component] == null) {
             return 0;
         } else {
@@ -93,9 +92,7 @@ const QuadIndex = function (params, callback) {
         BaseTree.call(this, params.order, function (tree) {
             // For exact matches. Used by search.
             tree.comparator = function (a, b) {
-                for (let i = 0; i < tree.componentOrder.length; i++) {
-                    const component = tree.componentOrder[i];
-
+                for (const component of tree.componentOrder) {
                     const vala = a[component];
                     const valb = b[component];
 
@@ -111,8 +108,7 @@ const QuadIndex = function (params, callback) {
 
             // For range matches.
             tree.rangeComparator = function (a, b) {
-                for (let i = 0; i < tree.componentOrder.length; i++) {
-                    const component = tree.componentOrder[i];
+                for (const component of tree.componentOrder) {
                     if (b[component] == null || a[component] == null) {
                         return 0;
                     } else {

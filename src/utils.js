@@ -144,7 +144,7 @@ const resolveIri = function (base, iri) {
         path = removeDotSegments(r.path);
     } else if (r.path === "") {
         path = b.path;
-        query = r.query != null ? r.query : b.query;
+        query = r.query ?? b.query;
     } else if (r.path[0] === "/") {
         path = removeDotSegments(r.path);
     } else if (b.authority != null && b.path === "") {
@@ -318,9 +318,9 @@ const guid = function () {
 // Returns a new array without the elements matching p.
 const reject = function (xs, p) {
     const acc = [];
-    for (let i = 0; i < xs.length; i++) {
-        if (!p(xs[i])) {
-            acc.push(xs[i]);
+    for (const x of xs) {
+        if (!p(x)) {
+            acc.push(x);
         }
     }
 
@@ -331,11 +331,11 @@ const reject = function (xs, p) {
 const remove = function (xs, p) {
     const removed = [];
     let kept = 0;
-    for (let i = 0; i < xs.length; i++) {
-        if (p(xs[i])) {
-            removed.push(xs[i]);
+    for (const x of xs) {
+        if (p(x)) {
+            removed.push(x);
         } else {
-            xs[kept++] = xs[i];
+            xs[kept++] = x;
         }
     }
     xs.length = kept;
@@ -344,8 +344,8 @@ const remove = function (xs, p) {
 };
 
 const include = function (xs, p) {
-    for (let i = 0; i < xs.length; i++) {
-        if (xs[i] === p) return true;
+    for (const x of xs) {
+        if (x === p) return true;
     }
 
     return false;
