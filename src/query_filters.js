@@ -1136,12 +1136,12 @@ QueryFilters.runAddition = function (summand, summands, bindings, queryEngine, d
     // a non-numeric operand is a type error
     let acum = summandOp;
     if (QueryFilters.isNumeric(summandOp)) {
-        for (const summand of summands) {
-            const nextSummandOp = QueryFilters.runFilter(summand.expression, bindings, queryEngine, dataset, env);
+        for (const nextSummand of summands) {
+            const nextSummandOp = QueryFilters.runFilter(nextSummand.expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextSummandOp)) {
-                if (summand.operator === "+") {
+                if (nextSummand.operator === "+") {
                     acum = QueryFilters.runSumFunction(acum, nextSummandOp);
-                } else if (summand.operator === "-") {
+                } else if (nextSummand.operator === "-") {
                     acum = QueryFilters.runSubFunction(acum, nextSummandOp);
                 }
             } else {
@@ -1197,12 +1197,12 @@ QueryFilters.runMultiplication = function (factor, factors, bindings, queryEngin
     // a non-numeric operand (or an error) is a type error
     let acum = factorOp;
     if (QueryFilters.isNumeric(factorOp)) {
-        for (const factor of factors) {
-            const nextFactorOp = QueryFilters.runFilter(factor.expression, bindings, queryEngine, dataset, env);
+        for (const nextFactor of factors) {
+            const nextFactorOp = QueryFilters.runFilter(nextFactor.expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextFactorOp)) {
-                if (factor.operator === "*") {
+                if (nextFactor.operator === "*") {
                     acum = QueryFilters.runMulFunction(acum, nextFactorOp);
-                } else if (factor.operator === "/") {
+                } else if (nextFactor.operator === "/") {
                     acum = QueryFilters.runDivFunction(acum, nextFactorOp);
                 }
             } else {
