@@ -43,7 +43,7 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
 
 `store.promises` and `rdfstore.promises.create` ([src/store_promises.js](src/store_promises.js)) wrap the callback API with `Utils.toPromise`. Each wrapper passes the exact argument count of the intended form, because the methods dispatch on `arguments.length`.
 
-**Every `src/` module is strict mode** (`"use strict";`), so the CommonJS entry behaves like the ES module bundle. Declare names with `const`, or `let` if reassigned (no `var`). [eslint.config.mjs](eslint.config.mjs) enables `no-undef`, `no-redeclare`, `no-var`, `prefer-const`, `no-unused-vars` (skips parameters and `catch` bindings) and `no-empty` (an intentionally empty block gets a comment), for src/, spec/ (plus Jasmine globals), e2e/ and grammar/. `this` is `undefined` inside plain callbacks and ESLint can't see it: capture `const that = this;` in the method.
+**Every `src/` module is strict mode** (`"use strict";`), so the CommonJS entry behaves like the ES module bundle. Declare names with `const`, or `let` if reassigned (no `var`). [eslint.config.mjs](eslint.config.mjs) enables `no-undef`, `no-redeclare`, `no-var`, `prefer-const`, `no-unused-vars` (skips parameters and `catch` bindings) `no-empty` (an intentionally empty block gets a comment) and `no-restricted-globals` (`Number.isNaN`, `Number.parseInt`, `Number.NaN`, … instead of the globals, which coerce), for src/, spec/ (plus Jasmine globals), e2e/ and grammar/. `this` is `undefined` inside plain callbacks and ESLint can't see it: capture `const that = this;` in the method.
 
 **Layering** (public API down to storage):
 
@@ -79,6 +79,7 @@ Spec conventions are in [spec/test-conventions.md](spec/test-conventions.md): re
 ## Repo conventions
 
 - Day-to-day work on `develop`; PRs target `develop` (squash merge). Releases go through PRs, not `git flow release finish`: branch `release/vX.Y.Z-alpha.N` from `develop` (version in `package.json`, `Store.VERSION` in [src/store.js](src/store.js) and the README install lines, then `yarn build` and keep `dist/`), PR to `main`, tag `vX.Y.Z-alpha.N` on `main`, then PR `main` back to `develop`. Both release PRs use a merge commit, not squash, or `main` and `develop` diverge. CodeQL flags the rebuilt `dist/` bundles (XSD constants, the bundled N3.js lexer): dismiss them on GitHub, don't exclude `dist/` from scanning.
+- SonarCloud runs as Automatic Analysis, scoped by [.sonarcloud.properties](.sonarcloud.properties) (sources, tests, exclusions); there is no CI scan. Mark its false positives in the SonarCloud UI, not with `// NOSONAR`.
 - Conventional Commits (`build(deps): …`, `test(e2e): …`, `fix: …`).
 - Open work lives in GitHub issues with an area prefix in the title (`[SPARQL] …`, `[FUNCTIONS] …`); check them before proposing work, and draft new ones for the maintainer.
 - The maintainer reviews and commits each step personally. Do not commit; stop after each step and suggest a commit message.
