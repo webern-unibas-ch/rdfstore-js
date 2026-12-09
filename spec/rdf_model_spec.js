@@ -166,4 +166,19 @@ describe("RDFModel", function () {
         const node = RDFModel.rdf.createNamedNode("http://www.w3.org/People/Berners-Lee/card#i");
         expect(node.toString()).toBe("http://www.w3.org/People/Berners-Lee/card#i");
     });
+
+    it("should give each node and the environment its own non-enumerable constructor", function () {
+        const rdf = RDFModel.rdf;
+        const instances = [
+            [rdf, RDFModel.RDFEnvironment, RDFModel.Profile],
+            [rdf.createBlankNode(), RDFModel.BlankNode, RDFModel.RDFNode],
+            [rdf.createLiteral("alice"), RDFModel.Literal, RDFModel.RDFNode],
+            [rdf.createNamedNode("http://example.org/alice"), RDFModel.NamedNode, RDFModel.RDFNode],
+        ];
+        instances.forEach(function ([instance, Constructor, Parent]) {
+            expect(instance.constructor).toBe(Constructor);
+            expect(instance instanceof Parent).toBe(true);
+            expect(Object.getOwnPropertyDescriptor(Constructor.prototype, "constructor").enumerable).toBe(false);
+        });
+    });
 });

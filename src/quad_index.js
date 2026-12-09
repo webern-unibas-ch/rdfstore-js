@@ -132,7 +132,9 @@ const QuadIndex = function (params, callback) {
     }
 };
 
-QuadIndex.prototype = Utils.create(BaseTree.prototype, { constructor: BaseTree });
+QuadIndex.prototype = Object.create(BaseTree.prototype, {
+    constructor: { value: QuadIndex, writable: true, configurable: true },
+});
 
 /**
  * Insert a quad with subject,predicate,object,graph values into the index.

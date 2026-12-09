@@ -1,6 +1,7 @@
 const QuadIndex = require("../src/quad_index").QuadIndex;
 const NodeKey = require("../src/quad_index").NodeKey;
 const Pattern = require("../src/quad_index").Pattern;
+const Tree = require("../src/btree").Tree;
 
 describe("QuadIndex", function () {
     const quadBuilder = function (s, p, o) {
@@ -16,6 +17,14 @@ describe("QuadIndex", function () {
             index.insert(quad, resolve);
         });
     };
+
+    it("should keep its own constructor and inherit from the B-tree", async function () {
+        const index = await new Promise(function (resolve) {
+            new QuadIndex({ order: 2, componentOrder: ["subject", "predicate", "object"] }, resolve);
+        });
+        expect(index.constructor).toBe(QuadIndex);
+        expect(index instanceof Tree).toBe(true);
+    });
 
     it("should run range queries over the QuadIndex", async function () {
         const index = await new Promise(function (resolve) {

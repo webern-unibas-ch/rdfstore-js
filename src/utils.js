@@ -401,26 +401,6 @@ const clone = function (value) {
     return JSON.parse(JSON.stringify(value));
 };
 
-const isObject = function (value) {
-    // Avoid a V8 JIT bug in Chrome 19-20.
-    // See https://code.google.com/p/v8/issues/detail?id=2291 for more details.
-    const type = typeof value;
-    return type == "function" || (value && type == "object") || false;
-};
-
-const create = (function () {
-    function Object() {}
-    return function (prototype) {
-        let result;
-        if (isObject(prototype)) {
-            Object.prototype = prototype;
-            result = new Object();
-            Object.prototype = null;
-        }
-        return result || Object();
-    };
-})();
-
 const whilst = function (test, iterator, callback) {
     if (test()) {
         iterator(function (err) {
@@ -619,7 +599,6 @@ module.exports = {
     reject: reject,
     remove: remove,
     clone: clone,
-    create: create,
     whilst: whilst,
     eachSeries: eachSeries,
     eachParallel: eachParallel,

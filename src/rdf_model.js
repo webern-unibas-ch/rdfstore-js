@@ -226,7 +226,9 @@ RDFModel.RDFEnvironment = function () {
         this.prefixes.set(p, RDFModel.defaultContext[p]);
     }
 };
-RDFModel.RDFEnvironment.prototype = Utils.create(RDFModel.Profile.prototype, { constructor: RDFModel.RDFEnvironment });
+RDFModel.RDFEnvironment.prototype = Object.create(RDFModel.Profile.prototype, {
+    constructor: { value: RDFModel.RDFEnvironment, writable: true, configurable: true },
+});
 
 RDFModel.RDFEnvironment.prototype.createBlankNode = function () {
     const bnode = new RDFModel.BlankNode(this.blankNodeCounter);
@@ -347,7 +349,9 @@ RDFModel.BlankNode = function (bnodeId) {
     this.bnodeId = bnodeId;
 };
 
-RDFModel.BlankNode.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.BlankNode });
+RDFModel.BlankNode.prototype = Object.create(RDFModel.RDFNode.prototype, {
+    constructor: { value: RDFModel.BlankNode, writable: true, configurable: true },
+});
 
 RDFModel.BlankNode.prototype.toString = function () {
     return this.nominalValue;
@@ -373,7 +377,9 @@ RDFModel.Literal = function (value, language, datatype) {
     }
 };
 
-RDFModel.Literal.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.Literal });
+RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
+    constructor: { value: RDFModel.Literal, writable: true, configurable: true },
+});
 
 RDFModel.Literal.prototype.toString = function () {
     let tmp = '"' + this.nominalValue + '"';
@@ -410,7 +416,9 @@ RDFModel.NamedNode = function (val) {
     }
 };
 
-RDFModel.NamedNode.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.NamedNode });
+RDFModel.NamedNode.prototype = Object.create(RDFModel.RDFNode.prototype, {
+    constructor: { value: RDFModel.NamedNode, writable: true, configurable: true },
+});
 
 RDFModel.NamedNode.prototype.toString = function () {
     return this.nominalValue;
