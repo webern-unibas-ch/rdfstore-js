@@ -41,11 +41,8 @@ const hashTerm = function (term) {
         } else if (term.token === "blank") {
             return "b" + term.value;
         } else if (term.token === "literal") {
-            let l = "l" + term.value;
-            l = l + (term.type || "");
-            l = l + (term.lang || "");
-
-            return l;
+            // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
+            return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
         }
     } catch (e) {
         if (typeof term === "object") {

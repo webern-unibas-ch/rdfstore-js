@@ -123,12 +123,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 } else {
                                     success = QueryFilters.ebvBoolean(result.length === 0);
                                 }
-                                let bindingsKey = [];
-                                for (const p in bindings) {
-                                    bindingsKey.push(JSON.stringify(bindings[p]));
-                                }
-                                bindingsKey = bindingsKey.sort().join("");
-                                bindingsResults[bindingsKey] = success;
+                                bindingsResults[solutionKey(bindings)] = success;
                                 kk();
                             });
                         },
@@ -307,7 +302,7 @@ QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine
     });
 };
 
-// A key for a whole solution, for COUNT(DISTINCT *)
+// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
 const solutionKey = function (bindings) {
     const names = Object.keys(bindings).sort();
     const key = [];
@@ -1300,14 +1295,8 @@ QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, da
 
 QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
     if (builtincall === "notexists" || builtincall === "exists") {
-        // args hast to be the boolean value preprocessed already so we can keep this function sync
-        let bindingsKey = [];
-        for (const p in bindings) {
-            bindingsKey.push(JSON.stringify(bindings[p]));
-        }
-        bindingsKey = bindingsKey.sort().join("");
-
-        return args[bindingsKey];
+        // args holds the results checkFilters computed per solution, so this function stays synchronous
+        return args[solutionKey(bindings)];
     } else {
         const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(ops)) {

@@ -362,6 +362,13 @@ describe("QueryFilters via the engine", function () {
         expect(result[0].title.value).toEqual("The Semantic Web");
     });
 
+    it("should keep the EXISTS results of solutions with swapped values apart", async function () {
+        await checkQueries(":x :p :y . :x :q :y . :y :q :x", [
+            ["SELECT ?a ?b { ?a :q ?b FILTER EXISTS { ?a :p ?b } }", ["a", "b"], ["a=x b=y"]],
+            ["SELECT ?a ?b { ?a :q ?b FILTER NOT EXISTS { ?a :p ?b } }", ["a", "b"], ["a=y b=x"]],
+        ]);
+    });
+
     it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async function () {
         const engine = await createEngine({ treeOrder: 15 });
 

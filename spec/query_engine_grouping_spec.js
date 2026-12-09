@@ -585,6 +585,16 @@ describe("QueryEngine aggregates and grouping", function () {
         ]);
     });
 
+    it("should count literals apart whose value, datatype and language tag run into each other", async function () {
+        await checkQueries(':a :p "chat"@en , "chaten" , "1"^^:t , "1http://example/t"', [
+            [
+                "SELECT (COUNT(DISTINCT ?o) AS ?c) (COUNT(DISTINCT *) AS ?d) { :a :p ?o }",
+                ["c", "d"],
+                ["c=4^^integer d=4^^integer"],
+            ],
+        ]);
+    });
+
     it("should leave SUM and AVG unbound for values that are no numbers (SumAvgTypeErrors)", async function () {
         await checkQueries(':a :v 1 , 2 , "a" . :b :v 3 , 4 . :c :k 1 ; :n 3 . :d :k 1 ; :n 5 . :e :k 1', [
             // a value that is no number makes SUM and AVG unbound
