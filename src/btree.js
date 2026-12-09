@@ -25,11 +25,10 @@ const Tree = function (order, f) {
         this.root = this._allocateNode();
         this.root.isLeaf = true;
         this.root.level = 0;
-        const that = this;
-        this._diskWrite(this.root, function (root) {
-            that.root = root;
-            that._updateRootNode(that.root, function (n) {
-                that.comparator = function (a, b) {
+        this._diskWrite(this.root, (root) => {
+            this.root = root;
+            this._updateRootNode(this.root, (n) => {
+                this.comparator = function (a, b) {
                     if (a < b) {
                         return -1;
                     } else if (a > b) {
@@ -38,10 +37,10 @@ const Tree = function (order, f) {
                         return 0;
                     }
                 };
-                that.merger = null;
+                this.merger = null;
                 // we notify we are ready
                 if (f != null) {
-                    f(that);
+                    f(this);
                 }
             });
         });
@@ -114,8 +113,7 @@ Tree.prototype._updateRootNode = function (node, f) {
  */
 Tree.prototype.search = function (key, f, checkExists) {
     const node = this.root;
-    const tree = this;
-    tree.__search(tree, key, node, f, checkExists);
+    this.__search(this, key, node, f, checkExists);
 };
 Tree.prototype.__search = function (tree, key, node, f, checkExists) {
     let idx = 0;
@@ -229,11 +227,10 @@ Tree.prototype._splitChild = function (parent, index, child, callback) {
     parent.keys[index] = newParentChild;
     parent.numberActives++;
 
-    const that = this;
-    this._diskWrite(newChild, function (newChild) {
-        that._diskWrite(parent, function (parent) {
+    this._diskWrite(newChild, (newChild) => {
+        this._diskWrite(parent, (parent) => {
             parent.children[index + 1] = newChild;
-            that._diskWrite(child, function (child) {
+            this._diskWrite(child, function (child) {
                 return callback(parent);
             });
         });
@@ -254,12 +251,11 @@ Tree.prototype.insert = function (key, data, callback) {
         newRoot.numberActives = 0;
         newRoot.children[0] = this.root;
 
-        const that = this;
-        this._splitChild(newRoot, 0, this.root, function (updatedParent) {
+        this._splitChild(newRoot, 0, this.root, (updatedParent) => {
             newRoot = updatedParent; // @warning tricky!
-            that.root = newRoot;
-            that._updateRootNode(newRoot, function (newRoot) {
-                that._insertNonFull(newRoot, key, data, callback);
+            this.root = newRoot;
+            this._updateRootNode(newRoot, (newRoot) => {
+                this._insertNonFull(newRoot, key, data, callback);
             });
         });
     } else {
@@ -538,9 +534,8 @@ Tree.prototype._moveKey = function (parent, i, position, callback) {
         i--;
     }
 
-    const that = this;
-    that._diskRead(parent.children[i], function (lchild) {
-        that._diskRead(parent.children[i + 1], function (rchild) {
+    this._diskRead(parent.children[i], (lchild) => {
+        this._diskRead(parent.children[i + 1], (rchild) => {
             if (position == left) {
                 lchild.keys[lchild.numberActives] = parent.keys[i];
                 lchild.children[lchild.numberActives + 1] = rchild.children[0];
@@ -571,9 +566,9 @@ Tree.prototype._moveKey = function (parent, i, position, callback) {
                 lchild.numberActives--;
             }
 
-            that._diskWrite(lchild, function (lchild) {
-                that._diskWrite(rchild, function (rchild) {
-                    that._diskWrite(parent, function (parent) {
+            this._diskWrite(lchild, (lchild) => {
+                this._diskWrite(rchild, (rchild) => {
+                    this._diskWrite(parent, function (parent) {
                         return callback(parent);
                     });
                 });
@@ -604,27 +599,26 @@ Tree.prototype._mergeSiblings = function (parent, index, pos, callback) {
         tolookn2 = parent.children[index + 1];
     }
 
-    const that = this;
-    that._diskRead(tolookn1, function (n1) {
-        that._diskRead(tolookn2, function (n2) {
+    this._diskRead(tolookn1, (n1) => {
+        this._diskRead(tolookn2, (n2) => {
             //Merge the current node with the left node
-            const newNode = that._allocateNode();
+            const newNode = this._allocateNode();
             newNode.isLeaf = n1.isLeaf;
             newNode.level = n1.level;
 
-            for (j = 0; j < that.order - 1; j++) {
+            for (j = 0; j < this.order - 1; j++) {
                 newNode.keys[j] = n1.keys[j];
                 newNode.children[j] = n1.children[j];
             }
 
-            newNode.keys[that.order - 1] = parent.keys[index];
-            newNode.children[that.order - 1] = n1.children[that.order - 1];
+            newNode.keys[this.order - 1] = parent.keys[index];
+            newNode.children[this.order - 1] = n1.children[this.order - 1];
 
-            for (j = 0; j < that.order - 1; j++) {
-                newNode.keys[j + that.order] = n2.keys[j];
-                newNode.children[j + that.order] = n2.children[j];
+            for (j = 0; j < this.order - 1; j++) {
+                newNode.keys[j + this.order] = n2.keys[j];
+                newNode.children[j + this.order] = n2.children[j];
             }
-            newNode.children[2 * that.order - 1] = n2.children[that.order - 1];
+            newNode.children[2 * this.order - 1] = n2.children[this.order - 1];
 
             parent.children[index] = newNode;
 
@@ -636,12 +630,12 @@ Tree.prototype._mergeSiblings = function (parent, index, pos, callback) {
             newNode.numberActives = n1.numberActives + n2.numberActives + 1;
             parent.numberActives--;
 
-            for (i = parent.numberActives; i < 2 * that.order - 1; i++) {
+            for (i = parent.numberActives; i < 2 * this.order - 1; i++) {
                 parent.keys[i] = null;
             }
 
-            if (parent.numberActives === 0 && that.root === parent) {
-                that.root = newNode;
+            if (parent.numberActives === 0 && this.root === parent) {
+                this.root = newNode;
                 if (newNode.level) {
                     newNode.isLeaf = false;
                 } else {
@@ -649,12 +643,12 @@ Tree.prototype._mergeSiblings = function (parent, index, pos, callback) {
                 }
             }
 
-            that._diskWrite(newNode, function (newNode) {
-                that._diskWrite(parent, function (parent) {
-                    that._diskDelete(n1, function () {
-                        that._diskDelete(n2, function () {
-                            if (that.root === newNode) {
-                                that._updateRootNode(that.root, function () {
+            this._diskWrite(newNode, (newNode) => {
+                this._diskWrite(parent, (parent) => {
+                    this._diskDelete(n1, () => {
+                        this._diskDelete(n2, () => {
+                            if (this.root === newNode) {
+                                this._updateRootNode(this.root, function () {
                                     return callback(newNode);
                                 });
                             } else {
@@ -725,10 +719,9 @@ Tree.prototype._mergeNodes = function (n1, key, n2, callback) {
     newNode.isLeaf = n1.isLeaf;
     newNode.level = n1.level;
 
-    const that = this;
-    this._diskWrite(newNode, function (newNode) {
-        that._diskDelete(n1, function () {
-            that._diskDelete(n2, function () {
+    this._diskWrite(newNode, (newNode) => {
+        this._diskDelete(n1, () => {
+            this._diskDelete(n2, function () {
                 return callback(newNode);
             });
         });
