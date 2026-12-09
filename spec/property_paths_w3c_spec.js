@@ -231,23 +231,19 @@ const termKey = function (term) {
 
 const rows = function (results) {
     return results
-        .map(function (solution) {
-            return Object.keys(solution)
-                .filter(function (name) {
-                    return solution[name] != null;
-                })
+        .map((solution) =>
+            Object.keys(solution)
+                .filter((name) => solution[name] != null)
                 .sort()
-                .map(function (name) {
-                    return name + "=" + termKey(solution[name]);
-                })
-                .join(" ");
-        })
+                .map((name) => name + "=" + termKey(solution[name]))
+                .join(" "),
+        )
         .sort();
 };
 
-describe("W3C SPARQL 1.1 property path evaluation tests", function () {
-    cases.forEach(function (testCase) {
-        it(testCase.name, async function () {
+describe("W3C SPARQL 1.1 property path evaluation tests", () => {
+    cases.forEach((testCase) => {
+        it(testCase.name, async () => {
             const store = await rdfstore.promises.create();
             if (testCase.data != null) {
                 await store.promises.load("text/turtle", testCase.data, { baseURI: base });
@@ -266,9 +262,7 @@ describe("W3C SPARQL 1.1 property path evaluation tests", function () {
                     ? await store.promises.execute(
                           query,
                           [],
-                          graphs.map(function (graph) {
-                              return base + graph;
-                          }),
+                          graphs.map((graph) => base + graph),
                       )
                     : await store.promises.execute(query);
             if (typeof testCase.expected === "boolean") {

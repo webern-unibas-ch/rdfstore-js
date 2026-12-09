@@ -16,7 +16,7 @@ async function lexiconTermCount(lexicon) {
  * Resolves with the graphs registered in the lexicon.
  */
 function registeredGraphs(lexicon) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         lexicon.registeredGraphs(true, resolve);
     });
 }
@@ -26,12 +26,12 @@ function registeredGraphs(lexicon) {
  */
 function walkTree(tree) {
     const nodes = [];
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         tree.walk(
-            function (node) {
+            (node) => {
                 nodes.push(node);
             },
-            function () {
+            () => {
                 resolve(nodes);
             },
         );

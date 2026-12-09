@@ -1,14 +1,14 @@
 const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
 const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
 
-describe("QueryEngine update", function () {
+describe("QueryEngine update", () => {
     // the title of book3 alone, or with its page count; book4 likewise
     const book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
     const book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
     const book4WithPages =
         "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
 
-    it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async function () {
+    it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3Title + " }");
@@ -20,7 +20,7 @@ describe("QueryEngine update", function () {
         expect(result[0]["o"].value).toBe("http://test.com/example");
     });
 
-    it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async function () {
+    it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3WithPages + " }");
@@ -49,7 +49,7 @@ describe("QueryEngine update", function () {
         }
     });
 
-    it("should insert data in two requests (InsertDataTrivialRecovery3)", async function () {
+    it("should insert data in two requests (InsertDataTrivialRecovery3)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3WithPages + " }");
@@ -78,7 +78,7 @@ describe("QueryEngine update", function () {
         }
     });
 
-    it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async function () {
+    it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { " + book3Title + " }");
@@ -98,7 +98,7 @@ describe("QueryEngine update", function () {
         expect(count).toBe(0);
     });
 
-    it("should delete a triple from one named graph only (InsertionDeletion2)", async function () {
+    it("should delete a triple from one named graph only (InsertionDeletion2)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "INSERT DATA { GRAPH <a> { " + book3Title + " } }");
@@ -149,7 +149,7 @@ describe("QueryEngine update", function () {
         await execute(engine, "PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { " + data + " }");
     };
 
-    it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async function () {
+    it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async () => {
         const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
@@ -188,7 +188,7 @@ describe("QueryEngine update", function () {
         expect(results[5].o.value).toBe("William");
     });
 
-    it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async function () {
+    it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async () => {
         const engine = await createEngine();
 
         await insertPresident(engine, 25);
@@ -225,7 +225,7 @@ describe("QueryEngine update", function () {
         expect(results[5].o.value).toBe("William");
     });
 
-    it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async function () {
+    it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async () => {
         const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
@@ -258,7 +258,7 @@ describe("QueryEngine update", function () {
         expect(results[2].o.value).toBe("William");
     });
 
-    it("should delete with WITH and USING (ModifyOnlyDelete)", async function () {
+    it("should delete with WITH and USING (ModifyOnlyDelete)", async () => {
         const engine = await createEngine();
 
         await insertPresident(engine, 25, "http://example/addresses");
@@ -327,8 +327,8 @@ describe("QueryEngine update", function () {
             triplesLeft: { default: 0, president25: 0, president27: 0 },
             registeredGraphs: 0,
         },
-    ].forEach(function (testCase) {
-        it(testCase.name, async function () {
+    ].forEach((testCase) => {
+        it(testCase.name, async () => {
             const engine = await createEngine();
 
             await insertPresident(engine, 22);
@@ -353,14 +353,14 @@ describe("QueryEngine update", function () {
         });
     });
 
-    it("should accept CREATE GRAPH (Create)", async function () {
+    it("should accept CREATE GRAPH (Create)", async () => {
         const engine = await createEngine();
 
         const result = await execute(engine, "CREATE GRAPH <a>");
         expect(result).toBe(true);
     });
 
-    it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async function () {
+    it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async () => {
         const engine = await createEngine();
 
         await insertPresident(engine, 25);
@@ -383,7 +383,7 @@ describe("QueryEngine update", function () {
         expect(results.length).toBe(3);
     });
 
-    it("should create new blank nodes per solution from an INSERT template (InsertTemplateBlankNodes)", async function () {
+    it("should create new blank nodes per solution from an INSERT template (InsertTemplateBlankNodes)", async () => {
         // a blank node of an INSERT template is a new blank node per solution, shared by the quads of one solution
         await checkQueries(":a :p 1 . :b :p 2 . :c :p 3", [
             ["INSERT { [] :q ?o } WHERE { ?s :p ?o }"],
@@ -405,7 +405,7 @@ describe("QueryEngine update", function () {
         ]);
     });
 
-    it("should create a new blank node for a template label that the store already has (InsertTemplateBlankLabels)", async function () {
+    it("should create a new blank node for a template label that the store already has (InsertTemplateBlankLabels)", async () => {
         // a template label equal to the label of a blank node of the store is still a new blank node
         const engine = await createEngine();
 
@@ -425,7 +425,7 @@ describe("QueryEngine update", function () {
         expect(results[0].b.value).not.toBe(label);
     });
 
-    it("should use a blank node bound by WHERE as that blank node in the templates (ModifyBoundBlankNodes)", async function () {
+    it("should use a blank node bound by WHERE as that blank node in the templates (ModifyBoundBlankNodes)", async () => {
         // a blank node of the store bound by WHERE is that blank node in the templates, also after a BIND, and
         // deleting one of its quads keeps it for the others
         await checkQueries('_:x :p 1 . _:x :k "keep" . :a :p 2', [
@@ -446,7 +446,7 @@ describe("QueryEngine update", function () {
         ]);
     });
 
-    it("should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async function () {
+    it("should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
         // deleting quads the store does not have leaves no graph and no blank node in the lexicon
         const engine = await createEngine();
 
@@ -474,7 +474,7 @@ describe("QueryEngine update", function () {
         expect(released).toBe(0);
     });
 
-    it("should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", async function () {
+    it("should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", async () => {
         // every GRAPH block of INSERT DATA, DELETE DATA and update templates counts, and so do the triples between them
         const named = "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
         await checkQueries(

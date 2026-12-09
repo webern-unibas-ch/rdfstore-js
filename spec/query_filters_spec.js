@@ -1,28 +1,28 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 
-describe("QueryFilters", function () {
-    it("should run the equality function", function () {
+describe("QueryFilters", () => {
+    it("should run the equality function", () => {
         const op1 = createLiteral("123");
         const op2 = createLiteral("1234");
         const result = QueryFilters.runEqualityFunction(op1, op2, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
-    it("should run the lt function", function () {
+    it("should run the lt function", () => {
         const op1 = createLiteral("1");
         const op2 = createLiteral("2");
         const result = QueryFilters.runLtFunction(op1, op2, {});
         expect(result.value).toEqual(true);
     });
 
-    it("should run a relational filter (runRelationalFilter)", function () {
+    it("should run a relational filter (runRelationalFilter)", () => {
         const op1 = createLiteral("1");
         const op2 = createLiteral("2");
         const result = QueryFilters.runRelationalFilter({ operator: ">" }, op1, op2, {}, null, null, null);
         expect(result.value).toEqual(false);
     });
 
-    it("should run a relational filter (runFilter)", function () {
+    it("should run a relational filter (runFilter)", () => {
         const op1 = createLiteralExpression("1");
         const op2 = createLiteralExpression("2");
         const expr = { expressionType: "relationalexpression", op1: op1, operator: ">", op2: op2 };
@@ -30,7 +30,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(false);
     });
 
-    it("should run the or function", function () {
+    it("should run the or function", () => {
         const expr = {
             expressionType: "conditionalor",
             operands: [createLiteralExpression(false), createLiteralExpression(true)],
@@ -39,7 +39,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(true);
     });
 
-    it("should run the and function", function () {
+    it("should run the and function", () => {
         const expr = {
             expressionType: "conditionaland",
             operands: [createLiteralExpression(true), createLiteralExpression(false)],
@@ -48,7 +48,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(false);
     });
 
-    it("should run addition", function () {
+    it("should run addition", () => {
         const expr = {
             expressionType: "additiveexpression",
             summand: createIntegerExpression(1),
@@ -58,7 +58,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(5);
     });
 
-    it("should run multiplication", function () {
+    it("should run multiplication", () => {
         const expr = {
             expressionType: "multiplicativeexpression",
             factor: createIntegerExpression(2),
@@ -68,7 +68,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(6);
     });
 
-    it("should report a type error in arithmetic as an error", function () {
+    it("should report a type error in arithmetic as an error", () => {
         const string = createLiteralExpression("a", null);
         const arithmetic = function (type, first, operator, second) {
             const expr = { expressionType: type };
@@ -106,7 +106,7 @@ describe("QueryFilters", function () {
         ).toBe(true);
     });
 
-    it("should report the negation of an error as an error", function () {
+    it("should report the negation of an error as an error", () => {
         const expr = {
             expressionType: "unaryexpression",
             unaryexpression: "!",
@@ -119,7 +119,7 @@ describe("QueryFilters", function () {
         expect(QueryFilters.isEbvError(QueryFilters.runFilter(expr, {}, null, null, null))).toBe(true);
     });
 
-    it("should divide as op:numeric-divide", function () {
+    it("should divide as op:numeric-divide", () => {
         const divide = function (a, b) {
             return QueryFilters.runFilter(
                 {
@@ -152,7 +152,7 @@ describe("QueryFilters", function () {
         );
     });
 
-    it("should compare only comparable values", function () {
+    it("should compare only comparable values", () => {
         const xsd = "http://www.w3.org/2001/XMLSchema#";
         const one = createLiteral("1", xsd + "integer");
         const english = { token: "literal", value: "x", lang: "en" };
@@ -196,7 +196,7 @@ describe("QueryFilters", function () {
         ).toBe(true);
     });
 
-    it("should run regex filters", function () {
+    it("should run regex filters", () => {
         const text = {
             expressionType: "atomic",
             primaryexpression: "var",
@@ -224,7 +224,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(true);
     });
 
-    it("should run another relational expression", function () {
+    it("should run another relational expression", () => {
         const expr = {
             token: "expression",
             expressionType: "relationalexpression",
@@ -252,7 +252,7 @@ describe("QueryFilters", function () {
         expect(result.value).toEqual(false);
     });
 
-    describe("runIriRefOrFunction", function () {
+    describe("runIriRefOrFunction", () => {
         const xsd = "http://www.w3.org/2001/XMLSchema#";
         const env = { namespaces: { xsd: xsd, ex: "http://example.org/" }, base: "http://example.org/dir/" };
         const varX = {
@@ -299,8 +299,8 @@ describe("QueryFilters", function () {
                 bindings: { x: { token: "literal", type: xsd + "string", value: "1.5" } },
                 expected: QueryFilters.ebvError(),
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, function () {
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
                 const result = QueryFilters.runIriRefOrFunction(
                     testCase.iriref,
                     testCase.args,
@@ -313,7 +313,7 @@ describe("QueryFilters", function () {
             });
         });
 
-        it("should leave the argument of a cast unchanged", function () {
+        it("should leave the argument of a cast unchanged", () => {
             const xsdString = { token: "uri", prefix: "xsd", suffix: "string", value: null };
             const bindings = { x: { token: "literal", value: "3", type: xsd + "integer" } };
 

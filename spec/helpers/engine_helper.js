@@ -20,7 +20,7 @@ async function checkQueries(data, cases) {
         const results = await execute(
             engine,
             "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " + testCase[0],
-        ).catch(function (err) {
+        ).catch((err) => {
             fail(testCase[0] + ": " + err);
         });
         if (typeof testCase[1] === "function") {
@@ -40,9 +40,9 @@ async function checkQueries(data, cases) {
  */
 function createEngine(options) {
     const treeOrder = (options && options.treeOrder) || 2;
-    return new Promise(function (resolve) {
-        new Lexicon(function (lexicon) {
-            new QuadBackend({ treeOrder: treeOrder }, function (backend) {
+    return new Promise((resolve) => {
+        new Lexicon((lexicon) => {
+            new QuadBackend({ treeOrder: treeOrder }, (backend) => {
                 resolve(new QueryEngine({ backend: backend, lexicon: lexicon }));
             });
         });
@@ -53,7 +53,7 @@ function createEngine(options) {
  * Runs engine.execute and resolves with its result, or rejects with its error.
  */
 function execute(engine, query, defaultDataset, namedDataset) {
-    return Utils.toPromise(function (cb) {
+    return Utils.toPromise((cb) => {
         engine.execute(query, cb, defaultDataset, namedDataset);
     });
 }
@@ -63,9 +63,9 @@ function execute(engine, query, defaultDataset, namedDataset) {
  * from the value, the type is cut after its last "#" and only shown for typed literals, "-" stands for unbound.
  */
 function termRows(results, vars) {
-    return results.map(function (result) {
-        return vars
-            .map(function (v) {
+    return results.map((result) =>
+        vars
+            .map((v) => {
                 const term = result[v];
                 if (term == null) {
                     return v + "=-";
@@ -77,8 +77,8 @@ function termRows(results, vars) {
                     (term.type ? "^^" + term.type.replace(/.*#/, "") : "")
                 );
             })
-            .join(" ");
-    });
+            .join(" "),
+    );
 }
 
 module.exports = { checkQueries, createEngine, execute, termRows };

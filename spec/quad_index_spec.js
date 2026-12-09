@@ -3,7 +3,7 @@ const NodeKey = require("../src/quad_index").NodeKey;
 const Pattern = require("../src/quad_index").Pattern;
 const Tree = require("../src/btree").Tree;
 
-describe("QuadIndex", function () {
+describe("QuadIndex", () => {
     const quadBuilder = function (s, p, o) {
         return new NodeKey({ subject: s, predicate: p, object: o });
     };
@@ -13,37 +13,33 @@ describe("QuadIndex", function () {
     };
 
     const insert = function (index, quad) {
-        return new Promise(function (resolve) {
+        return new Promise((resolve) => {
             index.insert(quad, resolve);
         });
     };
 
-    it("should keep its own constructor and inherit from the B-tree", async function () {
-        const index = await new Promise(function (resolve) {
+    it("should keep its own constructor and inherit from the B-tree", async () => {
+        const index = await new Promise((resolve) => {
             new QuadIndex({ order: 2, componentOrder: ["subject", "predicate", "object"] }, resolve);
         });
         expect(index.constructor).toBe(QuadIndex);
         expect(index instanceof Tree).toBe(true);
     });
 
-    it("should run range queries over the QuadIndex", async function () {
-        const index = await new Promise(function (resolve) {
+    it("should run range queries over the QuadIndex", async () => {
+        const index = await new Promise((resolve) => {
             new QuadIndex({ order: 2, componentOrder: ["subject", "predicate", "object"] }, resolve);
         });
         for (let i = 0; i < 10; i++) await insert(index, quadBuilder(i, 0, 0));
         for (let i = 0; i < 5; i++) await insert(index, quadBuilder(5, 5 + i, 0));
-        const results = await new Promise(function (resolve) {
+        const results = await new Promise((resolve) => {
             index.range(patternBuilder(5, null, null), resolve);
         });
-        expect(
-            results.map(function (quad) {
-                return quad.subject;
-            }),
-        ).toEqual([5, 5, 5, 5, 5, 5]);
+        expect(results.map((quad) => quad.subject)).toEqual([5, 5, 5, 5, 5, 5]);
     });
 
-    describe("NodeKey", function () {
-        it("should compare NodeKey objects", function () {
+    describe("NodeKey", () => {
+        it("should compare NodeKey objects", () => {
             const order = ["subject", "predicate", "object"];
 
             const comps1 = { subject: 1, predicate: 2, object: 3, graph: 4 };
@@ -71,8 +67,8 @@ describe("QuadIndex", function () {
         });
     });
 
-    describe("Pattern", function () {
-        it("should build patterns", function () {
+    describe("Pattern", () => {
+        it("should build patterns", () => {
             const comps1 = { subject: 1, predicate: "p", object: 3, graph: 4 };
 
             const pattern = new Pattern(comps1);
@@ -90,7 +86,7 @@ describe("QuadIndex", function () {
             expect(pattern.order).toEqual(["subject", "object", "graph", "predicate"]);
         });
 
-        it("should build patterns with the right indexKey", function () {
+        it("should build patterns with the right indexKey", () => {
             let pattern = new Pattern({ subject: 1, predicate: "p", object: 3, graph: 4 });
             expect(pattern.indexKey).toEqual(["subject", "object", "graph"]);
 

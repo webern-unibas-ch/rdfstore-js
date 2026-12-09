@@ -1,7 +1,7 @@
 const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 
-describe("QueryEngine solution modifiers", function () {
-    it("should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async function () {
+describe("QueryEngine solution modifiers", () => {
+    it("should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async () => {
         const engine = await createEngine();
 
         await execute(
@@ -26,7 +26,7 @@ describe("QueryEngine solution modifiers", function () {
         expect(results[0].name.value).toBe("Alice");
     });
 
-    it("should return at most LIMIT solutions (Limit1)", async function () {
+    it("should return at most LIMIT solutions (Limit1)", async () => {
         const engine = await createEngine();
 
         await execute(
@@ -90,22 +90,20 @@ describe("QueryEngine solution modifiers", function () {
             variable: "name",
             values: ["Alice", "Marie", "Bob"],
         },
-    ].forEach(function (testCase) {
-        it(testCase.name, async function () {
+    ].forEach((testCase) => {
+        it(testCase.name, async () => {
             const engine = await createEngine();
             const prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
 
             await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
             const results = await execute(engine, prefix + testCase.query);
-            const values = results.map(function (result) {
-                return result[testCase.variable].value;
-            });
+            const values = results.map((result) => result[testCase.variable].value);
             expect(values).toEqual(testCase.values);
         });
     });
 
-    it("should order by a projected expression (OrderByProjectedExpression)", async function () {
+    it("should order by a projected expression (OrderByProjectedExpression)", async () => {
         const engine = await createEngine();
 
         const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 . :d :p :u }";
@@ -133,7 +131,7 @@ describe("QueryEngine solution modifiers", function () {
         expect(termRows(results, ["a"])).toEqual(["a=0^^integer"]);
     });
 
-    it("should order typed literals by value (OrderByTypedValues)", async function () {
+    it("should order typed literals by value (OrderByTypedValues)", async () => {
         await checkQueries(
             ':a :s "ab"^^xsd:string , "b" , "a"^^xsd:string . :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date . :a :b "1"^^xsd:boolean , "false"^^xsd:boolean . ' +
                 ':a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime',

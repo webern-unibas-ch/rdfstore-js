@@ -5,46 +5,43 @@ const Store = require("../src/store");
 // adapters and node observers) must not collide.
 
 const withStore = function (cb) {
-    new Store.Store(function (err, store) {
+    new Store.Store((err, store) => {
         expect(err).toBe(null);
         cb(store);
     });
 };
 
 const insertAB = function (store, cb) {
-    store.execute(
-        "INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }",
-        function (err) {
-            expect(err).toBe(null);
-            cb();
-        },
-    );
+    store.execute("INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }", (err) => {
+        expect(err).toBe(null);
+        cb();
+    });
 };
 
-describe("Events API", function () {
-    describe("unsubscribing", function () {
-        it("should keep notifying the other queries after stopObservingQuery", function (done) {
-            withStore(function (store) {
+describe("Events API", () => {
+    describe("unsubscribing", () => {
+        it("should keep notifying the other queries after stopObservingQuery", (done) => {
+            withStore((store) => {
                 const queryA = "SELECT ?o { <http://a> <http://p> ?o }";
                 const queryB = "SELECT ?o { <http://b> <http://p> ?o }";
                 let resultsA = [];
                 let resultsB = [];
                 store.startObservingQuery(
                     queryA,
-                    function (results) {
+                    (results) => {
                         resultsA.push(results);
                     },
-                    function () {
+                    () => {
                         store.startObservingQuery(
                             queryB,
-                            function (results) {
+                            (results) => {
                                 resultsB.push(results);
                             },
-                            function () {
+                            () => {
                                 store.stopObservingQuery(queryA);
                                 resultsA = [];
                                 resultsB = [];
-                                insertAB(store, function () {
+                                insertAB(store, () => {
                                     expect(resultsA.length).toBe(0);
                                     expect(resultsB.length).toBe(1);
                                     expect(resultsB[0].length).toBe(1);
@@ -58,8 +55,8 @@ describe("Events API", function () {
             });
         });
 
-        it("should keep notifying the other nodes after stopObservingNode", function (done) {
-            withStore(function (store) {
+        it("should keep notifying the other nodes after stopObservingNode", (done) => {
+            withStore((store) => {
                 let nodesA = [];
                 const nodesB = [];
                 let started = false;
@@ -76,7 +73,7 @@ describe("Events API", function () {
                     if (nodesB.length === 1) {
                         store.stopObservingNode(listenerA);
                         nodesA = [];
-                        insertAB(store, function () {
+                        insertAB(store, () => {
                             expect(nodesA.length).toBe(0);
                             expect(nodesB.length).toBe(2);
                             expect(nodesB[1].toArray().length).toBe(1);
@@ -88,8 +85,8 @@ describe("Events API", function () {
             });
         });
 
-        it("should remove only the given listener when listeners share their source text", function (done) {
-            withStore(function (store) {
+        it("should remove only the given listener when listeners share their source text", (done) => {
+            withStore((store) => {
                 const makeListener = function (log) {
                     return function (event, triples) {
                         log.push(event);
@@ -99,10 +96,10 @@ describe("Events API", function () {
                 const eventsB = [];
                 const listenerA = makeListener(eventsA);
                 const listenerB = makeListener(eventsB);
-                store.subscribe("http://a", null, null, null, listenerA, function () {
-                    store.subscribe("http://b", null, null, null, listenerB, function () {
+                store.subscribe("http://a", null, null, null, listenerA, () => {
+                    store.subscribe("http://b", null, null, null, listenerB, () => {
                         store.unsubscribe(listenerA);
-                        insertAB(store, function () {
+                        insertAB(store, () => {
                             expect(eventsA).toEqual([]);
                             expect(eventsB).toEqual(["added"]);
                             done();
@@ -112,17 +109,17 @@ describe("Events API", function () {
             });
         });
 
-        describe("a listener registered more than once", function () {
-            it("should be removed from every pattern by unsubscribe", function (done) {
-                withStore(function (store) {
+        describe("a listener registered more than once", () => {
+            it("should be removed from every pattern by unsubscribe", (done) => {
+                withStore((store) => {
                     const events = [];
                     const listener = function (event) {
                         events.push(event);
                     };
-                    store.subscribe("http://a", null, null, null, listener, function () {
-                        store.subscribe("http://b", null, null, null, listener, function () {
+                    store.subscribe("http://a", null, null, null, listener, () => {
+                        store.subscribe("http://b", null, null, null, listener, () => {
                             store.unsubscribe(listener);
-                            insertAB(store, function () {
+                            insertAB(store, () => {
                                 expect(events).toEqual([]);
                                 done();
                             });
@@ -131,8 +128,8 @@ describe("Events API", function () {
                 });
             });
 
-            it("should be removed from every node by stopObservingNode", function (done) {
-                withStore(function (store) {
+            it("should be removed from every node by stopObservingNode", (done) => {
+                withStore((store) => {
                     let calls = 0;
                     const listener = function () {
                         calls++;
@@ -140,7 +137,7 @@ describe("Events API", function () {
                             store.startObservingNode("http://b", listener);
                         } else if (calls === 2) {
                             store.stopObservingNode(listener);
-                            insertAB(store, function () {
+                            insertAB(store, () => {
                                 expect(calls).toBe(2);
                                 done();
                             });
@@ -150,25 +147,25 @@ describe("Events API", function () {
                 });
             });
 
-            it("should be removed by stopObservingQuery, with every callback of the query", function (done) {
-                withStore(function (store) {
+            it("should be removed by stopObservingQuery, with every callback of the query", (done) => {
+                withStore((store) => {
                     const query = "SELECT ?o { <http://a> <http://p> ?o }";
                     let calls = [];
                     store.startObservingQuery(
                         query,
-                        function () {
+                        () => {
                             calls.push(1);
                         },
-                        function () {
+                        () => {
                             store.startObservingQuery(
                                 query,
-                                function () {
+                                () => {
                                     calls.push(2);
                                 },
-                                function () {
+                                () => {
                                     store.stopObservingQuery(query);
                                     calls = [];
-                                    insertAB(store, function () {
+                                    insertAB(store, () => {
                                         expect(calls).toEqual([]);
                                         done();
                                     });
@@ -181,25 +178,25 @@ describe("Events API", function () {
         });
     });
 
-    describe("deleted events", function () {
-        it("should report only quads the store had", function (done) {
-            withStore(function (store) {
+    describe("deleted events", () => {
+        it("should report only quads the store had", (done) => {
+            withStore((store) => {
                 const events = [];
-                insertAB(store, function () {
+                insertAB(store, () => {
                     store.subscribe(
                         "http://a",
                         null,
                         null,
                         null,
-                        function (event, triples) {
+                        (event, triples) => {
                             events.push(event + " " + triples.length);
                         },
-                        function () {
-                            store.execute("DELETE DATA { <http://a> <http://p> <http://none> }", function (err) {
+                        () => {
+                            store.execute("DELETE DATA { <http://a> <http://p> <http://none> }", (err) => {
                                 expect(err).toBe(null);
                                 store.execute(
                                     "DELETE { ?s <http://p> <http://o1> . ?s <http://p> <http://none> } WHERE { ?s <http://p> ?o }",
-                                    function (err) {
+                                    (err) => {
                                         expect(err).toBe(null);
                                         expect(events).toEqual(["deleted 1"]);
                                         done();
@@ -213,23 +210,23 @@ describe("Events API", function () {
         });
     });
 
-    describe("observed queries", function () {
-        it("should call the ready callback after the initial result", function (done) {
-            withStore(function (store) {
+    describe("observed queries", () => {
+        it("should call the ready callback after the initial result", (done) => {
+            withStore((store) => {
                 // more solutions than the iteration helpers handle without yielding
                 const triples = [];
                 for (let i = 0; i < 300; i++) {
                     triples.push("<http://a> <http://p> <http://o" + i + "> .");
                 }
-                store.execute("INSERT DATA { " + triples.join(" ") + " }", function (err) {
+                store.execute("INSERT DATA { " + triples.join(" ") + " }", (err) => {
                     expect(err).toBe(null);
                     const calls = [];
                     store.startObservingQuery(
                         "SELECT ?o { <http://a> <http://p> ?o }",
-                        function (results) {
+                        (results) => {
                             calls.push(results.length);
                         },
-                        function () {
+                        () => {
                             expect(calls).toEqual([300]);
                             done();
                         },
@@ -238,51 +235,51 @@ describe("Events API", function () {
             });
         });
 
-        it("should call the ready callback when the listener throws on the initial result", async function () {
+        it("should call the ready callback when the listener throws on the initial result", async () => {
             const store = await new Promise(withStore);
-            await jasmine.spyOnGlobalErrorsAsync(async function (globalErrorSpy) {
+            await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
                 const sentinel = new Error("thrown by the listener");
                 let ready = 0;
                 try {
                     store.startObservingQuery(
                         "SELECT ?o { <http://a> <http://p> ?o }",
-                        function () {
+                        () => {
                             throw sentinel;
                         },
-                        function () {
+                        () => {
                             ready++;
                         },
                     );
                 } catch (e) {
                     expect(e).toBe(sentinel);
                 }
-                await new Promise(function (resolve) {
+                await new Promise((resolve) => {
                     setTimeout(resolve, 50);
                 });
                 expect(ready).toBe(1);
             });
         });
 
-        it("should pass the error of the initial query to the ready callback", function (done) {
-            withStore(function (store) {
-                insertAB(store, function () {
+        it("should pass the error of the initial query to the ready callback", (done) => {
+            withStore((store) => {
+                insertAB(store, () => {
                     let calls = 0;
                     store.startObservingQuery(
                         // parses, but fails when it runs: ?o is neither grouped nor aggregated
                         "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
-                        function () {
+                        () => {
                             calls++;
                         },
-                        function (err) {
+                        (err) => {
                             expect(err instanceof Error).toBe(true);
                             expect(err.message).toBe("Incompatible Group and Projection variables");
                             expect(calls).toBe(0);
                             store.startObservingQuery(
                                 "SELECT ?o { ?s ?p ?o }",
-                                function () {
+                                () => {
                                     calls++;
                                 },
-                                function (err) {
+                                (err) => {
                                     expect(err).toBe(null);
                                     expect(calls).toBe(1);
                                     done();
@@ -294,7 +291,7 @@ describe("Events API", function () {
             });
         });
 
-        describe("should pass the error to the ready callback and register nothing", function () {
+        describe("should pass the error to the ready callback and register nothing", () => {
             const expectRejectedObservation = async function (query, errorName) {
                 const store = await new Promise(withStore);
                 const backend = store.engine.callbacksBackend;
@@ -302,14 +299,14 @@ describe("Events API", function () {
                 const errors = [];
                 store.startObservingQuery(
                     query,
-                    function () {
+                    () => {
                         calls++;
                     },
-                    function (err) {
+                    (err) => {
                         errors.push(err);
                     },
                 );
-                await new Promise(function (resolve) {
+                await new Promise((resolve) => {
                     insertAB(store, resolve);
                 });
                 expect(errors.length).toBe(1);
@@ -340,43 +337,34 @@ describe("Events API", function () {
                     query: "INSERT DATA { <http://a> <http://p> <http://o3> }",
                     errorName: "Error",
                 },
-            ].forEach(function (testCase) {
-                it(testCase.name, async function () {
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
                     await expectRejectedObservation(testCase.query, testCase.errorName);
                 });
             });
         });
 
-        it("should throw the error without a ready callback and register nothing", async function () {
+        it("should throw the error without a ready callback and register nothing", async () => {
             const store = await new Promise(withStore);
 
-            expect(function () {
-                store.startObservingQuery("SELECT ?o { ?s ?p ?o", function () {});
-            }).toThrowMatching(function (e) {
-                return e.name === "SyntaxError";
-            });
+            expect(() => {
+                store.startObservingQuery("SELECT ?o { ?s ?p ?o", () => {});
+            }).toThrowMatching((e) => e.name === "SyntaxError");
             expect(store.engine.callbacksBackend.queriesList).toEqual([]);
         });
 
-        it("should notify a query with PREFIX and BASE declarations", function (done) {
-            withStore(function (store) {
+        it("should notify a query with PREFIX and BASE declarations", (done) => {
+            withStore((store) => {
                 const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
                 const calls = [];
-                store.startObservingQuery(query, function (results) {
-                    calls.push(
-                        results.map(function (solution) {
-                            return solution.o.value;
-                        }),
-                    );
+                store.startObservingQuery(query, (results) => {
+                    calls.push(results.map((solution) => solution.o.value));
                     if (calls.length === 1) {
                         // insert only after the first call, or the two calls may swap
                         expect(calls[0]).toEqual([]);
-                        store.execute(
-                            "INSERT DATA { <http://a/dir/s> <http://example/p> <http://o1> }",
-                            function (err) {
-                                expect(err).toBe(null);
-                            },
-                        );
+                        store.execute("INSERT DATA { <http://a/dir/s> <http://example/p> <http://o1> }", (err) => {
+                            expect(err).toBe(null);
+                        });
                     } else {
                         expect(calls[1]).toEqual(["http://o1"]);
                         done();

@@ -1,8 +1,8 @@
 const rdfstore = require("../src/store");
 const Utils = require("../src/utils");
 
-describe("Relative IRIs", function () {
-    describe("Utils.resolveIri", function () {
+describe("Relative IRIs", () => {
+    describe("Utils.resolveIri", () => {
         // RFC 3986 section 5.4
         const base = "http://a/b/c/d;p?q";
         const examples = {
@@ -51,15 +51,15 @@ describe("Relative IRIs", function () {
             "http:g": "http:g",
         };
 
-        it("should resolve the examples of RFC 3986", function () {
-            Object.keys(examples).forEach(function (reference) {
+        it("should resolve the examples of RFC 3986", () => {
+            Object.keys(examples).forEach((reference) => {
                 expect(reference + " -> " + Utils.resolveIri(base, reference)).toBe(
                     reference + " -> " + examples[reference],
                 );
             });
         });
 
-        it("should keep an empty authority, query or fragment, unlike an absent one", function () {
+        it("should keep an empty authority, query or fragment, unlike an absent one", () => {
             expect(Utils.resolveIri(base, "?")).toBe("http://a/b/c/d;p?");
             expect(Utils.resolveIri(base, "#")).toBe("http://a/b/c/d;p?q#");
             expect(Utils.resolveIri(base, "g?")).toBe("http://a/b/c/g?");
@@ -67,7 +67,7 @@ describe("Relative IRIs", function () {
             expect(Utils.resolveIri("file:///x/y", "z")).toBe("file:///x/z");
         });
 
-        it("should keep IRIs as written", function () {
+        it("should keep IRIs as written", () => {
             // no percent-encoding, no case change (unlike WHATWG URL)
             expect(Utils.resolveIri("http://Example.org/dir/", "ä b")).toBe("http://Example.org/dir/ä b");
             expect(Utils.resolveIri("http://example.org/", "HTTP://Example.org/../x")).toBe("HTTP://Example.org/../x");
@@ -80,10 +80,10 @@ describe("Relative IRIs", function () {
         });
     });
 
-    describe("in queries", function () {
+    describe("in queries", () => {
         let store;
 
-        beforeEach(async function () {
+        beforeEach(async () => {
             store = await rdfstore.promises.create();
             await store.promises.execute(
                 "INSERT DATA { <http://x/dir/s> <http://x/dir/p> <http://x/o> . " +
@@ -93,14 +93,10 @@ describe("Relative IRIs", function () {
 
         const values = async function (query, variable) {
             const results = await store.promises.execute(query);
-            return results
-                .map(function (solution) {
-                    return solution[variable].value;
-                })
-                .sort();
+            return results.map((solution) => solution[variable].value).sort();
         };
 
-        it("should resolve against a BASE that does not end with /", async function () {
+        it("should resolve against a BASE that does not end with /", async () => {
             const base = "BASE <http://x/dir/q.rq> ";
             expect(await values(base + "SELECT ?o { <s> <p> ?o }", "o")).toEqual(["http://x/o"]);
             expect(await values(base + "SELECT ?o { GRAPH <g.ttl> { <s> <p> ?o } }", "o")).toEqual([
@@ -113,7 +109,7 @@ describe("Relative IRIs", function () {
             expect(await values(base + "SELECT (<#frag> AS ?x) {}", "x")).toEqual(["http://x/dir/q.rq#frag"]);
         });
 
-        it("should resolve each BASE and PREFIX against the BASE before it", async function () {
+        it("should resolve each BASE and PREFIX against the BASE before it", async () => {
             expect(await values("BASE <http://x/> BASE <dir/> SELECT ?o { <s> <p> ?o }", "o")).toEqual(["http://x/o"]);
             expect(await values("BASE <http://x/> PREFIX : <dir/> SELECT ?o { :s :p ?o }", "o")).toEqual([
                 "http://x/o",
@@ -124,7 +120,7 @@ describe("Relative IRIs", function () {
             ).toEqual(["http://x/o"]);
         });
 
-        it("should resolve in updates", async function () {
+        it("should resolve in updates", async () => {
             await store.promises.execute("BASE <http://x/dir/q.rq> INSERT DATA { <s> <q> <../new> }");
             expect(await values("SELECT ?o { <http://x/dir/s> <http://x/dir/q> ?o }", "o")).toEqual(["http://x/new"]);
             // the declarations of an operation also apply to the ones after it, not to those before
@@ -139,12 +135,12 @@ describe("Relative IRIs", function () {
             expect(await values("SELECT ?o { <http://x/a> <http://x/b> ?o }", "o")).toEqual(["first"]);
         });
 
-        it("should keep an undeclared prefixed name as written", async function () {
+        it("should keep an undeclared prefixed name as written", async () => {
             await store.promises.execute("BASE <http://x/dir/> INSERT DATA { <s> my_ns:p <o> }");
             expect(await values("SELECT ?p { <http://x/dir/s> ?p <http://x/dir/o> }", "p")).toEqual(["my_ns:p"]);
         });
 
-        it("should not be resolved again when a stored IRI is cast to xsd:string", async function () {
+        it("should not be resolved again when a stored IRI is cast to xsd:string", async () => {
             await store.promises.execute("INSERT DATA { <http://x/dir/s> <http://x/dir/r> <a/../c> }");
             const results = await store.promises.execute(
                 "BASE <http://other/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " +

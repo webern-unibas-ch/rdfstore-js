@@ -1,7 +1,7 @@
 const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 
-describe("QueryEngine parsing and prologue", function () {
-    it("should resolve an empty prefix against BASE", async function () {
+describe("QueryEngine parsing and prologue", () => {
+    it("should resolve an empty prefix against BASE", async () => {
         const engine = await createEngine();
 
         await execute(
@@ -24,7 +24,7 @@ describe("QueryEngine parsing and prologue", function () {
         }
     });
 
-    it("should expand prefixed names in INSERT DATA (PrefixInsertion)", async function () {
+    it("should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {
         const engine = await createEngine();
 
         await execute(
@@ -53,7 +53,7 @@ describe("QueryEngine parsing and prologue", function () {
         }
     });
 
-    it("should accept BASE and PREFIX in any order (PrologueOrder)", async function () {
+    it("should accept BASE and PREFIX in any order (PrologueOrder)", async () => {
         // BASE and PREFIX in any order (checkQueries puts PREFIX declarations first); the IRIs after the last BASE resolve against it
         await checkQueries(":a :p 1", [
             ["BASE <http://example/> SELECT ?o { <a> :p ?o }", ["o"], ["o=1^^integer"]],
@@ -65,7 +65,7 @@ describe("QueryEngine parsing and prologue", function () {
         ]);
     });
 
-    it("should match keywords in any case (MixedCaseKeywords)", async function () {
+    it("should match keywords in any case (MixedCaseKeywords)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "prefix : <http://example/> insert data { :b :p 2 . :c :p 3 . :c :q 4 }");
@@ -77,7 +77,7 @@ describe("QueryEngine parsing and prologue", function () {
         expect(termRows(results, ["s", "n"])).toEqual(["s=c n=1^^integer", "s=b n=1^^integer"]);
     });
 
-    it("should read double literals and compute with them (DoubleLiterals)", async function () {
+    it("should read double literals and compute with them (DoubleLiterals)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p 2e1 . :b :p 1.0e0 }");

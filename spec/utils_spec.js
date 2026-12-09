@@ -1,28 +1,28 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const Utils = require("../src/utils");
 
-describe("Utils", function () {
-    it("should compute the size of objects", function () {
+describe("Utils", () => {
+    it("should compute the size of objects", () => {
         expect(Utils.size([1, 2, 3, 4])).toBe(4);
         expect(Utils.size({ a: 1, b: 2 })).toBe(2);
         expect(Utils.size(Object.create({ a: 1 }))).toBe(1);
     });
 
-    it("should return the values of an object", function () {
+    it("should return the values of an object", () => {
         const values = Utils.values({ a: 1, b: "c" });
         expect(values[0]).toBe(1);
         expect(values[1]).toBe("c");
     });
 
-    it("should run computations in parallel", function (done) {
+    it("should run computations in parallel", (done) => {
         const totals = {};
         Utils.eachParallel(
             [1, 2, 3, 4],
-            function (i, k) {
+            (i, k) => {
                 totals[i] = i;
                 k();
             },
-            function () {
+            () => {
                 expect(totals[1]).toBe(1);
                 expect(totals[2]).toBe(2);
                 expect(totals[3]).toBe(3);
@@ -32,36 +32,36 @@ describe("Utils", function () {
         );
     });
 
-    describe("toPromise", function () {
-        it("should resolve with the callback's result", async function () {
-            const result = await Utils.toPromise(function (cb) {
-                setTimeout(function () {
+    describe("toPromise", () => {
+        it("should resolve with the callback's result", async () => {
+            const result = await Utils.toPromise((cb) => {
+                setTimeout(() => {
                     cb(null, 42);
                 }, 0);
             });
             expect(result).toBe(42);
         });
 
-        it("should reject with the callback's error", async function () {
+        it("should reject with the callback's error", async () => {
             const error = new Error("boom");
             await expectAsync(
-                Utils.toPromise(function (cb) {
+                Utils.toPromise((cb) => {
                     cb(error);
                 }),
             ).toBeRejectedWith(error);
         });
 
-        it("should reject a synchronous throw as an Error", async function () {
-            const promise = Utils.toPromise(function () {
+        it("should reject a synchronous throw as an Error", async () => {
+            const promise = Utils.toPromise(() => {
                 throw "not an Error";
             });
             await expectAsync(promise).toBeRejectedWithError(Error, "not an Error");
         });
 
-        it("should rethrow a throw after the callback ran instead of swallowing it", function () {
+        it("should rethrow a throw after the callback ran instead of swallowing it", () => {
             let promise;
-            expect(function () {
-                promise = Utils.toPromise(function (cb) {
+            expect(() => {
+                promise = Utils.toPromise((cb) => {
                     cb(null, 1);
                     throw new Error("after callback");
                 });
@@ -69,8 +69,8 @@ describe("Utils", function () {
             expect(promise).toBeUndefined();
         });
 
-        it("should ignore later calls of the callback", async function () {
-            const result = await Utils.toPromise(function (cb) {
+        it("should ignore later calls of the callback", async () => {
+            const result = await Utils.toPromise((cb) => {
                 cb(null, 1);
                 cb(new Error("late"));
             });
@@ -78,46 +78,46 @@ describe("Utils", function () {
         });
     });
 
-    describe("reject and remove", function () {
+    describe("reject and remove", () => {
         const isEven = function (x) {
             return x % 2 === 0;
         };
 
-        it("should return a new array without the matches (reject)", function () {
+        it("should return a new array without the matches (reject)", () => {
             const xs = [1, 2, 3, 4];
             expect(Utils.reject(xs, isEven)).toEqual([1, 3]);
             expect(xs).toEqual([1, 2, 3, 4]);
         });
 
-        it("should take the matches out of the array itself and return them (remove)", function () {
+        it("should take the matches out of the array itself and return them (remove)", () => {
             const xs = [1, 2, 3, 4, 6];
             expect(Utils.remove(xs, isEven)).toEqual([2, 4, 6]);
             expect(xs).toEqual([1, 3]);
         });
     });
 
-    describe("normalizeUnicodeLiterals", function () {
-        it("should replace \\uXXXX escapes in any case with their characters", function () {
+    describe("normalizeUnicodeLiterals", () => {
+        it("should replace \\uXXXX escapes in any case with their characters", () => {
             expect(Utils.normalizeUnicodeLiterals('"caf\\u00e9" "\\u00C9t\\u00e9"')).toBe('"café" "Été"');
         });
 
-        it("should replace escapes of quotes and backslashes", function () {
+        it("should replace escapes of quotes and backslashes", () => {
             expect(Utils.normalizeUnicodeLiterals("a\\u0027b\\u0022c\\u005Cd")).toBe("a'b\"c\\d");
         });
 
-        it("should join the escapes of a surrogate pair into one character", function () {
+        it("should join the escapes of a surrogate pair into one character", () => {
             expect(Utils.normalizeUnicodeLiterals("\\uD83D\\uDE00")).toBe("😀");
         });
 
-        it("should leave incomplete escapes alone", function () {
+        it("should leave incomplete escapes alone", () => {
             expect(Utils.normalizeUnicodeLiterals("\\u12 \\uZZZZ")).toBe("\\u12 \\uZZZZ");
         });
     });
 
-    describe("resultTerm", function () {
+    describe("resultTerm", () => {
         const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
 
-        it("should copy a literal without its null lang and type, keeping the set ones", function () {
+        it("should copy a literal without its null lang and type, keeping the set ones", () => {
             expect(Utils.resultTerm({ token: "literal", value: "x", lang: null, type: null })).toEqual({
                 token: "literal",
                 value: "x",
@@ -134,34 +134,34 @@ describe("Utils", function () {
             });
         });
 
-        it("should copy a URI without its null prefix and suffix", function () {
+        it("should copy a URI without its null prefix and suffix", () => {
             expect(Utils.resultTerm({ token: "uri", value: "http://example/a", prefix: null, suffix: null })).toEqual({
                 token: "uri",
                 value: "http://example/a",
             });
         });
 
-        it("should copy a blank node without a null field", function () {
+        it("should copy a blank node without a null field", () => {
             expect(Utils.resultTerm({ token: "blank", value: "_:b1", label: null })).toEqual({
                 token: "blank",
                 value: "_:b1",
             });
         });
 
-        it("should copy a term without an undefined field", function () {
+        it("should copy a term without an undefined field", () => {
             const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
 
             expect(Object.keys(result)).toEqual(["token", "value"]);
         });
 
-        it("should keep the null value of an error literal", function () {
+        it("should keep the null value of an error literal", () => {
             const error = QueryFilters.ebvError();
 
             expect(Utils.resultTerm(error)).toBe(error);
             expect(error.value).toBeNull();
         });
 
-        it("should return a copy and leave the given term unchanged", function () {
+        it("should return a copy and leave the given term unchanged", () => {
             const term = { token: "literal", value: "x", lang: null, type: null };
             const before = { ...term };
 
@@ -171,13 +171,13 @@ describe("Utils", function () {
             expect(term).toEqual(before);
         });
 
-        it("should return terms without null fields as they are", function () {
+        it("should return terms without null fields as they are", () => {
             [
                 { token: "literal", value: "x" },
                 { token: "literal", value: "x", lang: "en" },
                 { token: "uri", value: "http://example/a" },
                 { token: "blank", value: "_:b1" },
-            ].forEach(function (term) {
+            ].forEach((term) => {
                 expect(Utils.resultTerm(term)).toBe(term);
             });
             expect(Utils.resultTerm(null)).toBeNull();

@@ -9,22 +9,22 @@ const parseSelect = function (query) {
     return aqt.parseExecutableUnit(aqt.parseQueryString(query).units[0]);
 };
 
-describe("AbstractQueryTree", function () {
-    it("should parse 'SELECT * { ?s ?p ?o }'", function () {
+describe("AbstractQueryTree", () => {
+    it("should parse 'SELECT * { ?s ?p ?o }'", () => {
         const query = "SELECT * { ?s ?p ?o }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
         expect(result.pattern.value.length).toBe(1);
     });
 
-    it("should parse 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", function () {
+    it("should parse 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", () => {
         const query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
         expect(result.pattern.value.length).toBe(2);
     });
 
-    it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }'", function () {
+    it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }'", () => {
         const query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("UNION");
@@ -35,7 +35,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.value[1].value.length).toBe(1);
     });
 
-    it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }'", function () {
+    it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }'", () => {
         const query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("UNION");
@@ -57,7 +57,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.value[0].value[1].value[0].object.value).toBe("v2");
     });
 
-    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }'", function () {
+    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }'", () => {
         const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -68,7 +68,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.rvalue.value.length).toBe(1);
     });
 
-    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }'", function () {
+    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }'", () => {
         const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -78,7 +78,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.rvalue.kind).toBe("BGP");
     });
 
-    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }'", function () {
+    it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }'", () => {
         const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -88,7 +88,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.rvalue.kind).toBe("BGP");
     });
 
-    it("should parse 'SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }'", function () {
+    it("should parse 'SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }'", () => {
         const query = "SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -96,7 +96,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.rvalue.kind).toBe("BGP");
     });
 
-    it("should parse a complex expression", function () {
+    it("should parse a complex expression", () => {
         const query =
             "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                  SELECT ?nameX ?nameY ?nickY\
@@ -111,21 +111,21 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.rvalue.kind).toBe("BGP");
     });
 
-    it("should collect the triples of 'SELECT * { ?s ?p ?o }'", function () {
+    it("should collect the triples of 'SELECT * { ?s ?p ?o }'", () => {
         const query = "SELECT * { ?s ?p ?o }";
         const parsed = parseSelect(query);
         const patterns = aqt.collectBasicTriples(parsed);
         expect(patterns.length).toBe(1);
     });
 
-    it("should collect the triples of 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", function () {
+    it("should collect the triples of 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", () => {
         const query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
         const parsed = parseSelect(query);
         const patterns = aqt.collectBasicTriples(parsed);
         expect(patterns.length).toBe(2);
     });
 
-    it("should collect the triples of a complex expression", function () {
+    it("should collect the triples of a complex expression", () => {
         const query =
             "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                  SELECT ?nameX ?nameY ?nickY\
@@ -139,7 +139,7 @@ describe("AbstractQueryTree", function () {
         expect(patterns.length).toBe(4);
     });
 
-    it("should collect the basic triples of 'SELECT * { GRAPH ?g { ?s ?p ?o } }'", function () {
+    it("should collect the basic triples of 'SELECT * { GRAPH ?g { ?s ?p ?o } }'", () => {
         const query =
             "PREFIX : <http://example/>\
                  SELECT * { GRAPH ?g { ?s ?p ?o } }";
@@ -149,7 +149,7 @@ describe("AbstractQueryTree", function () {
         expect(patterns[0].graph != null).toBe(true);
     });
 
-    it("should collect the basic triples of 'SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }'", function () {
+    it("should collect the basic triples of 'SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }'", () => {
         const query =
             "PREFIX : <http://example/>\
                  SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }";
@@ -159,7 +159,7 @@ describe("AbstractQueryTree", function () {
         expect(patterns[0].graph.value).toBe("http://test.com/graph1");
     });
 
-    it("should bind variables in a query", function () {
+    it("should bind variables in a query", () => {
         const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
         let result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -173,7 +173,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.lvalue.value[0].object.value).toBe("http://test.com/somevalue");
     });
 
-    it("should bind variables in a query with complex filter expressions", function () {
+    it("should bind variables in a query with complex filter expressions", () => {
         const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3 && (?v1+?v1) < (5*?v1) && STR(?v1)) } }";
         let result = parseSelect(query);
         expect(result.pattern.kind).toBe("LEFT_JOIN");
@@ -194,7 +194,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.filter[0].value.operands[2].args[0].value.value).toBe("http://test.com/somevalue");
     });
 
-    it("should parse URIs with unescaped blank spaces", function () {
+    it("should parse URIs with unescaped blank spaces", () => {
         const query =
             "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 <http://prauw.cs.vu.nl/foaf/Jan Top.rdf> FILTER(?v1<3 && (?v1+?v1) < (5*?v1) && STR(?v1)) } }";
         let result = parseSelect(query);
@@ -216,7 +216,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.filter[0].value.operands[2].args[0].value.value).toBe("http://test.com/somevalue");
     });
 
-    it("should parse a simple path expression", function () {
+    it("should parse a simple path expression", () => {
         const query = "SELECT * { ?s :p1/:p2/:p3 ?v1 }";
         const result = parseSelect(query);
         expect(result.pattern.kind).toBe("BGP");
@@ -231,7 +231,7 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.value[2].predicate.suffix).toBe("p3");
     });
 
-    it("should parse a custom function", function () {
+    it("should parse a custom function", () => {
         const query = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(custom:hey(3,?date)) }";
         const result = parseSelect(query);
         expect(result.pattern.filter[0].value.token).toBe("expression");
@@ -240,8 +240,8 @@ describe("AbstractQueryTree", function () {
         expect(result.pattern.filter[0].value.args.length).toBe(2);
     });
 
-    it("should parse the isUri, isURI and ISURI functions", function () {
-        expect(function () {
+    it("should parse the isUri, isURI and ISURI functions", () => {
+        expect(() => {
             const query1 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isURI(?x)) }";
             const query2 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isuri(?x)) }";
             const query3 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(ISURI(?x)) }";
@@ -252,7 +252,7 @@ describe("AbstractQueryTree", function () {
         }).not.toThrow();
     });
 
-    it("should parse HAVING clauses", function () {
+    it("should parse HAVING clauses", () => {
         const query =
             "SELECT ?s (COUNT(?o) AS ?count) { ?s ?p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) (?count < 10) ORDER BY ?count LIMIT 5";
         let result = parseSelect(query);
@@ -266,7 +266,7 @@ describe("AbstractQueryTree", function () {
         expect(result.having.length).toBe(1);
     });
 
-    it("should parse double literals", function () {
+    it("should parse double literals", () => {
         const doubles = ["1e0", "1.5E2", ".5e-3", "2E+1"];
         for (let i = 0; i < doubles.length; i++) {
             const result = parseSelect("SELECT ?s { ?s ?p " + doubles[i] + " }");
@@ -276,7 +276,7 @@ describe("AbstractQueryTree", function () {
         }
     });
 
-    it("should match keywords in any case", function () {
+    it("should match keywords in any case", () => {
         const queries = [
             'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',
             "prefix ex: <http://example/> Insert Data { ex:s ex:p ex:o }",
@@ -284,17 +284,17 @@ describe("AbstractQueryTree", function () {
             "Construct { ?s ?p ?o } From Named <http://example/g> Where { Graph ?g { ?s ?p ?o } Bind(IsIri(?s) As ?i) }",
         ];
         for (let i = 0; i < queries.length; i++) {
-            expect(function () {
+            expect(() => {
                 aqt.parseQueryString(queries[i]);
             }).not.toThrow();
         }
         // 'a' is the only case-sensitive keyword
-        expect(function () {
+        expect(() => {
             aqt.parseQueryString("SELECT * { ?s A ?o }");
         }).toThrow();
     });
 
-    it("should create a SparqlParserError", function () {
+    it("should create a SparqlParserError", () => {
         const error = new SparqlParserError("Error parsing graph pattern");
         expect(error instanceof Error).toBe(true);
         expect(error.name).toBe("SparqlParserError");
@@ -302,7 +302,7 @@ describe("AbstractQueryTree", function () {
         expect(new SparqlParserError().message).toBe("Error parsing SPARQL query");
     });
 
-    it("should give its errors their own constructor and the stack of where they are created", function () {
+    it("should give its errors their own constructor and the stack of where they are created", () => {
         const createErrors = function () {
             return [new SparqlParserError("broken"), new NonSupportedSparqlFeatureError("VALUES")];
         };
@@ -312,13 +312,13 @@ describe("AbstractQueryTree", function () {
         expect(featureError instanceof Error).toBe(true);
         expect(featureError.feature).toBe("VALUES");
         expect(featureError.message).toBe("SPARQL feature VALUES non supported");
-        [parserError, featureError].forEach(function (error) {
+        [parserError, featureError].forEach((error) => {
             expect(error.stack).toContain(error.name + ": " + error.message);
             expect(error.stack).toContain("createErrors");
         });
     });
 
-    describe("SPARQL 1.1 builtins", function () {
+    describe("SPARQL 1.1 builtins", () => {
         // the parser itself: parseQueryString rejects builtins the store does not implement
         const firstCall = function (node) {
             if (node == null || typeof node !== "object") return null;
@@ -333,7 +333,7 @@ describe("AbstractQueryTree", function () {
             return firstCall(SparqlParser.parse("SELECT * { ?s ?p ?o FILTER(" + expression + ") }"));
         };
         const expectBuiltins = function (names, args) {
-            names.forEach(function (name) {
+            names.forEach((name) => {
                 const call = parseFilter(name + "(" + args.join(", ") + ")");
 
                 expect(call && call.builtincall).toBe(name.toLowerCase());
@@ -341,11 +341,11 @@ describe("AbstractQueryTree", function () {
             });
         };
 
-        it("should parse RAND, NOW, UUID and STRUUID without arguments", function () {
+        it("should parse RAND, NOW, UUID and STRUUID without arguments", () => {
             expectBuiltins(["RAND", "NOW", "UUID", "STRUUID"], []);
         });
 
-        it("should parse the builtins with one argument", function () {
+        it("should parse the builtins with one argument", () => {
             expectBuiltins(
                 ["STRLEN", "UCASE", "LCASE", "ENCODE_FOR_URI", "ABS", "CEIL", "FLOOR", "ROUND", "isNUMERIC"],
                 ["?o"],
@@ -354,30 +354,30 @@ describe("AbstractQueryTree", function () {
             expectBuiltins(["MD5", "SHA1", "SHA256", "SHA384", "SHA512"], ["?o"]);
         });
 
-        it("should parse the builtins with two arguments", function () {
+        it("should parse the builtins with two arguments", () => {
             expectBuiltins(["STRSTARTS", "STRENDS", "CONTAINS", "STRBEFORE", "STRAFTER"], ["?o", '"x"']);
             expectBuiltins(["STRLANG", "STRDT"], ["?o", "?t"]);
         });
 
-        it("should parse CONCAT with any number of arguments", function () {
+        it("should parse CONCAT with any number of arguments", () => {
             expectBuiltins(["CONCAT"], []);
             expectBuiltins(["CONCAT"], ["?o"]);
             expectBuiltins(["CONCAT"], ["?o", '"-"', "?s"]);
         });
 
-        it("should parse SUBSTR and REPLACE with and without their optional argument", function () {
+        it("should parse SUBSTR and REPLACE with and without their optional argument", () => {
             expectBuiltins(["SUBSTR"], ["?o", "1"]);
             expectBuiltins(["SUBSTR"], ["?o", "1", "2"]);
             expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"']);
             expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"', '"i"']);
         });
 
-        it("should match builtin names in any case", function () {
+        it("should match builtin names in any case", () => {
             expectBuiltins(["strlen", "isnumeric", "Encode_For_Uri"], ["?o"]);
             expectBuiltins(["StrStarts"], ["?o", '"x"']);
         });
 
-        it("should parse SAMPLE with and without DISTINCT", function () {
+        it("should parse SAMPLE with and without DISTINCT", () => {
             const sample = firstCall(SparqlParser.parse("SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }"));
             const distinct = firstCall(SparqlParser.parse("SELECT (sample(DISTINCT ?o) AS ?v) { ?s ?p ?o }"));
 
@@ -387,7 +387,7 @@ describe("AbstractQueryTree", function () {
             expect(distinct && distinct.distinct).toBe("DISTINCT");
         });
 
-        it("should parse a prefixed name that starts like a builtin as a function call", function () {
+        it("should parse a prefixed name that starts like a builtin as a function call", () => {
             const tree = SparqlParser.parse(
                 "PREFIX strlen: <http://example/> SELECT * { ?s ?p ?o FILTER(strlen:f(?o)) }",
             );
@@ -397,7 +397,7 @@ describe("AbstractQueryTree", function () {
         });
     });
 
-    describe("syntax errors", function () {
+    describe("syntax errors", () => {
         // the error parseQueryString throws, or null
         const syntaxError = function (query) {
             try {
@@ -450,8 +450,8 @@ describe("AbstractQueryTree", function () {
                 query: "INSERT DATA { <http://example/s> <http://example/p> ",
                 start: { line: 1, column: 53 },
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, function () {
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
                 const error = syntaxError(testCase.query);
 
                 expect(error && error.name).toBe("SyntaxError");
@@ -461,14 +461,14 @@ describe("AbstractQueryTree", function () {
             });
         });
 
-        it("should name the expected tokens, not the enclosing rule", function () {
+        it("should name the expected tokens, not the enclosing rule", () => {
             const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
 
             expect(error && error.message).toContain('"}"');
             expect(error && error.message).not.toContain("QueryUnit");
         });
 
-        it("should name the expected terms for a missing object", function () {
+        it("should name the expected terms for a missing object", () => {
             const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
 
             expect(error && error.message).toContain("[93] Var");

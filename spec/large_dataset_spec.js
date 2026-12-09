@@ -1,9 +1,9 @@
 const Store = require("../src/store");
 
-describe("Store with a large dataset", function () {
+describe("Store with a large dataset", () => {
     // Traversing large BTree ranges (e.g. a full scan) used to overflow the call stack
     // (RangeError: Maximum call stack size exceeded), see utils.whilst.
-    it("should load and query 100000 triples", async function () {
+    it("should load and query 100000 triples", async () => {
         const numTriples = 100000;
         const numPredicates = 10;
 
@@ -30,7 +30,7 @@ describe("Store with a large dataset", function () {
     }, 60000);
 
     // Guards the hash lookup in leftOuterJoinBindings: a nested loop takes about 11 s here.
-    it("should evaluate OPTIONAL over 32000 solutions", async function () {
+    it("should evaluate OPTIONAL over 32000 solutions", async () => {
         const numSubjects = 32000;
 
         let turtle = "@prefix ex: <http://example.org/> .\n";

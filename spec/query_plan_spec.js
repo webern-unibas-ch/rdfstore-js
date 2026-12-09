@@ -90,9 +90,9 @@ const copyRows = function (rows) {
     return copies;
 };
 
-describe("QueryPlan", function () {
-    describe("executeAndBGPsGroups", function () {
-        it("should group BGPs sharing variables", function () {
+describe("QueryPlan", () => {
+    describe("executeAndBGPsGroups", () => {
+        it("should group BGPs sharing variables", () => {
             let dataIn = [
                 { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
 
@@ -152,8 +152,8 @@ describe("QueryPlan", function () {
         });
     });
 
-    describe("joins", function () {
-        it("should return the same rows in the same order as the nested loop", function () {
+    describe("joins", () => {
+        it("should return the same rows in the same order as the nested loop", () => {
             const random = makeRandom(4711);
             const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
             for (let n = 0; n < 3000; n++) {
@@ -171,14 +171,14 @@ describe("QueryPlan", function () {
             }
         });
 
-        it("should treat an unbound variable as compatible on either side", function () {
+        it("should treat an unbound variable as compatible on either side", () => {
             expect(QueryPlan.joinBindings([{ x: null }], [{ x: 5 }])).toEqual([{ x: 5 }]);
             // a bound value is not overwritten by an unbound one
             expect(QueryPlan.joinBindings([{ x: 5 }], [{ x: null, y: 1 }])).toEqual([{ x: 5, y: 1 }]);
             expect(QueryPlan.leftOuterJoinBindings([{ s: 1, x: null }], [{ s: 1, x: 7 }])).toEqual([{ s: 1, x: 7 }]);
         });
 
-        it("should compare values that are no OIDs as RDF terms", function () {
+        it("should compare values that are no OIDs as RDF terms", () => {
             expect(QueryPlan.joinBindings([{ k: objA }], [{ k: objB, s: 1 }])).toEqual([{ k: objB, s: 1 }]);
             expect(
                 QueryPlan.joinBindings([{ k: objA }], [{ k: { token: "literal", value: "a", lang: "en" } }]),
@@ -192,7 +192,7 @@ describe("QueryPlan", function () {
             ).toEqual([]);
         });
 
-        it("should add every variable of the right side to an unmatched left solution", function () {
+        it("should add every variable of the right side to an unmatched left solution", () => {
             const result = QueryPlan.leftOuterJoinBindings(
                 [{ s: 1 }],
                 [
@@ -203,7 +203,7 @@ describe("QueryPlan", function () {
             expect(result).toEqual([{ s: 1, x: null, y: null }]);
         });
 
-        it("should compare bound rows only with the rows sharing their key", function () {
+        it("should compare bound rows only with the rows sharing their key", () => {
             const left = [];
             const right = [];
             for (let i = 0; i < 2000; i++) {

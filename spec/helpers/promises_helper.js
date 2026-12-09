@@ -5,12 +5,8 @@
  */
 function rejection(promise) {
     return promise.then(
-        function () {
-            return null;
-        },
-        function (err) {
-            return err;
-        },
+        () => null,
+        (err) => err,
     );
 }
 

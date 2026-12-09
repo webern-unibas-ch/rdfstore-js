@@ -39,13 +39,13 @@ const readManifest = function (manifestPath) {
     const dir = path.dirname(manifestPath);
     const quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
-    quads.forEach(function (quad) {
+    quads.forEach((quad) => {
         const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
         properties[quad.predicate.value] = quad.object.value;
     });
 
     const tests = [];
-    Object.keys(subjects).forEach(function (subject) {
+    Object.keys(subjects).forEach((subject) => {
         const properties = subjects[subject];
         const type = properties[RDF_NS + "type"];
         if (!/SyntaxTest11$/.test(type) || properties[DAWG_NS + "approval"] !== DAWG_NS + "Approved") return;
@@ -65,7 +65,7 @@ const checkQuery = function (queryText) {
     const aqt = new AbstractQueryTree();
     try {
         const syntaxTree = aqt.parseQueryString(Utils.normalizeUnicodeLiterals(queryText));
-        syntaxTree.units.forEach(function (unit) {
+        syntaxTree.units.forEach((unit) => {
             aqt.parseExecutableUnit(unit);
         });
         return null;
@@ -79,18 +79,13 @@ const defineW3CSyntaxSpecs = function (manifestPath) {
     const suite = path.basename(path.dirname(manifestPath));
     const tests = readManifest(manifestPath);
     if (tests.length === 0) throw new Error("no approved syntax tests in " + manifestPath);
-    Object.keys(KNOWN_EXCEPTIONS).forEach(function (key) {
-        if (
-            key.indexOf(suite + "/") === 0 &&
-            !tests.some(function (test) {
-                return suite + "/" + test.file === key;
-            })
-        )
+    Object.keys(KNOWN_EXCEPTIONS).forEach((key) => {
+        if (key.indexOf(suite + "/") === 0 && !tests.some((test) => suite + "/" + test.file === key))
             throw new Error("known exception " + key + " matches no approved test");
     });
 
-    tests.forEach(function (test) {
-        it((test.isPositive ? "should accept " : "should reject ") + test.file, function () {
+    tests.forEach((test) => {
+        it((test.isPositive ? "should accept " : "should reject ") + test.file, () => {
             const error = checkQuery(test.queryText);
             // an unsupported feature says nothing about the syntax a negative test checks
             const unsupported = error != null && error.name === "NonSupportedSparqlFeatureError";

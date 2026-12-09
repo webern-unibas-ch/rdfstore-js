@@ -1,8 +1,8 @@
 const RDFModel = require("../src/rdf_model");
 const { createEngine, execute } = require("./helpers/engine_helper");
 
-describe("RDFModel", function () {
-    it("should filter graphs", async function () {
+describe("RDFModel", () => {
+    it("should filter graphs", async () => {
         const engine = await createEngine();
 
         const query =
@@ -54,7 +54,7 @@ describe("RDFModel", function () {
         const filter = rdf.filters.type(rdf.resolve("foaf:Person"));
         results = graph.filter(filter);
         const people = [];
-        results.forEach(function (t) {
+        results.forEach((t) => {
             // iterate over the results, creating a filtered graph for each subject found
             // and pass that graph to a display function
             people.push(graph.filter(rdf.filters.s(t.subject)));
@@ -63,11 +63,11 @@ describe("RDFModel", function () {
         expect(people.length).toBe(2);
     });
 
-    it("should add actions to a graph", function () {
+    it("should add actions to a graph", () => {
         const rdf = RDFModel.rdf;
         const graph = rdf.createGraph();
         graph.addAction(
-            rdf.createAction(rdf.filters.p(rdf.resolve("foaf:name")), function (triple) {
+            rdf.createAction(rdf.filters.p(rdf.resolve("foaf:name")), (triple) => {
                 let name = triple.object.valueOf();
                 name = name.slice(0, 1).toUpperCase() + name.slice(1, name.length);
                 triple.object = rdf.createNamedNode(name);
@@ -103,7 +103,7 @@ describe("RDFModel", function () {
         expect(triples[0].object.valueOf()).toBe("http://example.org/people/Bob");
     });
 
-    it("should serialize a graph to N-Triples", function () {
+    it("should serialize a graph to N-Triples", () => {
         // an own environment: the blank node label and the prefixes don't depend on other specs
         const rdf = new RDFModel.RDFEnvironment();
         const graph = new rdf.createGraph();
@@ -146,13 +146,13 @@ describe("RDFModel", function () {
         expect(parts[3]).toBe("");
     });
 
-    it("should serialize a literal", function () {
+    it("should serialize a literal", () => {
         const rdf = RDFModel.rdf;
         const literal = rdf.createLiteral("alice", null, "http://www.w3.org/2001/XMLSchema#string");
         expect(literal.toString()).toBe('"alice"^^<http://www.w3.org/2001/XMLSchema#string>');
     });
 
-    it("should resolve URIs with the default namespace", function () {
+    it("should resolve URIs with the default namespace", () => {
         const rdf = RDFModel.rdf;
         rdf.prefixes.defaultNs = undefined;
         expect(rdf.prefixes.defaultNs).toBe(undefined);
@@ -163,12 +163,12 @@ describe("RDFModel", function () {
         expect(rdf.prefixes.resolve(":test")).toBe("http://something.com/vocab/test");
     });
 
-    it("should serialize a named node", function () {
+    it("should serialize a named node", () => {
         const node = RDFModel.rdf.createNamedNode("http://www.w3.org/People/Berners-Lee/card#i");
         expect(node.toString()).toBe("http://www.w3.org/People/Berners-Lee/card#i");
     });
 
-    it("should give each node and the environment its own non-enumerable constructor", function () {
+    it("should give each node and the environment its own non-enumerable constructor", () => {
         // an own environment, so the blank node it creates doesn't shift the labels of other specs
         const rdf = new RDFModel.RDFEnvironment();
         const instances = [
@@ -181,7 +181,7 @@ describe("RDFModel", function () {
                 parent: RDFModel.RDFNode,
             },
         ];
-        instances.forEach(function ({ instance, own, parent }) {
+        instances.forEach(({ instance, own, parent }) => {
             expect(instance.constructor).toBe(own);
             expect(instance instanceof parent).toBe(true);
             expect(Object.getOwnPropertyDescriptor(own.prototype, "constructor").enumerable).toBe(false);

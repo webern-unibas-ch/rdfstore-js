@@ -22,8 +22,8 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 
 - Variants that differ only in their data run from a table, one `it` per row with its full literal name, so it stays greppable:
   ```js
-  [{ name: "should … (Upstream1)", … }, …].forEach(function (testCase) {
-      it(testCase.name, async function () { … });
+  [{ name: "should … (Upstream1)", … }, …].forEach((testCase) => {
+      it(testCase.name, async () => { … });
   });
   ```
 - When the rows share one expectation and differ in a single point, the shared `should …` sentence goes into a `describe` and each row names only its case, so the full name still reads as one sentence: `describe("should pass the error to the ready callback and register nothing")` with rows `"for a syntax error"`, `"for an update"`, … ([graph_callbacks_spec.js](graph_callbacks_spec.js)). A longer shared check can go into a helper above the table; a short one stays inline in the `it`.

@@ -3,13 +3,13 @@ const Pattern = require("../src/quad_index").Pattern;
 const NodeKey = require("../src/quad_index").NodeKey;
 
 const newBackend = function () {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         new QuadBackend({ treeOrder: 2 }, resolve);
     });
 };
 
-describe("QuadBackend", function () {
-    describe("index choice", function () {
+describe("QuadBackend", () => {
+    describe("index choice", () => {
         // numbers are bound components, strings are variables
         [
             {
@@ -47,18 +47,18 @@ describe("QuadBackend", function () {
                 pattern: { subject: 0, predicate: "p", object: "o", graph: 6 },
                 index: "GSP",
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 const backend = await newBackend();
                 expect(backend._indexForPattern(new Pattern(testCase.pattern))).toBe(testCase.index);
             });
         });
     });
 
-    it("should index, retrieve and delete quads", async function () {
+    it("should index, retrieve and delete quads", async () => {
         const backend = await newBackend();
         const key = new NodeKey({ subject: 1, predicate: 2, object: 3, graph: 4 });
-        await new Promise(function (resolve) {
+        await new Promise((resolve) => {
             backend.index(key, resolve);
         });
         for (const indexKey of backend.indices) {
@@ -74,12 +74,12 @@ describe("QuadBackend", function () {
         }
 
         const pattern = new Pattern({ subject: "s", predicate: 2, object: 3, graph: 4 });
-        const results = await new Promise(function (resolve) {
+        const results = await new Promise((resolve) => {
             backend.range(pattern, resolve);
         });
         expect(results.length).toBe(1);
 
-        await new Promise(function (resolve) {
+        await new Promise((resolve) => {
             backend.delete(results[0], resolve);
         });
         for (const indexKey of backend.indices) {

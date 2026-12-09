@@ -1,7 +1,7 @@
 const rdfstore = require("../src/store");
 const { rejection } = require("./helpers/promises_helper");
 
-describe("Property paths", function () {
+describe("Property paths", () => {
     const prefixes = "PREFIX : <http://example/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> ";
     const chain = ":x1 :p :x2 . :x2 :p :x3 . :x3 :p :x4 . ";
 
@@ -24,15 +24,15 @@ describe("Property paths", function () {
     // the solutions as sorted "var=localName" strings
     const rows = function (results) {
         return results
-            .map(function (solution) {
-                return Object.keys(solution)
+            .map((solution) =>
+                Object.keys(solution)
                     .sort()
-                    .map(function (name) {
+                    .map((name) => {
                         const term = solution[name];
                         return name + "=" + (term == null ? "" : String(term.value).replace("http://example/", ""));
                     })
-                    .join(" ");
-            })
+                    .join(" "),
+            )
             .sort();
     };
 
@@ -44,8 +44,8 @@ describe("Property paths", function () {
         return store.promises.execute(prefixes + query);
     };
 
-    describe("syntax", function () {
-        it("should allow whitespace around / and | and inside groups", async function () {
+    describe("syntax", () => {
+        it("should allow whitespace around / and | and inside groups", async () => {
             const store = await storeWith(":a :p :b . :b :q :c .");
             expect(await select(store, "SELECT ?s ?o { ?s :p / :q ?o }")).toEqual(["o=c s=a"]);
             expect(await select(store, "SELECT ?s ?o { ?s ( :p / :q ) ?o }")).toEqual(["o=c s=a"]);
@@ -55,7 +55,7 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }")).toEqual(["o=b s=a x=c"]);
         });
 
-        it("should report negated property sets and {n,m} as not supported", async function () {
+        it("should report negated property sets and {n,m} as not supported", async () => {
             const store = await storeWith(chain);
             for (const pattern of ["?s !:p ?o", "?s !(:p|^:q) ?o", "?s :p{2} ?o", "?s :p{1,2} ?o"]) {
                 const error = await rejection(store.promises.execute(prefixes + "SELECT * { " + pattern + " }"));
@@ -64,8 +64,8 @@ describe("Property paths", function () {
         });
     });
 
-    describe("one or more (+)", function () {
-        it("should follow a predicate any number of steps", async function () {
+    describe("one or more (+)", () => {
+        it("should follow a predicate any number of steps", async () => {
             const store = await storeWith(chain);
             expect(await select(store, "SELECT * { ?a :p+ ?b }")).toEqual([
                 "a=x1 b=x2",
@@ -82,7 +82,7 @@ describe("Property paths", function () {
             expect(await ask(store, "ASK { :x1 :p+ :x1 }")).toBe(false);
         });
 
-        it("should end on cycles and return each pair once", async function () {
+        it("should end on cycles and return each pair once", async () => {
             const store = await storeWith(":a :next :b . :b :next :c . :c :next :a . :a :next :c .");
             const pairs = await select(store, "SELECT * { ?x :next+ ?y }");
             expect(pairs.length).toBe(9);
@@ -90,7 +90,7 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT * { ?x :next+ ?x }")).toEqual(["x=a", "x=b", "x=c"]);
         });
 
-        it("should walk a class hierarchy", async function () {
+        it("should walk a class hierarchy", async () => {
             const store = await storeWith(
                 ":A rdfs:subClassOf :Root . :B rdfs:subClassOf :A . :C rdfs:subClassOf :Other . :i a :B .",
             );
@@ -99,7 +99,7 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT ?i { ?i a/rdfs:subClassOf* :Root }")).toEqual(["i=i"]);
         });
 
-        it("should apply to groups", async function () {
+        it("should apply to groups", async () => {
             const store = await storeWith(chain + ":x4 :p :x5 .");
             expect(await select(store, "SELECT * { :x1 (:p/:p)+ ?b }")).toEqual(["b=x3", "b=x5"]);
             expect(await select(store, "SELECT * { :x3 (:p|^:p)+ ?b }")).toEqual([
@@ -111,7 +111,7 @@ describe("Property paths", function () {
             ]);
         });
 
-        it("should keep a modifier inside brackets", async function () {
+        it("should keep a modifier inside brackets", async () => {
             const store = await storeWith(chain + ":x4 :q :end .");
             expect(await select(store, "SELECT * { :x2 (:p+) ?b }")).toEqual(["b=x3", "b=x4"]);
             expect(await select(store, "SELECT * { :x2 (:p*)+ ?b }")).toEqual(["b=x2", "b=x3", "b=x4"]);
@@ -119,8 +119,8 @@ describe("Property paths", function () {
         });
     });
 
-    describe("zero or more (*) and zero or one (?)", function () {
-        it("should include the node itself", async function () {
+    describe("zero or more (*) and zero or one (?)", () => {
+        it("should include the node itself", async () => {
             const store = await storeWith(chain);
             expect(await select(store, "SELECT * { :x1 :p* ?b }")).toEqual(["b=x1", "b=x2", "b=x3", "b=x4"]);
             expect(await select(store, "SELECT * { ?a :p* :x1 }")).toEqual(["a=x1"]);
@@ -129,7 +129,7 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT * { ?a :p? :x3 }")).toEqual(["a=x2", "a=x3"]);
         });
 
-        it("should pair every node of the graph with itself if both ends are variables", async function () {
+        it("should pair every node of the graph with itself if both ends are variables", async () => {
             const store = await storeWith(':x1 :p :x2 . :y :q "lit" .');
             expect(await select(store, "SELECT * { ?a :p* ?b }")).toEqual([
                 "a=lit b=lit",
@@ -147,7 +147,7 @@ describe("Property paths", function () {
             ]);
         });
 
-        it("should reach a constant that is not in the store", async function () {
+        it("should reach a constant that is not in the store", async () => {
             const store = await storeWith(chain);
             const results = await store.promises.execute(prefixes + "SELECT * { :nowhere :p* ?b }");
             expect(rows(results)).toEqual(["b=nowhere"]);
@@ -162,8 +162,8 @@ describe("Property paths", function () {
         });
     });
 
-    describe("inverse (^) and alternative (|)", function () {
-        it("should follow a predicate backwards", async function () {
+    describe("inverse (^) and alternative (|)", () => {
+        it("should follow a predicate backwards", async () => {
             const store = await storeWith(chain);
             expect(await select(store, "SELECT * { :x2 ^:p ?a }")).toEqual(["a=x1"]);
             expect(await select(store, "SELECT * { :x4 ^:p+ ?a }")).toEqual(["a=x1", "a=x2", "a=x3"]);
@@ -171,13 +171,13 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT * { ?a :p/^:p ?b }")).toEqual(["a=x1 b=x1", "a=x2 b=x2", "a=x3 b=x3"]);
         });
 
-        it("should match relations stored in one direction from both sides", async function () {
+        it("should match relations stored in one direction from both sides", async () => {
             const store = await storeWith(":a :knows :b . :c :knows :a .");
             expect(await select(store, "SELECT ?x { :a (:knows|^:knows) ?x }")).toEqual(["x=b", "x=c"]);
             expect(await select(store, "SELECT ?x { :b (:knows|^:knows) ?x }")).toEqual(["x=a"]);
         });
 
-        it("should keep duplicates of alternatives and sequences (no set semantics)", async function () {
+        it("should keep duplicates of alternatives and sequences (no set semantics)", async () => {
             const store = await storeWith(":a :r :b . :a :s :b . :b :t :c .");
             expect(await select(store, "SELECT * { :a (:r|:s) ?x }")).toEqual(["x=b", "x=b"]);
             expect(await select(store, "SELECT * { :a (:r|:s)/:t ?x }")).toEqual(["x=c", "x=c"]);
@@ -185,8 +185,8 @@ describe("Property paths", function () {
         });
     });
 
-    describe("in a query", function () {
-        it("should join with the other patterns and filters", async function () {
+    describe("in a query", () => {
+        it("should join with the other patterns and filters", async () => {
             const store = await storeWith(chain + ':x1 a :Work . :x3 a :Work . :x4 :label "end" .');
             expect(await select(store, "SELECT ?w ?v { ?w a :Work . ?w :p+ ?v . ?v :label ?l }")).toEqual([
                 "v=x4 w=x1",
@@ -208,7 +208,7 @@ describe("Property paths", function () {
             ]);
         });
 
-        it("should scope blank nodes and internal variables to the basic graph pattern", async function () {
+        it("should scope blank nodes and internal variables to the basic graph pattern", async () => {
             const store = await storeWith(chain + ":x1 :q :y1 . :x2 :q :y2 . :x3 a :C .");
             expect(await select(store, "SELECT ?y { [ :p+ :x4 ; :q ?y ] }")).toEqual(["y=y1", "y=y2"]);
             expect(await select(store, "SELECT ?x { ?x :p+ [ a :C ] }")).toEqual(["x=x1", "x=x2"]);
@@ -222,7 +222,7 @@ describe("Property paths", function () {
             expect(counted[0].n.value).toBe("2");
         });
 
-        it("should work in CONSTRUCT and INSERT … WHERE", async function () {
+        it("should work in CONSTRUCT and INSERT … WHERE", async () => {
             const store = await storeWith(chain);
             const graph = await store.promises.execute(prefixes + "CONSTRUCT { ?a :reaches ?b } WHERE { ?a :p+ ?b }");
             expect(graph.toArray().length).toBe(6);
@@ -230,15 +230,15 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT ?b { :x1 :reaches ?b }")).toEqual(["b=x2", "b=x3", "b=x4"]);
         });
 
-        it("should notify observers of changes to the path's predicates", function (done) {
-            storeWith(chain).then(function (store) {
+        it("should notify observers of changes to the path's predicates", (done) => {
+            storeWith(chain).then((store) => {
                 const calls = [];
-                store.startObservingQuery(prefixes + "SELECT ?b { :x1 :p+ ?b }", function (results) {
+                store.startObservingQuery(prefixes + "SELECT ?b { :x1 :p+ ?b }", (results) => {
                     calls.push(rows(results));
                     if (calls.length === 1) {
                         // the first call has the current results; insert only after it, or the two calls may swap
                         expect(calls[0]).toEqual(["b=x2", "b=x3", "b=x4"]);
-                        store.execute(prefixes + "INSERT DATA { :x4 :p :x5 }", function (err) {
+                        store.execute(prefixes + "INSERT DATA { :x4 :p :x5 }", (err) => {
                             expect(err).toBeNull();
                         });
                     } else if (calls.length === 2) {
@@ -250,14 +250,14 @@ describe("Property paths", function () {
         });
     });
 
-    describe("graphs", function () {
+    describe("graphs", () => {
         const namedChain = async function () {
             const store = await storeWith(":x1 :p :x2 .", "http://example/g1");
             await load(store, ":x2 :p :x3 .", "http://example/g2");
             return store;
         };
 
-        it("should evaluate several default graphs as one", async function () {
+        it("should evaluate several default graphs as one", async () => {
             const store = await namedChain();
             expect(await select(store, "SELECT * { ?a :p+ ?b }")).toEqual([]);
             expect(await select(store, "SELECT * FROM :g1 FROM :g2 { ?a :p+ ?b }")).toEqual([
@@ -267,7 +267,7 @@ describe("Property paths", function () {
             ]);
         });
 
-        it("should evaluate each named graph on its own", async function () {
+        it("should evaluate each named graph on its own", async () => {
             const store = await namedChain();
             const named = "FROM NAMED :g1 FROM NAMED :g2 ";
             expect(await select(store, "SELECT * " + named + "{ GRAPH ?g { ?a :p+ ?b } }")).toEqual([
@@ -284,7 +284,7 @@ describe("Property paths", function () {
             expect(await select(store, "SELECT * { GRAPH :g3 { :x1 :p* ?y } }")).toEqual([]);
         });
 
-        it("should join a path with the triple patterns of the same graph only", async function () {
+        it("should join a path with the triple patterns of the same graph only", async () => {
             const store = await namedChain();
             await load(store, ":s :q :x1 .", "http://example/g1");
             const named = "FROM NAMED :g1 FROM NAMED :g2 ";
@@ -295,7 +295,7 @@ describe("Property paths", function () {
         });
     });
 
-    it("should handle long chains without a stack overflow, also joined with other patterns", async function () {
+    it("should handle long chains without a stack overflow, also joined with other patterns", async () => {
         const triples = [":start :q :n0 .", ":i a :n0 ."];
         for (let i = 0; i < 20000; i++) {
             triples.push(":n" + i + " :p :n" + (i + 1) + " .");

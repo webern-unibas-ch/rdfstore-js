@@ -22,10 +22,10 @@ const declaredMethods = function (header) {
     return Object.keys(names).sort();
 };
 
-describe("TypeScript declarations", function () {
-    it("should declare every public Store method", function () {
+describe("TypeScript declarations", () => {
+    it("should declare every public Store method", () => {
         const runtime = Object.getOwnPropertyNames(rdfstore.Store.prototype)
-            .filter(function (name) {
+            .filter((name) => {
                 const descriptor = Object.getOwnPropertyDescriptor(rdfstore.Store.prototype, name);
                 return name !== "constructor" && name.charAt(0) !== "_" && typeof descriptor.value === "function";
             })
@@ -33,7 +33,7 @@ describe("TypeScript declarations", function () {
         expect(declaredMethods("export declare class Store")).toEqual(runtime);
     });
 
-    it("should declare every store.promises method", async function () {
+    it("should declare every store.promises method", async () => {
         const store = await rdfstore.promises.create();
         expect(declaredMethods("export interface StorePromises")).toEqual(Object.keys(store.promises).sort());
     });

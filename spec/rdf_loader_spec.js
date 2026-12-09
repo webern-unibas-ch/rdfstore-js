@@ -21,9 +21,9 @@ const countTriples = async function (store, graph) {
     return results.length;
 };
 
-describe("RDFLoader", function () {
-    describe("setNetworkTransport", function () {
-        it("should make LOAD fetch through the given transport", async function () {
+describe("RDFLoader", () => {
+    describe("setNetworkTransport", () => {
+        it("should make LOAD fetch through the given transport", async () => {
             const store = await withStore();
 
             const requests = [];
@@ -44,7 +44,7 @@ describe("RDFLoader", function () {
             expect(count).toBe(1);
         });
 
-        it("should resolve a prefixed or relative source IRI of LOAD", async function () {
+        it("should resolve a prefixed or relative source IRI of LOAD", async () => {
             const store = await withStore();
 
             const requests = [];
@@ -60,7 +60,7 @@ describe("RDFLoader", function () {
             expect(requests).toEqual(["http://example.org/data", "http://example.org/rel"]);
         });
 
-        it("should make LOAD add to the default graph, or to the graph INTO GRAPH names", async function () {
+        it("should make LOAD add to the default graph, or to the graph INTO GRAPH names", async () => {
             const store = await withStore();
 
             store.setNetworkTransport({
@@ -82,7 +82,7 @@ describe("RDFLoader", function () {
             expect(count).toBe(0);
         });
 
-        it("should make store.load('remote', …) fetch into the default graph, or into the given graph", async function () {
+        it("should make store.load('remote', …) fetch into the default graph, or into the given graph", async () => {
             const store = await withStore();
 
             const requests = [];
@@ -104,7 +104,7 @@ describe("RDFLoader", function () {
             expect(count).toBe(1);
         });
 
-        it("should apply to that store only", async function () {
+        it("should apply to that store only", async () => {
             const store = await withStore();
 
             store.setNetworkTransport({ load: function () {} });
@@ -112,7 +112,7 @@ describe("RDFLoader", function () {
             expect(other.getNetworkTransport()).toBe(NetworkTransport);
         });
 
-        it("should report a result without Content-Type via the callback", async function () {
+        it("should report a result without Content-Type via the callback", async () => {
             const store = await withStore();
 
             store.setNetworkTransport({
@@ -120,8 +120,8 @@ describe("RDFLoader", function () {
                     callback(null, { data: TURTLE });
                 },
             });
-            await new Promise(function (done) {
-                store.execute("LOAD <http://example.org/data>", function (err) {
+            await new Promise((done) => {
+                store.execute("LOAD <http://example.org/data>", (err) => {
                     expect(err instanceof Error).toBe(true);
                     expect(err.message).toMatch(/no Content-Type/);
                     done();
@@ -129,12 +129,12 @@ describe("RDFLoader", function () {
             });
         });
 
-        it("should report a missing transport via the callback", async function () {
+        it("should report a missing transport via the callback", async () => {
             const store = await withStore();
 
             store.setNetworkTransport(null);
-            await new Promise(function (done) {
-                store.execute("LOAD <http://example.org/data>", function (err) {
+            await new Promise((done) => {
+                store.execute("LOAD <http://example.org/data>", (err) => {
                     expect(err instanceof Error).toBe(true);
                     expect(err.message).toMatch(/No network transport/);
                     done();
@@ -143,12 +143,12 @@ describe("RDFLoader", function () {
         });
     });
 
-    describe("the default transport", function () {
+    describe("the default transport", () => {
         let server, base, requested;
 
-        beforeEach(async function () {
+        beforeEach(async () => {
             requested = [];
-            server = http.createServer(function (req, res) {
+            server = http.createServer((req, res) => {
                 requested.push(req.url);
                 if (req.url === "/dir/data.ttl?x=1") {
                     res.writeHead(200, { "Content-Type": "text/turtle" });
@@ -162,13 +162,13 @@ describe("RDFLoader", function () {
                     const cut = body.indexOf(0xc3) + 1;
                     res.writeHead(200, { "Content-Type": "text/turtle" });
                     res.write(body.subarray(0, cut));
-                    setTimeout(function () {
+                    setTimeout(() => {
                         res.end(body.subarray(cut));
                     }, 20);
                 } else if (req.url === "/aborted") {
                     res.writeHead(200, { "Content-Type": "text/turtle", "Content-Length": "1000" });
                     res.write("<http://s> <http://p> ");
-                    setTimeout(function () {
+                    setTimeout(() => {
                         req.socket.destroy();
                     }, 20);
                 } else {
@@ -176,22 +176,22 @@ describe("RDFLoader", function () {
                     res.end();
                 }
             });
-            await new Promise(function (done) {
-                server.listen(0, "127.0.0.1", function () {
+            await new Promise((done) => {
+                server.listen(0, "127.0.0.1", () => {
                     base = "http://127.0.0.1:" + server.address().port;
                     done();
                 });
             });
         });
 
-        afterEach(async function () {
+        afterEach(async () => {
             server.closeAllConnections();
-            await new Promise(function (done) {
+            await new Promise((done) => {
                 server.close(done);
             });
         });
 
-        it("should request the path with its query string", async function () {
+        it("should request the path with its query string", async () => {
             const store = await withStore();
 
             await store.promises.execute("LOAD <" + base + "/dir/data.ttl?x=1>");
@@ -201,7 +201,7 @@ describe("RDFLoader", function () {
             expect(count).toBe(1);
         });
 
-        it("should follow a relative redirect", async function () {
+        it("should follow a relative redirect", async () => {
             const store = await withStore();
 
             await store.promises.execute("LOAD <" + base + "/dir/moved>");
@@ -211,7 +211,7 @@ describe("RDFLoader", function () {
             expect(count).toBe(1);
         });
 
-        it("should decode a character split across chunks", async function () {
+        it("should decode a character split across chunks", async () => {
             const store = await withStore();
 
             await store.promises.execute("LOAD <" + base + "/split>");
@@ -220,22 +220,22 @@ describe("RDFLoader", function () {
             expect(results[0].o.value).toBe("Mü");
         });
 
-        it("should report a connection closed during the response via the callback", async function () {
+        it("should report a connection closed during the response via the callback", async () => {
             const store = await withStore();
 
-            await new Promise(function (done) {
-                store.execute("LOAD <" + base + "/aborted>", function (err) {
+            await new Promise((done) => {
+                store.execute("LOAD <" + base + "/aborted>", (err) => {
                     expect(err instanceof Error).toBe(true);
                     done();
                 });
             });
         });
 
-        it("should report an HTTP error via the callback", async function () {
+        it("should report an HTTP error via the callback", async () => {
             const store = await withStore();
 
-            await new Promise(function (done) {
-                store.execute("LOAD <" + base + "/missing>", function (err) {
+            await new Promise((done) => {
+                store.execute("LOAD <" + base + "/missing>", (err) => {
                     expect(err instanceof Error).toBe(true);
                     expect(err.message).toMatch(/404/);
                     done();
@@ -243,11 +243,11 @@ describe("RDFLoader", function () {
             });
         });
 
-        it("should report an unsupported protocol via the callback", async function () {
+        it("should report an unsupported protocol via the callback", async () => {
             const store = await withStore();
 
-            await new Promise(function (done) {
-                store.execute("LOAD <ftp://example.org/data.ttl>", function (err) {
+            await new Promise((done) => {
+                store.execute("LOAD <ftp://example.org/data.ttl>", (err) => {
                     expect(err instanceof Error).toBe(true);
                     expect(err.message).toMatch(/Unsupported protocol ftp:/);
                     done();
@@ -256,7 +256,7 @@ describe("RDFLoader", function () {
         });
     });
 
-    describe("\\u escapes in the data", function () {
+    describe("\\u escapes in the data", () => {
         // the parsers decode them inside their tokens; decoded beforehand, " would end the string
 
         const loadsQuotedLiteral = async function (mediaType, data) {
@@ -266,27 +266,27 @@ describe("RDFLoader", function () {
             expect(results[0].o.value).toBe('say "hi"');
         };
 
-        it("should keep an escaped quote in Turtle a quote", async function () {
+        it("should keep an escaped quote in Turtle a quote", async () => {
             await loadsQuotedLiteral("text/turtle", '<http://s> <http://p> "say \\u0022hi\\u0022" .');
         });
 
-        it("should keep an escaped quote in JSON-LD a quote", async function () {
+        it("should keep an escaped quote in JSON-LD a quote", async () => {
             await loadsQuotedLiteral("application/ld+json", '{"@id": "http://s", "http://p": "say \\u0022hi\\u0022"}');
         });
     });
 
-    describe("file URLs", function () {
+    describe("file URLs", () => {
         let dir;
 
-        beforeEach(function () {
+        beforeEach(() => {
             dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
         });
 
-        afterEach(function () {
+        afterEach(() => {
             fs.rmSync(dir, { recursive: true, force: true });
         });
 
-        it("should load a local file given as a file:// URL", async function () {
+        it("should load a local file given as a file:// URL", async () => {
             const file = path.join(dir, "data.ttl");
             fs.writeFileSync(file, TURTLE);
             const store = await withStore();

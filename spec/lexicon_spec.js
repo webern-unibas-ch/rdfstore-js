@@ -1,31 +1,31 @@
 const Lexicon = require("../src/lexicon").Lexicon;
 
 const newLexicon = function () {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         new Lexicon(resolve);
     });
 };
 
 const registerUri = function (lexicon, uri) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         lexicon.registerUri(uri, resolve);
     });
 };
 
 const registerLiteral = function (lexicon, literal) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         lexicon.registerLiteral(literal, resolve);
     });
 };
 
 const retrieve = function (lexicon, oid) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         lexicon.retrieve(oid, resolve);
     });
 };
 
-describe("Lexicon", function () {
-    it("should parse literals", async function () {
+describe("Lexicon", () => {
+    it("should parse literals", async () => {
         const lexicon = await newLexicon();
         const literal1 = '"this is a test"';
         let parsed = lexicon.parseLiteral(literal1);
@@ -42,7 +42,7 @@ describe("Lexicon", function () {
         expect(parsed.type).toBe("http://sometypehere.org");
     });
 
-    it("should register tokens and retrieve them", async function () {
+    it("should register tokens and retrieve them", async () => {
         const lexicon = await newLexicon();
         const uri = "http://test.com/1";
         const literal = '"this is a literal"';
@@ -58,14 +58,14 @@ describe("Lexicon", function () {
         expect(token).toBe(null);
     });
 
-    it("should unregister tokens", async function () {
+    it("should unregister tokens", async () => {
         const lexicon = await newLexicon();
         const uri = "http://test.com/1";
         const oid1 = await registerUri(lexicon, uri);
         let token = await retrieve(lexicon, oid1);
         expect(token.value).toBe(uri);
 
-        await new Promise(function (resolve) {
+        await new Promise((resolve) => {
             lexicon._unregisterTerm("uri", oid1, resolve);
         });
         token = await retrieve(lexicon, oid1);

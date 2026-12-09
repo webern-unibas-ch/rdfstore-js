@@ -1,14 +1,14 @@
 const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 
-describe("QueryFilters via the engine", function () {
+describe("QueryFilters via the engine", () => {
     // every value of these variables is a blank node; the labels of different rows differ
     const expectNewBlanks = function (vars) {
         return function (results, query) {
             expect(results.length).withContext(query).toBeGreaterThan(0);
             const labels = [];
-            results.forEach(function (result) {
-                vars.forEach(function (v) {
+            results.forEach((result) => {
+                vars.forEach((v) => {
                     expect(result[v] && result[v].token)
                         .withContext(query)
                         .toBe("blank");
@@ -19,7 +19,7 @@ describe("QueryFilters via the engine", function () {
         };
     };
 
-    it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async function () {
+    it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async () => {
         const engine = await createEngine();
 
         const query = 'PREFIX : <http://example/> INSERT DATA { :a :p "x"@en . :b :p 2 . :c :p :u }';
@@ -40,7 +40,7 @@ describe("QueryFilters via the engine", function () {
         expect(termRows(results, ["s", "x", "z"])).toEqual(["s=a x=en z=-", "s=b x= z=-2^^integer", "s=c x=- z=-"]);
     });
 
-    it("should compute arithmetic results and errors (ArithmeticResults)", async function () {
+    it("should compute arithmetic results and errors (ArithmeticResults)", async () => {
         const engine = await createEngine();
 
         const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p :u }";
@@ -68,7 +68,7 @@ describe("QueryFilters via the engine", function () {
         expect(termRows(results, ["s"])).toEqual(["s=b", "s=c"]);
     });
 
-    it("should read computed infinities and large integers back (ComputedLiteralForms)", async function () {
+    it("should read computed infinities and large integers back (ComputedLiteralForms)", async () => {
         const engine = await createEngine();
 
         const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 }";
@@ -113,7 +113,7 @@ describe("QueryFilters via the engine", function () {
         expect(termRows(results, ["a"])).toEqual(["a=INF^^double"]);
     });
 
-    it("should evaluate IN and NOT IN with IRIs (InWithIris)", async function () {
+    it("should evaluate IN and NOT IN with IRIs (InWithIris)", async () => {
         const engine = await createEngine();
 
         await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :a :p :c . :a :p :d . :a :p 2 }");
@@ -135,7 +135,7 @@ describe("QueryFilters via the engine", function () {
         ':a :v 1 . :b :v 2 . :c :v "x"@en . :e :v "y" . :f :v :iri . :g :v "z"^^:custom . ' +
         ':a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime';
 
-    it("should give an error for values that can't be compared (RelationalTypeErrors)", async function () {
+    it("should give an error for values that can't be compared (RelationalTypeErrors)", async () => {
         await checkQueries(mixedTypes, [
             // values that can't be compared with a number give an error, and so does its negation
             ["SELECT ?s { ?s :v ?o FILTER(!(?o > 1)) } ORDER BY ?s", ["s"], ["s=a"]],
@@ -149,7 +149,7 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
-    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async function () {
+    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async () => {
         await checkQueries(mixedTypes, [
             // literals of different known types are unequal; a literal of an unknown type can't be compared
             ['SELECT ?s { ?s :v ?o FILTER(?o != "y") } ORDER BY ?s', ["s"], ["s=a", "s=b", "s=c", "s=f"]],
@@ -164,7 +164,7 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
-    it("should read dates and dateTimes without a time zone as UTC, whatever the zone of the host", async function () {
+    it("should read dates and dateTimes without a time zone as UTC, whatever the zone of the host", async () => {
         const hostZone = process.env.TZ;
         process.env.TZ = "Europe/Zurich";
         try {
@@ -191,7 +191,7 @@ describe("QueryFilters via the engine", function () {
         }
     });
 
-    it("should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", async function () {
+    it("should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", async () => {
         await checkQueries(':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime', [
             [
                 'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
@@ -212,7 +212,7 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
-    it("should read years before 1 and after 9999 in dates and dateTimes", async function () {
+    it("should read years before 1 and after 9999 in dates and dateTimes", async () => {
         await checkQueries(
             ':a :d "-0100-01-01"^^xsd:date . :b :d "-0044-03-15"^^xsd:date . :c :d "0014-08-19"^^xsd:date . ' +
                 ':e :d "12345-01-01"^^xsd:date . :f :d "2020-01-01"^^xsd:date . :b :t "-0044-03-15T12:00:00Z"^^xsd:dateTime',
@@ -233,21 +233,21 @@ describe("QueryFilters via the engine", function () {
         );
     });
 
-    it("should compare a date with whitespace, and give an error for a date or dateTime of the wrong form", async function () {
+    it("should compare a date with whitespace, and give an error for a date or dateTime of the wrong form", async () => {
         await checkQueries(':a :d " 2020-01-01 "^^xsd:date . :b :t "2020-01-01"^^xsd:dateTime', [
             ['SELECT ?s { ?s :d ?d FILTER(?d < "2021-01-01"^^xsd:date) }', ["s"], ["s=a"]],
             ['SELECT (?t = "2020-01-01T00:00:00"^^xsd:dateTime AS ?eq) { :b :t ?t }', ["eq"], ["eq=-"]],
         ]);
     });
 
-    it("should give an error for the effective boolean value of a dateTime", async function () {
+    it("should give an error for the effective boolean value of a dateTime", async () => {
         await checkQueries(':a :t "2020-01-01T00:00:00Z"^^xsd:dateTime', [
             ["SELECT ?t { :a :t ?t FILTER(?t) }", ["t"], []],
             ["SELECT ?t { :a :t ?t FILTER(!?t) }", ["t"], []],
         ]);
     });
 
-    it("should resolve prefixed IRIs in expressions, also when grouped (IriConstantsAndGroupedExpressions)", async function () {
+    it("should resolve prefixed IRIs in expressions, also when grouped (IriConstantsAndGroupedExpressions)", async () => {
         await checkQueries(":a :p 1 , 2 . :b :p 3", [
             // prefixed IRIs in expressions are resolved, also when grouped, aggregated or sorted
             ["SELECT (:c AS ?x) (STR(:c) AS ?y) {}", ["x", "y"], ["x=c y=c"]],
@@ -274,7 +274,7 @@ describe("QueryFilters via the engine", function () {
         expect([results[0].x.value, results[0].y.value, results[0].z.value]).toEqual(["http://example/d", "r", "r"]);
     });
 
-    it("should create blank nodes with BNODE() (BNodeFunction)", async function () {
+    it("should create blank nodes with BNODE() (BNodeFunction)", async () => {
         await checkQueries(":a :p 1 . :b :p 2", [
             ["SELECT ?x ?y { ?s :p ?o BIND(BNODE() AS ?x) BIND(BNODE() AS ?y) }", expectNewBlanks(["x", "y"])],
             ["SELECT (BNODE() AS ?x) { ?s :p ?o }", expectNewBlanks(["x"])],
@@ -283,7 +283,7 @@ describe("QueryFilters via the engine", function () {
                 'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
                 function (results, query) {
                     expect(results.length).withContext(query).toBe(2);
-                    results.forEach(function (result) {
+                    results.forEach((result) => {
                         expect(result.x.token).withContext(query).toBe("blank");
                         expect(result.y.value).withContext(query).toBe(result.x.value);
                     });
@@ -308,11 +308,9 @@ describe("QueryFilters via the engine", function () {
             [
                 "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
                 function (graph, query) {
-                    const subjects = graph.toArray().map(function (triple) {
-                        return triple.subject;
-                    });
+                    const subjects = graph.toArray().map((triple) => triple.subject);
                     expect(subjects.length).withContext(query).toBe(4);
-                    subjects.forEach(function (subject) {
+                    subjects.forEach((subject) => {
                         expect(subject.interfaceName).withContext(query).toBe("BlankNode");
                     });
                     expect(new Set(subjects.map(String)).size)
@@ -323,7 +321,7 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
-    it("should keep the internal path variables inside EXISTS apart from the outer ones (PathsInExists)", async function () {
+    it("should keep the internal path variables inside EXISTS apart from the outer ones (PathsInExists)", async () => {
         // the internal variables of a path sequence inside EXISTS don't take the values of the outer ones
         await checkQueries(":a :p :m . :m :q :b . :c :r :n . :n :s :d", [
             ["SELECT ?a { ?a :p/:q ?b FILTER EXISTS { :c :r/:s :d } }", ["a"], ["a=a"]],
@@ -331,7 +329,7 @@ describe("QueryFilters via the engine", function () {
         ]);
     });
 
-    it("should filter with EXISTS (FILTER EXISTS)", async function () {
+    it("should filter with EXISTS (FILTER EXISTS)", async () => {
         const engine = await createEngine({ treeOrder: 15 });
 
         let query =
@@ -362,14 +360,14 @@ describe("QueryFilters via the engine", function () {
         expect(result[0].title.value).toEqual("The Semantic Web");
     });
 
-    it("should keep the EXISTS results of solutions with swapped values apart", async function () {
+    it("should keep the EXISTS results of solutions with swapped values apart", async () => {
         await checkQueries(":x :p :y . :x :q :y . :y :q :x", [
             ["SELECT ?a ?b { ?a :q ?b FILTER EXISTS { ?a :p ?b } }", ["a", "b"], ["a=x b=y"]],
             ["SELECT ?a ?b { ?a :q ?b FILTER NOT EXISTS { ?a :p ?b } }", ["a", "b"], ["a=y b=x"]],
         ]);
     });
 
-    it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async function () {
+    it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async () => {
         const engine = await createEngine({ treeOrder: 15 });
 
         let query =
@@ -398,7 +396,7 @@ describe("QueryFilters via the engine", function () {
         expect(result.length).toEqual(2);
     });
 
-    describe("should return a computed term without null fields, like a stored one", function () {
+    describe("should return a computed term without null fields, like a stored one", () => {
         const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
         [
             {
@@ -426,8 +424,8 @@ describe("QueryFilters via the engine", function () {
                 query: 'SELECT ?v { BIND(DATATYPE("x") AS ?v) }',
                 expected: { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 const engine = await createEngine();
 
                 const results = await execute(engine, testCase.query);
@@ -437,7 +435,7 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
-    describe("should cast with the XSD constructor functions", function () {
+    describe("should cast with the XSD constructor functions", () => {
         const xsd = "http://www.w3.org/2001/XMLSchema#";
         [
             {
@@ -575,8 +573,8 @@ describe("QueryFilters via the engine", function () {
                 call: "xsd:boolean(0.0)",
                 expected: { token: "literal", value: "false", type: xsd + "boolean" },
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 const engine = await createEngine();
 
                 const results = await execute(
@@ -589,7 +587,7 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
-    describe("should give an error for a cast with an invalid lexical form or a value out of range", function () {
+    describe("should give an error for a cast with an invalid lexical form or a value out of range", () => {
         [
             { name: "a string with trailing characters to xsd:integer", call: 'xsd:integer("3abc")' },
             { name: "a hexadecimal string to xsd:integer", call: 'xsd:integer("0x10")' },
@@ -617,8 +615,8 @@ describe("QueryFilters via the engine", function () {
             { name: "an xsd:date with a time to xsd:date", call: 'xsd:date("2020-01-01T10:00:00"^^xsd:date)' },
             { name: "an impossible xsd:date to xsd:string", call: 'xsd:string("2021-02-29"^^xsd:date)' },
             { name: "an invalid xsd:dateTime to xsd:string", call: 'xsd:string("abc"^^xsd:dateTime)' },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 const engine = await createEngine();
 
                 const results = await execute(
@@ -631,15 +629,15 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
-    describe("should give an error for a cast of a language-tagged literal", function () {
+    describe("should give an error for a cast of a language-tagged literal", () => {
         [
             { name: "to xsd:string", call: 'xsd:string("y"@en)' },
             { name: "to xsd:integer", call: 'xsd:integer("3"@en)' },
             { name: "to xsd:double", call: 'xsd:double("2.5"@en)' },
             { name: "to xsd:boolean", call: 'xsd:boolean("true"@en)' },
             { name: "to xsd:dateTime", call: 'xsd:dateTime("2020-01-01T00:00:00Z"@en)' },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 const engine = await createEngine();
 
                 const results = await execute(
@@ -652,11 +650,11 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
-    it("should give an error for a cast with more than one argument", async function () {
+    it("should give an error for a cast with more than one argument", async () => {
         await checkQueries(":a :p 1", [['SELECT ?v { BIND(xsd:integer("1", "2") AS ?v) }', ["v"], ["v=-"]]]);
     });
 
-    it("should leave the cast variable unchanged in every solution sharing its value", async function () {
+    it("should leave the cast variable unchanged in every solution sharing its value", async () => {
         const engine = await createEngine();
 
         await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p 3 . :b :p 3 }");
@@ -666,7 +664,7 @@ describe("QueryFilters via the engine", function () {
             "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?s ?o ?v { ?s :p ?o BIND(xsd:string(?o) AS ?v) } ORDER BY ?s",
         );
         expect(results.length).toBe(2);
-        results.forEach(function (result) {
+        results.forEach((result) => {
             expect(result.o).toEqual({
                 token: "literal",
                 value: "3",
@@ -676,7 +674,7 @@ describe("QueryFilters via the engine", function () {
         });
     });
 
-    it("should return STR of a stored simple literal equal to the literal itself", async function () {
+    it("should return STR of a stored simple literal equal to the literal itself", async () => {
         const engine = await createEngine();
 
         await execute(engine, 'PREFIX : <http://example/> INSERT DATA { :a :p "x" }');
@@ -686,7 +684,7 @@ describe("QueryFilters via the engine", function () {
         expect(results[0].v).toEqual(results[0].o);
     });
 
-    describe("should reject an unimplemented function as unsupported, also without solutions", function () {
+    describe("should reject an unimplemented function as unsupported, also without solutions", () => {
         // the first function of the query, in a pattern without solutions on an empty store
         const expectUnsupported = async function (query, name) {
             const engine = await createEngine();
@@ -701,7 +699,7 @@ describe("QueryFilters via the engine", function () {
                 .toBe(name + " is not supported");
         };
 
-        it("for each unimplemented builtin", async function () {
+        it("for each unimplemented builtin", async () => {
             const calls = {
                 COALESCE: "COALESCE(?o)",
                 IF: "IF(?o, 1, 2)",
@@ -775,8 +773,8 @@ describe("QueryFilters via the engine", function () {
                 query: 'DELETE { ?s ?p ?o } WHERE { ?s ?p ?o FILTER(STRSTARTS(?o, "x")) }',
                 builtin: "STRSTARTS",
             },
-        ].forEach(function (testCase) {
-            it(testCase.name, async function () {
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
                 await expectUnsupported(testCase.query, testCase.builtin);
             });
         });

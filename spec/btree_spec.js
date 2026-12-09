@@ -12,43 +12,39 @@ const shuffle = function (values) {
 };
 
 const newTree = function (order) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         new btree.Tree(order, resolve);
     });
 };
 
 const insert = function (tree, key, data) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         tree.insert(key, data, resolve);
     });
 };
 
 const search = function (tree, key) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         tree.search(key, resolve);
     });
 };
 
 const remove = function (tree, key) {
-    return new Promise(function (resolve) {
+    return new Promise((resolve) => {
         tree.delete(key, resolve);
     });
 };
 
 const keysOf = function (nodes) {
-    return nodes.map(function (node) {
-        return node.key;
-    });
+    return nodes.map((node) => node.key);
 };
 
 const dataOf = function (nodes) {
-    return nodes.map(function (node) {
-        return node.data;
-    });
+    return nodes.map((node) => node.data);
 };
 
-describe("BTree", function () {
-    it("should find inserted data and walk through it", async function () {
+describe("BTree", () => {
+    it("should find inserted data and walk through it", async () => {
         const tree = await newTree(2);
         for (const i of [11, 2, 14, 15, 1, 7, 5, 8, 4, 6, 3]) await insert(tree, i, i);
         const result = await search(tree, 6);
@@ -60,7 +56,7 @@ describe("BTree", function () {
         expect(dataOf(found)).toEqual(mustFind);
     });
 
-    it("should delete inserted data", async function () {
+    it("should delete inserted data", async () => {
         const tree = await newTree(2);
         for (const i of [9, 2, 10, 11, 1, 7, 5, 8, 14, 15, 4, 6, 3]) await insert(tree, i, i);
         const result = await search(tree, 9);
@@ -83,7 +79,7 @@ describe("BTree", function () {
         expect(found).toEqual([]);
     });
 
-    it("should insert and delete large collections", async function () {
+    it("should insert and delete large collections", async () => {
         const maxData = 10000;
         const data = [];
         for (let j = 0; j < maxData; j++) data.push(j);
@@ -96,7 +92,7 @@ describe("BTree", function () {
         expect(found).toEqual([]);
     });
 
-    it("should update a key", async function () {
+    it("should update a key", async () => {
         const tree = await newTree(2);
         await insert(tree, 1, 5);
         let val = await search(tree, 1);
@@ -107,10 +103,10 @@ describe("BTree", function () {
         expect(val).toBe(55);
     });
 
-    [2, 3, 5].forEach(function (order) {
+    [2, 3, 5].forEach((order) => {
         it(
             "should replace the data of an existing key instead of adding a duplicate (order " + order + ")",
-            async function () {
+            async () => {
                 const keys = [];
                 for (let i = 1; i <= 20; i++) keys.push(i);
                 const tree = await newTree(order);
@@ -119,11 +115,7 @@ describe("BTree", function () {
                 for (const key of keys) await insert(tree, key, key * 10);
                 let found = await walkTree(tree);
                 expect(keysOf(found)).toEqual(keys);
-                expect(dataOf(found)).toEqual(
-                    keys.map(function (key) {
-                        return key * 10;
-                    }),
-                );
+                expect(dataOf(found)).toEqual(keys.map((key) => key * 10));
 
                 for (const key of keys) await remove(tree, key);
                 found = await walkTree(tree);

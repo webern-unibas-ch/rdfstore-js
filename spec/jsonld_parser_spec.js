@@ -3,14 +3,14 @@ const Utils = require("../src/utils");
 
 // promise form of JSONLDParser.parser.parse: takes its arguments without the callback
 const parse = function (...args) {
-    return Utils.toPromise(function (cb) {
+    return Utils.toPromise((cb) => {
         JSONLDParser.parser.parse(...args, cb);
     });
 };
 
-describe("JSONLDParser", function () {
-    describe("parse", function () {
-        it("should coerce values to IRIs by the context placed after the properties", async function () {
+describe("JSONLDParser", () => {
+    describe("parse", () => {
+        it("should coerce values to IRIs by the context placed after the properties", async () => {
             const input = {
                 "@type": "foaf:Person",
                 "foaf:name": "Manu Sporny",
@@ -47,7 +47,7 @@ describe("JSONLDParser", function () {
             }
         });
 
-        it("should coerce values to IRIs and keep an uncoerced property a literal", async function () {
+        it("should coerce values to IRIs and keep an uncoerced property a literal", async () => {
             const input = {
                 "@context": {
                     foaf: "http://xmlns.com/foaf/0.1/",
@@ -91,7 +91,7 @@ describe("JSONLDParser", function () {
             }
         });
 
-        it("should relabel blank nodes and keep compact IRIs without a context", async function () {
+        it("should relabel blank nodes and keep compact IRIs without a context", async () => {
             const input = [
                 {
                     "@id": "_:bnode1",
@@ -137,7 +137,7 @@ describe("JSONLDParser", function () {
             });
         });
 
-        it("should parse a blank node subject with a context", async function () {
+        it("should parse a blank node subject with a context", async () => {
             const input = {
                 "@context": {
                     vcard: "http://microformats.org/profile/hcard#vcard",
@@ -164,7 +164,7 @@ describe("JSONLDParser", function () {
             }
         });
 
-        it("should parse an array of objects with their own contexts", async function () {
+        it("should parse an array of objects with their own contexts", async () => {
             const input = [
                 {
                     "@id": "http://purl.oreilly.com/works/45U8QJGZSQKDH8N",
@@ -214,7 +214,7 @@ describe("JSONLDParser", function () {
             expect(counter).toBe(2);
         });
 
-        it("should parse IRIs and language-tagged and typed literals", async function () {
+        it("should parse IRIs and language-tagged and typed literals", async () => {
             let input = { "http://xmlns.com/foaf/0.1/name": "Manu Sporny" };
             let result = await parse(input, null, {});
             expect(result.length).toBe(1);

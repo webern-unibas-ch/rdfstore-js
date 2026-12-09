@@ -31,11 +31,8 @@ const rules = {
             "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
         ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
     ],
-};
-
-// Callbacks are arrow functions, with an expression body where they only return a value.
-// prefer-arrow-callback skips callbacks that read their own this or arguments.
-const arrowRules = {
+    // Callbacks are arrow functions, with an expression body where they only return a value.
+    // prefer-arrow-callback skips callbacks that read their own this or arguments.
     "prefer-arrow-callback": "error",
     "arrow-body-style": ["error", "as-needed"],
 };
@@ -54,7 +51,7 @@ export default [
                 ...globals.browser,
             },
         },
-        rules: { ...rules, ...arrowRules },
+        rules,
     },
     {
         files: ["spec/**/*.js"],
@@ -75,7 +72,7 @@ export default [
             sourceType: "commonjs",
             globals: globals.node,
         },
-        rules: { ...rules, ...arrowRules },
+        rules,
     },
     {
         files: ["e2e/**/*.mjs"],
@@ -84,6 +81,6 @@ export default [
             sourceType: "module",
             globals: globals.node,
         },
-        rules: { ...rules, ...arrowRules },
+        rules,
     },
 ];

@@ -50,7 +50,7 @@ const triple = function (subject, predicate, object) {
 
 // promise form of RVN3Parser.parser.parse: takes its arguments without the callback
 const parse = function (...args) {
-    return Utils.toPromise(function (cb) {
+    return Utils.toPromise((cb) => {
         RVN3Parser.parser.parse(...args, cb);
     });
 };
@@ -67,10 +67,10 @@ const shouldParse = async function (input, output, options) {
     }
 };
 
-describe("RVN3Parser", function () {
-    describe("parse", function () {
-        describe("documents and graphs", function () {
-            it("should parse N3 data with a provided graph", async function () {
+describe("RVN3Parser", () => {
+    describe("parse", () => {
+        describe("documents and graphs", () => {
+            it("should parse N3 data with a provided graph", async () => {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
                 data = data.toString("utf8");
                 const result = await parse(data, "http://test.com/graph1", {});
@@ -81,7 +81,7 @@ describe("RVN3Parser", function () {
                 }
             });
 
-            it("should parse N3 data with a null graph", async function () {
+            it("should parse N3 data with a null graph", async () => {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
                 data = data.toString("utf8");
                 const result = await parse(data, {});
@@ -92,26 +92,26 @@ describe("RVN3Parser", function () {
                 }
             });
 
-            it("should parse N3 data with comments", async function () {
+            it("should parse N3 data with comments", async () => {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "./data/with_comments.n3"));
                 data = data.toString("utf8");
                 const result = await parse(data, {});
                 expect(result.length).toBe(9);
             });
 
-            it("should parse an empty string", async function () {
+            it("should parse an empty string", async () => {
                 await shouldParse("", []);
             });
 
-            it("should parse spaces", async function () {
+            it("should parse spaces", async () => {
                 await shouldParse(" \t \n  ", []);
             });
 
-            it("should parse a single triple", async function () {
+            it("should parse a single triple", async () => {
                 await shouldParse("<a> <b> <c>.", [triple(uri("a"), uri("b"), uri("c"))]);
             });
 
-            it("should parse document triples", async function () {
+            it("should parse document triples", async () => {
                 await shouldParse(
                     "<#a> <#b> <#c>.",
                     [
@@ -125,7 +125,7 @@ describe("RVN3Parser", function () {
                 );
             });
 
-            it("should parse triples", async function () {
+            it("should parse triples", async () => {
                 await shouldParse("<a> <b> <c>.\n<d> <e> <f>.\n<g> <h> <i>.", [
                     triple(uri("a"), uri("b"), uri("c")),
                     triple(uri("d"), uri("e"), uri("f")),
@@ -134,67 +134,67 @@ describe("RVN3Parser", function () {
             });
         });
 
-        describe("literals and prefixes", function () {
-            it("should parse literals", async function () {
+        describe("literals and prefixes", () => {
+            it("should parse literals", async () => {
                 await shouldParse('<a> <b> "string".', [triple(uri("a"), uri("b"), literal('"string"'))]);
             });
 
-            it("should parse numeric literals", async function () {
+            it("should parse numeric literals", async () => {
                 await shouldParse("<a> <b> 3.0.", [
                     triple(uri("a"), uri("b"), literal('"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>')),
                 ]);
             });
 
-            it("should parse literals with language tags", async function () {
+            it("should parse literals with language tags", async () => {
                 await shouldParse('<a> <b> "string"@en.', [triple(uri("a"), uri("b"), literal('"string"@en'))]);
             });
 
-            it("should parse literals with normalised language tags", async function () {
+            it("should parse literals with normalised language tags", async () => {
                 await shouldParse('<a> <b> "string"@EN.', [triple(uri("a"), uri("b"), literal('"string"@en'))]);
             });
 
-            it("should parse a literal with a URI type", async function () {
+            it("should parse a literal with a URI type", async () => {
                 await shouldParse('<a> <b> "string"^^<type>.', [
                     triple(uri("a"), uri("b"), literal('"string"^^<type>')),
                 ]);
             });
 
-            it("should parse a literal with a QName type", async function () {
+            it("should parse a literal with a QName type", async () => {
                 await shouldParse('@prefix x: <y#>. <a> <b> "string"^^x:z.', [
                     triple(uri("a"), uri("b"), literal('"string"^^<y#z>')),
                 ]);
             });
 
-            it("should parse triples with SPARQL prefixes", async function () {
+            it("should parse triples with SPARQL prefixes", async () => {
                 await shouldParse("PREFIX : <#>\n" + "PrEfIX a: <a#> " + ":x a:a a:b.", [
                     triple(uri("#x"), uri("a#a"), uri("a#b")),
                 ]);
             });
         });
 
-        describe("shared subjects and predicates", function () {
-            it("should parse statements with shared subjects", async function () {
+        describe("shared subjects and predicates", () => {
+            it("should parse statements with shared subjects", async () => {
                 await shouldParse("<a> <b> <c>;\n<d> <e>.", [
                     triple(uri("a"), uri("b"), uri("c")),
                     triple(uri("a"), uri("d"), uri("e")),
                 ]);
             });
 
-            it("should parse statements with shared subjects and trailing statements", async function () {
+            it("should parse statements with shared subjects and trailing statements", async () => {
                 await shouldParse("<a> <b> <c>;\n<d> <e>;\n.", [
                     triple(uri("a"), uri("b"), uri("c")),
                     triple(uri("a"), uri("d"), uri("e")),
                 ]);
             });
 
-            it("should parse statements with shared subjects and multiple semicolons", async function () {
+            it("should parse statements with shared subjects and multiple semicolons", async () => {
                 await shouldParse("<a> <b> <c>;;\n<d> <e>.", [
                     triple(uri("a"), uri("b"), uri("c")),
                     triple(uri("a"), uri("d"), uri("e")),
                 ]);
             });
 
-            it("should parse statements with shared subjects and predicates", async function () {
+            it("should parse statements with shared subjects and predicates", async () => {
                 await shouldParse("<a> <b> <c>, <d>.", [
                     triple(uri("a"), uri("b"), uri("c")),
                     triple(uri("a"), uri("b"), uri("d")),
@@ -202,37 +202,37 @@ describe("RVN3Parser", function () {
             });
         });
 
-        describe("blank nodes", function () {
-            it("should parse statements with named blank nodes", async function () {
+        describe("blank nodes", () => {
+            it("should parse statements with named blank nodes", async () => {
                 await shouldParse("_:a <b> _:c.", [triple(blank("_:0_a"), uri("b"), blank("_:1_c"))]);
             });
 
-            it("should parse statements with empty blank nodes", async function () {
+            it("should parse statements with empty blank nodes", async () => {
                 await shouldParse("[] <b> [].", [triple(blank("_:0"), uri("b"), blank("_:1"))]);
             });
 
-            it("should parse statements with unnamed blank nodes in the subject", async function () {
+            it("should parse statements with unnamed blank nodes in the subject", async () => {
                 await shouldParse("[<a> <b>] <c> <d>.", [
                     triple(blank("_:0"), uri("a"), uri("b")),
                     triple(blank("_:0"), uri("c"), uri("d")),
                 ]);
             });
 
-            it("should parse statements with unnamed blank nodes in the object", async function () {
+            it("should parse statements with unnamed blank nodes in the object", async () => {
                 await shouldParse("<a> <b> [<c> <d>].", [
                     triple(blank("_:0"), uri("c"), uri("d")),
                     triple(uri("a"), uri("b"), blank("_:0")),
                 ]);
             });
 
-            it("should parse statements with unnamed blank nodes with a string object", async function () {
+            it("should parse statements with unnamed blank nodes with a string object", async () => {
                 await shouldParse('<a> <b> [<c> "x"].', [
                     triple(blank("_:0"), uri("c"), literal('"x"')),
                     triple(uri("a"), uri("b"), blank("_:0")),
                 ]);
             });
 
-            it("should parse a blank node with several statements", async function () {
+            it("should parse a blank node with several statements", async () => {
                 await shouldParse("<a> <b> [ <u> <v>; <w> <z> ].", [
                     triple(blank("_:0"), uri("u"), uri("v")),
                     triple(blank("_:0"), uri("w"), uri("z")),
@@ -240,7 +240,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse a blank node with several statements and a trailing semicolon", async function () {
+            it("should parse a blank node with several statements and a trailing semicolon", async () => {
                 await shouldParse("<a> <b> [ <u> <v>; <w> <z>; ].", [
                     triple(blank("_:0"), uri("u"), uri("v")),
                     triple(blank("_:0"), uri("w"), uri("z")),
@@ -248,7 +248,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse a statement with nested blank nodes as subject", async function () {
+            it("should parse a statement with nested blank nodes as subject", async () => {
                 await shouldParse("[<a> [<x> <y>]] <c> <d>.", [
                     triple(blank("_:0"), uri("x"), uri("y")),
                     triple(blank("_:1"), uri("a"), blank("_:0")),
@@ -256,7 +256,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with nested blank nodes as object", async function () {
+            it("should parse statements with nested blank nodes as object", async () => {
                 await shouldParse("<a> <b> [<c> [<d> <e>]].", [
                     triple(blank("_:0"), uri("d"), uri("e")),
                     triple(blank("_:1"), uri("c"), blank("_:0")),
@@ -265,16 +265,16 @@ describe("RVN3Parser", function () {
             });
         });
 
-        describe("lists", function () {
-            it("should parse an empty list as subject", async function () {
+        describe("lists", () => {
+            it("should parse an empty list as subject", async () => {
                 await shouldParse("() <a> <b>.", [triple(rdf("nil"), uri("a"), uri("b"))]);
             });
 
-            it("should parse an empty list as object", async function () {
+            it("should parse an empty list as object", async () => {
                 await shouldParse("<a> <b> ().", [triple(uri("a"), uri("b"), rdf("nil"))]);
             });
 
-            it("should parse a list with one element as object", async function () {
+            it("should parse a list with one element as object", async () => {
                 await shouldParse("<a> <b> (<x>).", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), rdf("nil")),
@@ -282,7 +282,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse a list with one element as subject", async function () {
+            it("should parse a list with one element as subject", async () => {
                 await shouldParse("(<x>) <a> <b>.", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), rdf("nil")),
@@ -290,7 +290,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a list of several elements as subject", async function () {
+            it("should parse statements with a list of several elements as subject", async () => {
                 await shouldParse("(<x> <y>) <a> <b>.", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), blank("_:1")),
@@ -300,7 +300,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a list of several elements as object", async function () {
+            it("should parse statements with a list of several elements as object", async () => {
                 await shouldParse("<a> <b> (<x> <y>).", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), blank("_:1")),
@@ -310,7 +310,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse blank node statements with a list of several elements as object", async function () {
+            it("should parse blank node statements with a list of several elements as object", async () => {
                 await shouldParse('("y") <a> <b>.', [
                     triple(blank("_:0"), rdf("first"), literal('"y"')),
                     triple(blank("_:0"), rdf("rest"), rdf("nil")),
@@ -318,7 +318,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a nested empty list", async function () {
+            it("should parse statements with a nested empty list", async () => {
                 await shouldParse("<a> <b> (<x> ()).", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), blank("_:1")),
@@ -328,7 +328,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a nested non-empty list", async function () {
+            it("should parse statements with a nested non-empty list", async () => {
                 await shouldParse("<a> <b> (<x> (<y>)).", [
                     triple(blank("_:0"), rdf("first"), uri("x")),
                     triple(blank("_:0"), rdf("rest"), blank("_:1")),
@@ -340,7 +340,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse a statement with a list containing an empty node", async function () {
+            it("should parse a statement with a list containing an empty node", async () => {
                 await shouldParse("([]) <a> <b>.", [
                     triple(blank("_:0"), rdf("first"), blank("_:1")),
                     triple(blank("_:0"), rdf("rest"), rdf("nil")),
@@ -348,7 +348,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a list containing several empty nodes", async function () {
+            it("should parse statements with a list containing several empty nodes", async () => {
                 await shouldParse("([] [<x> <y>]) <a> <b>.", [
                     triple(blank("_:0"), rdf("first"), blank("_:1")),
                     triple(blank("_:0"), rdf("rest"), blank("_:2")),
@@ -359,7 +359,7 @@ describe("RVN3Parser", function () {
                 ]);
             });
 
-            it("should parse statements with a list containing an empty node that contains a list", async function () {
+            it("should parse statements with a list containing an empty node that contains a list", async () => {
                 await shouldParse("[<a> (<b>)] <c> <d>.", [
                     triple(blank("_:0"), rdf("first"), uri("b")),
                     triple(blank("_:0"), rdf("rest"), rdf("nil")),
