@@ -114,85 +114,40 @@ const untypedOrString = function (term) {
     return term.token === "literal" && (term.type == null || QueryFilters.isXsdType("string", term));
 };
 
-QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
-    const found = false;
-    let i = 0;
-    while (!found) {
-        if (i == a.value.length) {
-            return 0;
-        }
-        const direction = order[i].direction;
-        let filterResult;
-
-        // unbound first
-        if (a.value[i] == null && b.value[i] == null) {
-            i++;
-            continue;
-        } else if (a.value[i] == null) {
-            filterResult = { value: false };
-        } else if (b.value[i] == null) {
-            filterResult = { value: true };
-        } else
-            // blanks
-            if (a.value[i].token === "blank" && b.value[i].token === "blank") {
-                i++;
-                continue;
-            } else if (a.value[i].token === "blank") {
-                filterResult = { value: false };
-            } else if (b.value[i].token === "blank") {
-                filterResult = { value: true };
-            } else
-                // uris
-                if (a.value[i].token === "uri" && b.value[i].token === "uri") {
-                    if (QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true) {
-                        i++;
-                        continue;
-                    } else {
-                        filterResult = QueryFilters.runTotalGtFunction(a.value[i], b.value[i], []);
-                    }
-                } else if (a.value[i].token === "uri") {
-                    filterResult = { value: false };
-                } else if (b.value[i].token === "uri") {
-                    filterResult = { value: true };
-                } else
-                    // literals without a datatype, and xsd:string (the same as a simple literal in RDF 1.1)
-                    if (untypedOrString(a.value[i]) && untypedOrString(b.value[i])) {
-                        if (
-                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true
-                        ) {
-                            i++;
-                            continue;
-                        } else {
-                            filterResult = QueryFilters.runTotalGtFunction(a.value[i], b.value[i], []);
-                        }
-                    } else if (untypedOrString(a.value[i])) {
-                        filterResult = { value: false };
-                    } else if (untypedOrString(b.value[i])) {
-                        filterResult = { value: true };
-                    } else
-                        // literals
-                        if (
-                            QueryFilters.runEqualityFunction(a.value[i], b.value[i], [], this, null, env).value === true
-                        ) {
-                            i++;
-                            continue;
-                        } else {
-                            filterResult = QueryFilters.runTotalGtFunction(a.value[i], b.value[i], []);
-                        }
-
-        // choose value for comparison based on the direction
-        if (filterResult.value === true) {
-            if (direction === "ASC") {
-                return 1;
-            } else {
-                return -1;
-            }
-        } else if (direction === "ASC") {
-            return -1;
-        } else {
-            return 1;
-        }
+// The kinds of terms in ORDER BY order: unbound, blank node, IRI, literal without a datatype or xsd:string (the
+// same as a simple literal in RDF 1.1), other literal.
+const orderRank = function (term) {
+    if (term == null) {
+        return 0;
+    } else if (term.token === "blank") {
+        return 1;
+    } else if (term.token === "uri") {
+        return 2;
+    } else if (untypedOrString(term)) {
+        return 3;
     }
+    return 4;
+};
+
+QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
+    for (let i = 0; i < a.value.length; i++) {
+        const termA = a.value[i];
+        const termB = b.value[i];
+        const rankA = orderRank(termA);
+        const rankB = orderRank(termB);
+        let greater;
+        if (rankA !== rankB) {
+            greater = rankA > rankB;
+        } else if (rankA <= 1 || QueryFilters.runEqualityFunction(termA, termB, [], this, null, env).value === true) {
+            // unbound values and blank nodes are equal among themselves, like equal terms: the next key decides
+            continue;
+        } else {
+            greater = QueryFilters.runTotalGtFunction(termA, termB, []).value === true;
+        }
+        const sign = order[i].direction === "ASC" ? 1 : -1;
+        return greater ? sign : -sign;
+    }
+    return 0;
 };
 
 // Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY). Expressions are

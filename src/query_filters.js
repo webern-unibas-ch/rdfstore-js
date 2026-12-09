@@ -252,17 +252,10 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
             const ebv = QueryFilters.ebv(
                 QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env),
             );
-            if (QueryFilters.isEbvError(ebv)) {
-                // error
-                if (nullifyFilters) {
-                    const thisBindings = { __nullify__: true, bindings: bindings[i] };
-                    filteredBindings.push(thisBindings);
-                }
-            } else if (ebv === true) {
-                // true
+            if (ebv === true) {
                 filteredBindings.push(bindings[i]);
             } else if (nullifyFilters) {
-                // false: keep the solution, marked for nullifying
+                // false or an error: keep the solution, marked for nullifying
                 const thisBindings = { __nullify__: true, bindings: bindings[i] };
                 filteredBindings.push(thisBindings);
             }

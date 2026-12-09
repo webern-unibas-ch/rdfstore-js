@@ -149,4 +149,56 @@ describe("QueryEngine solution modifiers", () => {
             ],
         );
     });
+
+    it("should order unbound values, blank nodes, IRIs, simple literals, then typed literals (OrderByKinds)", async () => {
+        const engine = await createEngine();
+        const prefix = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+        // a blank node's label is generated, so it shows as "blank"
+        const rows = (results) =>
+            results.map((result) =>
+                result.o?.token === "blank"
+                    ? termRows([result], ["s"])[0] + " o=blank"
+                    : termRows([result], ["s", "o"])[0],
+            );
+
+        await execute(
+            engine,
+            prefix +
+                'INSERT DATA { :s1 :v 2 . :s2 :v "b" . :s3 :v "a"^^xsd:string . :s4 :v :iri . :s5 :v _:b . :s6 :p :x . ' +
+                ':s7 :p :x . :s8 :v _:c . :s9 :v "c"@en }',
+        );
+
+        // unbound values and blank nodes are equal among themselves: the second key ?s decides
+        let results = await execute(
+            engine,
+            prefix + "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY ?o ?s",
+        );
+        expect(rows(results)).toEqual([
+            "s=s6 o=-",
+            "s=s7 o=-",
+            "s=s5 o=blank",
+            "s=s8 o=blank",
+            "s=s4 o=iri",
+            "s=s3 o=a^^string",
+            "s=s2 o=b",
+            "s=s9 o=c",
+            "s=s1 o=2^^integer",
+        ]);
+
+        results = await execute(
+            engine,
+            prefix + "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY DESC(?o) ?s",
+        );
+        expect(rows(results)).toEqual([
+            "s=s1 o=2^^integer",
+            "s=s9 o=c",
+            "s=s2 o=b",
+            "s=s3 o=a^^string",
+            "s=s4 o=iri",
+            "s=s5 o=blank",
+            "s=s8 o=blank",
+            "s=s6 o=-",
+            "s=s7 o=-",
+        ]);
+    });
 });

@@ -725,20 +725,19 @@ AbstractQueryTree.prototype._replaceFilter = function (filterExpr, from, to, ns)
                 filterExpr.args[i] = this._replaceFilter(filterExpr.args[i], from, to, ns);
             }
         } else if (expressionType == "atomic") {
-            let val = null;
-            if (filterExpr.primaryexpression == from.token && filterExpr.value == from.value) {
-                val = to.value;
-            } else if (filterExpr.primaryexpression == "iri" && from.token == "uri" && filterExpr.value == from.value) {
-                val = to.value;
-            }
-
-            if (val != null) {
+            // the parser calls an IRI "iri", the algebra "uri"
+            if (
+                to.value != null &&
+                filterExpr.value == from.value &&
+                (filterExpr.primaryexpression == from.token ||
+                    (filterExpr.primaryexpression == "iri" && from.token == "uri"))
+            ) {
                 if (to.token === "uri") {
                     filterExpr.primaryexpression = "iri";
                 } else {
                     filterExpr.primaryexpression = to.token;
                 }
-                filterExpr.value = val;
+                filterExpr.value = to.value;
             }
         }
     }

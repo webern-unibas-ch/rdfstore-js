@@ -89,9 +89,8 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
                             if (mime.includes(mimeParts[0])) {
                                 return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
-                        } else if (mime.includes(m)) {
-                            return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         } else if (mime.includes(mimeParts[1])) {
+                            // the subtype is enough: application/x-turtle finds the parser for text/turtle
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
                     } else if (mime.includes(m)) {
