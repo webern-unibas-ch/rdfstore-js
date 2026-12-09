@@ -887,9 +887,18 @@ QueryFilters.lexicalForm = function (value, type) {
         type !== xmlSchema + "double" &&
         type !== xmlSchema + "float"
     ) {
-        lexical = Number.isInteger(value) ? BigInt(value).toString() : value.toFixed(20).replace(/.?0+$/, "");
+        lexical = Number.isInteger(value) ? BigInt(value).toString() : smallDecimal(lexical);
     }
     return lexical;
+};
+
+// The decimal form of a number below 1e-6 from its exponent notation, with the same digits: "1.5e-7" is "0.00000015".
+// Any number with a fraction is below 2^53, so its exponent is negative.
+const smallDecimal = function (lexical) {
+    const [mantissa, exponent] = lexical.split("e");
+    const sign = mantissa[0] === "-" ? "-" : "";
+    const digits = mantissa.replace("-", "").replace(".", "");
+    return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
 };
 
 // A computed literal as a value of a solution: expressions compute literals with a number or boolean
@@ -1672,12 +1681,21 @@ const castToInteger = function (fun, sourceType, value) {
     return { token: "literal", value: integer.toString(), type: fun };
 };
 
+// The digits without their trailing zeros; linear in the length, also for long runs of zeros inside
+const trimTrailingZeros = function (digits) {
+    let end = digits.length;
+    while (end > 0 && digits[end - 1] === "0") {
+        end--;
+    }
+    return digits.slice(0, end);
+};
+
 // The canonical form of an integer or decimal lexical form, as XPath casts it to xsd:string: "01" is "1", "1.50" is
 // "1.5", and a decimal without a fraction is written as an integer ("1.0" is "1")
 const canonicalDecimal = function (lexical) {
     const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(lexical);
     const whole = (match[2] || "0").replace(/^0+(?=\d)/, "");
-    const fraction = (match[3] || "").replace(/0+$/, "");
+    const fraction = trimTrailingZeros(match[3] || "");
     const sign = match[1] === "-" && (whole !== "0" || fraction !== "") ? "-" : "";
     return sign + whole + (fraction === "" ? "" : "." + fraction);
 };
