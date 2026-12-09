@@ -323,14 +323,20 @@ Tree.prototype.__insertNonFull = function (tree, node, idx, key, data, callback)
     }
 };
 
+// Only a tree that already breaks the B-tree invariant gets here (another bug put it there). The
+// callers take one boolean, so this warning is the only trace; nothing has been deleted yet.
+const brokenTreeDelete = function (key, callback) {
+    console.warn("BTree delete: the tree breaks the B-tree invariant, key " + key + " not deleted");
+    callback(false);
+};
+
 /**
  * delete
  *
- * Deletes the key from the
- * If the key is not found, an exception is thrown.
+ * Deletes the key from the tree.
  *
  * @param key the key to be deleted
- * @returns true if the key is deleted false otherwise
+ * @param callback called with true if the key was deleted, false otherwise
  */
 Tree.prototype.delete = function (key, callback) {
     const node = this.root;
@@ -411,6 +417,8 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
                         tree._mergeSiblings(parent, i, right, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });
+                    } else {
+                        brokenTreeDelete(key, callback);
                     }
                 } else {
                     tree.__deleteSearchNode(tree, key, childNode, callback);
@@ -439,11 +447,18 @@ Tree.prototype.__deleteNodeFound = function (tree, idx, key, node, callback) {
         return true;
     }
 
+    if (node.isLeaf) {
+        return brokenTreeDelete(key, callback);
+    }
+
     //Case 2: The node containing the key is found and is an internal node
     if (node.isLeaf === false) {
         tree._diskRead(node.children[idx], (tmpNode) => {
             if (tmpNode.numberActives > tree.order - 1) {
                 tree._getMaxKeyPos(tree, tmpNode, (subNodeIdx) => {
+                    if (subNodeIdx === null) {
+                        return brokenTreeDelete(key, callback);
+                    }
                     key = subNodeIdx.node.keys[subNodeIdx.index];
 
                     node.keys[idx] = key;
@@ -457,6 +472,9 @@ Tree.prototype.__deleteNodeFound = function (tree, idx, key, node, callback) {
                 tree._diskRead(node.children[idx + 1], (tmpNode2) => {
                     if (tmpNode2.numberActives > tree.order - 1) {
                         tree._getMinKeyPos(tree, tmpNode2, (subNodeIdx) => {
+                            if (subNodeIdx === null) {
+                                return brokenTreeDelete(key, callback);
+                            }
                             key = subNodeIdx.node.keys[subNodeIdx.index];
 
                             node.keys[idx] = key;
@@ -489,6 +507,8 @@ Tree.prototype.__deleteNodeFound = function (tree, idx, key, node, callback) {
                                 tree.__deleteSearchNode(tree, key, combNode, callback);
                             });
                         });
+                    } else {
+                        brokenTreeDelete(key, callback);
                     }
                 });
             }
