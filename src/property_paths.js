@@ -79,7 +79,7 @@ const graphKeys = function (ctx, callback) {
     } else if (ctx.graph.token === "var") {
         const keys = [];
         for (const graph of ctx.dataset.named) {
-            if (keys.indexOf(graph.oid) === -1) {
+            if (!keys.includes(graph.oid)) {
                 keys.push(graph.oid);
             }
         }

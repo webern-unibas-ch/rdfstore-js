@@ -248,7 +248,7 @@ const lexicalFormLiteral = function (term, env) {
             typeValue = resolvedPrefix + typeSuffix;
         }
         // normalization
-        if (typeValue.indexOf("hexBinary") != -1) {
+        if (typeValue.includes("hexBinary")) {
             indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
         } else {
             indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
@@ -258,7 +258,7 @@ const lexicalFormLiteral = function (term, env) {
     } else if (type == null) {
         // language tags are case-insensitive: one term per tag, in lower case like the query grammar
         indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-    } else if (type.indexOf("hexBinary") != -1) {
+    } else if (type.includes("hexBinary")) {
         // normalization: hexBinary values in lower case
         indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
     } else {

@@ -79,11 +79,11 @@ QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
         } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
             callback(dataset.named.some((named) => named.oid === oid));
         } else if (dataset.registeredGraphs != null) {
-            callback(dataset.registeredGraphs.indexOf(oid) !== -1);
+            callback(dataset.registeredGraphs.includes(oid));
         } else {
             this.lexicon.registeredGraphs(false, (graphs) => {
                 dataset.registeredGraphs = graphs;
-                callback(graphs.indexOf(oid) !== -1);
+                callback(graphs.includes(oid));
             });
         }
     });

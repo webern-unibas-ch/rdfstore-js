@@ -83,18 +83,18 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
             if (mime != null) {
                 mime = mime.split(";")[0];
                 for (const m in this.parsers) {
-                    if (m.indexOf("/") != -1) {
+                    if (m.includes("/")) {
                         const mimeParts = m.split("/");
                         if (mimeParts[1] === "*") {
-                            if (mime.indexOf(mimeParts[0]) != -1) {
+                            if (mime.includes(mimeParts[0])) {
                                 return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
-                        } else if (mime.indexOf(m) != -1) {
+                        } else if (mime.includes(m)) {
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                        } else if (mime.indexOf(mimeParts[1]) != -1) {
+                        } else if (mime.includes(mimeParts[1])) {
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
-                    } else if (mime.indexOf(m) != -1) {
+                    } else if (mime.includes(m)) {
                         return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                     }
                 }

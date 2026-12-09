@@ -850,7 +850,7 @@ QueryFilters.lexicalForm = function (value, type) {
     let lexical = "" + value;
     if (
         typeof value === "number" &&
-        lexical.indexOf("e") !== -1 &&
+        lexical.includes("e") &&
         type !== xmlSchema + "double" &&
         type !== xmlSchema + "float"
     ) {

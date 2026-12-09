@@ -55,14 +55,14 @@ RDFModel.UrisMap.prototype.values = function () {
 };
 
 RDFModel.UrisMap.prototype.get = function (prefix) {
-    if (prefix.indexOf(" ") != -1) {
+    if (prefix.includes(" ")) {
         throw "Prefix must not contain any whitespaces";
     }
     return this[prefix];
 };
 
 RDFModel.UrisMap.prototype.remove = function (prefix) {
-    if (prefix.indexOf(" ") != -1) {
+    if (prefix.includes(" ")) {
         throw "Prefix must not contain any whitespaces";
     }
 
@@ -72,7 +72,7 @@ RDFModel.UrisMap.prototype.remove = function (prefix) {
 };
 
 RDFModel.UrisMap.prototype.set = function (prefix, iri) {
-    if (prefix.indexOf(" ") != -1) {
+    if (prefix.includes(" ")) {
         throw "Prefix must not contain any whitespaces";
     }
 
@@ -143,7 +143,7 @@ RDFModel.Profile.prototype.importProfile = function (profile, override) {
 };
 
 RDFModel.Profile.prototype.resolve = function (toResolve) {
-    if (toResolve.indexOf(":") != -1) {
+    if (toResolve.includes(":")) {
         return this.prefixes.resolve(toResolve);
     } else if (this.terms[toResolve] != null) {
         return this.terms.resolve(toResolve);
