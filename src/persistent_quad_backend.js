@@ -19,54 +19,52 @@ const Utils = require("./utils");
 const PersistentQuadBackend = function (configuration, callback) {
     const that = this;
 
-    if (arguments !== 0) {
-        Utils.registerIndexedDB(that);
+    Utils.registerIndexedDB(that);
 
-        this.indexMap = {};
-        this.indices = ["S", "P", "O", "G", "SP", "SO", "SG", "PO", "PG", "OG", "SPO", "SPG", "SOG", "POG", "SPOG"];
-        this.componentOrders = {
-            S: ["subject", "predicate", "object", "graph"],
-            P: ["predicate", "subject", "object", "graph"],
-            O: ["object", "subject", "predicate", "graph"],
-            G: ["graph", "subject", "predicate", "object"],
-            SP: ["subject", "predicate", "object", "graph"],
-            SO: ["subject", "object", "predicate", "graph"],
-            SG: ["subject", "graph", "predicate", "object"],
-            PO: ["predicate", "object", "subject", "graph"],
-            PG: ["predicate", "graph", "subject", "object"],
-            OG: ["object", "graph", "subject", "predicate"],
-            SPO: ["subject", "predicate", "object", "graph"],
-            SPG: ["subject", "predicate", "graph", "object"],
-            SOG: ["subject", "object", "graph", "predicate"],
-            POG: ["predicate", "object", "graph", "subject"],
-            SPOG: ["subject", "predicate", "object", "graph"],
-        };
-        this.componentOrdersMap = {};
-        for (const index in this.componentOrders) {
-            const indexComponents = this.componentOrders[index];
-            const key = indexComponents.slice(0, index.length).sort().join(".");
-            this.componentOrdersMap[key] = index;
-        }
-
-        that.dbName = configuration["name"] || "rdfstorejs";
-        const request = that.indexedDB.open(this.dbName + "_db", 1);
-        request.onerror = function (event) {
-            callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
-        };
-        request.onsuccess = function (event) {
-            that.db = event.target.result;
-            callback(that);
-        };
-        request.onupgradeneeded = function (event) {
-            const db = event.target.result;
-            const objectStore = db.createObjectStore(that.dbName, { keyPath: "SPOG" });
-            Utils.each(that.indices, function (index) {
-                if (index !== "SPOG") {
-                    objectStore.createIndex(index, index, { unique: false });
-                }
-            });
-        };
+    this.indexMap = {};
+    this.indices = ["S", "P", "O", "G", "SP", "SO", "SG", "PO", "PG", "OG", "SPO", "SPG", "SOG", "POG", "SPOG"];
+    this.componentOrders = {
+        S: ["subject", "predicate", "object", "graph"],
+        P: ["predicate", "subject", "object", "graph"],
+        O: ["object", "subject", "predicate", "graph"],
+        G: ["graph", "subject", "predicate", "object"],
+        SP: ["subject", "predicate", "object", "graph"],
+        SO: ["subject", "object", "predicate", "graph"],
+        SG: ["subject", "graph", "predicate", "object"],
+        PO: ["predicate", "object", "subject", "graph"],
+        PG: ["predicate", "graph", "subject", "object"],
+        OG: ["object", "graph", "subject", "predicate"],
+        SPO: ["subject", "predicate", "object", "graph"],
+        SPG: ["subject", "predicate", "graph", "object"],
+        SOG: ["subject", "object", "graph", "predicate"],
+        POG: ["predicate", "object", "graph", "subject"],
+        SPOG: ["subject", "predicate", "object", "graph"],
+    };
+    this.componentOrdersMap = {};
+    for (const index in this.componentOrders) {
+        const indexComponents = this.componentOrders[index];
+        const key = indexComponents.slice(0, index.length).sort().join(".");
+        this.componentOrdersMap[key] = index;
     }
+
+    that.dbName = configuration["name"] || "rdfstorejs";
+    const request = that.indexedDB.open(this.dbName + "_db", 1);
+    request.onerror = function (event) {
+        callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
+    };
+    request.onsuccess = function (event) {
+        that.db = event.target.result;
+        callback(that);
+    };
+    request.onupgradeneeded = function (event) {
+        const db = event.target.result;
+        const objectStore = db.createObjectStore(that.dbName, { keyPath: "SPOG" });
+        Utils.each(that.indices, function (index) {
+            if (index !== "SPOG") {
+                objectStore.createIndex(index, index, { unique: false });
+            }
+        });
+    };
 };
 
 PersistentQuadBackend.prototype.index = function (quad, callback) {
