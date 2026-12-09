@@ -60,17 +60,16 @@ const Store = function (arg1, arg2) {
     // (an object would key by source text)
     this.functionMap = new Map();
 
-    const that = this;
     this.customFns = {};
-    new Lexicon(function (lexicon) {
-        const createQuadBackend = function () {
-            new QuadBackend(params, function (backend) {
-                const createEngine = function () {
+    new Lexicon((lexicon) => {
+        const createQuadBackend = () => {
+            new QuadBackend(params, (backend) => {
+                const createEngine = () => {
                     params.backend = backend;
                     params.lexicon = lexicon;
-                    that.engine = new QueryEngine(params);
+                    this.engine = new QueryEngine(params);
 
-                    callback(null, that);
+                    callback(null, this);
                 };
                 if (params["overwrite"]) {
                     backend.clear(createEngine);
@@ -425,16 +424,15 @@ Store.prototype.stopObservingQuery = function (query) {
  * @param {Function} [readyCallback] invoked once the subscription has been registered
  */
 Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
-    const that = this;
-    const adapterCb = function (event, triples) {
+    const adapterCb = (event, triples) => {
         const acum = [];
         const queryEnv = { blanks: {}, outCache: {} };
         const bindings = [];
 
-        Utils.each(triples, function (triple) {
-            const s = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
-            const p = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
-            const o = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
+        Utils.each(triples, (triple) => {
+            const s = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
+            const p = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
+            const o = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
             if (s != null && p != null && o != null) {
                 triple = new RDFModel.Triple(s, p, o);
                 acum.push(triple);
@@ -531,13 +529,12 @@ Store.prototype.insert = function () {
     }
 
     let query = "";
-    const that = this;
-    triples.forEach(function (triple) {
+    triples.forEach((triple) => {
         query =
             query +
-            that._nodeToQuery(triple.subject) +
-            that._nodeToQuery(triple.predicate) +
-            that._nodeToQuery(triple.object) +
+            this._nodeToQuery(triple.subject) +
+            this._nodeToQuery(triple.predicate) +
+            this._nodeToQuery(triple.object) +
             ".";
     });
 
@@ -599,13 +596,12 @@ Store.prototype.delete = function () {
     }
 
     let query = "";
-    const that = this;
-    triples.forEach(function (triple) {
+    triples.forEach((triple) => {
         query =
             query +
-            that._nodeToQuery(triple.subject) +
-            that._nodeToQuery(triple.predicate) +
-            that._nodeToQuery(triple.object) +
+            this._nodeToQuery(triple.subject) +
+            this._nodeToQuery(triple.predicate) +
+            this._nodeToQuery(triple.object) +
             ".";
     });
 
@@ -751,17 +747,15 @@ Store.prototype.load = function () {
         const query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
         this.engine.execute(query, callback);
     } else {
-        const that = this;
-
         const parser = this.engine.rdfLoader.parsers[mediaType];
 
         if (!parser) return callback(new Error("Cannot find parser for the provided media type:" + mediaType));
 
-        const cb = function (err, quads) {
+        const cb = (err, quads) => {
             if (err) {
                 callback(err);
             } else {
-                that.engine.batchLoad(quads, callback);
+                this.engine.batchLoad(quads, callback);
             }
         };
 
