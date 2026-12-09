@@ -85,46 +85,44 @@ const Pattern = function (components) {
  * @constructor
  */
 const QuadIndex = function (params, callback) {
-    if (arguments != 0) {
-        this.componentOrder = params.componentOrder;
+    this.componentOrder = params.componentOrder;
 
-        BaseTree.call(this, params.order, function (tree) {
-            // For exact matches. Used by search.
-            tree.comparator = function (a, b) {
-                for (const component of tree.componentOrder) {
-                    const vala = a[component];
-                    const valb = b[component];
+    BaseTree.call(this, params.order, function (tree) {
+        // For exact matches. Used by search.
+        tree.comparator = function (a, b) {
+            for (const component of tree.componentOrder) {
+                const vala = a[component];
+                const valb = b[component];
 
-                    if (vala < valb) {
+                if (vala < valb) {
+                    return -1;
+                } else if (vala > valb) {
+                    return 1;
+                }
+            }
+
+            return 0;
+        };
+
+        // For range matches.
+        tree.rangeComparator = function (a, b) {
+            for (const component of tree.componentOrder) {
+                if (b[component] == null || a[component] == null) {
+                    return 0;
+                } else {
+                    if (a[component] < b[component]) {
                         return -1;
-                    } else if (vala > valb) {
+                    } else if (a[component] > b[component]) {
                         return 1;
                     }
                 }
+            }
 
-                return 0;
-            };
+            return 0;
+        };
 
-            // For range matches.
-            tree.rangeComparator = function (a, b) {
-                for (const component of tree.componentOrder) {
-                    if (b[component] == null || a[component] == null) {
-                        return 0;
-                    } else {
-                        if (a[component] < b[component]) {
-                            return -1;
-                        } else if (a[component] > b[component]) {
-                            return 1;
-                        }
-                    }
-                }
-
-                return 0;
-            };
-
-            callback(tree);
-        });
-    }
+        callback(tree);
+    });
 };
 
 QuadIndex.prototype = Object.create(BaseTree.prototype, {

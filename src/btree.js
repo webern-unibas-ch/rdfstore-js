@@ -20,31 +20,29 @@ const right = 1;
  * An implementation of an in memory B-Tree.
  */
 const Tree = function (order, f) {
-    if (arguments.length != 0) {
-        this.order = order;
-        this.root = this._allocateNode();
-        this.root.isLeaf = true;
-        this.root.level = 0;
-        this._diskWrite(this.root, (root) => {
-            this.root = root;
-            this._updateRootNode(this.root, (n) => {
-                this.comparator = function (a, b) {
-                    if (a < b) {
-                        return -1;
-                    } else if (a > b) {
-                        return 1;
-                    } else {
-                        return 0;
-                    }
-                };
-                this.merger = null;
-                // we notify we are ready
-                if (f != null) {
-                    f(this);
+    this.order = order;
+    this.root = this._allocateNode();
+    this.root.isLeaf = true;
+    this.root.level = 0;
+    this._diskWrite(this.root, (root) => {
+        this.root = root;
+        this._updateRootNode(this.root, (n) => {
+            this.comparator = function (a, b) {
+                if (a < b) {
+                    return -1;
+                } else if (a > b) {
+                    return 1;
+                } else {
+                    return 0;
                 }
-            });
+            };
+            this.merger = null;
+            // we notify we are ready
+            if (f != null) {
+                f(this);
+            }
         });
-    }
+    });
 };
 
 /**
