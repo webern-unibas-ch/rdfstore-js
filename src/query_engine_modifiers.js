@@ -10,8 +10,7 @@ QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
     if (modifier == "DISTINCT") {
         const map = {};
         const result = [];
-        for (let i = 0; i < projectedBindings.length; i++) {
-            const bindings = projectedBindings[i];
+        for (const bindings of projectedBindings) {
             let key = "";
 
             // if no projection variables hash is passed, all the bound
@@ -103,8 +102,8 @@ QueryEngineModifiers.applyOrderBy = function (order, modifiedBindings, dataset, 
                 });
 
                 const toReturn = [];
-                for (let i = 0; i < acum.length; i++) {
-                    toReturn.push(acum[i].binding);
+                for (const entry of acum) {
+                    toReturn.push(entry.binding);
                 }
 
                 callback(toReturn);
@@ -218,8 +217,8 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     }
     const usedBindings = results.map(function (result) {
         const usedResult = {};
-        for (let u = 0; u < used.length; u++) {
-            usedResult[used[u]] = result[used[u]];
+        for (const variable of used) {
+            usedResult[variable] = result[variable];
         }
         return usedResult;
     });
@@ -232,17 +231,9 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
             for (const p in results[i]) {
                 extendedResult[p] = results[i][p];
             }
-            for (let j = 0; j < aliased.length; j++) {
-                const ebv = QueryFilters.runFilter(
-                    aliased[j].expression,
-                    denormResults[i],
-                    that,
-                    dataset,
-                    expressionEnv,
-                );
-                extendedResult[aliased[j].alias.value] = QueryFilters.isEbvError(ebv)
-                    ? null
-                    : QueryFilters.resultTerm(ebv);
+            for (const item of aliased) {
+                const ebv = QueryFilters.runFilter(item.expression, denormResults[i], that, dataset, expressionEnv);
+                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
             }
             extended.push(extendedResult);
         }
@@ -257,8 +248,8 @@ QueryEngineModifiers.projectBindings = function (projection, results) {
     }
     return results.map(function (result) {
         const projected = {};
-        for (let j = 0; j < projection.length; j++) {
-            const name = projection[j].kind === "aliased" ? projection[j].alias.value : projection[j].value.value;
+        for (const item of projection) {
+            const name = item.kind === "aliased" ? item.alias.value : item.value.value;
             projected[name] = result[name];
         }
         return projected;

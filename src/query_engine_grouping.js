@@ -114,15 +114,12 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                  * information stored about the order of the group variables.
                  */
                 const dups = {};
-                const groupMap = {};
-                const groupCounter = 0;
-                for (let i = 0; i < filteredBindings.length; i++) {
-                    const currentTransformedBinding = filteredBindings[i];
+                for (const filteredBinding of filteredBindings) {
                     // one entry per group clause, so ("a","bc") and ("ab","c") or 1 and "1" stay apart;
                     // a single OID keeps its plain key and with it the previous (numeric) group order
                     const keyParts = [];
-                    for (let j = 0; j < order.length; j++) {
-                        const maybeObject = currentTransformedBinding[order[j]];
+                    for (const groupVar of order) {
+                        const maybeObject = filteredBinding[groupVar];
                         if (maybeObject == null) {
                             keyParts.push(null);
                         } else if (typeof maybeObject === "object") {
@@ -142,13 +139,9 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                             : JSON.stringify(keyParts);
 
                     if (dups[key] == null) {
-                        //currentTransformedBinding["__group__"] = groupCounter;
-                        groupMap[key] = groupCounter;
-                        dups[key] = [currentTransformedBinding];
-                        //groupCounter++
+                        dups[key] = [filteredBinding];
                     } else {
-                        //currentTransformedBinding["__group__"] = dups[key][0]["__group__"];
-                        dups[key].push(currentTransformedBinding);
+                        dups[key].push(filteredBinding);
                     }
                 }
 
@@ -169,23 +162,22 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
 // aggregates of the plan and the projected values.
 QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
     const scope = {};
-    for (let i = 0; i < plan.groupVars.length; i++) {
-        scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
+    for (const groupVar of plan.groupVars) {
+        scope[groupVar] = denormGroup.length > 0 ? denormGroup[0][groupVar] : null;
     }
-    for (let i = 0; i < plan.aggregates.length; i++) {
+    for (const aggregate of plan.aggregates) {
         const value = QueryFilters.runAggregator(
-            { token: "variable", kind: "aliased", expression: plan.aggregates[i].expression },
+            { token: "variable", kind: "aliased", expression: aggregate.expression },
             denormGroup,
             this,
             dataset,
             env,
         );
         if (!QueryFilters.isEbvError(value)) {
-            scope[plan.aggregates[i].name] = value;
+            scope[aggregate.name] = value;
         }
     }
-    for (let i = 0; i < plan.projection.length; i++) {
-        const projected = plan.projection[i];
+    for (const projected of plan.projection) {
         const value =
             projected.expression == null
                 ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
@@ -205,12 +197,11 @@ QueryEngineGrouping.checkGroupSemantics = function (groupVars, projectionVars) {
     // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
     const projection = {};
     const names = QueryEngineAggregates.groupVariables(groupVars);
-    for (let i = 0; i < names.length; i++) {
-        projection[names[i]] = true;
+    for (const name of names) {
+        projection[name] = true;
     }
 
-    for (let i = 0; i < projectionVars.length; i++) {
-        const projectionVar = projectionVars[i];
+    for (const projectionVar of projectionVars) {
         if (projectionVar.kind === "var") {
             if (projection[projectionVar.value.value] == null) {
                 return false;

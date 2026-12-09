@@ -53,8 +53,7 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
                 const name = pattern.graph.value;
                 const internal = pattern.internal.value;
                 const solutions = [];
-                for (let i = 0; i < results.length; i++) {
-                    const solution = results[i];
+                for (const solution of results) {
                     const graph = solution[internal];
                     delete solution[internal];
                     if (graph == null) {
@@ -79,11 +78,11 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         } else if (pattern.graph.token === "var") {
             const solutions = [];
             const seen = {};
-            for (let i = 0; i < dataset.named.length; i++) {
-                if (seen[dataset.named[i].oid] == null) {
-                    seen[dataset.named[i].oid] = true;
+            for (const graph of dataset.named) {
+                if (seen[graph.oid] == null) {
+                    seen[graph.oid] = true;
                     const solution = {};
-                    solution[pattern.graph.value] = dataset.named[i].oid;
+                    solution[pattern.graph.value] = graph.oid;
                     solutions.push(solution);
                 }
             }
@@ -183,8 +182,8 @@ const boundValues = function (term, solutions) {
         return undefined;
     }
     const values = new Map();
-    for (let i = 0; i < solutions.length; i++) {
-        const value = solutions[i][name];
+    for (const solution of solutions) {
+        const value = solution[name];
         if (value == null) {
             return undefined;
         }
@@ -264,23 +263,22 @@ const restoreFailedLeftSolutions = function (bindings, leftSolutions, set2) {
     const failed = [];
     // left solutions already represented in acum
     const kept = new Set();
-    for (let i = 0; i < bindings.length; i++) {
-        if (bindings[i]["__nullify__"] === true) {
-            failed.push(bindings[i]["bindings"]);
+    for (const binding of bindings) {
+        if (binding["__nullify__"] === true) {
+            failed.push(binding["bindings"]);
         } else {
-            acum.push(bindings[i]);
-            kept.add(leftSolutions.get(bindings[i]) || bindings[i]);
+            acum.push(binding);
+            kept.add(leftSolutions.get(binding) || binding);
         }
     }
 
     const rightVars = {};
-    for (let i = 0; i < set2.length; i++) {
-        for (const p in set2[i]) {
+    for (const solution of set2) {
+        for (const p in solution) {
             rightVars[p] = true;
         }
     }
-    for (let i = 0; i < failed.length; i++) {
-        const merged = failed[i];
+    for (const merged of failed) {
         // an unmatched left solution was not merged
         const left = leftSolutions.get(merged) || merged;
         if (kept.has(left)) {
@@ -372,9 +370,8 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
             // IRIs and literals to replace by their OID
             const terms = [];
             for (let i = 0; i < bindings.length; i++) {
-                for (let j = 0; j < binds.length; j++) {
-                    const bind = binds[j];
-                    const thisDenormBindings = denormBindings[i];
+                const thisDenormBindings = denormBindings[i];
+                for (const bind of binds) {
                     const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
                     // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
                     // otherwise the following BINDs see it
@@ -442,8 +439,8 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
 };
 
 QueryEnginePatterns.computeCosts = function (quads, env, callback) {
-    for (let i = 0; i < quads.length; i++) {
-        quads[i]["_cost"] = this.quadCost(quads[i], env);
+    for (const quad of quads) {
+        quad["_cost"] = this.quadCost(quad, env);
     }
 
     callback(quads);

@@ -109,10 +109,10 @@ QueryEngineUpdate.batchLoad = function (quads, callback) {
 
     // check every quad first, so that a broken one does not leave the batch half stored
     const components = ["subject", "predicate", "object", "graph"];
-    for (let q = 0; q < quads.length; q++) {
-        for (let c = 0; c < components.length; c++) {
-            if (quads[q][components[c]] == null || typeof quads[q][components[c]] !== "object") {
-                return callback(new Error("Cannot load a quad without a " + components[c]));
+    for (const quad of quads) {
+        for (const component of components) {
+            if (quad[component] == null || typeof quad[component] !== "object") {
+                return callback(new Error("Cannot load a quad without a " + component));
             }
         }
     }
@@ -269,8 +269,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
 
             if (aqt.using != null) {
                 namedGraph = [];
-                for (let i = 0; i < aqt.using.length; i++) {
-                    const usingGraph = aqt.using[i];
+                for (const usingGraph of aqt.using) {
                     if (usingGraph.kind === "named") {
                         namedGraph.push(usingGraph.uri);
                     } else {
@@ -411,8 +410,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                     const quad = {};
                     // [component, key in fresh]
                     const newTerms = [];
-                    for (let c = 0; c < components.length; c++) {
-                        const component = components[c];
+                    for (const component of components) {
                         const term = src[component];
                         if (component === "graph" && term == null) {
                             quad.graph = defaultGraph;
