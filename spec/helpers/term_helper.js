@@ -20,7 +20,9 @@ function iri(value) {
 }
 
 /**
- * A literal term, as the engine passes terms around without the lexicon; type and lang may be undefined.
+ * A literal term, as the engine passes terms around without the lexicon. It always has the keys type and lang, also
+ * when undefined, and toEqual counts such keys: an expected literal of an engine result, which lacks them, is written
+ * out as an object.
  */
 function literal(value, type, lang) {
     return { token: "literal", value: value, type: type, lang: lang };

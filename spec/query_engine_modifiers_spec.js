@@ -1,14 +1,5 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
-const {
-    createEngine,
-    engineWith,
-    execute,
-    queryEnv,
-    queryRows,
-    selectUnit,
-    termRows,
-    withPrefixes,
-} = require("./helpers/engine_helper");
+const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
 const { blank, EX, FOAF, iri, literal, XSD } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
@@ -448,8 +439,8 @@ describe("QueryEngineModifiers", () => {
                         rows: [
                             "s=s6 o=-",
                             "s=s7 o=-",
-                            "s=s5 o=blank",
-                            "s=s8 o=blank",
+                            "s=s5 o=_:",
+                            "s=s8 o=_:",
                             "s=s4 o=iri",
                             "s=s3 o=a^^string",
                             "s=s2 o=b",
@@ -466,20 +457,14 @@ describe("QueryEngineModifiers", () => {
                             "s=s2 o=b",
                             "s=s3 o=a^^string",
                             "s=s4 o=iri",
-                            "s=s5 o=blank",
-                            "s=s8 o=blank",
+                            "s=s5 o=_:",
+                            "s=s8 o=_:",
                             "s=s6 o=-",
                             "s=s7 o=-",
                         ],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        // a blank node's label is generated, so it shows as "blank"
-                        const row = (result) =>
-                            result.o?.token === "blank"
-                                ? termRows([result], ["s"])[0] + " o=blank"
-                                : termRows([result], ["s", "o"])[0];
-
                         const engine = await engineWith(`
                             :s1 :v 2 .
                             :s2 :v "b" .
@@ -492,12 +477,11 @@ describe("QueryEngineModifiers", () => {
                             :s9 :v "c"@en
                         `);
 
-                        const results = await execute(
+                        const rows = await queryRows(
                             engine,
-                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s <http://example/v> ?o } } ORDER BY " +
-                                testCase.order,
+                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY " + testCase.order,
+                            ["s", "o"],
                         );
-                        const rows = results.map(row);
                         expect(rows).toEqual(testCase.rows);
                     });
                 });

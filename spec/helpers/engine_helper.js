@@ -78,8 +78,8 @@ function queryEnv() {
 }
 
 /**
- * Runs the query, with the prefixes ":" and "xsd:", and resolves with its raw results (as execute), or rejects with
- * its error: for term objects, errors and results that are no rows (ASK, CONSTRUCT); queryRows otherwise.
+ * Runs the query, with the prefixes ":" and "xsd:", and resolves with its raw results, or rejects with its error.
+ * For term objects, expected errors and results that are no rows (ASK, CONSTRUCT); queryRows otherwise.
  */
 function queryResults(engine, query) {
     return withPrefixes({}).queryResults(engine, query);
@@ -102,7 +102,8 @@ function selectUnit(query) {
 
 /**
  * One "var=value^^type" string per result for the given variables, in result order: "http://example/" is removed
- * from the value, the type is cut after its last "#" and only shown for typed literals, "-" stands for unbound.
+ * from the value, the type is cut after its last "#" and only shown for typed literals, "-" stands for unbound,
+ * "_:" for a blank node (its label is generated).
  */
 function termRows(results, vars) {
     return results.map((result) =>
@@ -111,6 +112,9 @@ function termRows(results, vars) {
                 const term = result[v];
                 if (term == null) {
                     return v + "=-";
+                }
+                if (term.token === "blank") {
+                    return v + "=_:";
                 }
                 return (
                     v +
@@ -136,17 +140,15 @@ function withPrefixes(prefixes) {
         Object.entries(prefixes)
             .map(([name, iri]) => "PREFIX " + name + ": <" + iri + "> ")
             .join("");
+    const prefixedResults = (engine, query) => execute(engine, declarations + query);
     return {
         engineWith: async (data, options) => {
             const engine = await createEngine(options);
             await execute(engine, declarations + "INSERT DATA { " + data + " }");
             return engine;
         },
-        queryResults: (engine, query) => execute(engine, declarations + query),
-        queryRows: async (engine, query, vars) => {
-            const results = await execute(engine, declarations + query);
-            return termRows(results, vars);
-        },
+        queryResults: prefixedResults,
+        queryRows: async (engine, query, vars) => termRows(await prefixedResults(engine, query), vars),
     };
 }
 
