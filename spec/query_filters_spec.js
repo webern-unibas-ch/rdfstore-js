@@ -196,6 +196,20 @@ describe("QueryFilters", () => {
         ).toBe(true);
     });
 
+    it("should ignore whitespace around an xsd:boolean lexical form when comparing", () => {
+        const boolean = "http://www.w3.org/2001/XMLSchema#boolean";
+        const relational = function (operator, a, b) {
+            return QueryFilters.runRelationalFilter({ operator: operator }, a, b, {}, null, null, null);
+        };
+
+        expect(relational("=", createLiteral(" true ", boolean), createLiteral("true", boolean)).value).toBe(true);
+        expect(relational("<", createLiteral("\t0\n", boolean), createLiteral("1", boolean)).value).toBe(true);
+        // an invalid lexical form stays an error, with or without whitespace
+        expect(
+            QueryFilters.isEbvError(relational("<", createLiteral(" maybe ", boolean), createLiteral("true", boolean))),
+        ).toBe(true);
+    });
+
     it("should run regex filters", () => {
         const text = {
             expressionType: "atomic",

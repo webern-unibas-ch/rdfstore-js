@@ -152,6 +152,15 @@ describe("RDFModel", () => {
         expect(literal.toString()).toBe('"alice"^^<http://www.w3.org/2001/XMLSchema#string>');
     });
 
+    it("should give the value of an xsd:boolean literal, ignoring whitespace around it", () => {
+        const rdf = RDFModel.rdf;
+        const boolean = "http://www.w3.org/2001/XMLSchema#boolean";
+
+        expect(rdf.createLiteral(" true ", null, boolean).valueOf()).toBe(true);
+        expect(rdf.createLiteral("0", null, boolean).valueOf()).toBe(false);
+        expect(rdf.createLiteral("maybe", null, boolean).valueOf()).toBe(undefined);
+    });
+
     it("should resolve URIs with the default namespace", () => {
         const rdf = RDFModel.rdf;
         rdf.prefixes.defaultNs = undefined;
