@@ -173,9 +173,12 @@ const withoutInternalVariables = function (results) {
 
 // the distinct values of a variable in the solutions, or undefined if it is not a variable or unbound in some
 const boundValues = function (term, solutions) {
-    const name =
-        term.token === "var" ? term.value : term.token === "blank" && term.oid == null ? "blank:" + term.value : null;
-    if (name == null) {
+    let name;
+    if (term.token === "var") {
+        name = term.value;
+    } else if (term.token === "blank" && term.oid == null) {
+        name = "blank:" + term.value;
+    } else {
         return undefined;
     }
     const values = new Map();

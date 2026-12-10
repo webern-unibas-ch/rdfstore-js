@@ -801,19 +801,12 @@ QueryFilters.effectiveTypeValue = function (val) {
         } else if (val.type == xmlSchema + "date" || val.type == xmlSchema + "dateTime") {
             return dateValue(val.value, val.type);
         } else if (val.type == xmlSchema + "boolean") {
-            return val.value === true ||
-                val.value === "true" ||
-                val.value === "1" ||
-                val.value === 1 ||
-                val.value === true
-                ? true
-                : val.value === false ||
-                    val.value === "false" ||
-                    val.value === "0" ||
-                    val.value === 0 ||
-                    val.value === false
-                  ? false
-                  : undefined;
+            if (val.value === true || val.value === "true" || val.value === "1" || val.value === 1) {
+                return true;
+            } else if (val.value === false || val.value === "false" || val.value === "0" || val.value === 0) {
+                return false;
+            }
+            return undefined;
         } else if (val.type == xmlSchema + "string") {
             return val.value === null || val.value === undefined ? undefined : "" + val.value;
         } else if (val.type == null) {
