@@ -296,7 +296,10 @@ const expandPlainPath = function (subject, path, object, graph, acum) {
         }
         acum.push(triple);
     } else if (path.type === "inverse") {
-        expandPlainPath(object, path.path, subject, graph, acum);
+        // ^p runs p backwards
+        const innerSubject = object;
+        const innerObject = subject;
+        expandPlainPath(innerSubject, path.path, innerObject, graph, acum);
     } else {
         let current = subject;
         for (let i = 0; i < path.paths.length; i++) {
