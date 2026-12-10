@@ -92,7 +92,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must not throw
                                 // a deep copy per solution: bind below changes the nodes of the parsed pattern in place
                                 ast = queryEngine.abstractQueryTree.parseSelect(
-                                    { pattern: structuredClone(args[0]) },
+                                    { pattern: Utils.copyTree(args[0]) },
                                     graph,
                                 );
                                 // in the pattern a blank node matches like a variable: a bound one keeps its OID, and

@@ -31,6 +31,23 @@ describe("Utils", () => {
         });
     });
 
+    describe("copyTree", () => {
+        it("should copy nested objects and arrays without sharing them", () => {
+            const tree = {
+                token: "groupgraphpattern",
+                patterns: [{ token: "basicgraphpattern", triplesContext: [{ subject: { token: "var", value: "s" } }] }],
+                filters: [],
+                lang: null,
+            };
+            const copy = Utils.copyTree(tree);
+            expect(copy).toEqual(tree);
+            copy.patterns[0].triplesContext[0].subject.value = "t";
+            copy.filters.push({});
+            expect(tree.patterns[0].triplesContext[0].subject.value).toBe("s");
+            expect(tree.filters).toEqual([]);
+        });
+    });
+
     describe("toPromise", () => {
         it("should resolve with the callback's result", async () => {
             const result = await Utils.toPromise((cb) => {

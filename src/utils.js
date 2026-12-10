@@ -366,6 +366,22 @@ const values = function (xs) {
 const copyTerm = (term) =>
     term.type && typeof term.type === "object" ? { ...term, type: { ...term.type } } : { ...term };
 
+// a deep copy of plain data (objects, arrays, primitives) such as a parsed syntax tree;
+// faster than structuredClone or a JSON round trip on these small trees
+const copyTree = (value) => {
+    if (Array.isArray(value)) {
+        return value.map(copyTree);
+    }
+    if (value === null || typeof value !== "object") {
+        return value;
+    }
+    const copy = {};
+    for (const key in value) {
+        copy[key] = copyTree(value[key]);
+    }
+    return copy;
+};
+
 const whilst = function (test, iterator, callback) {
     if (test()) {
         iterator((err) => {
@@ -519,6 +535,7 @@ module.exports = {
     reject: reject,
     remove: remove,
     copyTerm: copyTerm,
+    copyTree: copyTree,
     whilst: whilst,
     eachSeries: eachSeries,
     seq: seq,
