@@ -1,5 +1,5 @@
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 const QueryEngine = require("../src/query_engine").QueryEngine;
 
 // query_engine.js copies the mixin modules onto its prototype with Object.assign, which silently

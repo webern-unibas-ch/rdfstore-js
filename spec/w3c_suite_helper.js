@@ -1,7 +1,7 @@
 const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTree;
 const Utils = require("../src/utils");
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 const N3 = require("n3");
 
 const RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";

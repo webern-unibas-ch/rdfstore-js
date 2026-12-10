@@ -5,10 +5,10 @@
 //   3. The ES module bundle itself runs the same queries
 // Steps 2 and 3 need the bundle: run `yarn build` first.
 
-import { existsSync } from "fs";
-import { spawnSync } from "child_process";
-import { relative } from "path";
-import { fileURLToPath } from "url";
+import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 console.log("🔧 E2E Test 4/4: ES Modules");
 console.log("================================\n");

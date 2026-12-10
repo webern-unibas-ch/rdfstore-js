@@ -1,7 +1,7 @@
 // Test based on the README.md sample
 // Tests LOAD remote data, prefixes, node filtering, and SPARQL queries with named graphs
 const rdfstore = require("../src/store");
-const http = require("http");
+const http = require("node:http");
 
 const turtleData =
     "<http://dbpedia.org/resource/Tim_Berners-Lee> " +

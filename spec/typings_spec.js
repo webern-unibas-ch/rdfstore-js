@@ -1,5 +1,5 @@
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 const rdfstore = require("../src/store");
 
 // types/rdfstore.d.ts is hand-written, and `yarn types` only checks it against itself.

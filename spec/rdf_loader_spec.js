@@ -1,8 +1,8 @@
-const fs = require("fs");
-const http = require("http");
-const os = require("os");
-const path = require("path");
-const url = require("url");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const url = require("node:url");
 const Store = require("../src/store");
 const NetworkTransport = require("../src/network_transport").NetworkTransport;
 

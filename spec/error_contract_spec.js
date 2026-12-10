@@ -375,7 +375,7 @@ describe("Error contract", () => {
                     (cb) => {
                         store.load(
                             "text/turtle",
-                            require("url").pathToFileURL(__dirname + "/does-not-exist.ttl").href,
+                            require("node:url").pathToFileURL(__dirname + "/does-not-exist.ttl").href,
                             cb,
                         );
                     },

@@ -1,7 +1,7 @@
 const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
 const Utils = require("../src/utils");
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 
 // Auxiliary functions
 const compare = function (compa, compb) {

@@ -1,4 +1,20 @@
+import { builtinModules } from "node:module";
 import globals from "globals";
+
+// Node built-ins load with the node: prefix (node:fs), so no package of the same name can stand in for them,
+// and esbuild.config.mjs knows which names to stub in the browser bundles. The prefix-only modules
+// (node:test, …) are left out: they can't be loaded without it anyway.
+const unprefixedBuiltin = `/^(${builtinModules
+    .filter((name) => !name.startsWith("node:"))
+    .map((name) => name.replaceAll("/", String.raw`\/`))
+    .join("|")})$/`;
+const builtinWithoutPrefix = [
+    `CallExpression[callee.name='require'][arguments.0.value=${unprefixedBuiltin}]`,
+    `ImportDeclaration[source.value=${unprefixedBuiltin}]`,
+    `ImportExpression[source.value=${unprefixedBuiltin}]`,
+    `ExportNamedDeclaration[source.value=${unprefixedBuiltin}]`,
+    `ExportAllDeclaration[source.value=${unprefixedBuiltin}]`,
+].map((selector) => ({ selector, message: "Load Node built-ins with the node: prefix (node:fs)." }));
 
 // no-undef: ES module builds run in strict mode, where an implicit global
 // throws instead of silently landing on `window`. no-redeclare, no-var and
@@ -32,12 +48,14 @@ const rules = {
         })),
     ],
     // A callback that needs the method's object is an arrow function, which takes `this` from the method.
+    // Node built-ins load with the node: prefix (see builtinWithoutPrefix above).
     "no-restricted-syntax": [
         "error",
         ...[
             "VariableDeclarator[id.type='Identifier'][init.type='ThisExpression']",
             "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
         ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
+        ...builtinWithoutPrefix,
     ],
     // Callbacks are arrow functions, with an expression body where they only return a value.
     // prefer-arrow-callback skips callbacks that read their own this or arguments.

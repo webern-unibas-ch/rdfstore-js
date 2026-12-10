@@ -1,6 +1,6 @@
 "use strict";
 
-const { styleText } = require("util");
+const { styleText } = require("node:util");
 
 // Opt-in reporter: lists suites and specs as they run, next to Jasmine's default reporter.
 // Usage: yarn specs:verbose, or yarn jasmine --helper=support/spec_names_reporter.js [spec files…]; not with --parallel.
