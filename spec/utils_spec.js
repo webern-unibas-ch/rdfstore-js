@@ -2,12 +2,6 @@ const QueryFilters = require("../src/query_filters").QueryFilters;
 const Utils = require("../src/utils");
 
 describe("Utils", () => {
-    it("should compute the size of objects", () => {
-        expect(Utils.size([1, 2, 3, 4])).toBe(4);
-        expect(Utils.size({ a: 1, b: 2 })).toBe(2);
-        expect(Utils.size(Object.create({ a: 1 }))).toBe(1);
-    });
-
     it("should return the values of an object", () => {
         const values = Utils.values({ a: 1, b: "c" });
         expect(values[0]).toBe(1);

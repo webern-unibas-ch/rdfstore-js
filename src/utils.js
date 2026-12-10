@@ -362,18 +362,6 @@ const values = function (xs) {
     return acc;
 };
 
-const size = function (xs) {
-    if (xs.length) {
-        return xs.length;
-    } else {
-        // for…in also counts inherited enumerable properties
-        let acc = 0;
-        // eslint-disable-next-line no-unused-vars
-        for (const p in xs) acc++;
-        return acc;
-    }
-};
-
 const clone = function (value) {
     return JSON.parse(JSON.stringify(value));
 };
@@ -524,7 +512,6 @@ module.exports = {
     hashTerm: hashTerm,
     keys: keys,
     values: values,
-    size: size,
     map: map,
     each: each,
     forEach: each,

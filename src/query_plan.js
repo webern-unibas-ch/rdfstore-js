@@ -111,7 +111,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
             }
         }
 
-        if (Utils.size(toJoin) === 0) {
+        if (Object.keys(toJoin).length === 0) {
             // we haven't found a single existing group sharing vars
             // with the BGP. We need to create a new group only for this BGP.
             newGroups["g" + groupId] = [bgp];
