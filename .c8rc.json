@@ -1,0 +1,7 @@
+{
+    "all": true,
+    "include": ["src/**"],
+    "exclude": ["src/parser.js", "src/perftest/**"],
+    "reporter": ["text", "html"],
+    "reports-dir": "coverage"
+}

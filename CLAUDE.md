@@ -12,6 +12,7 @@ yarn unit                    # regenerate parser, then run all Jasmine specs
 yarn specs                   # Jasmine specs only (no parser regeneration)
 yarn unit:verbose            # unit, listing each spec with its duration as it runs (finds hangs; used by CI)
 yarn specs:verbose           # the same without parser regeneration
+yarn specs:cov               # Jasmine specs under c8: text summary + coverage/index.html (branches per function; not in CI)
 yarn e2e                     # all e2e scripts in e2e/ (basic, comprehensive, readme, esm)
 yarn test                    # parse-grammar + specs + e2e
 yarn build                   # parse-grammar + esbuild -> dist/rdfstore{,_min}.js (IIFE) + dist/rdfstore{,_min}.mjs (ESM)

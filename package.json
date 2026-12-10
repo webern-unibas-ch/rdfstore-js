@@ -43,6 +43,7 @@
     "performance": "yarn node ./src/perftest/trees.js",
     "specs": "jasmine ./spec/*.js",
     "specs:verbose": "jasmine --helper=support/spec_names_reporter.js ./spec/*.js",
+    "specs:cov": "c8 yarn specs",
     "\n---MAIN---": "",
     "build": "yarn parse-grammar && yarn build:browser",
     "lint": "eslint src spec e2e grammar",
@@ -77,6 +78,7 @@
     "n3": "^2.13.0"
   },
   "devDependencies": {
+    "c8": "^12.0.0",
     "esbuild": "^0.28.0",
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
