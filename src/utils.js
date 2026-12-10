@@ -29,32 +29,18 @@ const nextTick = function (f) {
 /**
  * Function that generates a hash key for a bound term.
  * @param term
- * @returns {*}
+ * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
  */
 const hashTerm = function (term) {
-    try {
-        if (term == null) {
-            return "";
-        }
-        if (term.token === "uri") {
-            return "u" + term.value;
-        } else if (term.token === "blank") {
-            return "b" + term.value;
-        } else if (term.token === "literal") {
-            // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
-            return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
-        }
-    } catch (e) {
-        if (typeof term === "object") {
-            let key = "";
-            for (const p in term) {
-                key = key + p + term[p];
-            }
-
-            return key;
-        }
-        return term;
+    if (term?.token === "uri") {
+        return "u" + term.value;
+    } else if (term?.token === "blank") {
+        return "b" + term.value;
+    } else if (term?.token === "literal") {
+        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
+        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
     }
+    return "";
 };
 
 /**
