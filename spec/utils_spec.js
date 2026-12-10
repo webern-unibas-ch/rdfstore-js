@@ -46,6 +46,14 @@ describe("Utils", () => {
             expect(tree.patterns[0].triplesContext[0].subject.value).toBe("s");
             expect(tree.filters).toEqual([]);
         });
+
+        it("should copy only own properties", () => {
+            const node = Object.create({ inherited: true });
+            node.token = "var";
+            const copy = Utils.copyTree(node);
+            expect(Object.keys(copy)).toEqual(["token"]);
+            expect(copy.inherited).toBeUndefined();
+        });
     });
 
     describe("toPromise", () => {
