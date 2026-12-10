@@ -1,21 +1,18 @@
-const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
-const { createEngine, engineWith, execute, queryRows, termRows, withPrefixes } = require("./helpers/engine_helper");
-
-const XSD = "http://www.w3.org/2001/XMLSchema#";
+const {
+    createEngine,
+    engineWith,
+    execute,
+    queryEnv,
+    queryRows,
+    selectUnit,
+    termRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
+const { blank, EX, FOAF, iri, literal, XSD } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
-const prefixed = withPrefixes({ foaf: "http://xmlns.com/foaf/0.1/" });
-
-const blank = (value) => ({ token: "blank", value: value });
-const iri = (value) => ({ token: "uri", value: value });
-const literal = (value, type, lang) => ({ token: "literal", value: value, type: type, lang: lang });
-
-// the environment of a query run; terms are passed as objects, which the engine uses without the lexicon
-const queryEnv = () => ({ outCache: {}, blanks: {}, namespaces: {}, base: null });
-
-// the parsed SELECT, for its order and projection
-const selectUnit = (query) => new AbstractQueryTree().parseQueryString(query).units[0];
+const prefixed = withPrefixes({ foaf: FOAF });
 
 // the callback methods as promises; their callbacks take no error argument
 const applySingleOrderByPromise = (engine, order, bindings) =>
@@ -53,7 +50,7 @@ describe("QueryEngineModifiers", () => {
                 { name: "for REDUCED", modifier: "REDUCED" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const solutions = [{ x: iri("http://example/a") }, { x: iri("http://example/a") }];
+                    const solutions = [{ x: iri(EX + "a") }, { x: iri(EX + "a") }];
 
                     const result = QueryEngineModifiers.applyModifier(testCase.modifier, solutions);
 
@@ -78,7 +75,7 @@ describe("QueryEngineModifiers", () => {
                 },
                 {
                     name: "for equal IRIs",
-                    solutions: [{ x: iri("http://example/a") }, { x: iri("http://example/a") }],
+                    solutions: [{ x: iri(EX + "a") }, { x: iri(EX + "a") }],
                     count: 1,
                 },
                 {
@@ -180,15 +177,11 @@ describe("QueryEngineModifiers", () => {
         it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
             const engine = await createEngine();
             const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
-            const bindings = { x: iri("http://example/a"), y: iri("http://example/b") };
+            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
 
             const result = await applySingleOrderByPromise(engine, order, bindings);
             expect(result.binding).toBe(bindings);
-            expect(result.value).toEqual([
-                iri("http://example/a"),
-                { token: "literal", value: "http://example/b" },
-                undefined,
-            ]);
+            expect(result.value).toEqual([iri(EX + "a"), { token: "literal", value: EX + "b" }, undefined]);
         });
     });
 
@@ -322,8 +315,8 @@ describe("QueryEngineModifiers", () => {
         // a sorts before b, ascending
         const orderedPairs = [
             { name: "for unbound before a blank node", a: null, b: blank("_:b1") },
-            { name: "for a blank node before an IRI", a: blank("_:b1"), b: iri("http://example/a") },
-            { name: "for an IRI before a simple literal", a: iri("http://example/z"), b: literal("a") },
+            { name: "for a blank node before an IRI", a: blank("_:b1"), b: iri(EX + "a") },
+            { name: "for an IRI before a simple literal", a: iri(EX + "z"), b: literal("a") },
             {
                 name: "for a simple literal before a typed literal",
                 a: literal("z"),
@@ -517,7 +510,7 @@ describe("QueryEngineModifiers", () => {
             ["SELECT * {}", "SELECT ?x {}"].forEach((query) => {
                 it("for " + query, async () => {
                     const engine = await createEngine();
-                    const solutions = [{ x: iri("http://example/a") }];
+                    const solutions = [{ x: iri(EX + "a") }];
 
                     const result = await extendBindingsPromise(engine, selectUnit(query).projection, solutions);
                     expect(result).toBe(solutions);
@@ -528,22 +521,20 @@ describe("QueryEngineModifiers", () => {
         it("... should add each alias to a copy of the solution", async () => {
             const engine = await createEngine();
             const projection = selectUnit("SELECT ?x (STR(?x) AS ?s) {}").projection;
-            const solutions = [{ x: iri("http://example/a") }];
+            const solutions = [{ x: iri(EX + "a") }];
 
             const result = await extendBindingsPromise(engine, projection, solutions);
-            expect(result).toEqual([
-                { x: iri("http://example/a"), s: { token: "literal", value: "http://example/a" } },
-            ]);
+            expect(result).toEqual([{ x: iri(EX + "a"), s: { token: "literal", value: EX + "a" } }]);
             expect(result[0]).not.toBe(solutions[0]);
-            expect(solutions).toEqual([{ x: iri("http://example/a") }]);
+            expect(solutions).toEqual([{ x: iri(EX + "a") }]);
         });
 
         it("... should leave an alias unbound when its expression gives an error", async () => {
             const engine = await createEngine();
             const projection = selectUnit("SELECT ?x (?x + 1 AS ?e) {}").projection;
 
-            const result = await extendBindingsPromise(engine, projection, [{ x: iri("http://example/a") }]);
-            expect(result).toEqual([{ x: iri("http://example/a"), e: null }]);
+            const result = await extendBindingsPromise(engine, projection, [{ x: iri(EX + "a") }]);
+            expect(result).toEqual([{ x: iri(EX + "a"), e: null }]);
         });
 
         describe("via a query", () => {

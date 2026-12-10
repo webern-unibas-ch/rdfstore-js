@@ -1,12 +1,15 @@
 "use strict";
 
+const { AbstractQueryTree } = require("../../src/abstract_query_tree");
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const Lexicon = require("../../src/lexicon").Lexicon;
 const Utils = require("../../src/utils");
+const { EX, XSD } = require("./term_helper");
 
-// the prefixes engineWith, queryRows and checkQueries put before the data and the queries
-const PREFIXES = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+// the prefixes ":" (EX) and "xsd:" that checkQueries, engineWith, queryResults and queryRows put before the data
+// and the queries
+const PREFIXES = "PREFIX : <" + EX + "> PREFIX xsd: <" + XSD + "> ";
 
 /**
  * Inserts the data into a new engine, then runs each [query, variables, expected termRows] in order;
@@ -57,7 +60,8 @@ function engineWith(data, options) {
 }
 
 /**
- * Runs engine.execute and resolves with its result, or rejects with its error.
+ * As engine.execute, as a promise: the query runs unchanged (no prefixes, see queryResults); resolves with its result,
+ * or rejects with its error.
  */
 function execute(engine, query, defaultDataset, namedDataset) {
     return Utils.toPromise((cb) => {
@@ -66,11 +70,34 @@ function execute(engine, query, defaultDataset, namedDataset) {
 }
 
 /**
+ * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
+ * which the engine uses without the lexicon.
+ */
+function queryEnv() {
+    return { outCache: {}, blanks: {}, namespaces: {}, base: null };
+}
+
+/**
+ * Runs the query, with the prefixes ":" and "xsd:", and resolves with its raw results (as execute), or rejects with
+ * its error: for term objects, errors and results that are no rows (ASK, CONSTRUCT); queryRows otherwise.
+ */
+function queryResults(engine, query) {
+    return withPrefixes({}).queryResults(engine, query);
+}
+
+/**
  * Runs the query, with the prefixes ":" and "xsd:", and resolves with the termRows of its results for the variables,
  * or rejects with its error.
  */
 function queryRows(engine, query, vars) {
     return withPrefixes({}).queryRows(engine, query, vars);
+}
+
+/**
+ * The first unit of the parsed query (for a SELECT: its projection, GROUP BY, HAVING, ORDER BY, …).
+ */
+function selectUnit(query) {
+    return new AbstractQueryTree().parseQueryString(query).units[0];
 }
 
 /**
@@ -88,7 +115,7 @@ function termRows(results, vars) {
                 return (
                     v +
                     "=" +
-                    String(term.value).replace("http://example/", "") +
+                    String(term.value).replace(EX, "") +
                     (term.type ? "^^" + term.type.replace(/.*#/, "") : "")
                 );
             })
@@ -97,9 +124,9 @@ function termRows(results, vars) {
 }
 
 /**
- * engineWith and queryRows with more prefixes ({ name: iri }), declared after ":" and "xsd:":
+ * engineWith, queryResults and queryRows with more prefixes ({ name: iri }), declared after ":" and "xsd:":
  *
- *     const prefixed = withPrefixes({ foaf: "http://xmlns.com/foaf/0.1/" });
+ *     const prefixed = withPrefixes({ foaf: FOAF });
  *     const engine = await prefixed.engineWith("_:x foaf:name 'Alice'");
  *     const rows = await prefixed.queryRows(engine, "SELECT ?name { ?x foaf:name ?name }", ["name"]);
  */
@@ -115,6 +142,7 @@ function withPrefixes(prefixes) {
             await execute(engine, declarations + "INSERT DATA { " + data + " }");
             return engine;
         },
+        queryResults: (engine, query) => execute(engine, declarations + query),
         queryRows: async (engine, query, vars) => {
             const results = await execute(engine, declarations + query);
             return termRows(results, vars);
@@ -122,4 +150,15 @@ function withPrefixes(prefixes) {
     };
 }
 
-module.exports = { checkQueries, createEngine, engineWith, execute, queryRows, termRows, withPrefixes };
+module.exports = {
+    checkQueries,
+    createEngine,
+    engineWith,
+    execute,
+    queryEnv,
+    queryResults,
+    queryRows,
+    selectUnit,
+    termRows,
+    withPrefixes,
+};

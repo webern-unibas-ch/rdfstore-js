@@ -1,15 +1,7 @@
-const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineAggregates = require("../src/query_engine_aggregates");
-const { engineWith, execute, queryRows, termRows } = require("./helpers/engine_helper");
+const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-
-const XSD = "http://www.w3.org/2001/XMLSchema#";
-
-// the prefix of the queries run with execute (queryRows declares it itself)
-const PREFIX = "PREFIX : <http://example/> ";
-
-// the parsed SELECT, for its projection, GROUP BY, HAVING and ORDER BY
-const selectUnit = (query) => new AbstractQueryTree().parseQueryString(query).units[0];
+const { XSD } = require("./helpers/term_helper");
 
 // the parsed expression of the SELECT expression `(<expression> AS ?x)`
 const expressionOf = (expression) => selectUnit("SELECT (" + expression + " AS ?x) {}").projection[0].expression;
@@ -68,10 +60,9 @@ describe("QueryEngineAggregates", () => {
             it("... should aggregate over all solutions without GROUP BY (AggregatesWithoutGroupBy)", async () => {
                 const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
 
-                const results = await execute(
+                const results = await queryResults(
                     engine,
-                    PREFIX +
-                        "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (GROUP_CONCAT(?v) AS ?all) {  ?s :p ?v . }",
+                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (GROUP_CONCAT(?v) AS ?all) {  ?s :p ?v . }",
                 );
                 const rows = termRows(results, ["count", "sum"]);
                 const all = results[0].all.value.split(" ").sort();
@@ -82,10 +73,9 @@ describe("QueryEngineAggregates", () => {
             it("... should aggregate over no solutions as SPARQL 1.1 defines (AggregatesWithoutGroupBy)", async () => {
                 const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
 
-                const results = await execute(
+                const results = await queryResults(
                     engine,
-                    PREFIX +
-                        "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (AVG(?v) AS ?avg) (GROUP_CONCAT(?v) AS ?all) (MAX(?v) AS ?max) {  ?s :none ?v . }",
+                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (AVG(?v) AS ?avg) (GROUP_CONCAT(?v) AS ?all) (MAX(?v) AS ?max) {  ?s :none ?v . }",
                 );
                 const zero = { token: "literal", type: XSD + "integer", value: "0" };
                 expect(results).toEqual([

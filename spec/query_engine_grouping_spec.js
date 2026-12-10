@@ -1,22 +1,8 @@
-const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
-const { createEngine, engineWith, execute, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-
-const XSD = "http://www.w3.org/2001/XMLSchema#";
-
-// the prefix of the queries run with execute (queryRows declares it itself)
-const PREFIX = "PREFIX : <http://example/> ";
-
-const iri = (value) => ({ token: "uri", value: value });
-const literal = (value, type, lang) => ({ token: "literal", value: value, type: type, lang: lang });
-
-// the environment of a query run; terms are passed as objects, which the engine uses without the lexicon
-const queryEnv = () => ({ outCache: {}, blanks: {}, namespaces: {}, base: null });
-
-// the parsed SELECT, for its projection, GROUP BY, HAVING and ORDER BY
-const selectUnit = (query) => new AbstractQueryTree().parseQueryString(query).units[0];
+const { EX, iri, literal, XSD } = require("./helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
 const groupOf = (group) => selectUnit("SELECT * {} GROUP BY " + group).group;
@@ -95,8 +81,8 @@ describe("QueryEngineGrouping", () => {
                 },
                 {
                     name: "for an IRI and a literal of the same text",
-                    first: { v: iri("http://example/a") },
-                    second: { v: literal("http://example/a") },
+                    first: { v: iri(EX + "a") },
+                    second: { v: literal(EX + "a") },
                     group: "?v",
                 },
                 {
@@ -138,12 +124,12 @@ describe("QueryEngineGrouping", () => {
 
         it("... should bind the alias of a grouped expression to its value", async () => {
             const engine = await createEngine();
-            const bindings = [{ v: iri("http://example/a") }];
+            const bindings = [{ v: iri(EX + "a") }];
 
             const groups = await groupSolutionPromise(engine, bindings, groupOf("(STR(?v) AS ?k)"));
 
             expect(groups).toEqual([[bindings[0]]]);
-            expect(bindings[0].k).toEqual(jasmine.objectContaining({ token: "literal", value: "http://example/a" }));
+            expect(bindings[0].k).toEqual(jasmine.objectContaining({ token: "literal", value: EX + "a" }));
         });
 
         it("... should keep the value of a grouped expression without an alias under groupCondition<n>", async () => {
@@ -164,7 +150,7 @@ describe("QueryEngineGrouping", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    const bindings = [{ v: iri("http://example/a") }, { v: literal("x", null, "en") }];
+                    const bindings = [{ v: iri(EX + "a") }, { v: literal("x", null, "en") }];
 
                     const groups = await groupSolutionPromise(engine, bindings, groupOf(testCase.group));
 
@@ -267,8 +253,8 @@ describe("QueryEngineGrouping", () => {
     describe("#groupScope()", () => {
         // a group of two solutions of the class :c
         const twoSolutions = () => [
-            { c: iri("http://example/c"), s: iri("http://example/s1"), v: literal("a") },
-            { c: iri("http://example/c"), s: iri("http://example/s2"), v: literal("b") },
+            { c: iri(EX + "c"), s: iri(EX + "s1"), v: literal("a") },
+            { c: iri(EX + "c"), s: iri(EX + "s2"), v: literal("b") },
         ];
 
         it("... should bind the group variables to their values in the group's first solution", async () => {
@@ -315,7 +301,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope.x).toEqual(jasmine.objectContaining({ token: "literal", value: "http://example/c" }));
+            expect(scope.x).toEqual(jasmine.objectContaining({ token: "literal", value: EX + "c" }));
         });
 
         // SUM of a literal that is no number and the product of an IRI are errors; variable: the variable left unbound
@@ -417,17 +403,17 @@ describe("QueryEngineGrouping", () => {
             it("... should concatenate the values of each group with GROUP_CONCAT (GroupConcat1)", async () => {
                 const engine = await engineWith(':s1 :p "1" . :s1 :p "22" . :s2 :p "3"');
 
-                const results = await execute(
+                const results = await queryResults(
                     engine,
-                    PREFIX + "SELECT ?s (GROUP_CONCAT(?o) AS ?concat) {  ?s :p ?o . } GROUP BY ?s",
+                    "SELECT ?s (GROUP_CONCAT(?o) AS ?concat) {  ?s :p ?o . } GROUP BY ?s",
                 );
                 const concats = Object.fromEntries(results.map((result) => [result.s.value, result.concat]));
-                const s1Values = concats["http://example/s1"].value.split(" ").sort();
-                const s1Keys = Object.keys(concats["http://example/s1"]).sort();
+                const s1Values = concats[EX + "s1"].value.split(" ").sort();
+                const s1Keys = Object.keys(concats[EX + "s1"]).sort();
                 expect(results.length).toBe(2);
                 expect(s1Values).toEqual(["1", "22"]);
                 expect(s1Keys).toEqual(["token", "value"]);
-                expect(concats["http://example/s2"].value).toBe("3");
+                expect(concats[EX + "s2"].value).toBe("3");
             });
 
             // separator: the separator the query names
@@ -447,7 +433,7 @@ describe("QueryEngineGrouping", () => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(':s1 :p "1" . :s1 :p "22" . :s1 :p "333"');
 
-                        const results = await execute(engine, PREFIX + testCase.query);
+                        const results = await queryResults(engine, testCase.query);
                         const values = results[0].concat.value.split(testCase.separator).sort();
                         expect(results.length).toBe(1);
                         expect(values).toEqual(["1", "22", "333"]);
@@ -458,10 +444,9 @@ describe("QueryEngineGrouping", () => {
             it("... should concatenate distinct values with GROUP_CONCAT(DISTINCT) (GroupConcatDistinct)", async () => {
                 const engine = await engineWith(':s1 :p "a" . :s1 :q "a" . :s1 :p "b"');
 
-                const results = await execute(
+                const results = await queryResults(
                     engine,
-                    PREFIX +
-                        "SELECT (GROUP_CONCAT(?o) AS ?all) (GROUP_CONCAT(DISTINCT ?o) AS ?distinct) {  ?s ?p ?o . } GROUP BY ?s",
+                    "SELECT (GROUP_CONCAT(?o) AS ?all) (GROUP_CONCAT(DISTINCT ?o) AS ?distinct) {  ?s ?p ?o . } GROUP BY ?s",
                 );
                 const all = results[0].all.value.split(" ").sort();
                 const distinct = results[0].distinct.value.split(" ").sort();
