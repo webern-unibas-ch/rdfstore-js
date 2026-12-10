@@ -1,8 +1,11 @@
 const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
-const { createEngine, execute, termRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, execute, queryRows, termRows, withPrefixes } = require("./helpers/engine_helper");
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
+
+// engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
+const prefixed = withPrefixes({ foaf: "http://xmlns.com/foaf/0.1/" });
 
 const blank = (value) => ({ token: "blank", value: value });
 const iri = (value) => ({ token: "uri", value: value });
@@ -108,28 +111,18 @@ describe("QueryEngineModifiers", () => {
 
         describe("via a query", () => {
             it("... should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async () => {
-                const engine = await createEngine();
+                const engine = await prefixed.engineWith(`
+                    _:x foaf:name 'Alice' .
+                    _:x foaf:mbox <mailto:alice@example.com> .
+                    _:y foaf:name 'Alice' .
+                    _:y foaf:mbox <mailto:asmith@example.com> .
+                    _:z foaf:name 'Alice' .
+                    _:z foaf:mbox <mailto:alice.smith@example.com> .
+                `);
 
-                await execute(
-                    engine,
-                    "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Alice' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Alice' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-                );
-
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }",
-                );
-                expect(results.length).toBe(1);
-                expect(results[0].name.value).toBe("Alice");
+                const query = "SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }";
+                const rows = await prefixed.queryRows(engine, query, ["name"]);
+                expect(rows).toEqual(["name=Alice"]);
             });
         });
     });
@@ -167,29 +160,18 @@ describe("QueryEngineModifiers", () => {
 
         describe("via a query", () => {
             it("... should return at most LIMIT solutions (Limit1)", async () => {
-                const engine = await createEngine();
+                const engine = await prefixed.engineWith(`
+                    _:x foaf:name 'Alice' .
+                    _:x foaf:mbox <mailto:alice@example.com> .
+                    _:y foaf:name 'Alice' .
+                    _:y foaf:mbox <mailto:asmith@example.com> .
+                    _:z foaf:name 'Alice' .
+                    _:z foaf:mbox <mailto:alice.smith@example.com> .
+                `);
 
-                await execute(
-                    engine,
-                    "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Alice' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Alice' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-                );
-
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                    SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2",
-                );
-                expect(results.length).toBe(2);
-                expect(results[0].name.value).toBe("Alice");
-                expect(results[1].name.value).toBe("Alice");
+                const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
+                const rows = await prefixed.queryRows(engine, query, ["name"]);
+                expect(rows).toEqual(["name=Alice", "name=Alice"]);
             });
         });
     });
@@ -254,54 +236,74 @@ describe("QueryEngineModifiers", () => {
         });
 
         describe("via a query", () => {
-            // data: the triples inserted into the default graph; values: the ordered values of the variable
+            // data: the triples inserted into the default graph; rows: the expected results, in order
             [
                 {
                     name: "... should order solutions ascending (OrderBy1)",
-                    data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
-                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
-                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                    data: `
+                        _:x foaf:name 'Bob' .
+                        _:x foaf:mbox <mailto:alice@example.com> .
+                        _:y foaf:name 'Alice' .
+                        _:y foaf:mbox <mailto:asmith@example.com> .
+                        _:z foaf:name 'Marie' .
+                        _:z foaf:mbox <mailto:alice.smith@example.com> .
+                    `,
                     query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
-                    variable: "name",
-                    values: ["Alice", "Bob", "Marie"],
+                    variables: ["name"],
+                    rows: ["name=Alice", "name=Bob", "name=Marie"],
                 },
                 {
                     name: "... should order solutions descending (OrderBy2)",
-                    data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
-                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
-                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                    data: `
+                        _:x foaf:name 'Bob' .
+                        _:x foaf:mbox <mailto:alice@example.com> .
+                        _:y foaf:name 'Alice' .
+                        _:y foaf:mbox <mailto:asmith@example.com> .
+                        _:z foaf:name 'Marie' .
+                        _:z foaf:mbox <mailto:alice.smith@example.com> .
+                    `,
                     query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
-                    variable: "name",
-                    values: ["Marie", "Bob", "Alice"],
+                    variables: ["name"],
+                    rows: ["name=Marie", "name=Bob", "name=Alice"],
                 },
                 {
                     name: "... should order IRIs with ASC (OrderBy3)",
-                    data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:bob@example.com> .\
-                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:alice@example.com> .\
-                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:marie@example.com> .",
+                    data: `
+                        _:x foaf:name 'Bob' .
+                        _:x foaf:mbox <mailto:bob@example.com> .
+                        _:y foaf:name 'Alice' .
+                        _:y foaf:mbox <mailto:alice@example.com> .
+                        _:z foaf:name 'Marie' .
+                        _:z foaf:mbox <mailto:marie@example.com> .
+                    `,
                     query: "SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
-                    variable: "mbox",
-                    values: ["mailto:alice@example.com", "mailto:bob@example.com", "mailto:marie@example.com"],
+                    variables: ["mbox"],
+                    rows: [
+                        "mbox=mailto:alice@example.com",
+                        "mbox=mailto:bob@example.com",
+                        "mbox=mailto:marie@example.com",
+                    ],
                 },
                 {
                     name: "... should order by several keys (OrderBy4)",
-                    data: "_:x foaf:name 'Bob' . _:x foaf:test1 'b' .\
-                       _:y foaf:name 'Alice' . _:y foaf:test1 'a' .\
-                       _:z foaf:name 'Marie' . _:z foaf:test1 'a' .",
+                    data: `
+                        _:x foaf:name 'Bob' .
+                        _:x foaf:test1 'b' .
+                        _:y foaf:name 'Alice' .
+                        _:y foaf:test1 'a' .
+                        _:z foaf:name 'Marie' .
+                        _:z foaf:test1 'a' .
+                    `,
                     query: "SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
-                    variable: "name",
-                    values: ["Alice", "Marie", "Bob"],
+                    variables: ["name"],
+                    rows: ["name=Alice", "name=Marie", "name=Bob"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
+                    const engine = await prefixed.engineWith(testCase.data);
 
-                    await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
-
-                    const results = await execute(engine, prefix + testCase.query);
-                    const values = results.map((result) => result[testCase.variable].value);
-                    expect(values).toEqual(testCase.values);
+                    const rows = await prefixed.queryRows(engine, testCase.query, testCase.variables);
+                    expect(rows).toEqual(testCase.rows);
                 });
             });
         });
@@ -431,18 +433,14 @@ describe("QueryEngineModifiers", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await createEngine();
-                        const prefix = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+                        const engine = await engineWith(`
+                            :a :s "ab"^^xsd:string , "b" , "a"^^xsd:string .
+                            :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date .
+                            :a :b "1"^^xsd:boolean , "false"^^xsd:boolean .
+                            :a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime
+                        `);
 
-                        await execute(
-                            engine,
-                            prefix +
-                                'INSERT DATA { :a :s "ab"^^xsd:string , "b" , "a"^^xsd:string . :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date . :a :b "1"^^xsd:boolean , "false"^^xsd:boolean . ' +
-                                ':a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime }',
-                        );
-
-                        const results = await execute(engine, prefix + testCase.query);
-                        const rows = termRows(results, ["v"]);
+                        const rows = await queryRows(engine, testCase.query, ["v"]);
                         expect(rows).toEqual(testCase.expected);
                     });
                 });
@@ -483,7 +481,6 @@ describe("QueryEngineModifiers", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await createEngine();
                         const prefix = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
                         // a blank node's label is generated, so it shows as "blank"
                         const row = (result) =>
@@ -491,12 +488,17 @@ describe("QueryEngineModifiers", () => {
                                 ? termRows([result], ["s"])[0] + " o=blank"
                                 : termRows([result], ["s", "o"])[0];
 
-                        await execute(
-                            engine,
-                            prefix +
-                                'INSERT DATA { :s1 :v 2 . :s2 :v "b" . :s3 :v "a"^^xsd:string . :s4 :v :iri . :s5 :v _:b . :s6 :p :x . ' +
-                                ':s7 :p :x . :s8 :v _:c . :s9 :v "c"@en }',
-                        );
+                        const engine = await engineWith(`
+                            :s1 :v 2 .
+                            :s2 :v "b" .
+                            :s3 :v "a"^^xsd:string .
+                            :s4 :v :iri .
+                            :s5 :v _:b .
+                            :s6 :p :x .
+                            :s7 :p :x .
+                            :s8 :v _:c .
+                            :s9 :v "c"@en
+                        `);
 
                         const results = await execute(
                             engine,
@@ -546,17 +548,13 @@ describe("QueryEngineModifiers", () => {
 
         describe("via a query", () => {
             it("... should order by a projected expression (OrderByProjectedExpression)", async () => {
-                const engine = await createEngine();
+                const engine = await engineWith(":b :p 2 . :c :p 3 . :d :p :u");
 
-                const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 . :d :p :u }";
-
-                await execute(engine, query);
-
-                const results = await execute(
+                const rows = await queryRows(
                     engine,
-                    "PREFIX : <http://example/> SELECT ?s (?v * 2 AS ?d) { ?s :p ?v } ORDER BY DESC(?d) LIMIT 2",
+                    "SELECT ?s (?v * 2 AS ?d) { ?s :p ?v } ORDER BY DESC(?d) LIMIT 2",
+                    ["s", "d"],
                 );
-                const rows = termRows(results, ["s", "d"]);
                 expect(rows).toEqual(["s=c d=6^^integer", "s=b d=4^^integer"]);
             });
         });

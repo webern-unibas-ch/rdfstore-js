@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
+const { checkQueries, createEngine, engineWith, execute, queryRows, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 
 describe("QueryFilters via the engine", () => {
@@ -253,15 +253,10 @@ describe("QueryFilters via the engine", () => {
             { name: "for its negation", filter: "FILTER(!?v)" },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
-                const engine = await createEngine();
+                const engine = await engineWith(":a :p :u");
 
-                await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :u }");
-
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s { ?s :p ?v " + testCase.filter + " }",
-                );
-                expect(results).toEqual([]);
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?v " + testCase.filter + " }", ["s"]);
+                expect(rows).toEqual([]);
             });
         });
     });

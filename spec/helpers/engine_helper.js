@@ -5,6 +5,9 @@ const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const Lexicon = require("../../src/lexicon").Lexicon;
 const Utils = require("../../src/utils");
 
+// the prefixes engineWith, queryRows and checkQueries put before the data and the queries
+const PREFIXES = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
+
 /**
  * Inserts the data into a new engine, then runs each [query, variables, expected termRows] in order;
  * without variables (null) the raw result is compared, a function instead of variables checks the results,
@@ -12,15 +15,9 @@ const Utils = require("../../src/utils");
  */
 async function checkQueries(data, cases) {
     const engine = await createEngine();
-    await execute(
-        engine,
-        "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> INSERT DATA { " + data + " }",
-    );
+    await execute(engine, PREFIXES + "INSERT DATA { " + data + " }");
     for (const testCase of cases) {
-        const results = await execute(
-            engine,
-            "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " + testCase[0],
-        ).catch((err) => {
+        const results = await execute(engine, PREFIXES + testCase[0]).catch((err) => {
             fail(testCase[0] + ": " + err);
         });
         if (typeof testCase[1] === "function") {
@@ -50,12 +47,30 @@ function createEngine(options) {
 }
 
 /**
+ * Resolves with a new in-memory query engine (as createEngine) that holds the data: triples for the default graph,
+ * written with the prefixes ":" (http://example/) and "xsd:".
+ *
+ * engineWith(data[, options]): options as for createEngine.
+ */
+function engineWith(data, options) {
+    return withPrefixes({}).engineWith(data, options);
+}
+
+/**
  * Runs engine.execute and resolves with its result, or rejects with its error.
  */
 function execute(engine, query, defaultDataset, namedDataset) {
     return Utils.toPromise((cb) => {
         engine.execute(query, cb, defaultDataset, namedDataset);
     });
+}
+
+/**
+ * Runs the query, with the prefixes ":" and "xsd:", and resolves with the termRows of its results for the variables,
+ * or rejects with its error.
+ */
+function queryRows(engine, query, vars) {
+    return withPrefixes({}).queryRows(engine, query, vars);
 }
 
 /**
@@ -81,4 +96,30 @@ function termRows(results, vars) {
     );
 }
 
-module.exports = { checkQueries, createEngine, execute, termRows };
+/**
+ * engineWith and queryRows with more prefixes ({ name: iri }), declared after ":" and "xsd:":
+ *
+ *     const prefixed = withPrefixes({ foaf: "http://xmlns.com/foaf/0.1/" });
+ *     const engine = await prefixed.engineWith("_:x foaf:name 'Alice'");
+ *     const rows = await prefixed.queryRows(engine, "SELECT ?name { ?x foaf:name ?name }", ["name"]);
+ */
+function withPrefixes(prefixes) {
+    const declarations =
+        PREFIXES +
+        Object.entries(prefixes)
+            .map(([name, iri]) => "PREFIX " + name + ": <" + iri + "> ")
+            .join("");
+    return {
+        engineWith: async (data, options) => {
+            const engine = await createEngine(options);
+            await execute(engine, declarations + "INSERT DATA { " + data + " }");
+            return engine;
+        },
+        queryRows: async (engine, query, vars) => {
+            const results = await execute(engine, declarations + query);
+            return termRows(results, vars);
+        },
+    };
+}
+
+module.exports = { checkQueries, createEngine, engineWith, execute, queryRows, termRows, withPrefixes };

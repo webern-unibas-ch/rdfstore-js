@@ -4,38 +4,68 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 
 ## Files and names
 
-- One outer describe per spec file, naming the module under test, not the entry point. Cross-cutting specs use a topic (`Relative IRIs`, `Error contract`). No two files share an outer describe name: Jasmine 7 throws `Duplicate suite name`.
-- Spec names read `should <verb> …`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
+- One spec file per module of `src/`, `<module>_spec.js`, with one outer describe naming the module as its code does (`QueryEngineModifiers`, `Lexicon`). Cross-cutting specs check behaviour across modules and use a topic (`Relative IRIs`, `Error contract`, `Union default graph`). No two files share an outer describe name: Jasmine 7 throws `Duplicate suite name`.
+- A module spec file is laid out like [query_engine_modifiers_spec.js](query_engine_modifiers_spec.js):
+  1. `it("... should provide its functions")` compares the sorted names the module exports (or puts on its prototype) with a list.
+  2. One `describe("#name()")` per function, in the order of the source, `#` for every kind of function (prototype method or module function). Private helpers are tested through the function that uses them.
+  3. Inside it, the direct specs first: they call the function itself and cover its branches. Then `describe("via a query")` with the specs that reach it through a whole SPARQL query (`execute` on an engine or the store); upstream specs usually go here.
+- Spec names read `... should <verb> …`, also the shared sentence of a table's `describe`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
 - A new spec goes into the file of its topic.
-  - Query engine specs: one file per topic, outer describe `<Module> <topic>`: `query_engine_{prologue,patterns,modifiers,grouping,update}_spec.js`. Aggregate planning (`query_engine_aggregates.js`) is covered by grouping; `query_engine_query.js` and `query_engine_terms.js` run in all of them. [query_engine_modules_spec.js](query_engine_modules_spec.js) checks the mixin modules themselves (unique names, all on the prototype).
-  - Filters and expressions evaluated through `execute` go into [query_filters_via_engine_spec.js](query_filters_via_engine_spec.js), direct `QueryFilters` calls into [query_filters_spec.js](query_filters_spec.js).
+  - The other files move to this layout one module at a time. Until a file has moved, it keeps its layout and its `should …` names, and a new spec in it follows them: the query engine files without a function layout are per topic (outer describe `<Module> <topic>`); filters and expressions evaluated through `execute` go into [query_filters_via_engine_spec.js](query_filters_via_engine_spec.js), direct `QueryFilters` calls into [query_filters_spec.js](query_filters_spec.js).
+  - [query_engine_modules_spec.js](query_engine_modules_spec.js) checks the mixin modules themselves (unique names, all on the prototype).
 
 ## Async style
 
 - Specs use `async`/`await`: over `store.promises` and `rdfstore.promises.create` for the store, over the engine helpers for a bare engine.
-- The low-level specs (btree, lexicon, quad index/backend) wrap the callback methods in small promise helpers in the spec file (`insert(tree, key, data)`) and await each call inside plain `for` loops.
+- Callback methods under test are wrapped in small promise helpers in the spec file, named after the method with the suffix `Promise` (`applyOrderByPromise(engine, order, bindings)`). The low-level specs (btree, lexicon, quad index/backend) still use short names (`insert(tree, key, data)`) until they move to the function layout, and await each call inside plain `for` loops.
 - Callback style stays where the callback itself is under test: error contract, events and observers, "… via the callback".
-- An `await` sits directly above the `expect`s that check its result (a value derived from it may stand in between), with one blank line between such blocks. Setup awaits without an `expect` of their own (`createEngine`, an `INSERT DATA`) form a block of their own, also followed by a blank line. A result is awaited on its own line (`const results = await …;`, then `expect(results)…`), never inside the `expect`.
+- One call per spec: a direct spec calls the function under test once, a `via a query` spec runs one query after its setup. Several cases run from a table (see below), so each gets its own `it`.
+- No call inside an `expect`: the result, and any value derived from it (`termRows(results, …)`, `Object.keys(result[0])`, a `map`), goes into a constant first, and the `expect` checks the constant or its properties.
+- An `await` sits directly above the `expect`s that check its result (derived values may stand in between), with one blank line between such blocks. Setup awaits without an `expect` of their own (`createEngine`, an `INSERT DATA`) form a block of their own, also followed by a blank line. A result is awaited on its own line (`const results = await …;`, then `expect(results)…`).
+- A query result is checked as rows, with one helper call per query and the `expect` in the `it`:
+  ```js
+  const engine = await engineWith(':s :v 2 , "y"');
+
+  const rows = await queryRows(engine, "SELECT ?v { :s :v ?v } ORDER BY ?v", ["v"]);
+  expect(rows).toEqual(["v=y", "v=2^^integer"]);
+  ```
+  For more prefixes, `const prefixed = withPrefixes({ foaf: "http://xmlns.com/foaf/0.1/" });` above the specs gives both helpers with them (`prefixed.engineWith(data)`, `prefixed.queryRows(engine, query, variables)`), so the prefixes stand before the data, as in SPARQL. Where the rows need a form of their own (generated blank node labels), use `execute` and `termRows` the same way. Don't use `checkQueries` in new specs: its `expect`s sit in the helper, where SonarCloud can't see them and reports the spec as having no assertion (Jasmine still checks it at runtime, see `failSpecWithNoExpectations`). Existing `checkQueries` specs move to `engineWith`/`queryRows` when their file is restructured.
 - A spec that expects an error gets it via `rejection()` and checks it so that an unexpected success fails with a message, not a `TypeError`: `expect(err).toEqual(jasmine.any(Error))`, or fields as `expect(err && err.message)`.
 
 ## Tables and fixtures
 
-- Variants that differ only in their data run from a table, one `it` per row with its full literal name, so it stays greppable:
+- Variants that differ only in their data run from a table, one `it` per row with its full literal name, so it stays greppable. A comment above the table names the fields that aren't obvious:
   ```js
-  [{ name: "should … (Upstream1)", … }, …].forEach((testCase) => {
-      it(testCase.name, async () => { … });
+  // data: the triples inserted before the query; rows: the expected results, in order
+  [
+      {
+          name: "... should order unbound values before IRIs (OrderByUnbound)",
+          data: ":s1 :v :iri . :s2 :p :x",
+          query: "SELECT ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY ?o",
+          variables: ["o"],
+          rows: ["o=-", "o=iri"],
+      },
+  ].forEach((testCase) => {
+      it(testCase.name, async () => {
+          const engine = await engineWith(testCase.data);
+
+          const rows = await queryRows(engine, testCase.query, testCase.variables);
+          expect(rows).toEqual(testCase.rows);
+      });
   });
   ```
-- When the rows share one expectation and differ in a single point, the shared `should …` sentence goes into a `describe` and each row names only its case, so the full name still reads as one sentence: `describe("should pass the error to the ready callback and register nothing")` with rows `"for a syntax error"`, `"for an update"`, … ([graph_callbacks_spec.js](graph_callbacks_spec.js)). A longer shared check can go into a helper above the table; a short one stays inline in the `it`.
+- Each row starts from a new engine (or store), so rows don't depend on each other.
+- When the rows share one expectation and differ in a single point, the shared `... should …` sentence goes into a `describe` and each row names only its case, `for …`, so the full name still reads as one sentence: `describe("... should return the solutions between OFFSET and LIMIT")` with rows `"for LIMIT 0"`, `"for an OFFSET alone"`, … ([query_engine_modifiers_spec.js](query_engine_modifiers_spec.js)). Rows that run under several shared sentences (a pair compared in both orders) are defined once above them. A longer shared check can go into a helper above the table; a short one stays inline in the `it`.
+- Data that doesn't fit on one line is a template literal with one triple per line (a subject with its object list counts as one); the line breaks are only whitespace to SPARQL. Short data stays a one-line string.
 - Expected values are objects with named keys where they name something, arrays only for result order.
-- A case with its own steps or checks stays a separate `it`.
+- A case with its own steps or checks stays a separate `it`, e.g. an update between queries that checks the changed state, written out step by step.
 - Multi-line test data that three or more specs share goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, "http://example/addresses")`). Fixtures are not shared across spec files. W3C test data stays verbatim.
 
 ## Shared helpers
 
 `spec/helpers/` holds one file per topic. Jasmine loads it before the specs, so the files only export. Keep functions, exports and imports in alphabetical order, with one import line per helper file.
 
-- [engine_helper.js](helpers/engine_helper.js): `checkQueries(data, cases)` inserts the data into a new engine and checks each `[query, variables, expected termRows]`; `createEngine([options])` resolves with an in-memory `QueryEngine` (Lexicon + QuadBackend, `treeOrder` 2 by default); `execute(engine, query)`; `termRows(results, vars)` gives one `var=value^^type` string per result.
+- [engine_helper.js](helpers/engine_helper.js): `checkQueries(data, cases)` inserts the data into a new engine and checks each `[query, variables, expected termRows]` (not for new specs, see "Async style"); `createEngine([options])` resolves with an in-memory `QueryEngine` (Lexicon + QuadBackend, `treeOrder` 2 by default); `engineWith(data[, options])` resolves with a new engine holding the data (default graph); `execute(engine, query)`; `queryRows(engine, query, vars)` runs the query and resolves with its `termRows`; `termRows(results, vars)` gives one `var=value^^type` string per result. `checkQueries`, `engineWith` and `queryRows` put the prefixes `:` (`http://example/`) and `xsd:` before the data and the query; `withPrefixes(prefixes)` (`{ name: iri }`) gives `engineWith` and `queryRows` that declare these prefixes after them.
 - [lexicon_helper.js](helpers/lexicon_helper.js): `lexiconTermCount(lexicon)`, `registeredGraphs(lexicon)`, `walkTree(tree)` (a B-tree's nodes in key order).
 - [promises_helper.js](helpers/promises_helper.js): `rejection(promise)` resolves with the error, or `null`.
 
