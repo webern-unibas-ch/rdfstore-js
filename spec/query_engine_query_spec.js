@@ -1,6 +1,56 @@
+const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineQuery = require("../src/query_engine_query");
-const { engineWith, queryRows } = require("./helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    queryEnv,
+    queryResults,
+    queryRows,
+    selectUnit,
+    termRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
+const { EX, iri } = require("./helpers/term_helper");
+
+// CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
+// a template (#508)
+const prefixed = withPrefixes({ ex: EX });
+
+// the callback methods as promises
+const executeQueryPromise = (engine, query) =>
+    new Promise((resolve, reject) => {
+        const syntaxTree = engine.abstractQueryTree.parseQueryString(query);
+        engine.executeQuery(syntaxTree, (err, result) => (err == null ? resolve(result) : reject(err)));
+    });
+const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, (err, result) =>
+            err == null ? resolve(result) : reject(err),
+        );
+    });
+const denormalizeBindingsListPromise = (engine, bindingsList) =>
+    new Promise((resolve) => {
+        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
+    });
+
+// the unit of the query as executeQuery passes it to executeSelect
+const executableUnit = (query) => new AbstractQueryTree().parseExecutableUnit(selectUnit(query));
+
+// the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
+const resultRows = async (engine, result, variables) => {
+    const bindingsList =
+        result.denorm === true ? result.bindings : await denormalizeBindingsListPromise(engine, result);
+    return termRows(bindingsList, variables);
+};
+
+// one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
+const tripleRows = (graph) =>
+    graph
+        .toArray()
+        .map((triple) =>
+            [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(EX, "")).join(" "),
+        );
 
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
@@ -10,7 +60,105 @@ describe("QueryEngineQuery", () => {
     });
 
     describe("#executeQuery()", () => {
+        describe("... should pass on an error of executeSelect", () => {
+            [
+                { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }" },
+                { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }" },
+                { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(':a :p "d"');
+                    spyOn(engine, "executeSelect").and.callFake((unit, env, defaultDataset, namedDataset, callback) => {
+                        callback(new Error("select failed"));
+                    });
+
+                    const err = await rejection(executeQueryPromise(engine, testCase.query));
+                    expect(err && err.message).toBe("select failed");
+                });
+            });
+        });
+
+        it("... should reject a CONSTRUCT whose solutions can't be denormalized", async () => {
+            const engine = await engineWith(':a :p "d"');
+            spyOn(engine, "denormalizeBindingsList").and.callFake((bindingsList, env, callback) => {
+                callback(null);
+            });
+
+            const err = await rejection(executeQueryPromise(engine, "CONSTRUCT WHERE { ?s <http://example/p> ?o }"));
+            expect(err && err.message).toBe("Error denormalizing bindings.");
+        });
+
         describe("via a query", () => {
+            describe("... should return the solutions of a SELECT as rows", () => {
+                [
+                    {
+                        name: "for solutions",
+                        query: "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o",
+                        variables: ["s", "o"],
+                        rows: ["s=a o=d", "s=a o=e", "s=b o=f"],
+                    },
+                    {
+                        name: "for groups",
+                        query: "SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "n"],
+                        rows: ["s=a n=2^^integer", "s=b n=1^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "d" , "e" . :b :p "f"');
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            describe("... should answer an ASK with whether the pattern has a solution", () => {
+                [
+                    { name: "for a match", query: 'ASK { :a :p "d" }', expected: true },
+                    { name: "for no match", query: 'ASK { :a :p "x" }', expected: false },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "d"');
+
+                        const result = await queryResults(engine, testCase.query);
+                        expect(result).toBe(testCase.expected);
+                    });
+                });
+            });
+
+            // triples: the triples of the resulting graph, in order
+            [
+                {
+                    name: "... should build the template for each solution",
+                    query: "CONSTRUCT { ?s ex:q ?o } WHERE { ?s ex:p ?o }",
+                    triples: ['<a> <q> "d"', '<b> <q> "e"'],
+                },
+                {
+                    name: "... should build the pattern for each solution for CONSTRUCT WHERE",
+                    query: "CONSTRUCT WHERE { ?s ex:p ?o }",
+                    triples: ['<a> <p> "d"', '<b> <p> "e"'],
+                },
+                {
+                    name: "... should give each solution a new blank node for a blank node of the template",
+                    query: "CONSTRUCT { ?s ex:q _:x } WHERE { ?s ex:p ?o }",
+                    triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
+                },
+                {
+                    name: "... should leave out a template triple with an unbound variable",
+                    query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
+                    triples: ['<a> <r> "d"', '<b> <r> "e"'],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await prefixed.engineWith(':a :p "d" . :b :p "e"');
+
+                    const graph = await prefixed.queryResults(engine, testCase.query);
+                    const triples = tripleRows(graph);
+                    expect(triples).toEqual(testCase.triples);
+                });
+            });
+
             describe("... should reject GROUP BY in CONSTRUCT (GroupByInvalidQueries)", () => {
                 [
                     {
@@ -29,6 +177,183 @@ describe("QueryEngineQuery", () => {
                         expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                         expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
                     });
+                });
+            });
+        });
+    });
+
+    describe("#executeSelect()", () => {
+        // the data of the specs that evaluate a query: "g" is in the named graph, the others in the default graph
+        const data = ':a :p "d" , "e" . :b :p "f" . GRAPH :g { :c :p "g" }';
+
+        it("... should reject a unit that is no query", async () => {
+            const engine = await createEngine();
+
+            const err = await rejection(executeSelectPromise(engine, { kind: "insertdata" }));
+            expect(err && err.message).toBe("Cannot execute insertdata query as a select query");
+        });
+
+        // defaultDataset, namedDataset: the graphs passed to executeSelect; the query reads the default and the named
+        // graphs, whose dataset (graph :h) they replace as a whole
+        describe("... should read the graphs passed in place of the dataset of the query", () => {
+            [
+                { name: "for a default graph", defaultDataset: [iri(EX + "g")], namedDataset: null },
+                { name: "for named graphs", defaultDataset: null, namedDataset: [iri(EX + "g")] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith('GRAPH :g { :a :p "g" } GRAPH :h { :a :p "h" }');
+                    const unit = executableUnit(
+                        "SELECT ?o FROM <http://example/h> FROM NAMED <http://example/h> { { ?s <http://example/p> ?o } UNION { GRAPH ?g { ?s <http://example/p> ?o } } }",
+                    );
+
+                    const result = await executeSelectPromise(
+                        engine,
+                        unit,
+                        testCase.defaultDataset,
+                        testCase.namedDataset,
+                    );
+                    const rows = await resultRows(engine, result, ["o"]);
+                    expect(rows).toEqual(["o=g"]);
+                });
+            });
+        });
+
+        // kind: the kind of the unit (modify: the WHERE part of an update); union: the store option unionDefaultGraph
+        describe("... should complete a query without a dataset", () => {
+            [
+                {
+                    name: "for a query, with the default graph of the store",
+                    kind: "select",
+                    union: false,
+                    rows: ["o=d", "o=e", "o=f"],
+                },
+                {
+                    name: "for a query with unionDefaultGraph, with the merge of all graphs",
+                    kind: "select",
+                    union: true,
+                    rows: ["o=d", "o=e", "o=f", "o=g"],
+                },
+                {
+                    name: "for an update with unionDefaultGraph, with the default graph of the store",
+                    kind: "modify",
+                    union: true,
+                    rows: ["o=d", "o=e", "o=f"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    engine.unionDefaultGraph = testCase.union;
+                    const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o } ORDER BY ?o");
+                    unit.kind = testCase.kind;
+
+                    const result = await executeSelectPromise(engine, unit);
+                    const rows = await resultRows(engine, result, ["o"]);
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        // result: what the evaluation of the pattern calls back with
+        describe("... should report a failed evaluation of the pattern", () => {
+            [
+                { name: "for an error", err: new Error("pattern failed"), message: "pattern failed" },
+                { name: "for no result", err: null, message: "Error executing SELECT query." },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+                        callback(testCase.err, null);
+                    });
+                    const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
+
+                    const err = await rejection(executeSelectPromise(engine, unit));
+                    expect(err && err.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        // query: without GROUP BY; rows: one row for the single group
+        describe("... should evaluate the solutions as one group", () => {
+            [
+                {
+                    name: "for an aggregate in SELECT",
+                    query: "SELECT (COUNT(?o) AS ?x) { ?s <http://example/p> ?o }",
+                    rows: ["x=3^^integer"],
+                },
+                {
+                    name: "for an aggregate in ORDER BY",
+                    query: "SELECT (2 AS ?x) { ?s <http://example/p> ?o } ORDER BY (COUNT(?s))",
+                    rows: ["x=2^^integer"],
+                },
+                {
+                    name: "for HAVING",
+                    query: "SELECT (2 AS ?x) { ?s <http://example/p> ?o } HAVING (COUNT(?s) > 1)",
+                    rows: ["x=2^^integer"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const unit = executableUnit(testCase.query);
+
+                    const result = await executeSelectPromise(engine, unit);
+                    const rows = await resultRows(engine, result, ["x"]);
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        describe("... should reject a projection that the groups don't give", () => {
+            [
+                {
+                    name: "for a variable that is not grouped",
+                    query: "SELECT ?o { ?s <http://example/p> ?o } GROUP BY ?s",
+                    message: "Incompatible Group and Projection variables",
+                },
+                {
+                    name: "for an expression over a variable that is not grouped",
+                    query: "SELECT (STR(?o) AS ?x) { ?s <http://example/p> ?o } GROUP BY ?s",
+                    message: "Variable ?o is neither grouped nor aggregated",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const unit = executableUnit(testCase.query);
+
+                    const err = await rejection(executeSelectPromise(engine, unit));
+                    expect(err && err.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        it("... should keep only the groups that pass HAVING", async () => {
+            const engine = await engineWith(data);
+            const unit = executableUnit("SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)");
+
+            const result = await executeSelectPromise(engine, unit);
+            const rows = await resultRows(engine, result, ["s"]);
+            expect(rows).toEqual(["s=a"]);
+        });
+
+        describe("... should apply ORDER BY, DISTINCT, LIMIT and OFFSET", () => {
+            [
+                {
+                    name: "for groups",
+                    query: "SELECT DISTINCT (COUNT(?o) AS ?x) { ?s <http://example/p> ?o } GROUP BY ?s ORDER BY DESC(?x) LIMIT 1 OFFSET 1",
+                    rows: ["x=1^^integer"],
+                },
+                {
+                    name: "for solutions",
+                    query: "SELECT DISTINCT (?s AS ?x) { ?s <http://example/p> ?o } ORDER BY DESC(?s) LIMIT 1 OFFSET 1",
+                    rows: ["x=a"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const unit = executableUnit(testCase.query);
+
+                    const result = await executeSelectPromise(engine, unit);
+                    const rows = await resultRows(engine, result, ["x"]);
+                    expect(rows).toEqual(testCase.rows);
                 });
             });
         });
