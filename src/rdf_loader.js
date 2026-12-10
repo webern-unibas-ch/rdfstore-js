@@ -108,8 +108,8 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
 
 RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callback) {
     try {
-        const fs = require("fs");
-        const url = require("url");
+        const fs = require("node:fs");
+        const url = require("node:url");
         const parseOptions = { documentURI: uri };
         for (const option in options) {
             parseOptions[option] = options[option];

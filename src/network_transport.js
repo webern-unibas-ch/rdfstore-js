@@ -2,8 +2,8 @@
 
 const Utils = require("./utils");
 if (!Utils.isWorker()) {
-    const http = require("http");
-    const https = require("https");
+    const http = require("node:http");
+    const https = require("node:https");
 
     const NetworkTransport = {
         load: function (uri, accept, callback, redirect) {
