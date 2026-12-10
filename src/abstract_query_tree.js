@@ -511,10 +511,8 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     }
     if (aqt.kind === "select") {
         aqt.pattern = this.bind(aqt.pattern, bindings);
-        //acum = this.collectBasicTriples(aqt.pattern,acum);
     } else if (aqt.kind === "BGP") {
         aqt.value = this._bindTripleContext(aqt.value, bindings);
-        //acum = acum.concat(aqt.value);
     } else if (aqt.kind === "PATH") {
         if (aqt.subject.token === "var" && bindings[aqt.subject.value] != null) {
             aqt.subject = bindings[aqt.subject.value];

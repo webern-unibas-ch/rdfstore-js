@@ -154,7 +154,7 @@ QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
  */
 QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
-    const accumVars = leftPlan.vars.concat([]);
+    const accumVars = [...leftPlan.vars];
 
     const join = [];
 

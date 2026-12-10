@@ -66,7 +66,7 @@ Callbacks.CallbacksBackend = function () {
 
 Callbacks.CallbacksBackend.prototype.startGraphModification = function () {
     if (this.ongoingModification !== true) {
-        this.pendingQueries = [].concat(this.queriesList);
+        this.pendingQueries = [...this.queriesList];
         this.matchedQueries = [];
 
         if (this.updateInProgress == null) {
