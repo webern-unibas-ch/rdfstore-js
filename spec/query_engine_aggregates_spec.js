@@ -1,7 +1,7 @@
 const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { XSD } = require("./helpers/term_helper");
+const { literal, XSD } = require("./helpers/term_helper");
 
 // the parsed expression of the SELECT expression `(<expression> AS ?x)`
 const expressionOf = (expression) => selectUnit("SELECT (" + expression + " AS ?x) {}").projection[0].expression;
@@ -77,10 +77,8 @@ describe("QueryEngineAggregates", () => {
                     engine,
                     "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (AVG(?v) AS ?avg) (GROUP_CONCAT(?v) AS ?all) (MAX(?v) AS ?max) {  ?s :none ?v . }",
                 );
-                const zero = { token: "literal", type: XSD + "integer", value: "0" };
-                expect(results).toEqual([
-                    { count: zero, sum: zero, avg: zero, all: { token: "literal", value: "" }, max: null },
-                ]);
+                const zero = literal("0", XSD + "integer");
+                expect(results).toEqual([{ count: zero, sum: zero, avg: zero, all: literal(""), max: null }]);
             });
         });
     });

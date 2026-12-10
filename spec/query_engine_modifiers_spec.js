@@ -172,7 +172,7 @@ describe("QueryEngineModifiers", () => {
 
             const result = await applySingleOrderByPromise(engine, order, bindings);
             expect(result.binding).toBe(bindings);
-            expect(result.value).toEqual([iri(EX + "a"), { token: "literal", value: EX + "b" }, undefined]);
+            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
         });
     });
 
@@ -508,7 +508,7 @@ describe("QueryEngineModifiers", () => {
             const solutions = [{ x: iri(EX + "a") }];
 
             const result = await extendBindingsPromise(engine, projection, solutions);
-            expect(result).toEqual([{ x: iri(EX + "a"), s: { token: "literal", value: EX + "a" } }]);
+            expect(result).toEqual([{ x: iri(EX + "a"), s: literal(EX + "a") }]);
             expect(result[0]).not.toBe(solutions[0]);
             expect(solutions).toEqual([{ x: iri(EX + "a") }]);
         });

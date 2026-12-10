@@ -129,7 +129,7 @@ describe("QueryEngineGrouping", () => {
             const groups = await groupSolutionPromise(engine, bindings, groupOf("(STR(?v) AS ?k)"));
 
             expect(groups).toEqual([[bindings[0]]]);
-            expect(bindings[0].k).toEqual(jasmine.objectContaining({ token: "literal", value: EX + "a" }));
+            expect(bindings[0].k).toEqual(literal(EX + "a"));
         });
 
         it("... should keep the value of a grouped expression without an alias under groupCondition<n>", async () => {
@@ -139,7 +139,7 @@ describe("QueryEngineGrouping", () => {
             const groups = await groupSolutionPromise(engine, bindings, groupOf("?s LANG(?v)"));
 
             expect(groups).toEqual([[bindings[0]]]);
-            expect(bindings[0].groupCondition1).toEqual(jasmine.objectContaining({ token: "literal", value: "en" }));
+            expect(bindings[0].groupCondition1).toEqual(literal("en"));
         });
 
         // LANG() of an IRI is an error
@@ -282,7 +282,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope.n).toEqual({ token: "literal", type: XSD + "integer", value: "2" });
+            expect(scope.n).toEqual(literal("2", XSD + "integer"));
         });
 
         it("... should compute the aggregates of the plan and evaluate an expression on them", async () => {
@@ -291,8 +291,8 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope["#aggregate0"]).toEqual({ token: "literal", type: XSD + "integer", value: "2" });
-            expect(scope.d).toEqual(jasmine.objectContaining({ token: "literal", value: "4" }));
+            expect(scope["#aggregate0"]).toEqual(literal("2", XSD + "integer"));
+            expect(scope.d).toEqual(literal("4", XSD + "integer"));
         });
 
         it("... should evaluate an expression on the group variables", async () => {
@@ -301,7 +301,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope.x).toEqual(jasmine.objectContaining({ token: "literal", value: EX + "c" }));
+            expect(scope.x).toEqual(literal(EX + "c"));
         });
 
         // SUM of a literal that is no number and the product of an IRI are errors; variable: the variable left unbound

@@ -20,12 +20,18 @@ function iri(value) {
 }
 
 /**
- * A literal term, as the engine passes terms around without the lexicon. It always has the keys type and lang, also
- * when undefined, and toEqual counts such keys: an expected literal of an engine result, which lacks them, is written
- * out as an object.
+ * A literal term, as the engine passes terms around without the lexicon, with type and lang only when given
+ * (not null), as in engine results: toEqual counts a key whose value is undefined.
  */
 function literal(value, type, lang) {
-    return { token: "literal", value: value, type: type, lang: lang };
+    const term = { token: "literal", value: value };
+    if (type != null) {
+        term.type = type;
+    }
+    if (lang != null) {
+        term.lang = lang;
+    }
+    return term;
 }
 
 module.exports = { blank, EX, FOAF, iri, literal, XSD };
