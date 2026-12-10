@@ -32,8 +32,9 @@ const common = {
     plugins: [n3ParserOnly],
     platform: "browser",
     target: "es2022",
-    // Node built-ins are not available in the browser: src/ requires them with the node: prefix;
-    // the plain names are kept for dependencies that require them without it
+    // Node built-ins are not available in the browser: each one src/ requires needs its node: name here,
+    // or the build fails with "Could not resolve"; the plain names are kept for dependencies that require
+    // them without the prefix
     alias: {
         "node:http": emptyStub,
         "node:https": emptyStub,
