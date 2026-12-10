@@ -94,5 +94,8 @@
     "node": "^22.23.4 || >= 24.22.1",
     "yarn": "^4.16.0"
   },
+  "resolutions": {
+    "test-exclude/glob": "^14.0.6"
+  },
   "packageManager": "yarn@4.16.0"
 }
