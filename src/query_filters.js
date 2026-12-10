@@ -1152,7 +1152,7 @@ QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env)
 const customFunctionArguments = function (ops) {
     return ops.map((op) => {
         const term = Utils.resultTerm(op);
-        return term === op && term != null && typeof term === "object" ? Object.assign({}, term) : term;
+        return term === op && term != null && typeof term === "object" ? { ...term } : term;
     });
 };
 

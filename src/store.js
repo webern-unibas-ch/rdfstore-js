@@ -40,7 +40,7 @@ const Store = function (arg1, arg2) {
         callback = arg1;
     } else if (arguments.length > 1) {
         // a copy: the store adds treeOrder, backend and lexicon to its params
-        params = Object.assign({}, arg1);
+        params = { ...arg1 };
         callback = arg2;
     } else {
         throw new Error("An optional argument map and a callback must be provided");
@@ -728,10 +728,9 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(options);
             options = {};
         } else {
-            graph = this.rdf.createNamedNode(options.graph || this.engine.lexicon.defaultGraphUri);
-            // a copy without graph: the caller's options stay reusable
-            options = Object.assign({}, options);
-            delete options["graph"];
+            const { graph: graphUri, ...parseOptions } = options;
+            graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
+            options = parseOptions;
         }
         callback = arguments[3] || function () {};
     } else if (arguments.length === 2) {
