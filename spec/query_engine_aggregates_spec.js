@@ -501,9 +501,9 @@ describe("QueryEngineAggregates", () => {
 
             it("... should evaluate aggregates inside the expressions of a grouped query (GroupByAggregatesInsideExpressions)", async () => {
                 const engine = await engineWith(groupCountData());
-
                 const query =
                     "SELECT ?class ((COUNT(?s) * 2) AS ?double) { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) * 2 > 5) ORDER BY ?double";
+
                 const rows = await queryRows(engine, query, ["class", "double"]);
                 expect(rows).toEqual([
                     "class=C2 double=6^^integer",
@@ -514,10 +514,10 @@ describe("QueryEngineAggregates", () => {
 
             it("... should keep a user variable named like an internal aggregate (GroupByAggregateNamesDoNotCollide)", async () => {
                 const engine = await engineWith(groupCountData());
-
                 // a user variable named like an internal one keeps its own value
                 const query =
                     'SELECT ?class (COUNT(?s) AS ?__aggregate0) { ?s a ?class } GROUP BY ?class HAVING (MAX(STR(?s)) != "") ORDER BY ?__aggregate0 LIMIT 2';
+
                 const rows = await queryRows(engine, query, ["__aggregate0"]);
                 expect(rows).toEqual(["__aggregate0=1^^integer", "__aggregate0=2^^integer"]);
             });

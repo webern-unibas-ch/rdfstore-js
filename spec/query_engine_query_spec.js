@@ -27,6 +27,7 @@ describe("QueryEngineQuery", () => {
 
                         const err = await rejection(queryRows(engine, testCase.query, []));
                         expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                        expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
                     });
                 });
             });

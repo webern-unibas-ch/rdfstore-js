@@ -119,8 +119,8 @@ describe("QueryEngineModifiers", () => {
                     _:z foaf:name 'Alice' .
                     _:z foaf:mbox <mailto:alice.smith@example.com> .
                 `);
-
                 const query = "SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }";
+
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
                 expect(rows).toEqual(["name=Alice"]);
             });
@@ -168,8 +168,8 @@ describe("QueryEngineModifiers", () => {
                     _:z foaf:name 'Alice' .
                     _:z foaf:mbox <mailto:alice.smith@example.com> .
                 `);
-
                 const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
+
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
                 expect(rows).toEqual(["name=Alice", "name=Alice"]);
             });
