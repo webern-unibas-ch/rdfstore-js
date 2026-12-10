@@ -247,6 +247,25 @@ describe("QueryFilters via the engine", () => {
         ]);
     });
 
+    describe("should give an error for the effective boolean value of an IRI, which filters the solution out", () => {
+        [
+            { name: "for the IRI", filter: "FILTER(?v)" },
+            { name: "for its negation", filter: "FILTER(!?v)" },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const engine = await createEngine();
+
+                await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :u }");
+
+                const results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> SELECT ?s { ?s :p ?v " + testCase.filter + " }",
+                );
+                expect(results).toEqual([]);
+            });
+        });
+    });
+
     it("should give the value of a valid xsd:boolean as its effective boolean value, false for an invalid one", async () => {
         await checkQueries(
             ':a :b "true"^^xsd:boolean . :c :b "1"^^xsd:boolean . :d :b " true "^^xsd:boolean . ' +
