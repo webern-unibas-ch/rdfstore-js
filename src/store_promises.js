@@ -17,11 +17,9 @@ const createStorePromises = function (store) {
     // The store methods tell their forms apart by the number of arguments, so the optional
     // argument is passed only when it is set, followed by the callback.
     const callStore = function (method, args, optional) {
-        if (optional != null) {
-            args = args.concat([optional]);
-        }
+        const callArgs = optional == null ? args : [...args, optional];
         return Utils.toPromise((cb) => {
-            store[method].apply(store, args.concat([cb]));
+            store[method](...callArgs, cb);
         });
     };
 
