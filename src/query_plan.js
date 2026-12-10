@@ -639,7 +639,8 @@ QueryPlanDPSize.hashJoinBindings = function (bindingsA, bindingsB, leftOuter, le
         if (key === null) {
             wildcards.push(i);
         } else {
-            (buckets[key] = buckets[key] || []).push(i);
+            buckets[key] ??= [];
+            buckets[key].push(i);
         }
     }
 

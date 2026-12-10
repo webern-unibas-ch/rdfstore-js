@@ -450,7 +450,8 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
                 if (this.queriesMap[counter] != null) {
-                    (this.queriesTerms[counter] = this.queriesTerms[counter] || []).push({
+                    this.queriesTerms[counter] ??= [];
+                    this.queriesTerms[counter].push({
                         quad: quad,
                         key: normalized,
                     });
