@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
+const { checkQueries, createEngine, engineWith, execute, queryRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 
 describe("QueryEngine aggregates and grouping", () => {
@@ -606,6 +606,16 @@ describe("QueryEngine aggregates and grouping", () => {
             // AVG of no values is 0, as for an empty group
             ["SELECT (AVG(?o) AS ?avg) { ?s :k ?k OPTIONAL { ?s :zz ?o } }", ["avg"], ["avg=0^^integer"]],
         ]);
+    });
+
+    it("should leave AVG unbound for a group whose value is an IRI", async () => {
+        const engine = await engineWith(":b :p 2 . :d :p :u");
+
+        const rows = await queryRows(engine, "SELECT ?s (AVG(?v) AS ?a) { ?s :p ?v } GROUP BY ?s ORDER BY ?s", [
+            "s",
+            "a",
+        ]);
+        expect(rows).toEqual(["s=b a=2^^decimal", "s=d a=-"]);
     });
 
     it("should skip unbound values in GROUP_CONCAT (GroupConcatUnbound)", async () => {

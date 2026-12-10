@@ -408,28 +408,28 @@ describe("QueryEngineModifiers", () => {
         });
 
         describe("via a query", () => {
-            // query: the ordered values of ?v; expected: their termRows
+            // query: orders the values of ?v; rows: the expected results, in order
             describe("... should order typed literals by value (OrderByTypedValues)", () => {
                 [
                     {
                         name: "for xsd:string together with simple literals, by value, not by lexical form",
                         query: "SELECT ?v { :a :s ?v } ORDER BY ?v",
-                        expected: ["v=a^^string", "v=ab^^string", "v=b"],
+                        rows: ["v=a^^string", "v=ab^^string", "v=b"],
                     },
                     {
                         name: "for invalid dates by lexical form, whatever the input order",
                         query: "SELECT ?v { :a :x ?v } ORDER BY ?v",
-                        expected: ["v=2020-01-01^^date", "v=bar^^date", "v=foo^^date"],
+                        rows: ["v=2020-01-01^^date", "v=bar^^date", "v=foo^^date"],
                     },
                     {
                         name: "for booleans",
                         query: "SELECT ?v { :a :b ?v } ORDER BY ?v",
-                        expected: ["v=false^^boolean", "v=1^^boolean"],
+                        rows: ["v=false^^boolean", "v=1^^boolean"],
                     },
                     {
                         name: "for dateTimes in different time zones",
                         query: "SELECT ?v { :a :t ?v } ORDER BY ?v",
-                        expected: ["v=2020-01-01T10:00:00+05:00^^dateTime", "v=2020-01-01T06:00:00Z^^dateTime"],
+                        rows: ["v=2020-01-01T10:00:00+05:00^^dateTime", "v=2020-01-01T06:00:00Z^^dateTime"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -441,7 +441,7 @@ describe("QueryEngineModifiers", () => {
                         `);
 
                         const rows = await queryRows(engine, testCase.query, ["v"]);
-                        expect(rows).toEqual(testCase.expected);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
             });
@@ -452,7 +452,7 @@ describe("QueryEngineModifiers", () => {
                     {
                         name: "ascending",
                         order: "?o ?s",
-                        expected: [
+                        rows: [
                             "s=s6 o=-",
                             "s=s7 o=-",
                             "s=s5 o=blank",
@@ -467,7 +467,7 @@ describe("QueryEngineModifiers", () => {
                     {
                         name: "descending",
                         order: "DESC(?o) ?s",
-                        expected: [
+                        rows: [
                             "s=s1 o=2^^integer",
                             "s=s9 o=c",
                             "s=s2 o=b",
@@ -481,7 +481,6 @@ describe("QueryEngineModifiers", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const prefix = "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ";
                         // a blank node's label is generated, so it shows as "blank"
                         const row = (result) =>
                             result.o?.token === "blank"
@@ -502,10 +501,11 @@ describe("QueryEngineModifiers", () => {
 
                         const results = await execute(
                             engine,
-                            prefix + "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY " + testCase.order,
+                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s <http://example/v> ?o } } ORDER BY " +
+                                testCase.order,
                         );
                         const rows = results.map(row);
-                        expect(rows).toEqual(testCase.expected);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
             });
