@@ -34,4 +34,11 @@ function literal(value, type, lang) {
     return term;
 }
 
-module.exports = { blank, EX, FOAF, iri, literal, XSD };
+/**
+ * A term of no kind the engine knows (no IRI, literal, blank node or variable): the engine normalizes it to null.
+ */
+function unknownTerm() {
+    return { token: "unknown" };
+}
+
+module.exports = { blank, EX, FOAF, iri, literal, unknownTerm, XSD };
