@@ -90,8 +90,9 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                             }
                             try {
                                 // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must not throw
+                                // a deep copy per solution: bind below changes the nodes of the parsed pattern in place
                                 ast = queryEngine.abstractQueryTree.parseSelect(
-                                    { pattern: Utils.clone(args[0], true) },
+                                    { pattern: structuredClone(args[0]) },
                                     graph,
                                 );
                                 // in the pattern a blank node matches like a variable: a bound one keeps its OID, and
@@ -790,7 +791,7 @@ QueryFilters.resultTerm = function (term) {
     if (term?.value == null || typeof term.value === "string") {
         return term;
     }
-    const copy = Utils.clone(term);
+    const copy = Utils.copyTerm(term);
     copy.value = QueryFilters.lexicalForm(term.value, term.type);
     return copy;
 };

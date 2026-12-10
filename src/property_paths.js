@@ -99,7 +99,7 @@ const matchTriple = function (ctx, predicate, callback) {
         object: { token: "var", value: "path:o" },
     };
     if (ctx.graph != null) {
-        triple.graph = Utils.clone(ctx.graph, true);
+        triple.graph = Utils.copyTerm(ctx.graph);
     }
     ctx.engine.executeAndBGP(
         null,

@@ -157,7 +157,7 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
     } else if (node.token === "basicgraphpattern") {
         if (graph != null) {
             for (const triple of node.triplesContext) {
-                triple.graph = Utils.clone(graph, true);
+                triple.graph = Utils.copyTerm(graph);
             }
         }
         let bgp = {
@@ -290,9 +290,9 @@ const isPlainPath = function (path) {
 
 const expandPlainPath = function (subject, path, object, graph, acum) {
     if (path.type === "link") {
-        const triple = { subject: Utils.clone(subject, true), predicate: path.iri, object: Utils.clone(object, true) };
+        const triple = { subject: Utils.copyTerm(subject), predicate: path.iri, object: Utils.copyTerm(object) };
         if (graph != null) {
-            triple.graph = Utils.clone(graph, true);
+            triple.graph = Utils.copyTerm(graph);
         }
         acum.push(triple);
     } else if (path.type === "inverse") {
@@ -333,7 +333,7 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
     if (graph != null) {
         // inside GRAPH the group starts from the active graph(s), see the EMPTY_PATTERN case of
         // QueryEngine.executeSelectUnit, so every solution binds the graph
-        g.graph = Utils.clone(graph, true);
+        g.graph = Utils.copyTerm(graph);
         for (const filter of f) {
             AbstractQueryTree.setExistsGraph(filter.value, graph);
         }
@@ -395,7 +395,7 @@ AbstractQueryTree.setExistsGraph = function (expression, graph) {
         expression.expressionType === "builtincall" &&
         (expression.builtincall === "exists" || expression.builtincall === "notexists")
     ) {
-        expression.graph = Utils.clone(graph, true);
+        expression.graph = Utils.copyTerm(graph);
     } else {
         for (const p in expression) {
             AbstractQueryTree.setExistsGraph(expression[p], graph);

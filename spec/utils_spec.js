@@ -8,6 +8,29 @@ describe("Utils", () => {
         expect(values[1]).toBe("c");
     });
 
+    describe("copyTerm", () => {
+        it("should copy a term without sharing it", () => {
+            const term = { token: "var", value: "g" };
+            const copy = Utils.copyTerm(term);
+            copy.value = "h";
+            expect(term).toEqual({ token: "var", value: "g" });
+        });
+
+        it("should give a typed literal its own type object", () => {
+            const term = {
+                token: "literal",
+                value: "1",
+                lang: null,
+                type: { token: "uri", prefix: "xsd", suffix: "integer", value: null },
+            };
+            const copy = Utils.copyTerm(term);
+            expect(copy).toEqual(term);
+            expect(copy.type).not.toBe(term.type);
+            copy.type.value = "http://www.w3.org/2001/XMLSchema#integer";
+            expect(term.type.value).toBeNull();
+        });
+    });
+
     describe("toPromise", () => {
         it("should resolve with the callback's result", async () => {
             const result = await Utils.toPromise((cb) => {

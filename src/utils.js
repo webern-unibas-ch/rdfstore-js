@@ -362,9 +362,9 @@ const values = function (xs) {
     return acc;
 };
 
-const clone = function (value) {
-    return JSON.parse(JSON.stringify(value));
-};
+// a term's own copy: a parsed typed literal's type is an object, copied as well
+const copyTerm = (term) =>
+    term.type && typeof term.type === "object" ? { ...term, type: { ...term.type } } : { ...term };
 
 const whilst = function (test, iterator, callback) {
     if (test()) {
@@ -518,7 +518,7 @@ module.exports = {
     include: include,
     reject: reject,
     remove: remove,
-    clone: clone,
+    copyTerm: copyTerm,
     whilst: whilst,
     eachSeries: eachSeries,
     seq: seq,
