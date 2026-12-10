@@ -664,7 +664,8 @@ QueryFilters.ebv = function (term) {
                 return tmp != 0;
             }
         } else if (term.type === xmlSchema + "boolean") {
-            return term.value === "true" || term.value === true || term.value === "True";
+            // the value of a valid lexical form, false for an invalid one (SPARQL 1.1, 17.2.2)
+            return booleanValue(term.value) === true;
         } else if (term.type === xmlSchema + "string") {
             return term.value != "";
         } else if (term.type == null) {

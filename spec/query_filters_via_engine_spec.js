@@ -247,6 +247,17 @@ describe("QueryFilters via the engine", () => {
         ]);
     });
 
+    it("should give the value of a valid xsd:boolean as its effective boolean value, false for an invalid one", async () => {
+        await checkQueries(
+            ':a :b "true"^^xsd:boolean . :c :b "1"^^xsd:boolean . :d :b " true "^^xsd:boolean . ' +
+                ':e :b "0"^^xsd:boolean . :f :b "True"^^xsd:boolean . :g :b "maybe"^^xsd:boolean',
+            [
+                ["SELECT ?s { ?s :b ?b FILTER(?b) } ORDER BY ?s", ["s"], ["s=a", "s=c", "s=d"]],
+                ["SELECT ?s { ?s :b ?b FILTER(!?b) } ORDER BY ?s", ["s"], ["s=e", "s=f", "s=g"]],
+            ],
+        );
+    });
+
     it("should resolve prefixed IRIs in expressions, also when grouped (IriConstantsAndGroupedExpressions)", async () => {
         await checkQueries(":a :p 1 , 2 . :b :p 3", [
             // prefixed IRIs in expressions are resolved, also when grouped, aggregated or sorted
