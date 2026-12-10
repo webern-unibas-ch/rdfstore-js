@@ -159,6 +159,42 @@ describe("QueryEngineQuery", () => {
                 });
             });
 
+            it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
+                const engine = await prefixed.engineWith(":r a :Person");
+
+                const graph = await prefixed.queryResults(
+                    engine,
+                    'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } WHERE { ?s a ex:Person }',
+                );
+                const triples = tripleRows(graph);
+                expect(triples).toEqual([
+                    "_:b1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <Item>",
+                    '_:b1 <prop1> "Value of property 1"',
+                    '_:b1 <prop2> "Value of property 2"',
+                    "<r> <item> _:b1",
+                ]);
+            });
+
+            // CONSTRUCT bypasses Utils.resultTerm: RDFModel.Literal drops a null language or datatype itself
+            it("... should build literals from computed values without language or datatype", async () => {
+                const engine = await createEngine();
+
+                const graph = await prefixed.queryResults(
+                    engine,
+                    'CONSTRUCT { ex:A ex:str ?v . ex:A ex:const ?c } WHERE { BIND(STR("z"@en) AS ?v) BIND("c" AS ?c) }',
+                );
+                const objects = graph.toArray().map((triple) => ({
+                    literal: triple.object.toNT(),
+                    interfaceName: triple.object.interfaceName,
+                    hasLanguage: "language" in triple.object,
+                    hasDatatype: "datatype" in triple.object,
+                }));
+                expect(objects).toEqual([
+                    { literal: '"z"', interfaceName: "Literal", hasLanguage: false, hasDatatype: false },
+                    { literal: '"c"', interfaceName: "Literal", hasLanguage: false, hasDatatype: false },
+                ]);
+            });
+
             describe("... should reject GROUP BY in CONSTRUCT (GroupByInvalidQueries)", () => {
                 [
                     {
