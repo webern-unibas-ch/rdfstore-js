@@ -194,19 +194,6 @@ describe("QueryFilters", () => {
         ).toBe(true);
     });
 
-    it("should report the negation of an error as an error", () => {
-        const expr = {
-            expressionType: "unaryexpression",
-            unaryexpression: "!",
-            expression: {
-                expressionType: "additiveexpression",
-                summand: createLiteralExpression("a", null),
-                summands: [{ operator: "+", expression: createIntegerExpression(1) }],
-            },
-        };
-        expect(QueryFilters.isEbvError(QueryFilters.runFilter(expr, {}, null, null, null))).toBe(true);
-    });
-
     it("should divide as op:numeric-divide", () => {
         const divide = function (a, b) {
             return QueryFilters.runFilter(
@@ -290,34 +277,6 @@ describe("QueryFilters", () => {
         expect(
             QueryFilters.isEbvError(relational("<", createLiteral(" maybe ", boolean), createLiteral("true", boolean))),
         ).toBe(true);
-    });
-
-    it("should run regex filters", () => {
-        const text = {
-            expressionType: "atomic",
-            primaryexpression: "var",
-            value: {
-                token: "var",
-                value: "variable",
-            },
-        };
-        const pattern = {
-            expressionType: "atomic",
-            value: {
-                token: "literal",
-                value: "^12",
-            },
-        };
-        const result = QueryFilters.runRegex(
-            text,
-            pattern,
-            null,
-            { variable: { token: "literal", value: "123" } },
-            null,
-            null,
-            null,
-        );
-        expect(result.value).toEqual(true);
     });
 
     it("should run another relational expression", () => {

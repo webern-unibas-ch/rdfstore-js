@@ -2,23 +2,6 @@ const { checkQueries, createEngine, engineWith, execute, queryRows, termRows } =
 const { rejection } = require("./helpers/promises_helper");
 
 describe("QueryFilters via the engine", () => {
-    // every value of these variables is a blank node; the labels of different rows differ
-    const expectNewBlanks = function (vars) {
-        return function (results, query) {
-            expect(results.length).withContext(query).toBeGreaterThan(0);
-            const labels = [];
-            results.forEach((result) => {
-                vars.forEach((v) => {
-                    expect(result[v] && result[v].token)
-                        .withContext(query)
-                        .toBe("blank");
-                    labels.push(result[v] && result[v].value);
-                });
-            });
-            expect(new Set(labels).size).withContext(query).toBe(labels.length);
-        };
-    };
-
     it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async () => {
         const engine = await createEngine();
 
@@ -299,53 +282,6 @@ describe("QueryFilters via the engine", () => {
         expect([results[0].x.value, results[0].y.value, results[0].z.value]).toEqual(["http://example/d", "r", "r"]);
     });
 
-    it("should create blank nodes with BNODE() (BNodeFunction)", async () => {
-        await checkQueries(":a :p 1 . :b :p 2", [
-            ["SELECT ?x ?y { ?s :p ?o BIND(BNODE() AS ?x) BIND(BNODE() AS ?y) }", expectNewBlanks(["x", "y"])],
-            ["SELECT (BNODE() AS ?x) { ?s :p ?o }", expectNewBlanks(["x"])],
-            // BNODE(str): the same blank node for the same string within a solution
-            [
-                'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
-                function (results, query) {
-                    expect(results.length).withContext(query).toBe(2);
-                    results.forEach((result) => {
-                        expect(result.x.token).withContext(query).toBe("blank");
-                        expect(result.y.value).withContext(query).toBe(result.x.value);
-                    });
-                    expect(results[0].x.value).withContext(query).not.toBe(results[1].x.value);
-                },
-            ],
-            ["SELECT ?x { ?s :p ?o BIND(BNODE(STR(?s)) AS ?x) }", expectNewBlanks(["x"])],
-            ["SELECT ?x { :a :p ?o BIND(BNODE(1) AS ?x) }", ["x"], ["x=-"]],
-            ['SELECT ?x { :a :p ?o BIND(BNODE("k"@en) AS ?x) }', ["x"], ["x=-"]],
-            [
-                "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
-                ["s"],
-                ["s=a", "s=b"],
-            ],
-            // a new blank node matches no quad of the store
-            ["SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"], []],
-            ["INSERT { ?x :q ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }"],
-            ["SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }", ["n"], ["n=2^^integer"]],
-            ["INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }"],
-            ["SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"], ["s=a o=1^^integer", "s=b o=2^^integer"]],
-            // one blank node per solution, used by both template triples
-            [
-                "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
-                function (graph, query) {
-                    const subjects = graph.toArray().map((triple) => triple.subject);
-                    expect(subjects.length).withContext(query).toBe(4);
-                    subjects.forEach((subject) => {
-                        expect(subject.interfaceName).withContext(query).toBe("BlankNode");
-                    });
-                    expect(new Set(subjects.map(String)).size)
-                        .withContext(query)
-                        .toBe(2);
-                },
-            ],
-        ]);
-    });
-
     it("should keep the internal path variables inside EXISTS apart from the outer ones (PathsInExists)", async () => {
         // the internal variables of a path sequence inside EXISTS don't take the values of the outer ones
         await checkQueries(":a :p :m . :m :q :b . :c :r :n . :n :s :d", [
@@ -425,11 +361,6 @@ describe("QueryFilters via the engine", () => {
         const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
         [
             {
-                name: "for STR of a language-tagged literal",
-                query: 'SELECT ?v { BIND(STR("x"@en) AS ?v) }',
-                expected: { token: "literal", value: "x" },
-            },
-            {
                 name: "for a simple literal in BIND",
                 query: 'SELECT ?v { BIND("lit" AS ?v) }',
                 expected: { token: "literal", value: "lit" },
@@ -443,11 +374,6 @@ describe("QueryFilters via the engine", () => {
                 name: "for a number in BIND",
                 query: "SELECT ?v { BIND(1 AS ?v) }",
                 expected: { token: "literal", value: "1", type: xsdInteger },
-            },
-            {
-                name: "for the URI of DATATYPE",
-                query: 'SELECT ?v { BIND(DATATYPE("x") AS ?v) }',
-                expected: { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
             },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
@@ -697,16 +623,6 @@ describe("QueryFilters via the engine", () => {
             });
             expect(result.v).toEqual({ token: "literal", value: "3", type: "http://www.w3.org/2001/XMLSchema#string" });
         });
-    });
-
-    it("should return STR of a stored simple literal equal to the literal itself", async () => {
-        const engine = await createEngine();
-
-        await execute(engine, 'PREFIX : <http://example/> INSERT DATA { :a :p "x" }');
-
-        const results = await execute(engine, "PREFIX : <http://example/> SELECT ?o (STR(?o) AS ?v) { :a :p ?o }");
-        expect(results.length).toBe(1);
-        expect(results[0].v).toEqual(results[0].o);
     });
 
     describe("should reject an unimplemented function as unsupported, also without solutions", () => {

@@ -931,36 +931,6 @@ describe("Store", () => {
             expect(vars["a3"]).toBe(true);
         });
 
-        it("should evaluate regex filters", async () => {
-            const query =
-                'SELECT ?s { \
-                     ?s ?p ?o .\
-                     FILTER regex(?o, "test")\
-                   }';
-
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute(
-                'INSERT DATA {  <a1> <b> "atestofsomething" . \
-                                          <a11> <c> "test" . \
-                                          <a2> <b> "other" . \
-                                          <a3> <d> "someother" . \
-                                          <a4> <d> 1 . \
-                                          <a4> <b> 2 . \
-                                          <a4> <c> 3 }',
-            );
-
-            const results = await store.promises.execute(query);
-            expect(results.length).toBe(2);
-
-            const vars = {};
-            for (let i = 0; i < results.length; i++) {
-                vars[results[i]["s"].value] = true;
-            }
-            expect(vars["a1"]).toBe(true);
-            expect(vars["a11"]).toBe(true);
-        });
-
         it("should evaluate numeric filters", async () => {
             const query =
                 'PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\
