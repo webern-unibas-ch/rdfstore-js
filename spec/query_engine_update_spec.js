@@ -352,7 +352,7 @@ describe("QueryEngineUpdate", () => {
             { x: blank("b1"), o: integer("2") },
         ];
 
-        describe("... should skip a quad with a new blank node without newBlanks (DELETE)", () => {
+        describe("... should skip a quad with a new blank node without newBlanks, as for a DELETE template", () => {
             newBlankCases.forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
@@ -485,7 +485,7 @@ describe("QueryEngineUpdate", () => {
                     },
                     {
                         name: "for an INSERT template after a DELETE template that removed the last quad of the blank node",
-                        update: "DELETE { ?b :k ?k } INSERT { ?b :k2 ?k } WHERE { ?b :k ?k }",
+                        update: "DELETE { ?b :p 1 . ?b :k ?k } INSERT { ?b :k2 ?k } WHERE { ?b :p 1 ; :k ?k }",
                         query: "SELECT ?k { ?b :k2 ?k FILTER(isBlank(?b)) }",
                         variables: ["k"],
                         rows: ["k=keep"],
@@ -1036,8 +1036,8 @@ describe("QueryEngineUpdate", () => {
             const events = await announcements(engine);
             engine.callbacksBackend.startGraphModification();
 
-            await new Promise((resolve) => {
-                engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", resolve);
+            await new Promise((resolve, reject) => {
+                engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", settle(resolve, reject));
             });
             engine.callbacksBackend.cancelGraphModification();
             expect(events).toEqual([]);
@@ -1157,14 +1157,18 @@ describe("QueryEngineUpdate", () => {
                 expect(count).toBe(8);
             });
 
-            it("... should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
+            it("... should register no graph for a quad the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
                 const engine = await engineWith(":a :p 1 . :b :p 2");
-                const registerBlank = spyOn(engine.lexicon, "registerBlank").and.callThrough();
 
                 await queryResults(engine, "DELETE DATA { GRAPH :g { :a :b :c } }");
 
                 const graphs = await registeredGraphs(engine.lexicon);
                 expect(graphs).toEqual([]);
+            });
+
+            it("... should register no blank node for a new blank node of the solutions (DeleteMissingQuadsLeaveNoTerms)", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 2");
+                const registerBlank = spyOn(engine.lexicon, "registerBlank").and.callThrough();
 
                 // a new blank node from BNODE() is in no quad, so there is nothing to delete
                 await queryResults(engine, "DELETE { ?x :p 1 } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
@@ -1384,7 +1388,8 @@ describe("QueryEngineUpdate", () => {
             });
 
             // the values 1 to 6 of :a :p, in the default graph and in the graphs g1, g2 and g3, one GRAPH block after
-            // the other; update: runs on them; values: the values of :a :p after it
+            // the other, inserted with INSERT DATA; update: runs on them (none for INSERT DATA); values: the values of
+            // :a :p after it
             describe("... should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", () => {
                 const data =
                     ":a :p 1 . GRAPH :g1 { :a :p 2 } :a :p 3 . GRAPH :g2 { :a :p 4 } GRAPH :g3 { :a :p 5 } :a :p 6";

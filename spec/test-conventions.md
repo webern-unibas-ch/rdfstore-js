@@ -59,7 +59,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - Data that doesn't fit on one line is a template literal with one triple per line (a subject with its object list counts as one); the line breaks are only whitespace to SPARQL. Short data stays a one-line string.
 - Expected values are objects with named keys where they name something, arrays only for result order.
 - A case with its own steps or checks stays a separate `it`, e.g. an update between queries that checks the changed state, written out step by step.
-- Multi-line test data that three or more specs share goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, "http://example/addresses")`). Fixtures are not shared across spec files. W3C test data stays verbatim.
+- Multi-line test data that three or more specs share goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, ":addresses")`). Fixtures are not shared across spec files. W3C test data stays verbatim.
 
 ## Shared helpers
 
