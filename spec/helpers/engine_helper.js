@@ -78,6 +78,13 @@ function execute(engine, query, defaultDataset, namedDataset) {
 }
 
 /**
+ * The expression of the projection SELECT (<text> AS ?v) {}, as the parser gives it: expression("STR(?x)").
+ */
+function expression(text) {
+    return selectUnit("SELECT (" + text + " AS ?v) {}").projection[0].expression;
+}
+
+/**
  * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
  * which the engine uses without the lexicon.
  */
@@ -182,6 +189,7 @@ module.exports = {
     engineWith,
     executableUnit,
     execute,
+    expression,
     queryEnv,
     queryResults,
     queryRows,

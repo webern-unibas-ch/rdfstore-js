@@ -1,16 +1,8 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersBuiltins = require("../src/query_filters_builtins");
 const { solutionKey } = require("../src/query_filters_base");
-const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
-const { blank, integer, iri, literal, NS, variable } = require("./helpers/term_helper");
-
-// the effective boolean values and the error value, as the functions return them
-const TRUE = literal(true, NS.xsd + "boolean");
-const FALSE = literal(false, NS.xsd + "boolean");
-const ERROR = literal(null, "https://github.com/antoniogarrote/js-tools/types#error");
-
-// the expression of a projection, as the parser gives it: expression("STR(?x)")
-const expression = (text) => selectUnit("SELECT (" + text + " AS ?v) {}").projection[0].expression;
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { blank, boolean, errorTerm, integer, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // the name and the arguments of a built-in call, as runBuiltInCall takes them
 const builtInCall = (text) => {
@@ -31,11 +23,11 @@ describe("QueryFiltersBuiltins", () => {
             ["exists", "notexists"].forEach((name) => {
                 it("for " + name, () => {
                     const bindings = { s: iri(NS.ex + "a") };
-                    const args = { [solutionKey(bindings)]: FALSE };
+                    const args = { [solutionKey(bindings)]: boolean(false) };
 
                     const result = QueryFilters.runBuiltInCall(name, args, bindings, null, null, queryEnv());
 
-                    expect(result).toEqual(FALSE);
+                    expect(result).toEqual(boolean(false));
                 });
             });
         });
@@ -45,7 +37,7 @@ describe("QueryFiltersBuiltins", () => {
 
             const result = QueryFilters.runBuiltInCall(name, args, { x: literal("a") }, null, null, queryEnv());
 
-            expect(result).toEqual(ERROR);
+            expect(result).toEqual(errorTerm());
         });
 
         // call: the name and the arguments, as builtInCall gives them
@@ -70,7 +62,7 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for STR of a blank node, false",
                     call: builtInCall("STR(?x)"),
                     bindings: { x: blank("_:b") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for LANG of a language-tagged literal",
@@ -106,105 +98,105 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for isLITERAL of a literal",
                     call: builtInCall("isLITERAL(?x)"),
                     bindings: { x: literal("x") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for isLITERAL of an IRI",
                     call: builtInCall("isLITERAL(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for isBLANK of a blank node",
                     call: builtInCall("isBLANK(?x)"),
                     bindings: { x: blank("_:b") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for isBLANK of a literal",
                     call: builtInCall("isBLANK(?x)"),
                     bindings: { x: literal("x") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for isURI of an IRI",
                     call: builtInCall("isURI(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for isURI of a blank node",
                     call: builtInCall("isURI(?x)"),
                     bindings: { x: blank("_:b") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 // the parser gives isIRI as isuri; isiri comes only from a direct call
                 {
                     name: "for isiri of an IRI",
                     call: ["isiri", builtInCall("isIRI(?x)")[1]],
                     bindings: { x: iri(NS.ex + "a") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for sameTerm of the same IRI",
                     call: builtInCall("sameTerm(?x, ?y)"),
                     bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "a") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for sameTerm of different IRIs",
                     call: builtInCall("sameTerm(?x, ?y)"),
                     bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "b") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 // RDFTermEquality gives an error for them: they might be the same value
                 {
                     name: "for sameTerm of different literals of an unknown type, false",
                     call: builtInCall("sameTerm(?x, ?y)"),
                     bindings: { x: literal("a", NS.ex + "t"), y: literal("b", NS.ex + "t") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for langMatches of a tag and *",
                     call: builtInCall("langMatches(?x, ?y)"),
                     bindings: { x: literal("en"), y: literal("*") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for langMatches of no tag and *",
                     call: builtInCall("langMatches(?x, ?y)"),
                     bindings: { x: literal(""), y: literal("*") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for langMatches of a tag and the same range in another case",
                     call: builtInCall("langMatches(?x, ?y)"),
                     bindings: { x: literal("EN"), y: literal("en") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for langMatches of a tag and a range of its first subtag",
                     call: builtInCall("langMatches(?x, ?y)"),
                     bindings: { x: literal("en-US"), y: literal("EN") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for langMatches of a tag that only starts with the range",
                     call: builtInCall("langMatches(?x, ?y)"),
                     bindings: { x: literal("english"), y: literal("en") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
                 {
                     name: "for BOUND of a bound variable",
                     call: builtInCall("BOUND(?x)"),
                     bindings: { x: literal("x") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for BOUND of an unbound variable",
                     call: builtInCall("BOUND(?x)"),
                     bindings: {},
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -269,7 +261,7 @@ describe("QueryFiltersBuiltins", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(ERROR);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
@@ -556,25 +548,35 @@ describe("QueryFiltersBuiltins", () => {
 
         describe("... should match the text against the pattern", () => {
             [
-                { name: "for a match", call: 'REGEX(?x, "^12")', bindings: { x: literal("123") }, expected: TRUE },
-                { name: "for no match", call: 'REGEX(?x, "^2")', bindings: { x: literal("123") }, expected: FALSE },
+                {
+                    name: "for a match",
+                    call: 'REGEX(?x, "^12")',
+                    bindings: { x: literal("123") },
+                    expected: boolean(true),
+                },
+                {
+                    name: "for no match",
+                    call: 'REGEX(?x, "^2")',
+                    bindings: { x: literal("123") },
+                    expected: boolean(false),
+                },
                 {
                     name: "for an xsd:string",
                     call: 'REGEX(?x, "^12")',
                     bindings: { x: literal("123", NS.xsd + "string") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for flags in upper case",
                     call: 'REGEX(?x, "A", "I")',
                     bindings: { x: literal("a") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
                 {
                     name: "for flags from a variable",
                     call: 'REGEX(?x, "A", ?f)',
                     bindings: { x: literal("a"), f: literal("i") },
-                    expected: TRUE,
+                    expected: boolean(true),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -604,7 +606,7 @@ describe("QueryFiltersBuiltins", () => {
                 it(testCase.name, () => {
                     const result = regex(testCase.call, testCase.bindings);
 
-                    expect(result).toEqual(ERROR);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
@@ -628,7 +630,7 @@ describe("QueryFiltersBuiltins", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(ERROR);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
@@ -675,9 +677,9 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for ! of a true value",
                     call: "!?x",
                     bindings: { x: literal("true", NS.xsd + "boolean") },
-                    expected: FALSE,
+                    expected: boolean(false),
                 },
-                { name: "for ! of a false value", call: "!?x", bindings: { x: literal("") }, expected: TRUE },
+                { name: "for ! of a false value", call: "!?x", bindings: { x: literal("") }, expected: boolean(true) },
                 { name: "for + of a number", call: "+?x", bindings: { x: integer("2") }, expected: integer("2") },
                 {
                     name: "for - of a number",
@@ -712,7 +714,7 @@ describe("QueryFiltersBuiltins", () => {
                 it(testCase.name, () => {
                     const result = unary(testCase.call, { x: testCase.x });
 
-                    expect(result).toEqual(ERROR);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
