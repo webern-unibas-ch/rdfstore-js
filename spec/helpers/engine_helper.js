@@ -60,8 +60,8 @@ function engineWith(data, options) {
 }
 
 /**
- * The first unit of the parsed query as the engine executes it (an executable unit, as executeQuery passes a SELECT
- * to executeSelect or executeUpdate an operation to _executeUpdateUnit).
+ * The first unit of the parsed query as the engine executes it, after parseExecutableUnit (as executeQuery passes a
+ * SELECT to executeSelect, or _executeUpdateUnits an operation to _executeUpdateUnit).
  */
 function executableUnit(query) {
     return new AbstractQueryTree().parseExecutableUnit(selectUnit(query));
@@ -109,7 +109,8 @@ function selectUnit(query) {
 }
 
 /**
- * The parsed query as executeQuery and executeUpdate take it: its units, and the prologue of each (prologues).
+ * The parsed query as executeQuery and executeUpdate take it: its units and prologue, and for an update the prologue
+ * of each operation (prologues).
  */
 function syntaxTree(query) {
     return new AbstractQueryTree().parseQueryString(query);

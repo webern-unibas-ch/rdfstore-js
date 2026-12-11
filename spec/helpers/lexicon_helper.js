@@ -49,7 +49,7 @@ function resolveUri(lexicon, uri) {
 }
 
 /**
- * Resolves with the term of the OID.
+ * Resolves with the term of the OID, or null if the lexicon does not hold it.
  */
 function retrieve(lexicon, oid) {
     return new Promise((resolve) => {
