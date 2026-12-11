@@ -1,6 +1,113 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const QueryFilters = require("../src/query_filters").QueryFilters;
 
+// the mixin modules that query_filters.js copies onto QueryFilters; query_filters_base.js holds the object itself
+// and the helpers they share
+const srcDir = path.join(__dirname, "../src");
+const mixins = fs
+    .readdirSync(srcDir)
+    .filter((file) => /^query_filters_\w+\.js$/.test(file) && file !== "query_filters_base.js")
+    .map((file) => ({ file: file, functions: require(path.join(srcDir, file)) }));
+
 describe("QueryFilters", () => {
+    // custom functions get QueryFilters as their first argument: all of these names are public
+    it("... should provide its functions", () => {
+        const names = Object.keys(QueryFilters).sort();
+
+        expect(names).toEqual([
+            "RDFTermEquality",
+            "checkFilters",
+            "collect",
+            "comparisonKind",
+            "ebv",
+            "ebvBoolean",
+            "ebvError",
+            "ebvFalse",
+            "ebvTrue",
+            "effectiveBooleanValue",
+            "effectiveTypeValue",
+            "isDecimal",
+            "isDouble",
+            "isEbvError",
+            "isFloat",
+            "isInteger",
+            "isKnownLiteral",
+            "isNumeric",
+            "isRDFTerm",
+            "isSimpleLiteral",
+            "isXsdType",
+            "lexicalForm",
+            "numericValue",
+            "preprocessExistentialFilters",
+            "resultTerm",
+            "run",
+            "runAddition",
+            "runAggregator",
+            "runAndFunction",
+            "runArguments",
+            "runBuiltInCall",
+            "runCompare",
+            "runCustomFunction",
+            "runDivFunction",
+            "runEqualityFunction",
+            "runExpression",
+            "runFilter",
+            "runGtEqFunction",
+            "runGtFunction",
+            "runIriRefOrFunction",
+            "runLtEqFunction",
+            "runLtFunction",
+            "runMulFunction",
+            "runMultiplication",
+            "runOrFunction",
+            "runRegex",
+            "runRelationalFilter",
+            "runSubFunction",
+            "runSumFunction",
+            "runTotalGtFunction",
+            "runUnaryExpression",
+            "runXsdCast",
+        ]);
+    });
+
+    // Object.assign silently overwrites a name defined twice
+    describe("mixin modules", () => {
+        it("... should define each function name in one module only", () => {
+            const mixinNames = new Set(mixins.flatMap((mixin) => Object.keys(mixin.functions)));
+            const owners = new Map(
+                Object.keys(QueryFilters)
+                    .filter((name) => !mixinNames.has(name))
+                    .map((name) => [name, "query_filters.js"]),
+            );
+            const duplicates = [];
+            mixins.forEach((mixin) => {
+                Object.keys(mixin.functions).forEach((name) => {
+                    if (owners.has(name)) {
+                        duplicates.push(name + " (" + owners.get(name) + ", " + mixin.file + ")");
+                    }
+                    owners.set(name, mixin.file);
+                });
+            });
+
+            expect(mixins.length).toBeGreaterThan(0);
+            expect(duplicates).toEqual([]);
+        });
+
+        it("... should put every module function on QueryFilters unchanged", () => {
+            const missing = [];
+            mixins.forEach((mixin) => {
+                Object.keys(mixin.functions).forEach((name) => {
+                    if (QueryFilters[name] !== mixin.functions[name]) {
+                        missing.push(name + " (" + mixin.file + ")");
+                    }
+                });
+            });
+
+            expect(missing).toEqual([]);
+        });
+    });
+
     it("should run the equality function", () => {
         const op1 = createLiteral("123");
         const op2 = createLiteral("1234");
