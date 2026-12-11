@@ -1,5 +1,6 @@
 const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineQuery = require("../src/query_engine_query");
+const RDFModel = require("../src/rdf_model");
 const {
     createEngine,
     engineWith,
@@ -18,10 +19,15 @@ const { EX, iri } = require("./helpers/term_helper");
 const prefixed = withPrefixes({ ex: EX });
 
 // the callback methods as promises
-const executeQueryPromise = (engine, query) =>
+const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
         const syntaxTree = engine.abstractQueryTree.parseQueryString(query);
-        engine.executeQuery(syntaxTree, (err, result) => (err == null ? resolve(result) : reject(err)));
+        engine.executeQuery(
+            syntaxTree,
+            (err, result) => (err == null ? resolve(result) : reject(err)),
+            defaultDataset,
+            namedDataset,
+        );
     });
 const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
@@ -44,6 +50,14 @@ const resultRows = async (engine, result, variables) => {
     return termRows(bindingsList, variables);
 };
 
+// the form of an executeQuery result: "solutions" (an array), "boolean", "graph" (an RDFModel.Graph) or "other"
+const resultForm = (result) => {
+    if (Array.isArray(result)) return "solutions";
+    if (typeof result === "boolean") return "boolean";
+    if (result instanceof RDFModel.Graph) return "graph";
+    return "other";
+};
+
 // one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
 const tripleRows = (graph) =>
     graph
@@ -60,12 +74,48 @@ describe("QueryEngineQuery", () => {
     });
 
     describe("#executeQuery()", () => {
+        // one query per query form; form: the form of its result
+        const queryForms = [
+            { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }", form: "solutions" },
+            { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }", form: "boolean" },
+            { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }", form: "graph" },
+        ];
+
+        describe("... should give each query form its result", () => {
+            queryForms.forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(':a :p "d"');
+
+                    const result = await executeQueryPromise(engine, testCase.query);
+                    const form = resultForm(result);
+                    expect(form).toBe(testCase.form);
+                });
+            });
+        });
+
+        describe("... should pass the datasets of the call on to executeSelect", () => {
+            queryForms.forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(':a :p "d"');
+                    spyOn(engine, "executeSelect").and.callThrough();
+                    const defaultDataset = [iri(EX + "g")];
+                    const namedDataset = [iri(EX + "h")];
+
+                    await executeQueryPromise(engine, testCase.query, defaultDataset, namedDataset);
+
+                    expect(engine.executeSelect).toHaveBeenCalledOnceWith(
+                        jasmine.any(Object),
+                        jasmine.any(Object),
+                        defaultDataset,
+                        namedDataset,
+                        jasmine.any(Function),
+                    );
+                });
+            });
+        });
+
         describe("... should pass on an error of executeSelect", () => {
-            [
-                { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }" },
-                { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }" },
-                { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }" },
-            ].forEach((testCase) => {
+            queryForms.forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(':a :p "d"');
                     spyOn(engine, "executeSelect").and.callFake((unit, env, defaultDataset, namedDataset, callback) => {
