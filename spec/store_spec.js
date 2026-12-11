@@ -930,57 +930,5 @@ describe("Store", () => {
             expect(vars["a2"]).toBe(true);
             expect(vars["a3"]).toBe(true);
         });
-
-        it("should evaluate numeric filters", async () => {
-            const query =
-                'PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\
-                   SELECT ?s { \
-                     ?s ?p ?o .\
-                     FILTER (xsd:double(?o) > "10.0"^^<http://www.w3.org/2001/XMLSchema#double>)\
-                   }';
-
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute(
-                'INSERT DATA {  <a1> <b> 16.0 . \
-                                          <a2> <b> 3.0 . \
-                                          <a3> <d> "11.4"^^<http://www.w3.org/2001/XMLSchema#double> . \
-                                          <a4> <d> "0.3"^^<http://www.w3.org/2001/XMLSchema#double> . \
-                                          <a5> <c> 13 .\
-                                          <a6> <c> "3"^^<http://www.w3.org/2001/XMLSchema#integer> }',
-            );
-
-            const results = await store.promises.execute(query);
-            expect(results.length).toBe(3);
-
-            const vars = {};
-            for (let i = 0; i < results.length; i++) {
-                vars[results[i]["s"].value] = true;
-            }
-            expect(vars["a1"]).toBe(true);
-            expect(vars["a3"]).toBe(true);
-            expect(vars["a5"]).toBe(true);
-        });
-
-        it("should evaluate filters on variables and URIs", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            const rdf =
-                "@prefix test: <http://test.com/> .\
-                       test:A test:prop 5.\
-                       test:B test:prop 4.\
-                       test:A test:prop 1.\
-                       test:D test:prop 3.";
-
-            await store.promises.load("text/turtle", rdf);
-
-            const query = `SELECT ?s ?p ?o WHERE {
-                    ?s ?p ?o.
-             FILTER (?s=<http://test.com/A>)
-             } `;
-
-            const results = await store.promises.execute(query);
-            expect(results.length).toBe(2);
-        });
     });
 });

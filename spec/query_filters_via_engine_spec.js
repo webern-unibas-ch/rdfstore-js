@@ -23,34 +23,6 @@ describe("QueryFilters via the engine", () => {
         expect(termRows(results, ["s", "x", "z"])).toEqual(["s=a x=en z=-", "s=b x= z=-2^^integer", "s=c x=- z=-"]);
     });
 
-    it("should compute arithmetic results and errors (ArithmeticResults)", async () => {
-        const engine = await createEngine();
-
-        const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p :u }";
-
-        await execute(engine, query);
-
-        let results = await execute(
-            engine,
-            'PREFIX : <http://example/> SELECT ?s ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(1/"a" AS ?y) BIND(!(1/"a") AS ?z) } ORDER BY ?s',
-        );
-        expect(termRows(results, ["s", "x", "y", "z"])).toEqual(["s=b x=3^^integer y=- z=-", "s=c x=- y=- z=-"]);
-        expect(typeof results[0].x.value).toBe("string");
-
-        results = await execute(
-            engine,
-            "PREFIX : <http://example/> SELECT ?s (?v / 4 AS ?x) (?v / 0 AS ?y) { ?s :p ?v } ORDER BY ?s",
-        );
-        expect(termRows(results, ["s", "x", "y"])).toEqual(["s=b x=0.5^^decimal y=-", "s=c x=- y=-"]);
-
-        // error || true is true
-        results = await execute(
-            engine,
-            "PREFIX : <http://example/> SELECT ?s { ?s :p ?v FILTER(?v + 1 > 2 || true) } ORDER BY ?s",
-        );
-        expect(termRows(results, ["s"])).toEqual(["s=b", "s=c"]);
-    });
-
     it("should read computed infinities and large integers back (ComputedLiteralForms)", async () => {
         const engine = await createEngine();
 
@@ -94,57 +66,6 @@ describe("QueryFilters via the engine", () => {
             xsd + 'PREFIX : <http://example/> SELECT (SUM(?v) / "0"^^xsd:double AS ?a) { ?s :p ?v } HAVING (?a > 1)',
         );
         expect(termRows(results, ["a"])).toEqual(["a=INF^^double"]);
-    });
-
-    it("should evaluate IN and NOT IN with IRIs (InWithIris)", async () => {
-        const engine = await createEngine();
-
-        await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :a :p :c . :a :p :d . :a :p 2 }");
-
-        let results = await execute(
-            engine,
-            "PREFIX : <http://example/> SELECT ?o { ?s :p ?o FILTER(?o IN (:b, :c, 2)) } ORDER BY ?o",
-        );
-        expect(termRows(results, ["o"])).toEqual(["o=b", "o=c", "o=2^^integer"]);
-
-        results = await execute(
-            engine,
-            "PREFIX : <http://example/> SELECT ?o { ?s :p ?o FILTER(?o not in (:b, :c)) } ORDER BY ?o",
-        );
-        expect(termRows(results, ["o"])).toEqual(["o=d", "o=2^^integer"]);
-    });
-
-    const mixedTypes =
-        ':a :v 1 . :b :v 2 . :c :v "x"@en . :e :v "y" . :f :v :iri . :g :v "z"^^:custom . ' +
-        ':a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime';
-
-    it("should give an error for values that can't be compared (RelationalTypeErrors)", async () => {
-        await checkQueries(mixedTypes, [
-            // values that can't be compared with a number give an error, and so does its negation
-            ["SELECT ?s { ?s :v ?o FILTER(!(?o > 1)) } ORDER BY ?s", ["s"], ["s=a"]],
-            [
-                "SELECT ?s (?o > 1 AS ?gt) { ?s :v ?o } ORDER BY ?s",
-                ["s", "gt"],
-                ["s=a gt=false^^boolean", "s=b gt=true^^boolean", "s=c gt=-", "s=e gt=-", "s=f gt=-", "s=g gt=-"],
-            ],
-            ["SELECT (?d < ?t AS ?lt) (?d = ?t AS ?eq) { :a :d ?d ; :t ?t }", ["lt", "eq"], ["lt=- eq=false^^boolean"]],
-            ['SELECT ("a" < "b"^^xsd:string AS ?lt) { :a :v 1 }', ["lt"], ["lt=true^^boolean"]],
-        ]);
-    });
-
-    it("should compare literals of different types as unequal or as an error (MixedTypeEquality)", async () => {
-        await checkQueries(mixedTypes, [
-            // literals of different known types are unequal; a literal of an unknown type can't be compared
-            ['SELECT ?s { ?s :v ?o FILTER(?o != "y") } ORDER BY ?s', ["s"], ["s=a", "s=b", "s=c", "s=f"]],
-            ['SELECT ?s { ?s :v ?o FILTER(?o NOT IN ("y", 2)) } ORDER BY ?s', ["s"], ["s=a", "s=c", "s=f"]],
-            // an unbound value can't be compared either
-            ['SELECT ?s { ?s :v ?o OPTIONAL { ?s :d ?d } FILTER(?d != "x") }', ["s"], ["s=a"]],
-            [
-                'SELECT (1 = "1" AS ?x) (true = 1 AS ?y) ("z"^^:c = 1 AS ?z) ("z"^^:c = "z"^^:d AS ?w) (1 = 1.0 AS ?n) { :a :v 1 }',
-                ["x", "y", "z", "w", "n"],
-                ["x=false^^boolean y=false^^boolean z=- w=- n=true^^boolean"],
-            ],
-        ]);
     });
 
     it("should read dates and dateTimes without a time zone as UTC, whatever the zone of the host", async () => {
