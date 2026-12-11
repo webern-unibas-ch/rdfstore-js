@@ -160,11 +160,11 @@ describe("QueryEngineQuery", () => {
             });
 
             it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
-                const engine = await prefixed.engineWith(":r a :Person");
+                const engine = await prefixed.engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
 
                 const graph = await prefixed.queryResults(
                     engine,
-                    'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } WHERE { ?s a ex:Person }',
+                    'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } FROM ex:people WHERE { ?s a ex:Person }',
                 );
                 const triples = tripleRows(graph);
                 expect(triples).toEqual([
@@ -172,6 +172,10 @@ describe("QueryEngineQuery", () => {
                     '_:b1 <prop1> "Value of property 1"',
                     '_:b1 <prop2> "Value of property 2"',
                     "<r> <item> _:b1",
+                    "_:b2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <Item>",
+                    '_:b2 <prop1> "Value of property 1"',
+                    '_:b2 <prop2> "Value of property 2"',
+                    "<s> <item> _:b2",
                 ]);
             });
 
@@ -222,7 +226,7 @@ describe("QueryEngineQuery", () => {
         // the data of the specs that evaluate a query: "g" is in the named graph, the others in the default graph
         const data = ':a :p "d" , "e" . :b :p "f" . GRAPH :g { :c :p "g" }';
 
-        it("... should reject a unit that is no query", async () => {
+        it("... should reject a unit without a pattern to evaluate (INSERT DATA)", async () => {
             const engine = await createEngine();
 
             const err = await rejection(executeSelectPromise(engine, { kind: "insertdata" }));

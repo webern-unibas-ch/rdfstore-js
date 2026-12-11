@@ -1,7 +1,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const QueryEngine = require("../src/query_engine").QueryEngine;
-const { createEngine, engineWith, execute, queryEnv, queryRows, termRows } = require("./helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    execute,
+    queryEnv,
+    queryRows,
+    termRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { EX } = require("./helpers/term_helper");
 
@@ -37,14 +45,14 @@ describe("QueryEngine", () => {
     // Object.assign silently overwrites a name defined twice
     describe("mixin modules", () => {
         it("... should define each method name in one module only", () => {
-            const owners = {};
+            const owners = new Map();
             const duplicates = [];
             mixins.forEach((mixin) => {
                 Object.keys(mixin.methods).forEach((name) => {
-                    if (owners[name]) {
-                        duplicates.push(name + " (" + owners[name] + ", " + mixin.file + ")");
+                    if (owners.has(name)) {
+                        duplicates.push(name + " (" + owners.get(name) + ", " + mixin.file + ")");
                     }
-                    owners[name] = mixin.file;
+                    owners.set(name, mixin.file);
                 });
             });
 
@@ -159,12 +167,20 @@ describe("QueryEngine", () => {
         });
 
         describe("via a query", () => {
+            // the data of two specs, with three prefixes, two of them for the same IRI with and without "#"
+            const prefixed = withPrefixes({
+                ns: "http://example.org/ns#",
+                x: "http://example.org/x/",
+                z: "http://example.org/x/#",
+            });
+            const data = `
+                x:x ns:p "d:x ns:p" .
+                x:x x:p "x:x x:p" .
+                z:x z:p "z:x z:p" .
+            `;
+
             it("... should resolve an empty prefix against BASE", async () => {
-                const engine = await createEngine();
-                await execute(
-                    engine,
-                    'PREFIX ns: <http://example.org/ns#>  PREFIX x:  <http://example.org/x/> PREFIX z:  <http://example.org/x/#> INSERT DATA { x:x ns:p  "d:x ns:p" . x:x x:p   "x:x x:p" . z:x z:p   "z:x z:p" . }',
-                );
+                const engine = await prefixed.engineWith(data);
 
                 const results = await execute(
                     engine,
@@ -180,11 +196,7 @@ describe("QueryEngine", () => {
             });
 
             it("... should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {
-                const engine = await createEngine();
-                await execute(
-                    engine,
-                    'PREFIX ns: <http://example.org/ns#>  PREFIX x:  <http://example.org/x/> PREFIX z:  <http://example.org/x/#> INSERT DATA { x:x ns:p  "d:x ns:p" . x:x x:p   "x:x x:p" . z:x z:p   "z:x z:p" . }',
-                );
+                const engine = await prefixed.engineWith(data);
 
                 const results = await execute(engine, "SELECT * { ?s ?p ?o }");
                 const rows = termRows(results, ["s", "p", "o"]);
@@ -234,14 +246,12 @@ describe("QueryEngine", () => {
     });
 
     describe("#registerDefaultNamespace()", () => {
-        it("... should declare the prefix in every new environment", async () => {
+        it("... should add the prefix to the default prefixes", async () => {
             const engine = await createEngine();
-            const env = {};
 
             engine.registerDefaultNamespace("ex", EX);
-            engine.registerNsInEnvironment(null, env);
 
-            expect(env.namespaces).toEqual({ ex: EX });
+            expect(engine.defaultPrefixes).toEqual({ ex: EX });
         });
 
         describe("via a query", () => {
@@ -312,7 +322,7 @@ describe("QueryEngine", () => {
         // syntaxTree: what the parser gives (the AQT never gives these)
         describe("... should reject a syntax tree it can't run", () => {
             [
-                { name: "for none", syntaxTree: null, message: "Error parsing query string" },
+                { name: "for no syntax tree", syntaxTree: null, message: "Error parsing query string" },
                 {
                     name: "for a query of another kind",
                     syntaxTree: { token: "query", kind: "other" },
