@@ -1,5 +1,3 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const QueryEngine = require("../src/query_engine").QueryEngine;
 const {
     createEngine,
@@ -10,16 +8,13 @@ const {
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
+const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
 // the mixin modules that query_engine.js copies onto its prototype; query_engine_aggregates.js holds plain functions,
 // not methods
-const srcDir = path.join(__dirname, "../src");
-const mixins = fs
-    .readdirSync(srcDir)
-    .filter((file) => /^query_engine_\w+\.js$/.test(file) && file !== "query_engine_aggregates.js")
-    .map((file) => ({ file: file, methods: require(path.join(srcDir, file)) }));
+const mixins = mixinModules("query_engine_", ["query_engine_aggregates.js"]);
 
 // a prologue as the parser gives it, with its BASE and PREFIX declarations
 const prologue = (...declarations) => ({ token: "prologue", declarations: declarations });
@@ -28,7 +23,7 @@ const prefix = (name, local) => ({ token: "prefix", prefix: name, local: local }
 
 describe("QueryEngine", () => {
     it("... should provide its functions", () => {
-        const mixinNames = new Set(mixins.flatMap((mixin) => Object.keys(mixin.methods)));
+        const mixinNames = new Set(mixins.flatMap((mixin) => mixin.names));
         const names = Object.keys(QueryEngine.prototype)
             .filter((name) => !mixinNames.has(name))
             .sort();
@@ -42,34 +37,18 @@ describe("QueryEngine", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice
+    // Object.assign silently overwrites a name defined twice, and query_engine.js defines its own methods after it
     describe("mixin modules", () => {
         it("... should define each method name in one module only", () => {
-            const owners = new Map();
-            const duplicates = [];
-            mixins.forEach((mixin) => {
-                Object.keys(mixin.methods).forEach((name) => {
-                    if (owners.has(name)) {
-                        duplicates.push(name + " (" + owners.get(name) + ", " + mixin.file + ")");
-                    }
-                    owners.set(name, mixin.file);
-                });
-            });
-
+            const coreNames = assignedNames("query_engine.js", "QueryEngine.prototype");
+            const duplicates = duplicateNames([{ file: "query_engine.js", names: coreNames }, ...mixins]);
+            expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
             expect(duplicates).toEqual([]);
         });
 
         it("... should put every module method on the prototype unchanged", () => {
-            const missing = [];
-            mixins.forEach((mixin) => {
-                Object.keys(mixin.methods).forEach((name) => {
-                    if (QueryEngine.prototype[name] !== mixin.methods[name]) {
-                        missing.push(name + " (" + mixin.file + ")");
-                    }
-                });
-            });
-
+            const missing = missingNames(QueryEngine.prototype, mixins);
             expect(missing).toEqual([]);
         });
     });

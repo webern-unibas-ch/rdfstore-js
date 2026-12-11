@@ -1,14 +1,9 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const QueryFilters = require("../src/query_filters").QueryFilters;
+const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
 
 // the mixin modules that query_filters.js copies onto QueryFilters; query_filters_base.js holds the object itself
 // and the helpers they share
-const srcDir = path.join(__dirname, "../src");
-const mixins = fs
-    .readdirSync(srcDir)
-    .filter((file) => /^query_filters_\w+\.js$/.test(file) && file !== "query_filters_base.js")
-    .map((file) => ({ file: file, functions: require(path.join(srcDir, file)) }));
+const mixins = mixinModules("query_filters_", ["query_filters_base.js"]);
 
 describe("QueryFilters", () => {
     // custom functions get QueryFilters as their first argument: all of these names are public
@@ -74,34 +69,15 @@ describe("QueryFilters", () => {
     // Object.assign silently overwrites a name defined twice, and query_filters.js defines its own functions after it
     describe("mixin modules", () => {
         it("... should define each function name in one module only", () => {
-            const coreSource = fs.readFileSync(path.join(srcDir, "query_filters.js"), "utf8");
-            const coreNames = Array.from(coreSource.matchAll(/^QueryFilters\.(\w+) =/gm), (match) => match[1]);
-            const owners = new Map(coreNames.map((name) => [name, "query_filters.js"]));
-            const duplicates = [];
-            mixins.forEach((mixin) => {
-                Object.keys(mixin.functions).forEach((name) => {
-                    if (owners.has(name)) {
-                        duplicates.push(name + " (" + owners.get(name) + ", " + mixin.file + ")");
-                    }
-                    owners.set(name, mixin.file);
-                });
-            });
-
+            const coreNames = assignedNames("query_filters.js", "QueryFilters");
+            const duplicates = duplicateNames([{ file: "query_filters.js", names: coreNames }, ...mixins]);
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
             expect(duplicates).toEqual([]);
         });
 
         it("... should put every module function on QueryFilters unchanged", () => {
-            const missing = [];
-            mixins.forEach((mixin) => {
-                Object.keys(mixin.functions).forEach((name) => {
-                    if (QueryFilters[name] !== mixin.functions[name]) {
-                        missing.push(name + " (" + mixin.file + ")");
-                    }
-                });
-            });
-
+            const missing = missingNames(QueryFilters, mixins);
             expect(missing).toEqual([]);
         });
     });
