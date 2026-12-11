@@ -13,11 +13,47 @@ async function lexiconTermCount(lexicon) {
 }
 
 /**
+ * Resolves with the OID of a new blank node.
+ */
+function registerBlank(lexicon) {
+    return new Promise((resolve) => {
+        lexicon.registerBlank(resolve);
+    });
+}
+
+/**
  * Resolves with the graphs registered in the lexicon.
  */
 function registeredGraphs(lexicon) {
     return new Promise((resolve) => {
         lexicon.registeredGraphs(true, resolve);
+    });
+}
+
+/**
+ * Registers the URI (or counts one more reference to it) and resolves with its OID.
+ */
+function registerUri(lexicon, uri) {
+    return new Promise((resolve) => {
+        lexicon.registerUri(uri, resolve);
+    });
+}
+
+/**
+ * Resolves with the OID of the URI, or -1 if the lexicon does not hold it.
+ */
+function resolveUri(lexicon, uri) {
+    return new Promise((resolve) => {
+        lexicon.resolveUri(uri, resolve);
+    });
+}
+
+/**
+ * Resolves with the term of the OID.
+ */
+function retrieve(lexicon, oid) {
+    return new Promise((resolve) => {
+        lexicon.retrieve(oid, resolve);
     });
 }
 
@@ -38,4 +74,4 @@ function walkTree(tree) {
     });
 }
 
-module.exports = { lexiconTermCount, registeredGraphs, walkTree };
+module.exports = { lexiconTermCount, registerBlank, registeredGraphs, registerUri, resolveUri, retrieve, walkTree };

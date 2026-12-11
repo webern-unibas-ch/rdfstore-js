@@ -9,13 +9,17 @@ const {
     syntaxTree,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { lexiconTermCount, registeredGraphs, walkTree } = require("./helpers/lexicon_helper");
+const { lexiconTermCount, registerBlank, registeredGraphs, resolveUri, walkTree } = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, EX, FOAF, iri, literal, quad, unknownTerm, variable, XSD } = require("./helpers/term_helper");
+const { blank, EX, FOAF, integer, iri, literal, quad, unknownTerm, variable, XSD } = require("./helpers/term_helper");
 
 const prefixed = withPrefixes({ foaf: FOAF });
 
-const integer = (value) => literal(value, XSD + "integer");
+// the OID of a blank node in a query result ("_:7" -> 7)
+const blankOid = (term) => Number(term.value.slice(2));
+
+// the number of blank nodes in the engine's lexicon
+const blankCount = async (engine) => (await walkTree(engine.lexicon.oidBlanks)).length;
 
 // a quad as a parser gives it to batchLoad: an IRI as { uri }, a literal as { literal } in N-Triples form
 const loadedQuad = (value, graph) => ({
@@ -25,8 +29,50 @@ const loadedQuad = (value, graph) => ({
     graph: { uri: graph },
 });
 
-// the OID of a blank node in a query result ("_:7" -> 7)
-const blankOid = (term) => Number(term.value.slice(2));
+// a loader for LOAD that gives the quad a 1 for every source, in the graph LOAD names
+const loaderOfOneQuad = {
+    load: (source, graph, callback) => {
+        callback(null, [loadedQuad(1, graph.uri)]);
+    },
+};
+
+// subscribes to the quads with the subject and stops the subscription: the engine releases its terms with the next
+// update or load
+const stopSubscription = async (engine, subject) => {
+    const listener = () => {};
+    await new Promise((resolve) => {
+        engine.callbacksBackend.subscribe(subject, null, null, null, listener, resolve);
+    });
+    engine.callbacksBackend.unsubscribe(listener);
+};
+
+// subscribes to every change of the engine's quads; resolves with the list it fills ("added 2", "deleted 1", …)
+const announcements = (engine) =>
+    new Promise((resolve) => {
+        const events = [];
+        engine.callbacksBackend.subscribe(
+            null,
+            null,
+            null,
+            null,
+            (event, quads) => events.push(event + " " + quads.length),
+            () => resolve(events),
+        );
+    });
+
+// the values of :a and the predicate (:p if not given), as rows: in the default graph, and in the named graphs of the
+// specs, which a query must name with FROM NAMED for GRAPH ?g (without it, the dataset has no named graphs, #480)
+const graphValues = async (engine, predicate = ":p") => {
+    const named = ["d", "g", "g1", "g2", "g3", "h", "n"].map((graph) => "FROM NAMED :" + graph).join(" ");
+    return {
+        default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
+        named: await queryRows(
+            engine,
+            "SELECT ?g ?o " + named + " { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o",
+            ["g", "o"],
+        ),
+    };
+};
 
 // runs an update function as execute does: inside a graph modification, announced at its end, dropped on an error
 const inModification = (engine, run) =>
@@ -91,62 +137,6 @@ const releaseBlanksPromise = (engine, oids) =>
     new Promise((resolve) => {
         engine._releaseBlanks(oids, resolve);
     });
-const registerBlankPromise = (engine) =>
-    new Promise((resolve) => {
-        engine.lexicon.registerBlank(resolve);
-    });
-const resolveUriPromise = (engine, uri) =>
-    new Promise((resolve) => {
-        engine.lexicon.resolveUri(uri, resolve);
-    });
-
-// subscribes to the quads with the subject and stops the subscription: the engine releases its terms with the next
-// update or load
-const stopSubscription = async (engine, subject) => {
-    const listener = () => {};
-    await new Promise((resolve) => {
-        engine.callbacksBackend.subscribe(subject, null, null, null, listener, resolve);
-    });
-    engine.callbacksBackend.unsubscribe(listener);
-};
-
-// subscribes to every change of the engine's quads; resolves with the list it fills ("added 2", "deleted 1", …)
-const announcements = (engine) =>
-    new Promise((resolve) => {
-        const events = [];
-        engine.callbacksBackend.subscribe(
-            null,
-            null,
-            null,
-            null,
-            (event, quads) => events.push(event + " " + quads.length),
-            () => resolve(events),
-        );
-    });
-
-// the number of blank nodes in the engine's lexicon
-const blankCount = async (engine) => (await walkTree(engine.lexicon.oidBlanks)).length;
-
-// a loader for LOAD that gives the quad a 1 for every source, in the graph LOAD names
-const loaderOfOneQuad = {
-    load: (source, graph, callback) => {
-        callback(null, [loadedQuad(1, graph.uri)]);
-    },
-};
-
-// the values of :a and the predicate (:p if not given), as rows: in the default graph, and in the named graphs of the
-// specs, which a query must name with FROM NAMED for GRAPH ?g (without it, the dataset has no named graphs, #480)
-const graphValues = async (engine, predicate = ":p") => {
-    const named = ["d", "g", "g1", "g2", "g3", "h", "n"].map((graph) => "FROM NAMED :" + graph).join(" ");
-    return {
-        default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
-        named: await queryRows(
-            engine,
-            "SELECT ?g ?o " + named + " { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o",
-            ["g", "o"],
-        ),
-    };
-};
 
 describe("QueryEngineUpdate", () => {
     // given and family name of the presidents the update specs insert
@@ -230,7 +220,7 @@ describe("QueryEngineUpdate", () => {
 
             await batchLoadPromise(engine, [loadedQuad(1, EX + "g")]);
 
-            const oid = await resolveUriPromise(engine, EX + "watched");
+            const oid = await resolveUri(engine.lexicon, EX + "watched");
             expect(oid).toBe(-1);
         });
     });
@@ -266,7 +256,7 @@ describe("QueryEngineUpdate", () => {
 
             await executeUpdatePromise(engine, tree);
 
-            const oid = await resolveUriPromise(engine, EX + "watched");
+            const oid = await resolveUri(engine.lexicon, EX + "watched");
             expect(oid).toBe(-1);
         });
     });
@@ -1158,11 +1148,11 @@ describe("QueryEngineUpdate", () => {
 
             it("... should register no blank node for a new blank node of the solutions (DeleteMissingQuadsLeaveNoTerms)", async () => {
                 const engine = await engineWith(":a :p 1 . :b :p 2");
-                const registerBlank = spyOn(engine.lexicon, "registerBlank").and.callThrough();
+                const registerBlankSpy = spyOn(engine.lexicon, "registerBlank").and.callThrough();
 
                 // a new blank node from BNODE() is in no quad, so there is nothing to delete
                 await queryResults(engine, "DELETE { ?x :p 1 } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
-                expect(registerBlank).not.toHaveBeenCalled();
+                expect(registerBlankSpy).not.toHaveBeenCalled();
             });
         });
     });
@@ -1492,7 +1482,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should remove a blank node that no quad uses", async () => {
             const engine = await createEngine();
-            const oid = await registerBlankPromise(engine);
+            const oid = await registerBlank(engine.lexicon);
 
             await releaseBlanksPromise(engine, [oid, oid]);
 

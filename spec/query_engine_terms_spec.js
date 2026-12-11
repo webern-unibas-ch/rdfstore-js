@@ -1,8 +1,9 @@
 const QueryEngineTerms = require("../src/query_engine_terms");
 const { createEngine, engineWith, queryEnv, queryRows } = require("./helpers/engine_helper");
-const { blank, EX, iri, literal, quad, unknownTerm, variable, XSD } = require("./helpers/term_helper");
+const { registerUri, resolveUri, retrieve } = require("./helpers/lexicon_helper");
+const { blank, EX, integer, iri, literal, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
-// the callback methods and the lexicon calls as promises; their callbacks take no error argument
+// the callback methods as promises; their callbacks take no error argument
 const normalizeTermPromise = (engine, term, env, shouldIndex) =>
     new Promise((resolve) => {
         engine.normalizeTerm(term, env, shouldIndex, resolve);
@@ -30,18 +31,6 @@ const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
 const denormalizeBindingsPromise = (engine, bindings, env) =>
     new Promise((resolve) => {
         engine.denormalizeBindings(bindings, env, resolve);
-    });
-const registerUriPromise = (engine, uri) =>
-    new Promise((resolve) => {
-        engine.lexicon.registerUri(uri, resolve);
-    });
-const resolveUriPromise = (engine, uri) =>
-    new Promise((resolve) => {
-        engine.lexicon.resolveUri(uri, resolve);
-    });
-const retrievePromise = (engine, oid) =>
-    new Promise((resolve) => {
-        engine.lexicon.retrieve(oid, resolve);
     });
 
 describe("QueryEngineTerms", () => {
@@ -77,7 +66,7 @@ describe("QueryEngineTerms", () => {
                     const env = { ...queryEnv(), ...testCase.env };
 
                     const oid = await normalizeTermPromise(engine, testCase.term, env, false);
-                    const stored = await retrievePromise(engine, oid);
+                    const stored = await retrieve(engine.lexicon, oid);
                     expect(stored).toEqual(iri(EX + "a"));
                 });
             });
@@ -94,7 +83,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, iri(EX + "a"), queryEnv(), true);
-            const stored = await retrievePromise(engine, oid);
+            const stored = await retrieve(engine.lexicon, oid);
             expect(stored).toEqual(iri(EX + "a"));
         });
 
@@ -103,13 +92,13 @@ describe("QueryEngineTerms", () => {
             [
                 { name: "for a simple literal", data: ':s :p "a"', term: literal("a") },
                 { name: "for a literal with a language", data: ':s :p "a"@en', term: literal("a", null, "en") },
-                { name: "for a typed literal", data: ":s :p 1", term: literal("1", XSD + "integer") },
+                { name: "for a typed literal", data: ":s :p 1", term: integer("1") },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(testCase.data);
 
                     const oid = await normalizeTermPromise(engine, testCase.term, queryEnv(), false);
-                    const stored = await retrievePromise(engine, oid);
+                    const stored = await retrieve(engine.lexicon, oid);
                     expect(stored).toEqual(testCase.term);
                 });
             });
@@ -126,7 +115,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, literal("a", null, "en"), queryEnv(), true);
-            const stored = await retrievePromise(engine, oid);
+            const stored = await retrieve(engine.lexicon, oid);
             expect(stored).toEqual(literal("a", null, "en"));
         });
 
@@ -159,7 +148,7 @@ describe("QueryEngineTerms", () => {
             const env = queryEnv();
 
             const oid = await normalizeTermPromise(engine, blank("_:b"), env, true);
-            const stored = await retrievePromise(engine, oid);
+            const stored = await retrieve(engine.lexicon, oid);
             expect(env.blanks["_:b"]).toBe(oid);
             expect(stored).toEqual(blank("_:" + oid));
         });
@@ -201,7 +190,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should give a graph the OID of the stored IRI", async () => {
             const engine = await createEngine();
-            const graphOid = await registerUriPromise(engine, EX + "g");
+            const graphOid = await registerUri(engine.lexicon, EX + "g");
             const dataset = iri(EX + "g");
 
             await normalizeDatasetsPromise(engine, [dataset]);
@@ -279,7 +268,7 @@ describe("QueryEngineTerms", () => {
                     const dataset = { ...testCase.dataset };
                     if (dataset.named != null) {
                         dataset.named = await Promise.all(
-                            dataset.named.map(async (name) => ({ oid: await resolveUriPromise(engine, EX + name) })),
+                            dataset.named.map(async (name) => ({ oid: await resolveUri(engine.lexicon, EX + name) })),
                         );
                     }
 
@@ -291,8 +280,8 @@ describe("QueryEngineTerms", () => {
 
         it("... should keep the graphs of the store on the dataset", async () => {
             const engine = await engineWithGraphs();
-            const g1 = await resolveUriPromise(engine, EX + "g1");
-            const g2 = await resolveUriPromise(engine, EX + "g2");
+            const g1 = await resolveUri(engine.lexicon, EX + "g1");
+            const g2 = await resolveUri(engine.lexicon, EX + "g2");
             const dataset = {};
 
             await isDatasetGraphPromise(engine, iri(EX + "g1"), dataset);
@@ -316,9 +305,9 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const result = await normalizeQuadPromise(engine, quadIn(null), true);
-            const subject = await retrievePromise(engine, result.subject);
-            const predicate = await retrievePromise(engine, result.predicate);
-            const object = await retrievePromise(engine, result.object);
+            const subject = await retrieve(engine.lexicon, result.subject);
+            const predicate = await retrieve(engine.lexicon, result.predicate);
+            const object = await retrieve(engine.lexicon, result.object);
             expect({ subject, predicate, object }).toEqual({
                 subject: iri(EX + "s"),
                 predicate: iri(EX + "p"),
@@ -346,7 +335,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should give a named graph the OID of its IRI", async () => {
             const engine = await createEngine();
-            const graphOid = await registerUriPromise(engine, EX + "g");
+            const graphOid = await registerUri(engine.lexicon, EX + "g");
 
             const result = await normalizeQuadPromise(engine, quadIn(iri(EX + "g")), false);
             expect(result.graph).toBe(graphOid);
@@ -369,8 +358,8 @@ describe("QueryEngineTerms", () => {
     describe("#denormalizeBindingsList()", () => {
         it("... should give the terms of the OIDs of each solution, in order", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
-            const b = await registerUriPromise(engine, EX + "b");
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const b = await registerUri(engine.lexicon, EX + "b");
 
             const result = await denormalizeBindingsListPromise(engine, [{ x: a }, { x: b }], queryEnv());
             expect(result).toEqual([{ x: iri(EX + "a") }, { x: iri(EX + "b") }]);
@@ -399,7 +388,7 @@ describe("QueryEngineTerms", () => {
     describe("#copyDenormalizedBindings()", () => {
         it("... should give the terms of the solutions in new solutions", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
+            const a = await registerUri(engine.lexicon, EX + "a");
             const bindingsList = [{ unbound: null, term: literal("t"), stored: a }];
 
             const result = await copyDenormalizedBindingsPromise(engine, bindingsList, {});
@@ -409,7 +398,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should keep the term of an OID in the cache", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
+            const a = await registerUri(engine.lexicon, EX + "a");
             const out = {};
 
             await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
@@ -418,7 +407,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should take the term of an OID from the cache", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
+            const a = await registerUri(engine.lexicon, EX + "a");
             const out = { [a]: literal("cached") };
 
             const result = await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
@@ -429,7 +418,7 @@ describe("QueryEngineTerms", () => {
     describe("#denormalizeBindings()", () => {
         it("... should replace the OIDs of the solution by their terms", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
+            const a = await registerUri(engine.lexicon, EX + "a");
             const bindings = { unbound: null, term: literal("t"), stored: a };
 
             const result = await denormalizeBindingsPromise(engine, bindings, queryEnv());
@@ -439,7 +428,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should take the term of an OID from the cache of the environment", async () => {
             const engine = await createEngine();
-            const a = await registerUriPromise(engine, EX + "a");
+            const a = await registerUri(engine.lexicon, EX + "a");
             const env = queryEnv();
             env.outCache[a] = literal("cached");
 

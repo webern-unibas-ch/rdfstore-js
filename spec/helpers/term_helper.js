@@ -13,6 +13,13 @@ function blank(value) {
 }
 
 /**
+ * An xsd:integer literal term (its value as a string, "1").
+ */
+function integer(value) {
+    return literal(value, XSD + "integer");
+}
+
+/**
  * An IRI term, as the engine passes terms around without the lexicon.
  */
 function iri(value) {
@@ -55,4 +62,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, EX, FOAF, iri, literal, quad, unknownTerm, variable, XSD };
+module.exports = { blank, EX, FOAF, integer, iri, literal, quad, unknownTerm, variable, XSD };
