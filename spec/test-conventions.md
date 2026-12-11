@@ -12,7 +12,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - Spec names read `... should <verb> …`, also the shared sentence of a table's `describe`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
 - A new spec goes into the file of its topic.
   - The other files move to this layout one module at a time. Until a file has moved, it keeps its layout and its `should …` names, and a new spec in it follows them: files without a function layout are per topic (outer describe `<Module> <topic>`, `QueryFilters via the engine`); aggregates per group (`QueryFilters.runAggregator`) are checked under `#groupScope()` in [query_engine_grouping_spec.js](query_engine_grouping_spec.js); other filters and expressions evaluated through `execute` go into [query_filters_via_engine_spec.js](query_filters_via_engine_spec.js), direct `QueryFilters` calls into [query_filters_spec.js](query_filters_spec.js).
-  - [query_engine_spec.js](query_engine_spec.js) also checks the mixin modules of `QueryEngine` (`describe("mixin modules")`: unique names, all on the prototype).
+  - [query_engine_spec.js](query_engine_spec.js) and [query_filters_spec.js](query_filters_spec.js) also check the mixin modules of `QueryEngine` and `QueryFilters` (`describe("mixin modules")`: unique names, all on the prototype or the object).
 
 ## Async style
 

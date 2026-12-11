@@ -71,15 +71,12 @@ describe("QueryFilters", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice
+    // Object.assign silently overwrites a name defined twice, and query_filters.js defines its own functions after it
     describe("mixin modules", () => {
         it("... should define each function name in one module only", () => {
-            const mixinNames = new Set(mixins.flatMap((mixin) => Object.keys(mixin.functions)));
-            const owners = new Map(
-                Object.keys(QueryFilters)
-                    .filter((name) => !mixinNames.has(name))
-                    .map((name) => [name, "query_filters.js"]),
-            );
+            const coreSource = fs.readFileSync(path.join(srcDir, "query_filters.js"), "utf8");
+            const coreNames = Array.from(coreSource.matchAll(/^QueryFilters\.(\w+) =/gm), (match) => match[1]);
+            const owners = new Map(coreNames.map((name) => [name, "query_filters.js"]));
             const duplicates = [];
             mixins.forEach((mixin) => {
                 Object.keys(mixin.functions).forEach((name) => {
@@ -90,6 +87,7 @@ describe("QueryFilters", () => {
                 });
             });
 
+            expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
             expect(duplicates).toEqual([]);
         });

@@ -3,7 +3,8 @@
 const Utils = require("./utils");
 
 // The QueryFilters object, which query_filters.js fills with its own functions and those of the query_filters_*
-// modules, and the helpers several of these modules share. The modules call each other through QueryFilters.
+// modules, and the helpers several of these modules share. The modules call each other through QueryFilters, so
+// a module works only once query_filters.js has filled it: require query_filters.js, never a module alone.
 const QueryFilters = {};
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";

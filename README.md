@@ -610,7 +610,7 @@ Custom filter function can be registered into the store using the *registerCusto
 You can also use a full URI to identify the function that is going to be registered.
 The function implementation will receive two arguments, an object linking to the store query filters engine and a list with the actual arguments. Arguments will consist of literal or URIs objects. Results from the function must also be literal or URI objects.
 
-The query filters engine can be used to access auxiliary function to transform literals into JavaScript types using the *effectiveTypeValue* function, boolean values using the *effectiveBooleanValue*, to build boolean literal objects (*ebvTrue*, *ebvFalse*) or return an error with the *ebvError*. Documentation and source code for the *QueryFilters* object n the 'js-query-engine' module can be consulted to find information about additional helper functions.
+The query filters engine can be used to access auxiliary function to transform literals into JavaScript types using the *effectiveTypeValue* function, boolean values using the *effectiveBooleanValue*, to build boolean literal objects (*ebvTrue*, *ebvFalse*) or return an error with the *ebvError*. The source code of the *QueryFilters* object, in `src/query_filters.js` and the `src/query_filters_*.js` modules, documents the additional helper functions.
 
 The following test shows a simple examples of how custom functions can be invoked:
 
