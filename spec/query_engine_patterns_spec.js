@@ -6,17 +6,26 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    execute,
     queryEnv,
     queryResults,
     queryRows,
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
+const { resolveUri } = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { EX, FOAF, integer, iri, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, EX, FOAF, integer, iri, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
-const DC10 = "http://purl.org/dc/elements/1.0/";
-const DC11 = "http://purl.org/dc/elements/1.1/";
+// engineWith, queryResults and queryRows for the upstream specs: FOAF, Dublin Core 1.0 and 1.1, and the vocabularies
+// of the W3C negation tests and the BIND example
+const prefixed = withPrefixes({
+    dc10: "http://purl.org/dc/elements/1.0/",
+    dc11: "http://purl.org/dc/elements/1.1/",
+    foaf: FOAF,
+    neg: "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#",
+    ns: "http://example.org/ns#",
+});
 
 // the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
 // executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs
@@ -69,7 +78,7 @@ const executeSelectUnitPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeSelectUnit(null, input.dataset, pattern, input.env, settle(resolve, reject));
     });
-// resolves with both solution lists, [set1, set2]
+// resolves with both solution lists, { set1, set2 }
 const executeSelectUnitsPromise = (engine, input, pattern1, pattern2, skipIfFirstEmpty) =>
     new Promise((resolve, reject) => {
         engine.executeSelectUnits(
@@ -79,7 +88,7 @@ const executeSelectUnitsPromise = (engine, input, pattern1, pattern2, skipIfFirs
             pattern2,
             input.env,
             skipIfFirstEmpty,
-            (err, set1, set2) => (err == null ? resolve([set1, set2]) : reject(err)),
+            (err, set1, set2) => (err == null ? resolve({ set1: set1, set2: set2 }) : reject(err)),
         );
     });
 const executeUNIONPromise = (engine, input, patterns) =>
@@ -188,38 +197,40 @@ describe("QueryEnginePatterns", () => {
                         name: "for an anonymous blank node",
                         query: "SELECT ?o { [ :p ?s ] :p ?o } ORDER BY ?o",
                         variables: ["o"],
-                        rows: ["o=b", "o=c"],
+                        expected: ["o=b", "o=c"],
                     },
                     {
                         name: "for a labelled blank node",
                         query: "SELECT ?o { _:x :p ?o } ORDER BY ?o",
                         variables: ["o"],
-                        rows: ["o=b", "o=c"],
+                        expected: ["o=b", "o=c"],
                     },
-                    { name: "for SELECT *", query: "SELECT * { _:x :q ?o }", variables: null, rows: ["o"] },
+                    {
+                        name: "for SELECT *",
+                        query: "SELECT * { _:x :q ?o }",
+                        variables: null,
+                        expected: [{ o: iri(EX + "d") }, { o: iri(EX + "d") }],
+                    },
                     // only ?o is in scope, also for COUNT(DISTINCT *)
                     {
                         name: "for COUNT(DISTINCT *)",
                         query: "SELECT (COUNT(DISTINCT *) AS ?c) { _:x :q ?o }",
                         variables: ["c"],
-                        rows: ["c=1^^integer"],
+                        expected: ["c=1^^integer"],
                     },
                     {
                         name: "for a blank node in two triple patterns",
                         query: "SELECT ?y ?z { _:x :p ?y . _:x :q ?z }",
                         variables: ["y", "z"],
-                        rows: ["y=c z=d"],
+                        expected: ["y=c z=d"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(":a :p :b . :b :p :c . :b :q :d . :e :q :d");
 
                         const results = await queryResults(engine, testCase.query);
-                        const rows =
-                            testCase.variables == null
-                                ? [...new Set(results.map((result) => Object.keys(result).join(" ")))]
-                                : termRows(results, testCase.variables);
-                        expect(rows).toEqual(testCase.rows);
+                        const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(actual).toEqual(testCase.expected);
                     });
                 });
             });
@@ -285,8 +296,8 @@ describe("QueryEnginePatterns", () => {
             [
                 {
                     name: "for a variable, each value once",
-                    query: "SELECT * { ?s <http://example/q> ?m . ?a <http://example/p> ?m . ?m <http://example/p>+ ?o }",
-                    starts: ["v=b"],
+                    query: "SELECT * { ?s ?p ?m . ?m <http://example/p>+ ?o }",
+                    starts: ["v=b", "v=c"],
                     ends: undefined,
                 },
                 {
@@ -296,7 +307,7 @@ describe("QueryEnginePatterns", () => {
                     ends: ["v=b"],
                 },
                 {
-                    name: "for an IRI, at every node",
+                    name: "for an IRI subject, only at the end",
                     query: "SELECT * { ?s <http://example/q> ?o . <http://example/a> <http://example/p>+ ?o }",
                     starts: undefined,
                     ends: ["v=b"],
@@ -481,23 +492,26 @@ describe("QueryEnginePatterns", () => {
         });
 
         // query: an OPTIONAL with a filter, over :a :p 1 . :b :p 2 . :b :q 5 . :b :q 30 (:a has no match); rows: the
-        // solutions for s, x (sorted); a restored left solution binds the right variables to null
+        // solutions for s, x (sorted); unbound: the restored left solutions, which bind the right variables to null
         describe("... should keep a left solution none of whose solutions passes the filter once, with the right variables unbound", () => {
             [
                 {
                     name: "for a passing and a failing match",
                     query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?x > 10) } }",
                     rows: ["s=a x=-", "s=b x=30^^integer"],
+                    unbound: 1,
                 },
                 {
                     name: "for several failing matches",
                     query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?x > 100) } }",
                     rows: ["s=a x=-", "s=b x=-"],
+                    unbound: 2,
                 },
                 {
                     name: "for a filter on a left variable",
                     query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?o > 1) } }",
                     rows: ["s=a x=-", "s=b x=30^^integer", "s=b x=5^^integer"],
+                    unbound: 1,
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -509,7 +523,7 @@ describe("QueryEnginePatterns", () => {
                     const sorted = rows.slice().sort();
                     const unbound = solutions.filter((solution) => solution.x === null).length;
                     expect(sorted).toEqual(testCase.rows);
-                    expect(unbound).toBe(testCase.rows.filter((row) => row.endsWith("x=-")).length);
+                    expect(unbound).toBe(testCase.unbound);
                 });
             });
         });
@@ -560,7 +574,6 @@ describe("QueryEnginePatterns", () => {
                     .sort();
             };
 
-            const foaf = withPrefixes({ foaf: FOAF });
             // Alice knows Bob (no nick) and Clare (nick "CT")
             const people = `
                 _:a foaf:name 'Alice' .
@@ -572,28 +585,32 @@ describe("QueryEnginePatterns", () => {
             `;
 
             it("... should keep a solution without a match for the optional part (OptionalBasic1)", async () => {
-                const engine = await foaf.engineWith(people);
+                const engine = await prefixed.engineWith(people);
                 const query =
                     "SELECT ?nameX ?nameY ?nickY { ?x foaf:knows ?y ; foaf:name ?nameX . ?y foaf:name ?nameY . OPTIONAL { ?y foaf:nick ?nickY } }";
 
-                const rows = await foaf.queryRows(engine, query, ["nameX", "nameY", "nickY"]);
-                const sorted = rows.slice().sort();
+                const results = await prefixed.queryResults(engine, query);
+                const sorted = termRows(results, ["nameX", "nameY", "nickY"]).sort();
+                const unbound = results.filter((result) => result.nickY === null).length;
                 expect(sorted).toEqual(["nameX=Alice nameY=Bob nickY=-", "nameX=Alice nameY=Clare nickY=CT"]);
+                expect(unbound).toBe(1);
             });
 
             it("... should evaluate two OPTIONALs without a pattern before them (OptionalBasic2)", async () => {
-                const engine = await foaf.engineWith(people);
+                const engine = await prefixed.engineWith(people);
                 const query = "SELECT * { OPTIONAL { ?x foaf:knows ?y } OPTIONAL { ?y foaf:nick ?nickY } }";
 
-                const results = await foaf.queryResults(engine, query);
+                const results = await prefixed.queryResults(engine, query);
                 // the order of the two solutions is not fixed
-                const values = (name) => results.map((result) => result[name] && result[name].value);
-                const tokens = (name) => results.map((result) => result[name] && result[name].token);
-                expect(values("nickY").sort()).toEqual(["CT", null]);
-                expect(tokens("x")).toEqual(["blank", "blank"]);
-                expect(values("x")[1]).toBe(values("x")[0]);
-                expect(tokens("y")).toEqual(["blank", "blank"]);
-                expect(values("y")[1]).not.toBe(values("y")[0]);
+                const nicks = results.map((result) => result.nickY && result.nickY.value).sort();
+                const xs = results.map((result) => result.x);
+                const ys = results.map((result) => result.y);
+                const blankTerm = blank(jasmine.any(String));
+                expect(nicks).toEqual(["CT", null]);
+                expect(xs).toEqual([blankTerm, blankTerm]);
+                expect(xs[1].value).toBe(xs[0].value);
+                expect(ys).toEqual([blankTerm, blankTerm]);
+                expect(ys[1].value).not.toBe(ys[0].value);
             });
 
             it("... should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async () => {
@@ -834,11 +851,11 @@ describe("QueryEnginePatterns", () => {
 
                     const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
                     const rows = await solutionRows(engine, solutions, ["g", "s"]);
-                    const variables = solutions.map((solution) =>
+                    const internal = solutions.flatMap((solution) =>
                         Object.keys(solution).filter((v) => v.startsWith("graph:")),
                     );
                     expect(rows).toEqual(testCase.rows);
-                    expect(variables).toEqual(testCase.rows.map(() => []));
+                    expect(internal).toEqual([]);
                 });
             });
         });
@@ -886,46 +903,46 @@ describe("QueryEnginePatterns", () => {
             // the empty group has one solution, without variables
             describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
                 [
-                    { name: "for ASK", query: "ASK {}", result: true },
-                    { name: "for SELECT *", query: "SELECT * {}", variables: [], rows: [""] },
+                    { name: "for ASK", query: "ASK {}", expected: true },
+                    { name: "for SELECT *", query: "SELECT * {}", variables: [], expected: [""] },
                     {
                         name: "for a FILTER that passes",
                         query: "SELECT ?x { FILTER(true) }",
                         variables: ["x"],
-                        rows: ["x=-"],
+                        expected: ["x=-"],
                     },
                     {
                         name: "for a FILTER that fails",
                         query: "SELECT ?x { FILTER(false) }",
                         variables: ["x"],
-                        rows: [],
+                        expected: [],
                     },
                     // ?v is not in scope inside the inner group (W3C algebra/filter-nested-2)
                     {
                         name: "for a FILTER in an inner group",
                         query: "SELECT ?v { :x :p ?v . { FILTER(?v = 1) } }",
                         variables: ["v"],
-                        rows: [],
+                        expected: [],
                     },
                     {
                         name: "for an OPTIONAL without a match",
                         query: "SELECT * { OPTIONAL { :nothing :p ?o } }",
                         variables: ["o"],
-                        rows: ["o=-"],
+                        expected: ["o=-"],
                     },
                     {
                         name: "for a BIND",
                         query: "SELECT ?x { BIND(1 AS ?x) }",
                         variables: ["x"],
-                        rows: ["x=1^^integer"],
+                        expected: ["x=1^^integer"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(":x :p 1");
 
                         const results = await queryResults(engine, testCase.query);
-                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
-                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                        const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(actual).toEqual(testCase.expected);
                     });
                 });
             });
@@ -967,27 +984,27 @@ describe("QueryEnginePatterns", () => {
             // of the store
             describe("... should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", () => {
                 [
-                    { name: "for a graph of the store", query: "ASK { GRAPH :g1 {} }", result: true },
-                    { name: "for a graph not in the store", query: "ASK { GRAPH :nothing {} }", result: false },
+                    { name: "for a graph of the store", query: "ASK { GRAPH :g1 {} }", expected: true },
+                    { name: "for a graph not in the store", query: "ASK { GRAPH :nothing {} }", expected: false },
                     {
                         name: "for a variable and FROM NAMED",
                         query: "SELECT ?g FROM NAMED :g1 { GRAPH ?g {} }",
                         variables: ["g"],
-                        rows: ["g=g1"],
+                        expected: ["g=g1"],
                     },
                     {
                         name: "for a variable without FROM NAMED",
                         query: "SELECT ?g { GRAPH ?g {} }",
                         variables: ["g"],
-                        rows: [],
+                        expected: [],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith("GRAPH :g1 { :x :y :z }");
 
                         const results = await queryResults(engine, testCase.query);
-                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
-                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                        const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(actual).toEqual(testCase.expected);
                     });
                 });
             });
@@ -1094,10 +1111,19 @@ describe("QueryEnginePatterns", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(`
-                            GRAPH :g1 { :a :p "a1" . :a :q "q1" . :x :p "x1" }
-                            GRAPH :g2 { :a :p "a2" . :b :p "b2" . :a :q "q2" }
+                            GRAPH :g1 {
+                                :a :p "a1" .
+                                :a :q "q1" .
+                                :x :p "x1" .
+                            }
+                            GRAPH :g2 {
+                                :a :p "a2" .
+                                :b :p "b2" .
+                                :a :q "q2" .
+                            }
                             GRAPH :g3 { :b :q "q3" }
-                            :d :p "d" . :d :q "dq"
+                            :d :p "d" .
+                            :d :q "dq" .
                         `);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
@@ -1181,14 +1207,34 @@ describe("QueryEnginePatterns", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(`
-                            GRAPH :n1 { :s :p :o . :s1 :p :o1 }
-                            GRAPH :n2 { :s :p :o . :s2 :p :o2 }
-                            GRAPH :opt { :s :p :o . :s2 :p :opt }
+                            GRAPH :n1 {
+                                :s :p :o .
+                                :s1 :p :o1 .
+                            }
+                            GRAPH :n2 {
+                                :s :p :o .
+                                :s2 :p :o2 .
+                            }
+                            GRAPH :opt {
+                                :s :p :o .
+                                :s2 :p :opt .
+                            }
                             GRAPH :vj { :vj :p :o }
-                            GRAPH :w1 { :x :p 1 . :a :p 9 }
-                            GRAPH :e2 { :a :p :o1 . :b :p :o1, :o2 }
-                            :a :p :o2 . :s1 :p :eg . :s2 :p :o2 .
-                            GRAPH :eg { :s1 :p :eg . :s2 :p :o2 }
+                            GRAPH :w1 {
+                                :x :p 1 .
+                                :a :p 9 .
+                            }
+                            GRAPH :e2 {
+                                :a :p :o1 .
+                                :b :p :o1, :o2 .
+                            }
+                            :a :p :o2 .
+                            :s1 :p :eg .
+                            :s2 :p :o2 .
+                            GRAPH :eg {
+                                :s1 :p :eg .
+                                :s2 :p :o2 .
+                            }
                         `);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
@@ -1204,49 +1250,49 @@ describe("QueryEnginePatterns", () => {
                         name: "for a graph not named",
                         query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { :a :p ?o } }",
                         variables: ["o"],
-                        rows: [],
+                        expected: [],
                     },
                     {
                         name: "for a named graph",
                         query: "SELECT ?o FROM NAMED :g1 { GRAPH :g1 { :a :p ?o } }",
                         variables: ["o"],
-                        rows: ["o=1^^integer"],
+                        expected: ["o=1^^integer"],
                     },
                     {
                         name: "for no named graphs",
                         query: "SELECT ?o { GRAPH :g1 { :a :p ?o } }",
                         variables: ["o"],
-                        rows: ["o=1^^integer"],
+                        expected: ["o=1^^integer"],
                     },
                     {
                         name: "for an OPTIONAL in a graph not named",
                         query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { OPTIONAL { :a :p ?o } } }",
                         variables: ["o"],
-                        rows: [],
+                        expected: [],
                     },
                     {
                         name: "for an empty group in a graph not named",
                         query: "ASK FROM NAMED :g2 { GRAPH :g1 {} }",
-                        result: false,
+                        expected: false,
                     },
                     {
                         name: "for an empty group in a named graph",
                         query: "ASK FROM NAMED :g1 { GRAPH :g1 {} }",
-                        result: true,
+                        expected: true,
                     },
                     {
                         name: "for a graph not named inside EXISTS",
                         query: "SELECT ?o FROM NAMED :g2 { GRAPH :g2 { :a :p ?o FILTER EXISTS { GRAPH :g1 { :a :p 1 } } } }",
                         variables: ["o"],
-                        rows: [],
+                        expected: [],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
 
                         const results = await queryResults(engine, testCase.query);
-                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
-                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                        const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(actual).toEqual(testCase.expected);
                     });
                 });
             });
@@ -1259,13 +1305,17 @@ describe("QueryEnginePatterns", () => {
                     "DELETE { GRAPH :g1 { :a :p ?o } } USING NAMED :g2 WHERE { GRAPH :g1 { :a :p ?o } }",
                 );
 
-                const kept = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
-                expect(kept).toEqual(["o=1^^integer"]);
+                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+                expect(rows).toEqual(["o=1^^integer"]);
+            });
+
+            it("... should match GRAPH <iri> in the WHERE of an update without named graphs (GraphIriInDataset)", async () => {
+                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
 
                 await queryResults(engine, "DELETE WHERE { GRAPH :g1 { :a :p ?o } }");
 
-                const deleted = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
-                expect(deleted).toEqual([]);
+                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+                expect(rows).toEqual([]);
             });
 
             // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
@@ -1278,9 +1328,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
                         const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
 
-                        const results = await new Promise((resolve, reject) => {
-                            engine.execute(query, settle(resolve, reject), [], [iri(EX + testCase.named)]);
-                        });
+                        const results = await execute(engine, query, [], [iri(EX + testCase.named)]);
                         expect(results.length).toBe(testCase.count);
                     });
                 });
@@ -1295,8 +1343,10 @@ describe("QueryEnginePatterns", () => {
             const second = await patternInput(engine, "SELECT * { ?s <http://example/q> ?o }");
 
             const sets = await executeSelectUnitsPromise(engine, first, first.pattern, second.pattern, false);
-            const rows = await Promise.all(sets.map((set) => solutionRows(engine, set, ["s", "o"])));
-            expect(rows).toEqual([["s=a o=1^^integer"], ["s=b o=2^^integer"]]);
+            const rows1 = await solutionRows(engine, sets.set1, ["s", "o"]);
+            const rows2 = await solutionRows(engine, sets.set2, ["s", "o"]);
+            expect(rows1).toEqual(["s=a o=1^^integer"]);
+            expect(rows2).toEqual(["s=b o=2^^integer"]);
         });
 
         it("... should not evaluate the second pattern after a first without solutions with skipIfFirstEmpty", async () => {
@@ -1304,7 +1354,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
 
             const sets = await executeSelectUnitsPromise(engine, input, input.pattern, unknownPattern, true);
-            expect(sets).toEqual([[], []]);
+            expect(sets).toEqual({ set1: [], set2: [] });
         });
 
         it("... should evaluate the second pattern after a first without solutions without skipIfFirstEmpty", async () => {
@@ -1357,7 +1407,6 @@ describe("QueryEnginePatterns", () => {
 
         describe("via a query", () => {
             // book _:a uses Dublin Core 1.0 terms, _:b 1.1 terms, _:c has a title in each
-            const dc = withPrefixes({ dc10: DC10, dc11: DC11 });
             const books = `
                 _:a dc10:title 'SPARQL Query Language Tutorial' .
                 _:a dc10:creator 'Alice' .
@@ -1368,10 +1417,10 @@ describe("QueryEnginePatterns", () => {
             `;
 
             it("... should return the solutions of both alternatives (UnionBasic1)", async () => {
-                const engine = await dc.engineWith(books);
+                const engine = await prefixed.engineWith(books);
                 const query = "SELECT ?title WHERE { { ?book dc10:title ?title } UNION { ?book dc11:title ?title } }";
 
-                const rows = await dc.queryRows(engine, query, ["title"]);
+                const rows = await prefixed.queryRows(engine, query, ["title"]);
                 const sorted = rows.slice().sort();
                 expect(sorted).toEqual([
                     "title=SPARQL",
@@ -1382,10 +1431,10 @@ describe("QueryEnginePatterns", () => {
             });
 
             it("... should bind a different variable in each alternative (UnionBasic2)", async () => {
-                const engine = await dc.engineWith(books);
+                const engine = await prefixed.engineWith(books);
                 const query = "SELECT ?x ?y WHERE { { ?book dc10:title ?x } UNION { ?book dc11:title ?y } }";
 
-                const rows = await dc.queryRows(engine, query, ["x", "y"]);
+                const rows = await prefixed.queryRows(engine, query, ["x", "y"]);
                 const sorted = rows.slice().sort();
                 expect(sorted).toEqual([
                     "x=- y=SPARQL (updated)",
@@ -1396,11 +1445,11 @@ describe("QueryEnginePatterns", () => {
             });
 
             it("... should match several triple patterns in each alternative (UnionBasic3)", async () => {
-                const engine = await dc.engineWith(books);
+                const engine = await prefixed.engineWith(books);
                 const query =
                     "SELECT ?title ?author WHERE { { ?book dc10:title ?title . ?book dc10:creator ?author } UNION { ?book dc11:title ?title . ?book dc11:creator ?author } }";
 
-                const rows = await dc.queryRows(engine, query, ["author", "title"]);
+                const rows = await prefixed.queryRows(engine, query, ["author", "title"]);
                 const sorted = rows.slice().sort();
                 expect(sorted).toEqual([
                     "author=Alice title=SPARQL Query Language Tutorial",
@@ -1409,23 +1458,25 @@ describe("QueryEnginePatterns", () => {
             });
 
             it("... should return blank nodes as blank node terms (UnionBasic4)", async () => {
-                const engine = await dc.engineWith(books);
+                const engine = await prefixed.engineWith(books);
                 const query = "SELECT ?book WHERE { ?book ?p ?o }";
 
-                const results = await dc.queryResults(engine, query);
-                const terms = results.map((result) => ({ token: result.book.token, value: typeof result.book.value }));
-                expect(terms).toEqual(new Array(6).fill({ token: "blank", value: "string" }));
+                const results = await prefixed.queryResults(engine, query);
+                const terms = results.map((result) => result.book);
+                const blankTerm = blank(jasmine.any(String));
+                expect(terms).toEqual([blankTerm, blankTerm, blankTerm, blankTerm, blankTerm, blankTerm]);
             });
 
             it("... should leave the variables of the other alternative unbound (DisjointUnion)", async () => {
-                const ex = withPrefixes({ ex: "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#" });
-                const engine = await ex.engineWith("ex:a ex:p ex:o . ex:d ex:q ex:o2", { treeOrder: 15 });
-                const query = "SELECT ?a ?b { { ?a ex:p ?o1 } UNION { ?b ex:q ?o2 } }";
+                const engine = await prefixed.engineWith("neg:a neg:p neg:o . neg:d neg:q neg:o2", { treeOrder: 15 });
+                const query = "SELECT ?a ?b { { ?a neg:p ?o1 } UNION { ?b neg:q ?o2 } }";
 
-                const results = await ex.queryResults(engine, query);
+                const results = await prefixed.queryResults(engine, query);
                 const rows = termRows(results, ["a", "b"]).map((row) => row.replace(/http:\/\/[^ ]*#/g, ""));
                 const sorted = rows.slice().sort();
+                const unbound = results.map((result) => [result.a, result.b].filter((term) => term === null).length);
                 expect(sorted).toEqual(["a=- b=d", "a=a b=-"]);
+                expect(unbound).toEqual([1, 1]);
             });
         });
     });
@@ -1441,9 +1492,18 @@ describe("QueryEnginePatterns", () => {
     describe("#rangeQuery()", () => {
         it("... should call back with the quads that match the pattern", async () => {
             const engine = await engineWith(":a :p 1 . :b :p 2 . :a :q 3");
+            const a = await resolveUri(engine.lexicon, EX + "a");
+            const b = await resolveUri(engine.lexicon, EX + "b");
+            const p = await resolveUri(engine.lexicon, EX + "p");
 
             const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(EX + "p"), variable("o")));
-            expect(quads.length).toBe(2);
+            const keys = quads.map((key) => ({ subject: key.subject, predicate: key.predicate, graph: key.graph }));
+            expect(keys).toEqual(
+                jasmine.arrayWithExactContents([
+                    { subject: a, predicate: p, graph: 0 },
+                    { subject: b, predicate: p, graph: 0 },
+                ]),
+            );
         });
 
         it("... should call back with an empty list if no quad matches", async () => {
@@ -1522,18 +1582,16 @@ describe("QueryEnginePatterns", () => {
             expect(rows).toEqual(["x=2^^integer y=20^^integer"]);
         });
 
-        // the solution binds ?o and ?r to OIDs from the store; bind: the BIND over it; same: the variable whose OID ?x
-        // gets
+        // the solution binds ?o and ?r to OIDs from the store; bind: the BIND over it, which gives ?r's term
         describe("... should give a term of the store its OID, as a triple pattern does", () => {
             [
                 {
                     name: "for a blank node of the solution",
                     data: ":a :p _:x . :a :q _:y",
                     bind: "BIND(?r AS ?x)",
-                    same: "r",
                 },
-                { name: "for an IRI", data: ":a :p :b . :a :q :c", bind: "BIND(<http://example/c> AS ?x)", same: "r" },
-                { name: "for a literal", data: ':a :p "v" . :a :q "w"', bind: 'BIND("w" AS ?x)', same: "r" },
+                { name: "for an IRI", data: ":a :p :b . :a :q :c", bind: "BIND(<http://example/c> AS ?x)" },
+                { name: "for a literal", data: ':a :p "v" . :a :q "w"', bind: 'BIND("w" AS ?x)' },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(testCase.data);
@@ -1546,18 +1604,19 @@ describe("QueryEnginePatterns", () => {
 
                     const solutions = await runBindsPromise(engine, input, bindings);
                     expect(solutions[0].x).toEqual(jasmine.any(Number));
-                    expect(solutions[0].x).toBe(solutions[0][testCase.same]);
+                    expect(solutions[0].x).toBe(solutions[0].r);
                 });
             });
         });
 
-        it("... should look up a term that repeats in the store once", async () => {
+        it("... should look up a repeated term in the lexicon only once", async () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * { BIND(<http://example/b> AS ?x) }");
             spyOn(engine, "normalizeTerm").and.callThrough();
 
             const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }, { o: integer("2") }]);
-            expect(solutions.map((solution) => typeof solution.x)).toEqual(["number", "number"]);
+            const oids = solutions.map((solution) => solution.x);
+            expect(oids).toEqual([jasmine.any(Number), jasmine.any(Number)]);
             expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
         });
 
@@ -1793,22 +1852,21 @@ describe("QueryEnginePatterns", () => {
             });
 
             it("... should filter on a value computed by BIND (BIND)", async () => {
-                const books = withPrefixes({ dc: DC11, ns: "http://example.org/ns#" });
-                const engine = await books.engineWith(
+                const engine = await prefixed.engineWith(
                     `
-                    :book1 dc:title "SPARQL Tutorial" .
+                    :book1 dc11:title "SPARQL Tutorial" .
                     :book1 ns:price 42 .
                     :book1 ns:discount 0.2 .
-                    :book2 dc:title "The Semantic Web" .
+                    :book2 dc11:title "The Semantic Web" .
                     :book2 ns:price 23 .
                     :book2 ns:discount 0.25 .
                 `,
                     { treeOrder: 15 },
                 );
                 const query =
-                    "SELECT ?title ?price { ?x ns:price ?p . ?x ns:discount ?discount . FILTER(?price < 20) BIND (?p*(1-?discount) AS ?price) ?x dc:title ?title . }";
+                    "SELECT ?title ?price { ?x ns:price ?p . ?x ns:discount ?discount . FILTER(?price < 20) BIND (?p*(1-?discount) AS ?price) ?x dc11:title ?title . }";
 
-                const rows = await books.queryRows(engine, query, ["title", "price"]);
+                const rows = await prefixed.queryRows(engine, query, ["title", "price"]);
                 expect(rows).toEqual(["title=The Semantic Web price=17.25^^decimal"]);
             });
         });

@@ -11,7 +11,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
   3. Inside it, the direct specs first: they call the function itself and cover its branches. Then `describe("via a query")` with the specs that reach it through a whole SPARQL query (`execute` on an engine or the store); upstream specs usually go here.
 - Spec names read `... should <verb> …`, also the shared sentence of a table's `describe`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
 - A new spec goes into the file of its topic.
-  - The other files move to this layout one module at a time. Until a file has moved, it keeps its layout and its `should …` names, and a new spec in it follows them: the query engine files without a function layout are per topic (outer describe `<Module> <topic>`, `query_engine_patterns_spec.js`); aggregates per group (`QueryFilters.runAggregator`) are checked under `#groupScope()` in [query_engine_grouping_spec.js](query_engine_grouping_spec.js); other filters and expressions evaluated through `execute` go into [query_filters_via_engine_spec.js](query_filters_via_engine_spec.js), direct `QueryFilters` calls into [query_filters_spec.js](query_filters_spec.js).
+  - The other files move to this layout one module at a time. Until a file has moved, it keeps its layout and its `should …` names, and a new spec in it follows them: files without a function layout are per topic (outer describe `<Module> <topic>`, `QueryFilters via the engine`); aggregates per group (`QueryFilters.runAggregator`) are checked under `#groupScope()` in [query_engine_grouping_spec.js](query_engine_grouping_spec.js); other filters and expressions evaluated through `execute` go into [query_filters_via_engine_spec.js](query_filters_via_engine_spec.js), direct `QueryFilters` calls into [query_filters_spec.js](query_filters_spec.js).
   - [query_engine_spec.js](query_engine_spec.js) also checks the mixin modules of `QueryEngine` (`describe("mixin modules")`: unique names, all on the prototype).
 
 ## Async style
@@ -59,7 +59,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - Data that doesn't fit on one line is a template literal with one triple per line (a subject with its object list counts as one); the line breaks are only whitespace to SPARQL. Short data stays a one-line string.
 - Expected values are objects with named keys where they name something, arrays only for result order.
 - A case with its own steps or checks stays a separate `it`, e.g. an update between queries that checks the changed state, written out step by step.
-- Multi-line test data that three or more specs share goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, ":addresses")`). Fixtures are not shared across spec files. W3C test data stays verbatim.
+- Multi-line test data that three or more specs share and vary (different entities or graphs per spec) goes into a fixture helper in their `describe`, one entity per call with an optional graph (e.g. `insertPresident(engine, 25, ":addresses")`). Data they all use unchanged is one template-literal constant in their `describe`, passed to `engineWith`. Fixtures are not shared across spec files. W3C test data stays verbatim.
 
 ## Shared helpers
 
