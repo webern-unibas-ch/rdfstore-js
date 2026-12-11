@@ -1,10 +1,7 @@
 "use strict";
 
 const Utils = require("./utils");
-
-const QueryFilters = {};
-
-const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
+const { QueryFilters, booleanValue, dateValue, solutionKey, xmlSchema } = require("./query_filters_base");
 
 QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset, queryEnv, queryEngine, callback) {
     let filters = [];
@@ -275,18 +272,6 @@ QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine
         }
         return callback(filteredBindings);
     });
-};
-
-// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
-const solutionKey = function (bindings) {
-    const names = Object.keys(bindings).sort();
-    const key = [];
-    for (const name of names) {
-        if (bindings[name] != null) {
-            key.push(name, Utils.hashTerm(bindings[name]));
-        }
-    }
-    return JSON.stringify(key);
 };
 
 // The value of an aggregate's expression for one solution; null if it is unbound or an error, which aggregates skip
@@ -1422,17 +1407,6 @@ QueryFilters.runXsdCast = function (fun, from) {
     }
 };
 
-// true or false for a boolean value or lexical form (true, false, 1, 0), null for any other
-const booleanValue = function (value) {
-    const lexical = typeof value === "string" ? value.trim() : value;
-    if (lexical === true || lexical === "true" || lexical === "1" || lexical === 1) {
-        return true;
-    } else if (lexical === false || lexical === "false" || lexical === "0" || lexical === 0) {
-        return false;
-    }
-    return null;
-};
-
 // the lexical forms of the numeric types, without the whitespace XSD allows around them
 const INTEGER_LEXICAL = /^[+-]?\d+$/;
 const DECIMAL_LEXICAL = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
@@ -1596,15 +1570,6 @@ const castToBoolean = function (from) {
         return QueryFilters.ebvError();
     }
     return bool ? QueryFilters.ebvTrue() : QueryFilters.ebvFalse();
-};
-
-// The milliseconds of a date or dateTime, NaN if the lexical form isn't valid for the type: a date has no time.
-const dateValue = function (value, type) {
-    const lexical = ("" + value).trim();
-    const parts = Utils.splitISO8601(lexical);
-    return parts == null || (parts.time != null) !== (type === xmlSchema + "dateTime")
-        ? Number.NaN
-        : Utils.parseISO8601(lexical);
 };
 
 // The XSD date of a day after another one (milliseconds of its start): "-0044-03-16" for the day after -0044-03-15
