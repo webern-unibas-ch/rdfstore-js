@@ -1,5 +1,99 @@
+const { PropertyPaths } = require("../src/property_paths");
+const { QueryFilters } = require("../src/query_filters");
+const { QueryPlan } = require("../src/query_plan");
 const QueryEnginePatterns = require("../src/query_engine_patterns");
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    executableUnit,
+    queryEnv,
+    queryResults,
+    queryRows,
+    termRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
+const { EX, FOAF, integer, iri, quad, unknownTerm, variable } = require("./helpers/term_helper");
+
+const DC10 = "http://purl.org/dc/elements/1.0/";
+const DC11 = "http://purl.org/dc/elements/1.1/";
+
+// the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
+// executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs
+const patternInput = async (engine, query) => {
+    const unit = executableUnit(query);
+    const env = queryEnv();
+    const dataset = unit.dataset;
+    if (dataset.implicit.length === 0 && dataset.named.length === 0) {
+        dataset.implicit.push(engine.lexicon.defaultGraphUriTerm);
+    }
+    await new Promise((resolve) => {
+        engine.normalizeDatasets(dataset.implicit.concat(dataset.named), env, resolve);
+    });
+    return { pattern: unit.pattern, dataset: dataset, env: env };
+};
+
+// the termRows of solutions as the engine passes them on (OIDs or terms)
+const solutionRows = async (engine, solutions, vars) => {
+    const terms = await new Promise((resolve) => {
+        engine.copyDenormalizedBindings(solutions, {}, resolve);
+    });
+    return termRows(terms, vars);
+};
+
+// a pattern of a kind the engine doesn't know: executeSelectUnit rejects it
+const unknownPattern = { kind: "UNKNOWN" };
+
+// the callback methods as promises
+const computeCostsPromise = (engine, quads) =>
+    new Promise((resolve) => {
+        engine.computeCosts(quads, queryEnv(), resolve);
+    });
+const executeAndBGPPromise = (engine, input) =>
+    new Promise((resolve, reject) => {
+        engine.executeAndBGP(null, input.dataset, input.pattern, input.env, settle(resolve, reject));
+    });
+const executeBGPScopePromise = (engine, input, parts) =>
+    new Promise((resolve, reject) => {
+        engine.executeBGPScope(null, input.dataset, parts, input.env, settle(resolve, reject));
+    });
+const executeJOINPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeJOIN(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+const executeLEFT_JOINPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeLEFT_JOIN(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+const executeSelectUnitPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelectUnit(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+// resolves with both solution lists, [set1, set2]
+const executeSelectUnitsPromise = (engine, input, pattern1, pattern2, skipIfFirstEmpty) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelectUnits(
+            null,
+            input.dataset,
+            pattern1,
+            pattern2,
+            input.env,
+            skipIfFirstEmpty,
+            (err, set1, set2) => (err == null ? resolve([set1, set2]) : reject(err)),
+        );
+    });
+const executeUNIONPromise = (engine, input, patterns) =>
+    new Promise((resolve, reject) => {
+        engine.executeUNION(null, input.dataset, patterns, input.env, settle(resolve, reject));
+    });
+const rangeQueryPromise = (engine, pattern) =>
+    new Promise((resolve) => {
+        engine.rangeQuery(pattern, queryEnv(), resolve);
+    });
+const runBindsPromise = (engine, input, bindings) =>
+    new Promise((resolve, reject) => {
+        engine.runBinds(input.pattern.binds, bindings, input.dataset, input.env, settle(resolve, reject));
+    });
 
 describe("QueryEnginePatterns", () => {
     it("... should provide its functions", () => {
@@ -20,74 +114,440 @@ describe("QueryEnginePatterns", () => {
         ]);
     });
 
+    describe("#computeCosts()", () => {
+        it("... should give each quad its cost and call back with the quads", async () => {
+            const engine = await createEngine();
+            const quads = [
+                quad(variable("s"), iri(EX + "p"), variable("o")),
+                quad(iri(EX + "a"), iri(EX + "q"), variable("o")),
+            ];
+
+            const result = await computeCostsPromise(engine, quads);
+            expect(result).toBe(quads);
+            expect(result.map((q) => q._cost)).toEqual([1, 1]);
+        });
+    });
+
     describe("#executeAndBGP()", () => {
-        describe("via a query", () => {
-            it("should join two triple patterns on their subject (SimpleJoin1)", async () => {
-                const engine = await createEngine();
+        it("... should give the solutions of the triple patterns without their blank nodes", async () => {
+            const engine = await engineWith(":a :p :b . :b :p :c");
+            const input = await patternInput(engine, "SELECT * { _:x <http://example/p> ?o }");
 
-                await execute(
-                    engine,
-                    "INSERT DATA { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 . " +
-                        "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 . }",
-                );
+            const solutions = await executeAndBGPPromise(engine, input);
+            const variables = solutions.map((solution) => Object.keys(solution));
+            expect(variables).toEqual([["o"], ["o"]]);
+        });
 
-                const result = await execute(
-                    engine,
-                    "SELECT * { ?s <http://example.com/vocab#title> ?o . ?s <http://example.com/vocab#pages> 95 }",
-                );
-                expect(result.length).toBe(1);
+        it("... should keep the blank nodes of a part of a BGP_SCOPE for the join with the other parts", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * { _:x <http://example/p> ?o }");
+            input.pattern.scoped = true;
 
-                expect(result[0]["s"].value).toBe("http://example/book3");
+            const solutions = await executeAndBGPPromise(engine, input);
+            const variables = solutions.map((solution) => Object.keys(solution).sort());
+            expect(variables).toEqual([["blank:x", "o"]]);
+        });
+
+        it("... should call back with null for a pattern without triples", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            input.pattern = { kind: "BGP", value: [] };
+
+            const solutions = await executeAndBGPPromise(engine, input);
+            expect(solutions).toBeNull();
+        });
+
+        it("... should pass on an error of the planner", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o }");
+            spyOn(QueryPlan, "executeAndBGPsDPSize").and.callFake((bgps, dataset, queryEngine, env, callback) => {
+                callback(new Error("plan failed"));
             });
 
-            it("should match a blank node in a pattern like a variable that is not returned (BlankNodesInPatterns)", async () => {
-                // a blank node in a query pattern matches like a variable that is not returned
-                await checkQueries(":a :p :b . :b :p :c . :b :q :d . :e :q :d", [
-                    ["SELECT ?o { [ :p ?s ] :p ?o } ORDER BY ?o", ["o"], ["o=b", "o=c"]],
-                    ["SELECT ?o { _:x :p ?o } ORDER BY ?o", ["o"], ["o=b", "o=c"]],
-                    [
-                        "SELECT * { _:x :q ?o }",
-                        null,
-                        [
-                            { o: { token: "uri", value: "http://example/d" } },
-                            { o: { token: "uri", value: "http://example/d" } },
-                        ],
-                    ],
+            const err = await rejection(executeAndBGPPromise(engine, input));
+            expect(err && err.message).toBe("plan failed");
+        });
+
+        describe("via a query", () => {
+            it("... should join two triple patterns on their subject (SimpleJoin1)", async () => {
+                const engine = await engineWith(`
+                    <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 .
+                    <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 .
+                `);
+                const query =
+                    "SELECT * { ?s <http://example.com/vocab#title> ?o . ?s <http://example.com/vocab#pages> 95 }";
+
+                const rows = await queryRows(engine, query, ["s"]);
+                expect(rows).toEqual(["s=book3"]);
+            });
+
+            // a blank node in a query pattern matches like a variable that is not returned
+            describe("... should match a blank node in a pattern like a variable that is not returned (BlankNodesInPatterns)", () => {
+                [
+                    {
+                        name: "for an anonymous blank node",
+                        query: "SELECT ?o { [ :p ?s ] :p ?o } ORDER BY ?o",
+                        variables: ["o"],
+                        rows: ["o=b", "o=c"],
+                    },
+                    {
+                        name: "for a labelled blank node",
+                        query: "SELECT ?o { _:x :p ?o } ORDER BY ?o",
+                        variables: ["o"],
+                        rows: ["o=b", "o=c"],
+                    },
+                    { name: "for SELECT *", query: "SELECT * { _:x :q ?o }", variables: null, rows: ["o"] },
                     // only ?o is in scope, also for COUNT(DISTINCT *)
-                    ["SELECT (COUNT(DISTINCT *) AS ?c) { _:x :q ?o }", ["c"], ["c=1^^integer"]],
-                    ["SELECT ?y ?z { _:x :p ?y . _:x :q ?z }", ["y", "z"], ["y=c z=d"]],
-                ]);
+                    {
+                        name: "for COUNT(DISTINCT *)",
+                        query: "SELECT (COUNT(DISTINCT *) AS ?c) { _:x :q ?o }",
+                        variables: ["c"],
+                        rows: ["c=1^^integer"],
+                    },
+                    {
+                        name: "for a blank node in two triple patterns",
+                        query: "SELECT ?y ?z { _:x :p ?y . _:x :q ?z }",
+                        variables: ["y", "z"],
+                        rows: ["y=c z=d"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p :b . :b :p :c . :b :q :d . :e :q :d");
+
+                        const results = await queryResults(engine, testCase.query);
+                        const rows =
+                            testCase.variables == null
+                                ? [...new Set(results.map((result) => Object.keys(result).join(" ")))]
+                                : termRows(results, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // a variable used twice in a triple pattern matches only equal terms; count: the solutions of a SELECT or
+            // the triples of a CONSTRUCT (its graph has a length)
+            [
+                {
+                    name: "... should match a variable used twice in a pattern only to equal terms (RedundantVars1)",
+                    data: "<http://A> <http://B> <http://C>",
+                    query: "SELECT * WHERE { ?x ?p ?x }",
+                    count: 0,
+                },
+                {
+                    name: "... should select the triples whose subject equals their object (RedundantVars2)",
+                    data: "<http://C> <http://B> <http://C> . <http://D> <http://E> <http://F>",
+                    query: "SELECT * WHERE { ?x ?p ?x }",
+                    count: 1,
+                },
+                {
+                    name: "... should construct nothing when a repeated variable matches no triple (RedundantVars3)",
+                    data: "<http://A> <http://B> <http://C>",
+                    query: "CONSTRUCT { ?x ?p ?x } WHERE { ?x ?p ?x }",
+                    count: 0,
+                },
+                {
+                    name: "... should construct the triples whose subject equals their object (RedundantVars4)",
+                    data: "<http://C> <http://B> <http://C> . <http://D> <http://E> <http://F>",
+                    query: "CONSTRUCT { ?x ?p ?x } WHERE { ?x ?p ?x }",
+                    count: 1,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+
+                    const results = await queryResults(engine, testCase.query);
+                    expect(results.length).toBe(testCase.count);
+                });
             });
         });
     });
 
+    describe("#executeBGPScope()", () => {
+        // :a :p :b :p :c, a path of :p from :a
+        const chain = ":a :p :b . :b :p :c . :a :q :b";
+
+        it("... should join the parts in order and drop their blank nodes and internal variables", async () => {
+            const engine = await engineWith(chain);
+            const input = await patternInput(
+                engine,
+                "SELECT * { _:x <http://example/q> ?s . ?s <http://example/p>+ ?o }",
+            );
+
+            const solutions = await executeBGPScopePromise(engine, input, input.pattern.value);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+            const variables = solutions.map((solution) => Object.keys(solution).sort());
+            expect(rows).toEqual(["s=b o=c"]);
+            expect(variables).toEqual([["o", "s"]]);
+        });
+
+        // query: a BGP part, then a path; candidates: the start and end values the path gets (rows of the values)
+        describe("... should start and end a path at the values the parts before bind", () => {
+            [
+                {
+                    name: "for a variable, each value once",
+                    query: "SELECT * { ?s <http://example/q> ?m . ?a <http://example/p> ?m . ?m <http://example/p>+ ?o }",
+                    starts: ["v=b"],
+                    ends: undefined,
+                },
+                {
+                    name: "for a blank node",
+                    query: "SELECT * { _:x <http://example/q> ?o . _:x <http://example/p>+ ?o }",
+                    starts: ["v=a"],
+                    ends: ["v=b"],
+                },
+                {
+                    name: "for an IRI, at every node",
+                    query: "SELECT * { ?s <http://example/q> ?o . <http://example/a> <http://example/p>+ ?o }",
+                    starts: undefined,
+                    ends: ["v=b"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(chain);
+                    const input = await patternInput(engine, testCase.query);
+                    spyOn(PropertyPaths, "execute").and.callThrough();
+
+                    await executeBGPScopePromise(engine, input, input.pattern.value);
+                    const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+                    const toRows = (values) =>
+                        values == null
+                            ? values
+                            : solutionRows(
+                                  engine,
+                                  values.map((v) => ({ v: v })),
+                                  ["v"],
+                              );
+                    const starts = await toRows(candidates.starts);
+                    const ends = await toRows(candidates.ends);
+                    expect(starts).toEqual(testCase.starts);
+                    expect(ends).toEqual(testCase.ends);
+                });
+            });
+        });
+
+        it("... should give a path no candidates if it is the first part", async () => {
+            const engine = await engineWith(chain);
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/p>+ ?o . ?o <http://example/q> ?x }",
+            );
+            input.pattern.value.reverse();
+            spyOn(PropertyPaths, "execute").and.callThrough();
+
+            await executeBGPScopePromise(engine, input, input.pattern.value);
+            const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+            expect(candidates).toEqual({});
+        });
+
+        it("... should give a path no candidates for a variable that a solution leaves unbound", async () => {
+            const engine = await engineWith(chain);
+            const path = (await patternInput(engine, "SELECT * { ?s <http://example/p>+ ?o }")).pattern.value[0];
+            const input = await patternInput(
+                engine,
+                "SELECT * { { ?s <http://example/q> ?x } UNION { ?x <http://example/p> ?y } }",
+            );
+            spyOn(PropertyPaths, "execute").and.callThrough();
+
+            await executeBGPScopePromise(engine, input, [input.pattern, path]);
+            const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+            expect(candidates).toEqual({ starts: undefined, ends: undefined });
+        });
+
+        it("... should give a path the terms that a part binds as candidates, each once", async () => {
+            const engine = await engineWith(chain);
+            const path = (await patternInput(engine, "SELECT * { ?s <http://example/p>+ ?o }")).pattern.value[0];
+            const input = await patternInput(
+                engine,
+                "SELECT * { { BIND(<http://example/new> AS ?s) } UNION { BIND(<http://example/new> AS ?s) } }",
+            );
+            spyOn(PropertyPaths, "execute").and.callThrough();
+
+            await executeBGPScopePromise(engine, input, [input.pattern, path]);
+            const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+            expect(candidates).toEqual({ starts: [iri(EX + "new")], ends: undefined });
+        });
+
+        it("... should not evaluate the parts after a part without solutions", async () => {
+            const engine = await engineWith(chain);
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/nothing> ?o . ?o <http://example/p>+ ?x }",
+            );
+            spyOn(PropertyPaths, "execute").and.callThrough();
+
+            const solutions = await executeBGPScopePromise(engine, input, input.pattern.value);
+            expect(solutions).toEqual([]);
+            expect(PropertyPaths.execute).not.toHaveBeenCalled();
+        });
+
+        it("... should pass on an error of a part", async () => {
+            const engine = await engineWith(chain);
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(executeBGPScopePromise(engine, input, [unknownPattern]));
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+    });
+
     describe("#executeJOIN()", () => {
+        it("... should join the solutions of both patterns", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2 . :a :q 3");
+            const input = await patternInput(
+                engine,
+                "SELECT * { { ?s <http://example/p> ?o } { ?s <http://example/q> ?x } }",
+            );
+
+            const solutions = await executeJOINPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o", "x"]);
+            expect(rows).toEqual(["s=a o=1^^integer x=3^^integer"]);
+        });
+
+        describe("... should give no solutions if a pattern has none", () => {
+            [
+                {
+                    name: "for the left pattern",
+                    query: "SELECT * { { ?s <http://example/nothing> ?o } { ?s <http://example/q> ?x } }",
+                },
+                {
+                    name: "for the right pattern",
+                    query: "SELECT * { { ?s <http://example/p> ?o } { ?s <http://example/nothing> ?x } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1 . :a :q 3");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeJOINPromise(engine, input, input.pattern);
+                    expect(solutions).toEqual([]);
+                });
+            });
+        });
+
+        it("... should pass on an error of a pattern", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(
+                executeJOINPromise(engine, input, { kind: "JOIN", lvalue: unknownPattern, rvalue: input.pattern }),
+            );
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
         describe("via a query", () => {
-            it("should treat an unbound variable as compatible in a join (JoinUnboundVariables)", async () => {
-                await checkQueries(":a :p :b . :b :p :c . :a :q 1 . :t1 :r 1 . :t2 :r 2", [
-                    // an unbound variable is compatible with any value, on either side
-                    [
-                        "SELECT ?s ?x ?t { { ?s :p ?o OPTIONAL { ?s :q ?x } } { ?t :r ?x } } ORDER BY ?s ?t",
-                        ["s", "x", "t"],
-                        ["s=a x=1^^integer t=t1", "s=b x=1^^integer t=t1", "s=b x=2^^integer t=t2"],
-                    ],
-                    [
-                        "SELECT ?s ?x { { ?s :q ?x } { ?s :p ?o OPTIONAL { ?s :zz ?x } } }",
-                        ["s", "x"],
-                        ["s=a x=1^^integer"],
-                    ],
-                    // BIND results join as RDF terms
-                    [
-                        "SELECT ?k { { :a :p ?o BIND(STR(?o) AS ?k) } { ?s :p ?o2 BIND(STR(?o2) AS ?k) } }",
-                        ["k"],
-                        ["k=b"],
-                    ],
-                ]);
+            // an unbound variable is compatible with any value, on either side; BIND results join as RDF terms
+            describe("... should treat an unbound variable as compatible in a join (JoinUnboundVariables)", () => {
+                [
+                    {
+                        name: "for an unbound variable on the left",
+                        query: "SELECT ?s ?x ?t { { ?s :p ?o OPTIONAL { ?s :q ?x } } { ?t :r ?x } } ORDER BY ?s ?t",
+                        variables: ["s", "x", "t"],
+                        rows: ["s=a x=1^^integer t=t1", "s=b x=1^^integer t=t1", "s=b x=2^^integer t=t2"],
+                    },
+                    {
+                        name: "for an unbound variable on the right",
+                        query: "SELECT ?s ?x { { ?s :q ?x } { ?s :p ?o OPTIONAL { ?s :zz ?x } } }",
+                        variables: ["s", "x"],
+                        rows: ["s=a x=1^^integer"],
+                    },
+                    {
+                        name: "for values of a BIND",
+                        query: "SELECT ?k { { :a :p ?o BIND(STR(?o) AS ?k) } { ?s :p ?o2 BIND(STR(?o2) AS ?k) } }",
+                        variables: ["k"],
+                        rows: ["k=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p :b . :b :p :c . :a :q 1 . :t1 :r 1 . :t2 :r 2");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
         });
     });
 
     describe("#executeLEFT_JOIN()", () => {
+        it("... should keep a left solution without a match, with the right variables unbound", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2 . :a :q 3");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
+            );
+
+            const solutions = await executeLEFT_JOINPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "x"]);
+            expect(rows).toEqual(["s=a x=3^^integer", "s=b x=-"]);
+        });
+
+        // query: an OPTIONAL with a filter, over :a :p 1 . :b :p 2 . :b :q 5 . :b :q 30 (:a has no match); rows: the
+        // solutions for s, x (sorted); a restored left solution binds the right variables to null
+        describe("... should keep a left solution none of whose solutions passes the filter once, with the right variables unbound", () => {
+            [
+                {
+                    name: "for a passing and a failing match",
+                    query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?x > 10) } }",
+                    rows: ["s=a x=-", "s=b x=30^^integer"],
+                },
+                {
+                    name: "for several failing matches",
+                    query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?x > 100) } }",
+                    rows: ["s=a x=-", "s=b x=-"],
+                },
+                {
+                    name: "for a filter on a left variable",
+                    query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?o > 1) } }",
+                    rows: ["s=a x=-", "s=b x=30^^integer", "s=b x=5^^integer"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 5 . :b :q 30");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeLEFT_JOINPromise(engine, input, input.pattern);
+                    const rows = await solutionRows(engine, solutions, ["s", "x"]);
+                    const sorted = rows.slice().sort();
+                    const unbound = solutions.filter((solution) => solution.x === null).length;
+                    expect(sorted).toEqual(testCase.rows);
+                    expect(unbound).toBe(testCase.rows.filter((row) => row.endsWith("x=-")).length);
+                });
+            });
+        });
+
+        it("... should pass on an error of a pattern", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(
+                executeLEFT_JOINPromise(engine, input, {
+                    kind: "LEFT_JOIN",
+                    lvalue: input.pattern,
+                    rvalue: unknownPattern,
+                }),
+            );
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        it("... should pass on an error of the filter", async () => {
+            const engine = await engineWith(":a :p 1 . :a :q 2");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x FILTER(?x > 1) } }",
+            );
+            // only the OPTIONAL's filter (nullifyFailures) fails, not the filters of the BGPs
+            const checkFilters = QueryFilters.checkFilters;
+            spyOn(QueryFilters, "checkFilters").and.callFake((...args) => {
+                if (args[2] === true) {
+                    args[6](new Error("filter failed"));
+                } else {
+                    checkFilters.apply(QueryFilters, args);
+                }
+            });
+
+            const err = await rejection(executeLEFT_JOINPromise(engine, input, input.pattern));
+            expect(err && err.message).toBe("filter failed");
+        });
+
         describe("via a query", () => {
             // Sorted "s|var1|var2..." strings with the local names, so the expectations don't depend on the solution order.
             const optionalRows = function (results, vars) {
@@ -100,82 +560,35 @@ describe("QueryEnginePatterns", () => {
                     .sort();
             };
 
-            it("should keep a solution without a match for the optional part (OptionalBasic1)", async () => {
-                const engine = await createEngine();
+            const foaf = withPrefixes({ foaf: FOAF });
+            // Alice knows Bob (no nick) and Clare (nick "CT")
+            const people = `
+                _:a foaf:name 'Alice' .
+                _:a foaf:knows _:b .
+                _:a foaf:knows _:c .
+                _:b foaf:name 'Bob' .
+                _:c foaf:name 'Clare' .
+                _:c foaf:nick 'CT' .
+            `;
 
-                await execute(
-                    engine,
-                    "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:a    foaf:name   'Alice' .\
-                                 _:a    foaf:knows  _:b .\
-                                 _:a    foaf:knows  _:c .\
-                                 _:b    foaf:name   'Bob' .\
-                                 _:c    foaf:name   'Clare' .\
-                                 _:c    foaf:nick   'CT' .\
-                               }",
-                );
+            it("... should keep a solution without a match for the optional part (OptionalBasic1)", async () => {
+                const engine = await foaf.engineWith(people);
+                const query =
+                    "SELECT ?nameX ?nameY ?nickY { ?x foaf:knows ?y ; foaf:name ?nameX . ?y foaf:name ?nameY . OPTIONAL { ?y foaf:nick ?nickY } }";
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?nameX ?nameY ?nickY\
-                                                   WHERE\
-                                                   { ?x foaf:knows ?y ;\
-                                                     foaf:name ?nameX .\
-                                                     ?y foaf:name ?nameY .\
-                                                     OPTIONAL { ?y foaf:nick ?nickY }  }",
-                );
-                expect(results.length).toBe(2);
-
-                if (results[0].nickY === null) {
-                    expect(results[0].nameX.value).toBe("Alice");
-                    expect(results[0].nameY.value).toBe("Bob");
-                    expect(results[1].nameX.value).toBe("Alice");
-                    expect(results[1].nameY.value).toBe("Clare");
-                    expect(results[1].nickY.value).toBe("CT");
-                } else {
-                    expect(results[1].nameX.value).toBe("Alice");
-                    expect(results[1].nameY.value).toBe("Bob");
-                    expect(results[0].nameX.value).toBe("Alice");
-                    expect(results[0].nameY.value).toBe("Clare");
-                    expect(results[0].nickY.value).toBe("CT");
-                }
+                const rows = await foaf.queryRows(engine, query, ["nameX", "nameY", "nickY"]);
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual(["nameX=Alice nameY=Bob nickY=-", "nameX=Alice nameY=Clare nickY=CT"]);
             });
 
-            it("should evaluate two OPTIONALs without a pattern before them (OptionalBasic2)", async () => {
-                const engine = await createEngine();
+            it("... should evaluate two OPTIONALs without a pattern before them (OptionalBasic2)", async () => {
+                const engine = await foaf.engineWith(people);
+                const query = "SELECT * { OPTIONAL { ?x foaf:knows ?y } OPTIONAL { ?y foaf:nick ?nickY } }";
 
-                await execute(
-                    engine,
-                    "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:a    foaf:name   'Alice' .\
-                                 _:a    foaf:knows  _:b .\
-                                 _:a    foaf:knows  _:c .\
-                                 _:b    foaf:name   'Bob' .\
-                                 _:c    foaf:name   'Clare' .\
-                                 _:c    foaf:nick   'CT' .\
-                               }",
-                );
-
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT *\
-                                                   { OPTIONAL { ?x foaf:knows ?y }\
-                                                     OPTIONAL { ?y foaf:nick ?nickY }\
-                                                   }",
-                );
-                expect(results.length).toBe(2);
-
-                // Alice knows Bob (no nick) and Clare (nick "CT"); the order of the two solutions is not fixed
-                const values = function (variable) {
-                    return results.map((result) => result[variable] && result[variable].value);
-                };
-                const tokens = function (variable) {
-                    return results.map((result) => result[variable] && result[variable].token);
-                };
+                const results = await foaf.queryResults(engine, query);
+                // the order of the two solutions is not fixed
+                const values = (name) => results.map((result) => result[name] && result[name].value);
+                const tokens = (name) => results.map((result) => result[name] && result[name].token);
                 expect(values("nickY").sort()).toEqual(["CT", null]);
                 expect(tokens("x")).toEqual(["blank", "blank"]);
                 expect(values("x")[1]).toBe(values("x")[0]);
@@ -183,673 +596,1220 @@ describe("QueryEnginePatterns", () => {
                 expect(values("y")[1]).not.toBe(values("y")[0]);
             });
 
-            it("should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async () => {
-                // the store's default tree order, which yields :a's solution first
-                const engine = await createEngine({ treeOrder: 15 });
+            it("... should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async () => {
+                // :a has no :q, so the left join adds ?x to its solution; ?x must still be unbound again for :b, whose
+                // only ?x fails the OPTIONAL's filter. The store's default tree order yields :a's solution first.
+                const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 5 . :c :p 3 . :c :q 20", { treeOrder: 15 });
+                const query = "SELECT ?s ?x { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } }";
 
-                // :a has no :q, so the left join adds ?x to its solution; ?x must still be
-                // unbound again for :b, whose only ?x fails the OPTIONAL's filter
-                const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :a :p 1 .\
-                            :b :p 2 .\
-                            :b :q 5 .\
-                            :c :p 3 .\
-                            :c :q 20 }";
-
-                await execute(engine, query);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } }",
-                );
-                expect(optionalRows(results, ["s", "x"])).toEqual(["a|", "b|", "c|20"]);
+                const results = await queryResults(engine, query);
+                const rows = optionalRows(results, ["s", "x"]);
+                expect(rows).toEqual(["a|", "b|", "c|20"]);
             });
 
-            it("should unbind every variable of a UNION that fails the filter (OptionalFilterUnionVariables)", async () => {
-                const engine = await createEngine();
+            // the UNION's solutions bind different variables: all of them must be unbound again when a solution fails
+            // the OPTIONAL's filter, not only the first one's
+            describe("... should unbind every variable of a UNION that fails the filter (OptionalFilterUnionVariables)", () => {
+                [
+                    {
+                        name: "for a filter on the second alternative's variable",
+                        query: "SELECT ?s ?x ?y { ?s :p ?o OPTIONAL { { ?s :q ?x } UNION { ?s :r ?y } FILTER(!BOUND(?y)) } }",
+                        rows: ["a||", "b|x1|"],
+                    },
+                    {
+                        name: "for a filter on the first alternative's variable",
+                        query: "SELECT ?s ?x ?y { ?s :p ?o OPTIONAL { { ?s :r ?y } UNION { ?s :q ?x } FILTER(!BOUND(?x)) } }",
+                        rows: ["a||", "b||y1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q :x1 . :b :r :y1");
 
-                // the UNION's solutions bind different variables: all of them must be unbound
-                // again when a solution fails the OPTIONAL's filter, not only the first one's
-                const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :a :p 1 .\
-                            :b :p 2 .\
-                            :b :q :x1 .\
-                            :b :r :y1 }";
-
-                await execute(engine, query);
-
-                let results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x ?y { ?s :p ?o OPTIONAL { { ?s :q ?x } UNION { ?s :r ?y } FILTER(!BOUND(?y)) } }",
-                );
-                expect(optionalRows(results, ["s", "x", "y"])).toEqual(["a||", "b|x1|"]);
-
-                results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x ?y { ?s :p ?o OPTIONAL { { ?s :r ?y } UNION { ?s :q ?x } FILTER(!BOUND(?x)) } }",
-                );
-                expect(optionalRows(results, ["s", "x", "y"])).toEqual(["a||", "b||y1"]);
+                        const results = await queryResults(engine, testCase.query);
+                        const rows = optionalRows(results, ["s", "x", "y"]);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should unbind a variable bound only by the optional part when it fails the filter (OptionalFilterVariableBoundOnlyInSomeLeftSolutions)", async () => {
-                const engine = await createEngine();
-
-                // the left UNION binds ?x for :a only: :b's ?x comes from the OPTIONAL alone
-                // and must be unbound again when it fails the OPTIONAL's filter
+            it("... should unbind a variable bound only by the optional part when it fails the filter (OptionalFilterVariableBoundOnlyInSomeLeftSolutions)", async () => {
+                // the left UNION binds ?x for :a only: :b's ?x comes from the OPTIONAL alone and must be unbound again
+                // when it fails the OPTIONAL's filter
+                const engine = await engineWith(":a :q 1 . :b :p 2 . :b :r 5 . :c :p 3 . :c :r 20");
                 const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :a :q 1 .\
-                            :b :p 2 .\
-                            :b :r 5 .\
-                            :c :p 3 .\
-                            :c :r 20 }";
+                    "SELECT ?s ?x { { { ?s :q ?x } UNION { ?s :p ?o } } OPTIONAL { ?s :r ?x FILTER(?x > 10) } }";
 
-                await execute(engine, query);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x { { { ?s :q ?x } UNION { ?s :p ?o } } OPTIONAL { ?s :r ?x FILTER(?x > 10) } }",
-                );
-                expect(optionalRows(results, ["s", "x"])).toEqual(["a|1", "b|", "c|20"]);
+                const results = await queryResults(engine, query);
+                const rows = optionalRows(results, ["s", "x"]);
+                expect(rows).toEqual(["a|1", "b|", "c|20"]);
             });
 
-            it("should keep the value of a BIND after an OPTIONAL whose filter fails (OptionalFilterKeepsOuterBind)", async () => {
-                const engine = await createEngine();
+            it("... should keep the value of a BIND after an OPTIONAL whose filter fails (OptionalFilterKeepsOuterBind)", async () => {
+                // the BIND after the OPTIONAL is evaluated on the joined solutions: a solution whose OPTIONAL part
+                // fails the filter keeps the BIND's value
+                const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 5 . :c :p 3 . :c :q 20");
+                const query = "SELECT ?s ?x ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } BIND(STR(?o) AS ?z) }";
 
-                // the BIND after the OPTIONAL is evaluated on the joined solutions: a solution
-                // whose OPTIONAL part fails the filter keeps the BIND's value
-                const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :a :p 1 .\
-                            :b :p 2 .\
-                            :b :q 5 .\
-                            :c :p 3 .\
-                            :c :q 20 }";
-
-                await execute(engine, query);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } BIND(STR(?o) AS ?z) }",
-                );
-                expect(optionalRows(results, ["s", "x", "z"])).toEqual(["a||1", "b||2", "c|20|3"]);
+                const results = await queryResults(engine, query);
+                const rows = optionalRows(results, ["s", "x", "z"]);
+                expect(rows).toEqual(["a||1", "b||2", "c|20|3"]);
             });
 
-            it("should keep a left solution once if no optional match passes the filter (OptionalFilterKeepsLeftSolutionOnceIfNoneMatches)", async () => {
-                const engine = await createEngine();
+            // :b has a passing and a failing ?x: only the passing one is kept
+            describe("... should keep a left solution once if no optional match passes the filter (OptionalFilterKeepsLeftSolutionOnceIfNoneMatches)", () => {
+                [
+                    {
+                        name: "for a BIND after the OPTIONAL",
+                        query: "SELECT ?s ?o ?x ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } BIND(1 AS ?z) }",
+                        rows: ["b|2|30|1"],
+                    },
+                    // {?s=:b} from the second branch fails the filter (?o unbound): it is kept, although its bindings
+                    // are a subset of the passing solution's
+                    {
+                        name: "for a left solution whose bindings are a subset of another's",
+                        query: "SELECT ?s ?o ?x ?z { { { ?s :p ?o } UNION { ?s :t :u } } OPTIONAL { ?s :q ?x FILTER(?x > ?o) } }",
+                        rows: ["b|2|30|", "b|2|5|", "b|||"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":b :p 2 . :b :q 5 . :b :q 30 . :b :t :u");
 
-                // :b has a passing and a failing ?x: only the passing one is kept, also with a BIND after the OPTIONAL
-                const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :b :p 2 .\
-                            :b :q 5 .\
-                            :b :q 30 .\
-                            :b :t :u }";
-
-                await execute(engine, query);
-
-                let results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 10) } BIND(1 AS ?z) }",
-                );
-                expect(optionalRows(results, ["s", "x", "z"])).toEqual(["b|30|1"]);
-
-                // {?s=:b} from the second branch fails the filter (?o unbound): it is kept,
-                // although its bindings are a subset of the passing solution's
-                results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?o ?x { { { ?s :p ?o } UNION { ?s :t :u } } OPTIONAL { ?s :q ?x FILTER(?x > ?o) } }",
-                );
-                expect(optionalRows(results, ["s", "o", "x"])).toEqual(["b|2|30", "b|2|5", "b||"]);
+                        const results = await queryResults(engine, testCase.query);
+                        const rows = optionalRows(results, ["s", "o", "x", "z"]);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should keep duplicate left solutions (OptionalFilterKeepsDuplicateLeftSolutions)", async () => {
-                const engine = await createEngine();
-
+            it("... should keep duplicate left solutions (OptionalFilterKeepsDuplicateLeftSolutions)", async () => {
                 // the UNION yields every left solution twice (a bag): the OPTIONAL keeps both copies
+                const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 5");
                 const query =
-                    "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :a :p 1 .\
-                            :b :p 2 .\
-                            :b :q 5 }";
+                    "SELECT ?s ?x { { { ?s :p ?o } UNION { ?s :p ?o } } OPTIONAL { ?s :q ?x FILTER(?x > 100) } }";
 
-                await execute(engine, query);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?s ?x { { { ?s :p ?o } UNION { ?s :p ?o } } OPTIONAL { ?s :q ?x FILTER(?x > 100) } }",
-                );
-                expect(optionalRows(results, ["s", "x"])).toEqual(["a|", "a|", "b|", "b|"]);
+                const results = await queryResults(engine, query);
+                const rows = optionalRows(results, ["s", "x"]);
+                expect(rows).toEqual(["a|", "a|", "b|", "b|"]);
             });
         });
     });
 
     describe("#executeSelectUnit()", () => {
+        // the store: :a :p :b . :b :p :c . :a :q 1, and :a :p :d in graph :g; rows: the solutions for s, o (sorted)
+        describe("... should evaluate each kind of pattern", () => {
+            [
+                { name: "for a BGP", query: "SELECT * { ?s <http://example/p> ?o }", rows: ["s=a o=b", "s=b o=c"] },
+                {
+                    name: "for a UNION",
+                    query: "SELECT * { { ?s <http://example/p> ?o } UNION { ?s <http://example/q> ?o } }",
+                    rows: ["s=a o=1^^integer", "s=a o=b", "s=b o=c"],
+                },
+                {
+                    name: "for a JOIN",
+                    query: "SELECT * { { ?s <http://example/p> ?o } { ?s <http://example/q> ?x } }",
+                    rows: ["s=a o=b"],
+                },
+                {
+                    name: "for a LEFT_JOIN",
+                    query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
+                    rows: ["s=a o=b", "s=b o=c"],
+                },
+                {
+                    name: "for a FILTER",
+                    query: "SELECT * { ?s <http://example/p> ?o FILTER(?s = <http://example/b>) }",
+                    rows: ["s=b o=c"],
+                },
+                {
+                    name: "for an EXTEND",
+                    query: "SELECT * { ?s <http://example/q> ?x BIND(?x + 1 AS ?o) }",
+                    rows: ["s=a o=2^^integer"],
+                },
+                {
+                    name: "for a GRAPH",
+                    query: "SELECT * FROM NAMED <http://example/g> { GRAPH ?g { ?s <http://example/p> ?o } }",
+                    rows: ["s=a o=d"],
+                },
+                { name: "for an EMPTY_PATTERN", query: "SELECT * {}", rows: ["s=- o=-"] },
+                {
+                    name: "for a BGP_SCOPE",
+                    query: "SELECT * { ?s <http://example/p>+ ?o . ?s <http://example/q> ?x }",
+                    rows: ["s=a o=b", "s=a o=c"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :b . :b :p :c . :a :q 1 . GRAPH :g { :a :p :d }");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
+                    const rows = await solutionRows(engine, solutions, ["s", "o"]);
+                    const sorted = rows.slice().sort();
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
+
+            it("for a PATH", async () => {
+                const engine = await engineWith(":a :p :b . :b :p :c . :a :q 1 . GRAPH :g { :a :p :d }");
+                const input = await patternInput(engine, "SELECT * { ?s <http://example/p>+ ?o }");
+                const path = input.pattern.value[0];
+
+                const solutions = await executeSelectUnitPromise(engine, input, path);
+                const rows = await solutionRows(engine, solutions, ["s", "o"]);
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual(["s=a o=b", "s=a o=c", "s=b o=c"]);
+            });
+        });
+
+        describe("... should pass on an error of the inner pattern", () => {
+            ["FILTER", "EXTEND", "GRAPH"].forEach((kind) => {
+                it("for a " + kind, async () => {
+                    const engine = await engineWith(":a :p :b");
+                    const input = await patternInput(engine, "SELECT * {}");
+                    const pattern = {
+                        kind: kind,
+                        value: unknownPattern,
+                        filter: [],
+                        binds: [],
+                        graph: variable("g"),
+                        internal: variable("graph:0"),
+                    };
+
+                    const err = await rejection(executeSelectUnitPromise(engine, input, pattern));
+                    expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                });
+            });
+        });
+
+        // the inner pattern is a BGP without triples, which calls back with null
+        describe("... should handle an inner pattern without solutions (null)", () => {
+            [
+                { name: "for a FILTER, with no solutions", kind: "FILTER", expected: [] },
+                { name: "for an EXTEND, with no solutions", kind: "EXTEND", expected: [] },
+                { name: "for a GRAPH, with null", kind: "GRAPH", expected: null },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :b");
+                    const input = await patternInput(engine, "SELECT * {}");
+                    const pattern = {
+                        kind: testCase.kind,
+                        value: { kind: "BGP", value: [] },
+                        filter: [],
+                        binds: [],
+                        graph: variable("g"),
+                        internal: variable("graph:0"),
+                    };
+
+                    const solutions = await executeSelectUnitPromise(engine, input, pattern);
+                    expect(solutions).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        it("... should return the solutions of GRAPH <iri> as they are", async () => {
+            const engine = await engineWith("GRAPH :g { :a :p :b }");
+            const input = await patternInput(
+                engine,
+                "SELECT * { GRAPH <http://example/g> { ?s <http://example/p> ?o } }",
+            );
+
+            const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+            expect(rows).toEqual(["s=a o=b"]);
+        });
+
+        // GRAPH ?g over a BIND to ?g inside: the graph the inner patterns matched joins with that value
+        describe("... should join the graph of GRAPH ?g with the value of ?g inside", () => {
+            [
+                { name: "for ?g unbound inside", bind: "", rows: ["g=g s=a"] },
+                { name: "for ?g bound to the same graph", bind: "BIND(<http://example/g> AS ?g)", rows: ["g=g s=a"] },
+                { name: "for ?g bound to another graph", bind: "BIND(<http://example/h> AS ?g)", rows: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
+                    const input = await patternInput(
+                        engine,
+                        "SELECT * FROM NAMED <http://example/g> { GRAPH ?g { ?s <http://example/p> ?o " +
+                            testCase.bind +
+                            " } }",
+                    );
+
+                    const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
+                    const rows = await solutionRows(engine, solutions, ["g", "s"]);
+                    const variables = solutions.map((solution) =>
+                        Object.keys(solution).filter((v) => v.startsWith("graph:")),
+                    );
+                    expect(rows).toEqual(testCase.rows);
+                    expect(variables).toEqual(testCase.rows.map(() => []));
+                });
+            });
+        });
+
+        // query: an empty group, under GRAPH or not; rows: its solutions for g
+        describe("... should give the empty group one solution, or under GRAPH one per graph of the dataset", () => {
+            [
+                { name: "for no GRAPH", query: "SELECT * {}", rows: ["g=-"] },
+                {
+                    name: "for GRAPH ?g, each named graph once",
+                    query: "SELECT * FROM NAMED <http://example/g> FROM NAMED <http://example/g> FROM NAMED <http://example/h> { GRAPH ?g {} }",
+                    rows: ["g=g", "g=h"],
+                },
+                {
+                    name: "for GRAPH <iri> of the dataset",
+                    query: "SELECT * FROM NAMED <http://example/g> { GRAPH <http://example/g> {} }",
+                    rows: ["g=-"],
+                },
+                {
+                    name: "for GRAPH <iri> not in the dataset",
+                    query: "SELECT * FROM NAMED <http://example/h> { GRAPH <http://example/g> {} }",
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
+                    const rows = await solutionRows(engine, solutions, ["g"]);
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        it("... should reject a pattern of a kind it doesn't know", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(executeSelectUnitPromise(engine, input, unknownPattern));
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
         describe("via a query", () => {
-            it("should give the empty group one solution without variables (EmptyGroupPattern)", async () => {
-                // the empty group has one solution, without variables
-                await checkQueries(":x :p 1", [
-                    ["ASK {}", null, true],
-                    ["SELECT * {}", [], [""]],
-                    ["SELECT ?x { FILTER(true) }", ["x"], ["x=-"]],
-                    ["SELECT ?x { FILTER(false) }", ["x"], []],
+            // the empty group has one solution, without variables
+            describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
+                [
+                    { name: "for ASK", query: "ASK {}", result: true },
+                    { name: "for SELECT *", query: "SELECT * {}", variables: [], rows: [""] },
+                    {
+                        name: "for a FILTER that passes",
+                        query: "SELECT ?x { FILTER(true) }",
+                        variables: ["x"],
+                        rows: ["x=-"],
+                    },
+                    {
+                        name: "for a FILTER that fails",
+                        query: "SELECT ?x { FILTER(false) }",
+                        variables: ["x"],
+                        rows: [],
+                    },
                     // ?v is not in scope inside the inner group (W3C algebra/filter-nested-2)
-                    ["SELECT ?v { :x :p ?v . { FILTER(?v = 1) } }", ["v"], []],
-                    ["SELECT * { OPTIONAL { :nothing :p ?o } }", ["o"], ["o=-"]],
-                    ["SELECT ?x { BIND(1 AS ?x) }", ["x"], ["x=1^^integer"]],
-                    ["INSERT { :n :p :m } WHERE {}"],
-                    ["SELECT ?o { :n :p ?o }", ["o"], ["o=m"]],
-                ]);
+                    {
+                        name: "for a FILTER in an inner group",
+                        query: "SELECT ?v { :x :p ?v . { FILTER(?v = 1) } }",
+                        variables: ["v"],
+                        rows: [],
+                    },
+                    {
+                        name: "for an OPTIONAL without a match",
+                        query: "SELECT * { OPTIONAL { :nothing :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=-"],
+                    },
+                    {
+                        name: "for a BIND",
+                        query: "SELECT ?x { BIND(1 AS ?x) }",
+                        variables: ["x"],
+                        rows: ["x=1^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":x :p 1");
+
+                        const results = await queryResults(engine, testCase.query);
+                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                    });
+                });
             });
 
-            it("should evaluate BIND inside GRAPH (BindInGraph)", async () => {
-                await checkQueries("GRAPH :g1 { :a :p 1 }", [
-                    [
-                        "SELECT ?g ?x FROM NAMED <http://example/g1> { GRAPH ?g { BIND(1 AS ?x) } }",
-                        ["g", "x"],
-                        ["g=g1 x=1^^integer"],
-                    ],
-                    [
-                        "SELECT ?g ?k FROM NAMED <http://example/g1> { GRAPH ?g { ?s :p ?o BIND(STR(?o) AS ?k) } }",
-                        ["g", "k"],
-                        ["g=g1 k=1"],
-                    ],
-                ]);
+            it("... should insert the template once for the empty group (EmptyGroupPattern)", async () => {
+                const engine = await engineWith(":x :p 1");
+
+                await queryResults(engine, "INSERT { :n :p :m } WHERE {}");
+
+                const rows = await queryRows(engine, "SELECT ?o { :n :p ?o }", ["o"]);
+                expect(rows).toEqual(["o=m"]);
             });
 
-            it("should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", async () => {
-                // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be a graph of the store
-                await checkQueries("GRAPH :g1 { :x :y :z }", [
-                    ["ASK { GRAPH :g1 {} }", null, true],
-                    ["ASK { GRAPH :nothing {} }", null, false],
-                    ["SELECT ?g FROM NAMED <http://example/g1> { GRAPH ?g {} }", ["g"], ["g=g1"]],
-                    ["SELECT ?g { GRAPH ?g {} }", ["g"], []],
-                ]);
+            describe("... should evaluate BIND inside GRAPH (BindInGraph)", () => {
+                [
+                    {
+                        name: "for a BIND alone",
+                        query: "SELECT ?g ?x FROM NAMED :g1 { GRAPH ?g { BIND(1 AS ?x) } }",
+                        variables: ["g", "x"],
+                        rows: ["g=g1 x=1^^integer"],
+                    },
+                    {
+                        name: "for a BIND after a triple pattern",
+                        query: "SELECT ?g ?k FROM NAMED :g1 { GRAPH ?g { ?s :p ?o BIND(STR(?o) AS ?k) } }",
+                        variables: ["g", "k"],
+                        rows: ["g=g1 k=1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should match every nested pattern against the active graph (GraphNestedPatterns)", async () => {
-                // every pattern inside GRAPH matches the active graph, and EXISTS inside GRAPH does too
-                const named =
-                    "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
-                await checkQueries(
-                    'GRAPH :g1 { :a :p "a1" . :a :q "q1" . :x :p "x1" } GRAPH :g2 { :a :p "a2" . :b :p "b2" . :a :q "q2" } ' +
-                        'GRAPH :g3 { :b :q "q3" } :d :p "d" . :d :q "dq"',
-                    [
-                        [
+            // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be a graph
+            // of the store
+            describe("... should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", () => {
+                [
+                    { name: "for a graph of the store", query: "ASK { GRAPH :g1 {} }", result: true },
+                    { name: "for a graph not in the store", query: "ASK { GRAPH :nothing {} }", result: false },
+                    {
+                        name: "for a variable and FROM NAMED",
+                        query: "SELECT ?g FROM NAMED :g1 { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: ["g=g1"],
+                    },
+                    {
+                        name: "for a variable without FROM NAMED",
+                        query: "SELECT ?g { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :x :y :z }");
+
+                        const results = await queryResults(engine, testCase.query);
+                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                    });
+                });
+            });
+
+            // every pattern inside GRAPH matches the active graph, and EXISTS inside GRAPH does too
+            describe("... should match every nested pattern against the active graph (GraphNestedPatterns)", () => {
+                const named = "FROM NAMED :g1 FROM NAMED :g2 FROM NAMED :g3 ";
+                [
+                    {
+                        name: "for an OPTIONAL",
+                        query:
                             "SELECT ?g ?s ?q " +
-                                named +
-                                "{ GRAPH ?g { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?g ?s",
-                            ["g", "s", "q"],
-                            ["g=g1 s=a q=q1", "g=g1 s=x q=-", "g=g2 s=a q=q2", "g=g2 s=b q=-"],
-                        ],
-                        [
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s", "q"],
+                        rows: ["g=g1 s=a q=q1", "g=g1 s=x q=-", "g=g2 s=a q=q2", "g=g2 s=b q=-"],
+                    },
+                    {
+                        name: "for a UNION",
+                        query:
                             "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } UNION { :b :p ?o } } } ORDER BY ?g ?o",
-                            ["g", "o"],
-                            ["g=g1 o=a1", "g=g2 o=a2", "g=g2 o=b2"],
-                        ],
-                        [
-                            "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } } } ORDER BY ?g",
-                            ["g", "o"],
-                            ["g=g1 o=a1", "g=g2 o=a2"],
-                        ],
-                        // a graph without a match keeps its solution
-                        [
-                            "SELECT ?g ?q " + named + "{ GRAPH ?g { OPTIONAL { :a :q ?q } } } ORDER BY ?g",
-                            ["g", "q"],
-                            ["g=g1 q=q1", "g=g2 q=q2", "g=g3 q=-"],
-                        ],
-                        [
-                            "SELECT ?s ?q { GRAPH :g2 { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?s",
-                            ["s", "q"],
-                            ["s=a q=q2", "s=b q=-"],
-                        ],
-                        // an inner GRAPH keeps its own graph
-                        [
-                            "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?x GRAPH :g3 { :b :q ?o } } } ORDER BY ?g",
-                            ["g", "o"],
-                            ["g=g1 o=q3", "g=g2 o=q3"],
-                        ],
-                        [
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=a1", "g=g2 o=a2", "g=g2 o=b2"],
+                    },
+                    {
+                        name: "for an inner group",
+                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } } } ORDER BY ?g",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=a1", "g=g2 o=a2"],
+                    },
+                    // a graph without a match keeps its solution
+                    {
+                        name: "for an OPTIONAL alone",
+                        query: "SELECT ?g ?q " + named + "{ GRAPH ?g { OPTIONAL { :a :q ?q } } } ORDER BY ?g",
+                        variables: ["g", "q"],
+                        rows: ["g=g1 q=q1", "g=g2 q=q2", "g=g3 q=-"],
+                    },
+                    {
+                        name: "for an OPTIONAL in GRAPH <iri>",
+                        query: "SELECT ?s ?q { GRAPH :g2 { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?s",
+                        variables: ["s", "q"],
+                        rows: ["s=a q=q2", "s=b q=-"],
+                    },
+                    // an inner GRAPH keeps its own graph
+                    {
+                        name: "for an inner GRAPH",
+                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?x GRAPH :g3 { :b :q ?o } } } ORDER BY ?g",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=q3", "g=g2 o=q3"],
+                    },
+                    {
+                        name: "for FILTER EXISTS",
+                        query:
                             "SELECT ?g ?s " +
-                                named +
-                                "{ GRAPH ?g { ?s :p ?o FILTER EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
-                            ["g", "s"],
-                            ["g=g1 s=a", "g=g2 s=a"],
-                        ],
-                        [
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o FILTER EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=a", "g=g2 s=a"],
+                    },
+                    {
+                        name: "for FILTER NOT EXISTS",
+                        query:
                             "SELECT ?g ?s " +
-                                named +
-                                "{ GRAPH ?g { ?s :p ?o FILTER NOT EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
-                            ["g", "s"],
-                            ["g=g1 s=x", "g=g2 s=b"],
-                        ],
-                        [
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o FILTER NOT EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=x", "g=g2 s=b"],
+                    },
+                    {
+                        name: "for a nested FILTER EXISTS",
+                        query:
                             "SELECT ?g ?s " +
-                                named +
-                                "{ GRAPH ?g { ?s :q ?q FILTER EXISTS { ?s :p ?o FILTER EXISTS { :b :p ?y } } } }",
-                            ["g", "s"],
-                            ["g=g2 s=a"],
-                        ],
-                        // GRAPH inside EXISTS, also without an outer GRAPH
-                        ["SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :b :p ?x } } }", ["o"], ["o=d"]],
-                        ["SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :d :q ?x } } }", ["o"], []],
-                        // ?g is bound only after the patterns inside: a BIND to it there must give the same graph
-                        [
-                            "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(:g1 AS ?g) } } ORDER BY ?s",
-                            ["g", "s"],
-                            ["g=g1 s=a", "g=g1 s=x"],
-                        ],
-                        ["SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(1 AS ?g) } }", ["g", "s"], []],
-                    ],
-                );
+                            named +
+                            "{ GRAPH ?g { ?s :q ?q FILTER EXISTS { ?s :p ?o FILTER EXISTS { :b :p ?y } } } }",
+                        variables: ["g", "s"],
+                        rows: ["g=g2 s=a"],
+                    },
+                    // GRAPH inside EXISTS, also without an outer GRAPH
+                    {
+                        name: "for GRAPH inside EXISTS with a match",
+                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :b :p ?x } } }",
+                        variables: ["o"],
+                        rows: ["o=d"],
+                    },
+                    {
+                        name: "for GRAPH inside EXISTS without a match",
+                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :d :q ?x } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    // ?g is bound only after the patterns inside: a BIND to it there must give the same graph
+                    {
+                        name: "for a BIND to the graph variable that gives its graph",
+                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(:g1 AS ?g) } } ORDER BY ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=a", "g=g1 s=x"],
+                    },
+                    {
+                        name: "for a BIND to the graph variable that gives no graph",
+                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(1 AS ?g) } }",
+                        variables: ["g", "s"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            GRAPH :g1 { :a :p "a1" . :a :q "q1" . :x :p "x1" }
+                            GRAPH :g2 { :a :p "a2" . :b :p "b2" . :a :q "q2" }
+                            GRAPH :g3 { :b :q "q3" }
+                            :d :p "d" . :d :q "dq"
+                        `);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should pass the W3C GRAPH and EXISTS cases (GraphW3C)", async () => {
-                // W3C rdf-tests sparql10/graph (graph-nested-1…4, graph-variable-scope, graph-variable-join, graph-optional)
-                // and sparql11/exists (exists03, exists-graph-variable), with graph names in http://example/
-                const nested = "FROM NAMED <http://example/n1> FROM NAMED <http://example/n2> ";
-                await checkQueries(
-                    "GRAPH :n1 { :s :p :o . :s1 :p :o1 } GRAPH :n2 { :s :p :o . :s2 :p :o2 } GRAPH :opt { :s :p :o . :s2 :p :opt } " +
-                        "GRAPH :vj { :vj :p :o } GRAPH :w1 { :x :p 1 . :a :p 9 } GRAPH :e2 { :a :p :o1 . :b :p :o1, :o2 } " +
-                        ":a :p :o2 . :s1 :p :eg . :s2 :p :o2 . GRAPH :eg { :s1 :p :eg . :s2 :p :o2 }",
-                    [
-                        [
-                            "SELECT ?g ?s ?o " + nested + "{ GRAPH ?g { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
-                            ["g", "s", "o"],
-                            ["g=n1 s=s o=o", "g=n1 s=s1 o=o1", "g=n2 s=s o=o", "g=n2 s=s2 o=o2"],
-                        ],
-                        [
+            // W3C rdf-tests sparql10/graph (graph-nested-1…4, graph-variable-scope, graph-variable-join, graph-optional)
+            // and sparql11/exists (exists03, exists-graph-variable), with graph names in http://example/
+            describe("... should pass the W3C GRAPH and EXISTS cases (GraphW3C)", () => {
+                const nested = "FROM NAMED :n1 FROM NAMED :n2 ";
+                [
+                    {
+                        name: "for graph-nested-1",
+                        query: "SELECT ?g ?s ?o " + nested + "{ GRAPH ?g { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s", "o"],
+                        rows: ["g=n1 s=s o=o", "g=n1 s=s1 o=o1", "g=n2 s=s o=o", "g=n2 s=s2 o=o2"],
+                    },
+                    {
+                        name: "for graph-nested-2",
+                        query:
                             "SELECT ?g1 ?g0 ?s " +
-                                nested +
-                                "{ GRAPH ?g1 { GRAPH ?g0 { ?s :p ?o } } } ORDER BY ?g1 ?g0 ?s",
-                            ["g1", "g0", "s"],
-                            [
-                                "g1=n1 g0=n1 s=s",
-                                "g1=n1 g0=n1 s=s1",
-                                "g1=n1 g0=n2 s=s",
-                                "g1=n1 g0=n2 s=s2",
-                                "g1=n2 g0=n1 s=s",
-                                "g1=n2 g0=n1 s=s1",
-                                "g1=n2 g0=n2 s=s",
-                                "g1=n2 g0=n2 s=s2",
-                            ],
+                            nested +
+                            "{ GRAPH ?g1 { GRAPH ?g0 { ?s :p ?o } } } ORDER BY ?g1 ?g0 ?s",
+                        variables: ["g1", "g0", "s"],
+                        rows: [
+                            "g1=n1 g0=n1 s=s",
+                            "g1=n1 g0=n1 s=s1",
+                            "g1=n1 g0=n2 s=s",
+                            "g1=n1 g0=n2 s=s2",
+                            "g1=n2 g0=n1 s=s",
+                            "g1=n2 g0=n1 s=s1",
+                            "g1=n2 g0=n2 s=s",
+                            "g1=n2 g0=n2 s=s2",
                         ],
-                        [
-                            "SELECT ?g ?s " + nested + "{ GRAPH ?g { GRAPH :n1 { ?s :p ?o } } } ORDER BY ?g ?s",
-                            ["g", "s"],
-                            ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s1"],
-                        ],
-                        [
-                            "SELECT ?g ?s " + nested + "{ GRAPH :n1 { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
-                            ["g", "s"],
-                            ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s2"],
-                        ],
-                        // ?g is not in scope inside the GRAPH
-                        [
-                            "SELECT ?g FROM NAMED <http://example/w1> FROM NAMED <http://example/n1> { GRAPH ?g { FILTER(BOUND(?g)) } }",
-                            ["g"],
-                            [],
-                        ],
-                        [
-                            "SELECT ?g FROM NAMED <http://example/vj> FROM NAMED <http://example/w1> { GRAPH ?g { ?g :p ?o } }",
-                            ["g"],
-                            ["g=vj"],
-                        ],
-                        [
-                            "SELECT ?g ?s FROM NAMED <http://example/opt> FROM NAMED <http://example/w1> { GRAPH ?g { ?s ?p ?o OPTIONAL { ?s ?p ?g } } }",
-                            ["g", "s"],
-                            ["g=opt s=s2"],
-                        ],
-                        ["SELECT ?s { GRAPH :e2 { ?s ?p :o1 FILTER EXISTS { ?s ?p :o2 } } }", ["s"], ["s=b"]],
-                        ["SELECT ?s { ?s :p ?g FILTER EXISTS { GRAPH ?g { ?s2 :p ?o2 } } }", ["s"], ["s=s1"]],
-                    ],
-                );
+                    },
+                    {
+                        name: "for graph-nested-3",
+                        query: "SELECT ?g ?s " + nested + "{ GRAPH ?g { GRAPH :n1 { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s1"],
+                    },
+                    {
+                        name: "for graph-nested-4",
+                        query: "SELECT ?g ?s " + nested + "{ GRAPH :n1 { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s2"],
+                    },
+                    // ?g is not in scope inside the GRAPH
+                    {
+                        name: "for graph-variable-scope",
+                        query: "SELECT ?g FROM NAMED :w1 FROM NAMED :n1 { GRAPH ?g { FILTER(BOUND(?g)) } }",
+                        variables: ["g"],
+                        rows: [],
+                    },
+                    {
+                        name: "for graph-variable-join",
+                        query: "SELECT ?g FROM NAMED :vj FROM NAMED :w1 { GRAPH ?g { ?g :p ?o } }",
+                        variables: ["g"],
+                        rows: ["g=vj"],
+                    },
+                    {
+                        name: "for graph-optional",
+                        query: "SELECT ?g ?s FROM NAMED :opt FROM NAMED :w1 { GRAPH ?g { ?s ?p ?o OPTIONAL { ?s ?p ?g } } }",
+                        variables: ["g", "s"],
+                        rows: ["g=opt s=s2"],
+                    },
+                    {
+                        name: "for exists03",
+                        query: "SELECT ?s { GRAPH :e2 { ?s ?p :o1 FILTER EXISTS { ?s ?p :o2 } } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for exists-graph-variable",
+                        query: "SELECT ?s { ?s :p ?g FILTER EXISTS { GRAPH ?g { ?s2 :p ?o2 } } }",
+                        variables: ["s"],
+                        rows: ["s=s1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            GRAPH :n1 { :s :p :o . :s1 :p :o1 }
+                            GRAPH :n2 { :s :p :o . :s2 :p :o2 }
+                            GRAPH :opt { :s :p :o . :s2 :p :opt }
+                            GRAPH :vj { :vj :p :o }
+                            GRAPH :w1 { :x :p 1 . :a :p 9 }
+                            GRAPH :e2 { :a :p :o1 . :b :p :o1, :o2 }
+                            :a :p :o2 . :s1 :p :eg . :s2 :p :o2 .
+                            GRAPH :eg { :s1 :p :eg . :s2 :p :o2 }
+                        `);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should restrict GRAPH <iri> to the named graphs of FROM NAMED (GraphIriInDataset)", async () => {
-                // if the query names named graphs, GRAPH <iri> matches only one of them; without, any graph of the store
-                const g1 = "FROM NAMED <http://example/g1> ",
-                    g2 = "FROM NAMED <http://example/g2> ";
-                await checkQueries("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }", [
-                    ["SELECT ?o " + g2 + "{ GRAPH :g1 { :a :p ?o } }", ["o"], []],
-                    ["SELECT ?o " + g1 + "{ GRAPH :g1 { :a :p ?o } }", ["o"], ["o=1^^integer"]],
-                    ["SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"], ["o=1^^integer"]],
-                    ["SELECT ?o " + g2 + "{ GRAPH :g1 { OPTIONAL { :a :p ?o } } }", ["o"], []],
-                    ["ASK " + g2 + "{ GRAPH :g1 {} }", null, false],
-                    ["ASK " + g1 + "{ GRAPH :g1 {} }", null, true],
-                    [
-                        "SELECT ?o " + g2 + "{ GRAPH :g2 { :a :p ?o FILTER EXISTS { GRAPH :g1 { :a :p 1 } } } }",
-                        ["o"],
-                        [],
-                    ],
-                    [
-                        "DELETE { GRAPH :g1 { :a :p ?o } } USING NAMED <http://example/g2> WHERE { GRAPH :g1 { :a :p ?o } }",
-                    ],
-                    ["SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"], ["o=1^^integer"]],
-                    ["DELETE WHERE { GRAPH :g1 { :a :p ?o } }"],
-                    ["SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"], []],
-                ]);
+            // if the query names named graphs, GRAPH <iri> matches only one of them; without, any graph of the store
+            describe("... should restrict GRAPH <iri> to the named graphs of FROM NAMED (GraphIriInDataset)", () => {
+                [
+                    {
+                        name: "for a graph not named",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a named graph",
+                        query: "SELECT ?o FROM NAMED :g1 { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=1^^integer"],
+                    },
+                    {
+                        name: "for no named graphs",
+                        query: "SELECT ?o { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=1^^integer"],
+                    },
+                    {
+                        name: "for an OPTIONAL in a graph not named",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { OPTIONAL { :a :p ?o } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    {
+                        name: "for an empty group in a graph not named",
+                        query: "ASK FROM NAMED :g2 { GRAPH :g1 {} }",
+                        result: false,
+                    },
+                    {
+                        name: "for an empty group in a named graph",
+                        query: "ASK FROM NAMED :g1 { GRAPH :g1 {} }",
+                        result: true,
+                    },
+                    {
+                        name: "for a graph not named inside EXISTS",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g2 { :a :p ?o FILTER EXISTS { GRAPH :g1 { :a :p 1 } } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                        const results = await queryResults(engine, testCase.query);
+                        const rows = testCase.variables == null ? results : termRows(results, testCase.variables);
+                        expect(rows).toEqual(testCase.variables == null ? testCase.result : testCase.rows);
+                    });
+                });
             });
 
-            it("should restrict GRAPH <iri> to the named graphs passed to execute (GraphIriInDatasetArguments)", async () => {
-                // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
-                const engine = await createEngine();
+            it("... should restrict GRAPH <iri> in the WHERE of an update to the named graphs of USING NAMED (GraphIriInDataset)", async () => {
+                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
 
-                await execute(
+                await queryResults(
                     engine,
-                    "INSERT DATA { GRAPH <http://example/g1> { <http://example/a> <http://example/p> 1 } }",
+                    "DELETE { GRAPH :g1 { :a :p ?o } } USING NAMED :g2 WHERE { GRAPH :g1 { :a :p ?o } }",
                 );
 
-                const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
-                let results = await execute(engine, query, [], [{ token: "uri", value: "http://example/g2" }]);
-                expect(results.length).toBe(0);
+                const kept = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+                expect(kept).toEqual(["o=1^^integer"]);
 
-                results = await execute(engine, query, [], [{ token: "uri", value: "http://example/g1" }]);
-                expect(results.length).toBe(1);
+                await queryResults(engine, "DELETE WHERE { GRAPH :g1 { :a :p ?o } }");
+
+                const deleted = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+                expect(deleted).toEqual([]);
             });
+
+            // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
+            describe("... should restrict GRAPH <iri> to the named graphs passed to execute (GraphIriInDatasetArguments)", () => {
+                [
+                    { name: "for another graph", named: "g2", count: 0 },
+                    { name: "for the graph", named: "g1", count: 1 },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
+                        const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
+
+                        const results = await new Promise((resolve, reject) => {
+                            engine.execute(query, settle(resolve, reject), [], [iri(EX + testCase.named)]);
+                        });
+                        expect(results.length).toBe(testCase.count);
+                    });
+                });
+            });
+        });
+    });
+
+    describe("#executeSelectUnits()", () => {
+        it("... should call back with the solutions of both patterns", async () => {
+            const engine = await engineWith(":a :p 1 . :b :q 2");
+            const first = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o }");
+            const second = await patternInput(engine, "SELECT * { ?s <http://example/q> ?o }");
+
+            const sets = await executeSelectUnitsPromise(engine, first, first.pattern, second.pattern, false);
+            const rows = await Promise.all(sets.map((set) => solutionRows(engine, set, ["s", "o"])));
+            expect(rows).toEqual([["s=a o=1^^integer"], ["s=b o=2^^integer"]]);
+        });
+
+        it("... should not evaluate the second pattern after a first without solutions with skipIfFirstEmpty", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
+
+            const sets = await executeSelectUnitsPromise(engine, input, input.pattern, unknownPattern, true);
+            expect(sets).toEqual([[], []]);
+        });
+
+        it("... should evaluate the second pattern after a first without solutions without skipIfFirstEmpty", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
+
+            const err = await rejection(executeSelectUnitsPromise(engine, input, input.pattern, unknownPattern, false));
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        it("... should pass on an error of the first pattern", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o }");
+
+            const err = await rejection(executeSelectUnitsPromise(engine, input, unknownPattern, input.pattern, false));
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
     });
 
     describe("#executeUNION()", () => {
+        it("... should give the solutions of both patterns", async () => {
+            const engine = await engineWith(":a :p 1 . :b :q 2");
+            const input = await patternInput(
+                engine,
+                "SELECT * { { ?s <http://example/p> ?o } UNION { ?s <http://example/q> ?x } }",
+            );
+
+            const solutions = await executeUNIONPromise(engine, input, input.pattern.value);
+            const rows = await solutionRows(engine, solutions, ["s", "o", "x"]);
+            expect(rows).toEqual(["s=a o=1^^integer x=-", "s=b o=- x=2^^integer"]);
+        });
+
+        it("... should reject a UNION of more than two patterns", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(
+                executeUNIONPromise(engine, input, [input.pattern, input.pattern, input.pattern]),
+            );
+            expect(err && err.message).toBe("SPARQL algebra UNION with more than two components");
+        });
+
+        it("... should pass on an error of a pattern", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const err = await rejection(executeUNIONPromise(engine, input, [input.pattern, unknownPattern]));
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
         describe("via a query", () => {
             // book _:a uses Dublin Core 1.0 terms, _:b 1.1 terms, _:c has a title in each
-            const insertBooks = async function (engine) {
-                await execute(
-                    engine,
-                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
-                     INSERT DATA {\
-                         _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                         _:a  dc10:creator   'Alice' .\
-                         _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                         _:b  dc11:creator   'Bob' .\
-                         _:c  dc10:title     'SPARQL' .\
-                         _:c  dc11:title     'SPARQL (updated)' .\
-                     }",
-                );
-            };
+            const dc = withPrefixes({ dc10: DC10, dc11: DC11 });
+            const books = `
+                _:a dc10:title 'SPARQL Query Language Tutorial' .
+                _:a dc10:creator 'Alice' .
+                _:b dc11:title 'SPARQL Protocol Tutorial' .
+                _:b dc11:creator 'Bob' .
+                _:c dc10:title 'SPARQL' .
+                _:c dc11:title 'SPARQL (updated)' .
+            `;
 
-            it("should return the solutions of both alternatives (UnionBasic1)", async () => {
-                const engine = await createEngine();
+            it("... should return the solutions of both alternatives (UnionBasic1)", async () => {
+                const engine = await dc.engineWith(books);
+                const query = "SELECT ?title WHERE { { ?book dc10:title ?title } UNION { ?book dc11:title ?title } }";
 
-                await insertBooks(engine);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
-                                    PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
-                                    SELECT ?title WHERE  { { ?book dc10:title  ?title } UNION { ?book dc11:title  ?title } }",
-                );
-                expect(results.length).toBe(4);
-
-                const titles = [];
-                for (let i = 0; i < results.length; i++) {
-                    titles.push(results[i].title.value);
-                }
-                titles.sort();
-                expect(titles[0]).toBe("SPARQL");
-                expect(titles[1]).toBe("SPARQL (updated)");
-                expect(titles[2]).toBe("SPARQL Protocol Tutorial");
-                expect(titles[3]).toBe("SPARQL Query Language Tutorial");
+                const rows = await dc.queryRows(engine, query, ["title"]);
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual([
+                    "title=SPARQL",
+                    "title=SPARQL (updated)",
+                    "title=SPARQL Protocol Tutorial",
+                    "title=SPARQL Query Language Tutorial",
+                ]);
             });
 
-            it("should bind a different variable in each alternative (UnionBasic2)", async () => {
-                const engine = await createEngine();
+            it("... should bind a different variable in each alternative (UnionBasic2)", async () => {
+                const engine = await dc.engineWith(books);
+                const query = "SELECT ?x ?y WHERE { { ?book dc10:title ?x } UNION { ?book dc11:title ?y } }";
 
-                await insertBooks(engine);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
-                                                    PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
-                                                    SELECT ?x ?y\
-                                                    WHERE  { { ?book dc10:title ?x } UNION { ?book dc11:title  ?y } }",
-                );
-                expect(results.length).toBe(4);
-
-                const xs = [];
-                const ys = [];
-                for (let i = 0; i < results.length; i++) {
-                    if (results[i].x == null) {
-                        ys.push(results[i].y.value);
-                    } else {
-                        xs.push(results[i].x.value);
-                    }
-                }
-
-                xs.sort();
-                ys.sort();
-
-                expect(xs[0]).toBe("SPARQL");
-                expect(xs[1]).toBe("SPARQL Query Language Tutorial");
-                expect(ys[0]).toBe("SPARQL (updated)");
-                expect(ys[1]).toBe("SPARQL Protocol Tutorial");
+                const rows = await dc.queryRows(engine, query, ["x", "y"]);
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual([
+                    "x=- y=SPARQL (updated)",
+                    "x=- y=SPARQL Protocol Tutorial",
+                    "x=SPARQL Query Language Tutorial y=-",
+                    "x=SPARQL y=-",
+                ]);
             });
 
-            it("should match several triple patterns in each alternative (UnionBasic3)", async () => {
-                const engine = await createEngine();
+            it("... should match several triple patterns in each alternative (UnionBasic3)", async () => {
+                const engine = await dc.engineWith(books);
+                const query =
+                    "SELECT ?title ?author WHERE { { ?book dc10:title ?title . ?book dc10:creator ?author } UNION { ?book dc11:title ?title . ?book dc11:creator ?author } }";
 
-                await insertBooks(engine);
-
-                const results = await execute(
-                    engine,
-                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/>\
-                                                    PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
-                                                    SELECT ?title ?author\
-                                                    WHERE  { { ?book dc10:title ?title .  ?book dc10:creator ?author }\
-                                                    UNION\
-                                                    { ?book dc11:title ?title .  ?book dc11:creator ?author } }",
-                );
-                expect(results.length).toBe(2);
-
-                if (results[0].author.value == "Alice") {
-                    expect(results[0].title.value).toBe("SPARQL Query Language Tutorial");
-                    expect(results[1].author.value).toBe("Bob");
-                    expect(results[1].title.value).toBe("SPARQL Protocol Tutorial");
-                } else {
-                    expect(results[1].author.value).toBe("Alice");
-                    expect(results[1].title.value).toBe("SPARQL Query Language Tutorial");
-                    expect(results[0].author.value).toBe("Bob");
-                    expect(results[0].title.value).toBe("SPARQL Protocol Tutorial");
-                }
+                const rows = await dc.queryRows(engine, query, ["author", "title"]);
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual([
+                    "author=Alice title=SPARQL Query Language Tutorial",
+                    "author=Bob title=SPARQL Protocol Tutorial",
+                ]);
             });
 
-            it("should return blank nodes as blank node terms (UnionBasic4)", async () => {
-                const engine = await createEngine();
+            it("... should return blank nodes as blank node terms (UnionBasic4)", async () => {
+                const engine = await dc.engineWith(books);
+                const query = "SELECT ?book WHERE { ?book ?p ?o }";
 
-                await insertBooks(engine);
-
-                const results = await execute(engine, "SELECT ?book WHERE { ?book ?p ?o }");
-                expect(results.length).toBe(6);
-
-                for (let i = 0; i < 6; i++) {
-                    expect(results[i].book.token).toBe("blank");
-                    expect(results[i].book.value).toEqual(jasmine.any(String));
-                }
+                const results = await dc.queryResults(engine, query);
+                const terms = results.map((result) => ({ token: result.book.token, value: typeof result.book.value }));
+                expect(terms).toEqual(new Array(6).fill({ token: "blank", value: "string" }));
             });
 
-            it("should leave the variables of the other alternative unbound (DisjointUnion)", async () => {
-                const engine = await createEngine({ treeOrder: 15 });
+            it("... should leave the variables of the other alternative unbound (DisjointUnion)", async () => {
+                const ex = withPrefixes({ ex: "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#" });
+                const engine = await ex.engineWith("ex:a ex:p ex:o . ex:d ex:q ex:o2", { treeOrder: 15 });
+                const query = "SELECT ?a ?b { { ?a ex:p ?o1 } UNION { ?b ex:q ?o2 } }";
 
-                let query =
-                    "PREFIX ex:  <http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#> \
-                            PREFIX dc:  <http://purl.org/dc/elements/1.1/>\
-                            PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> \
-                            INSERT DATA { ex:a ex:p ex:o . ex:d ex:q ex:o2 . }";
-
-                await execute(engine, query);
-
-                query =
-                    "PREFIX ex:  <http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#> \
-                                PREFIX dc:  <http://purl.org/dc/elements/1.1/>\
-                                SELECT ?a ?b { { ?a ex:p ?o1 } UNION { ?b ex:q ?o2 } }";
-
-                const results = await execute(engine, query);
-                expect(results.length).toBe(2);
-
-                if (results[0].a == null) {
-                    expect(results[0].b.value).toBe(
-                        "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#d",
-                    );
-                    expect(results[1].a.value).toBe(
-                        "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#a",
-                    );
-                    expect(results[1].b).toBeNull();
-                } else if (results[0].b == null) {
-                    expect(results[0].a.value).toBe(
-                        "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#a",
-                    );
-                    expect(results[1].b.value).toBe(
-                        "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#d",
-                    );
-                    expect(results[1].a).toBeNull();
-                } else {
-                    fail("unexpected solution");
-                }
+                const results = await ex.queryResults(engine, query);
+                const rows = termRows(results, ["a", "b"]).map((row) => row.replace(/http:\/\/[^ ]*#/g, ""));
+                const sorted = rows.slice().sort();
+                expect(sorted).toEqual(["a=- b=d", "a=a b=-"]);
             });
         });
     });
 
+    describe("#quadCost()", () => {
+        it("... should give every quad the cost 1", () => {
+            const cost = QueryEnginePatterns.quadCost(quad(variable("s"), iri(EX + "p"), variable("o")), queryEnv());
+
+            expect(cost).toBe(1);
+        });
+    });
+
+    describe("#rangeQuery()", () => {
+        it("... should call back with the quads that match the pattern", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2 . :a :q 3");
+
+            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(EX + "p"), variable("o")));
+            expect(quads.length).toBe(2);
+        });
+
+        it("... should call back with an empty list if no quad matches", async () => {
+            const engine = await engineWith(":a :p 1");
+
+            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(EX + "nothing"), variable("o")));
+            expect(quads).toEqual([]);
+        });
+
+        it("... should call back with null for a term it can't normalize", async () => {
+            const engine = await engineWith(":a :p 1");
+
+            const quads = await rangeQueryPromise(engine, quad(variable("s"), unknownTerm(), variable("o")));
+            expect(quads).toBeNull();
+        });
+    });
+
     describe("#runBinds()", () => {
+        describe("... should return the solutions unchanged without BINDs", () => {
+            [
+                { name: "for no BINDs", binds: null },
+                { name: "for an empty list", binds: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const input = await patternInput(engine, "SELECT * {}");
+                    input.pattern = { binds: testCase.binds };
+                    const solutions = [{ o: integer("1") }];
+
+                    const result = await runBindsPromise(engine, input, solutions);
+                    expect(result).toBe(solutions);
+                    expect(result).toEqual([{ o: integer("1") }]);
+                });
+            });
+        });
+
+        // bind: the BIND of the query, over the solution { o: 1 }; rows: the solution for o, x
+        describe("... should extend each solution by the value of the expression", () => {
+            [
+                { name: "for a computed value", bind: "BIND(?o + 1 AS ?x)", rows: ["o=1^^integer x=2^^integer"] },
+                { name: "for an unbound variable, as null", bind: "BIND(?unbound AS ?x)", rows: ["o=1^^integer x=-"] },
+                {
+                    name: "for a term not in the store, as the term",
+                    bind: "BIND(<http://example/new> AS ?x)",
+                    rows: ["o=1^^integer x=new"],
+                },
+                { name: "for a new blank node, as a term", bind: "BIND(BNODE() AS ?x)", rows: ["o=1^^integer x=_:"] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :b");
+                    const input = await patternInput(engine, "SELECT * { " + testCase.bind + " }");
+
+                    const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
+                    const rows = termRows(solutions, ["o", "x"]);
+                    const variables = Object.keys(solutions[0]);
+                    expect(rows).toEqual(testCase.rows);
+                    expect(variables).toEqual(["o", "x"]);
+                });
+            });
+        });
+
+        it("... should leave the variable unbound if the expression raises an error", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * { BIND(?unbound + 1 AS ?x) }");
+
+            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
+            expect(solutions).toEqual([{ o: integer("1") }]);
+        });
+
+        it("... should let a BIND see the values of the BINDs before it", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * { BIND(?o + 1 AS ?x) BIND(?x * 10 AS ?y) }");
+
+            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
+            const rows = termRows(solutions, ["x", "y"]);
+            expect(rows).toEqual(["x=2^^integer y=20^^integer"]);
+        });
+
+        // the solution binds ?o and ?r to OIDs from the store; bind: the BIND over it; same: the variable whose OID ?x
+        // gets
+        describe("... should give a term of the store its OID, as a triple pattern does", () => {
+            [
+                {
+                    name: "for a blank node of the solution",
+                    data: ":a :p _:x . :a :q _:y",
+                    bind: "BIND(?r AS ?x)",
+                    same: "r",
+                },
+                { name: "for an IRI", data: ":a :p :b . :a :q :c", bind: "BIND(<http://example/c> AS ?x)", same: "r" },
+                { name: "for a literal", data: ':a :p "v" . :a :q "w"', bind: 'BIND("w" AS ?x)', same: "r" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+                    const bgp = await patternInput(
+                        engine,
+                        "SELECT * { <http://example/a> <http://example/p> ?o . <http://example/a> <http://example/q> ?r }",
+                    );
+                    const input = await patternInput(engine, "SELECT * { " + testCase.bind + " }");
+                    const bindings = await executeSelectUnitPromise(engine, bgp, bgp.pattern);
+
+                    const solutions = await runBindsPromise(engine, input, bindings);
+                    expect(solutions[0].x).toEqual(jasmine.any(Number));
+                    expect(solutions[0].x).toBe(solutions[0][testCase.same]);
+                });
+            });
+        });
+
+        it("... should look up a term that repeats in the store once", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * { BIND(<http://example/b> AS ?x) }");
+            spyOn(engine, "normalizeTerm").and.callThrough();
+
+            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }, { o: integer("2") }]);
+            expect(solutions.map((solution) => typeof solution.x)).toEqual(["number", "number"]);
+            expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
+        });
+
         describe("via a query", () => {
-            it("should bind a term of the store as that term (BindStoredTerms)", async () => {
-                // a BIND result that is a term of the store is the same term as one matched by a triple pattern
-                await checkQueries(':a :p :b . :a :p :c . :b :p "x" . :c :p "x"@en . :d :p 1', [
-                    ["SELECT ?o { ?s :p ?o . { BIND(:a AS ?s) } } ORDER BY ?o", ["o"], ["o=b", "o=c"]],
-                    ['SELECT ?s { ?s :p ?o . { BIND("x" AS ?o) } }', ["s"], ["s=b"]],
-                    ['SELECT ?s { ?s :p ?o . { BIND("x"@en AS ?o) } }', ["s"], ["s=c"]],
-                    ["SELECT ?s { ?s :p ?o . { BIND(1 AS ?o) } }", ["s"], ["s=d"]],
-                    [
-                        "SELECT ?s (COUNT(*) AS ?n) { { ?s :p ?o } UNION { BIND(:a AS ?s) } } GROUP BY ?s ORDER BY ?s",
-                        ["s", "n"],
-                        ["s=a n=3^^integer", "s=b n=1^^integer", "s=c n=1^^integer", "s=d n=1^^integer"],
-                    ],
-                    [
-                        "SELECT DISTINCT ?s { { ?s :p ?o } UNION { BIND(:a AS ?s) } } ORDER BY ?s",
-                        ["s"],
-                        ["s=a", "s=b", "s=c", "s=d"],
-                    ],
+            // a BIND result that is a term of the store is the same term as one matched by a triple pattern
+            describe("... should bind a term of the store as that term (BindStoredTerms)", () => {
+                [
+                    {
+                        name: "for an IRI",
+                        query: "SELECT ?o { ?s :p ?o . { BIND(:a AS ?s) } } ORDER BY ?o",
+                        variables: ["o"],
+                        rows: ["o=b", "o=c"],
+                    },
+                    {
+                        name: "for a plain literal",
+                        query: 'SELECT ?s { ?s :p ?o . { BIND("x" AS ?o) } }',
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for a literal with a language",
+                        query: 'SELECT ?s { ?s :p ?o . { BIND("x"@en AS ?o) } }',
+                        variables: ["s"],
+                        rows: ["s=c"],
+                    },
+                    {
+                        name: "for a typed literal",
+                        query: "SELECT ?s { ?s :p ?o . { BIND(1 AS ?o) } }",
+                        variables: ["s"],
+                        rows: ["s=d"],
+                    },
+                    {
+                        name: "for GROUP BY",
+                        query: "SELECT ?s (COUNT(*) AS ?n) { { ?s :p ?o } UNION { BIND(:a AS ?s) } } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "n"],
+                        rows: ["s=a n=3^^integer", "s=b n=1^^integer", "s=c n=1^^integer", "s=d n=1^^integer"],
+                    },
+                    {
+                        name: "for DISTINCT",
+                        query: "SELECT DISTINCT ?s { { ?s :p ?o } UNION { BIND(:a AS ?s) } } ORDER BY ?s",
+                        variables: ["s"],
+                        rows: ["s=a", "s=b", "s=c", "s=d"],
+                    },
                     // a term that is not in the store stays a term
-                    ["SELECT ?s { BIND(:new AS ?s) }", ["s"], ["s=new"]],
-                    ["SELECT ?o { ?s :p ?o . { BIND(:new AS ?s) } }", ["o"], []],
-                ]);
+                    {
+                        name: "for a term not in the store",
+                        query: "SELECT ?s { BIND(:new AS ?s) }",
+                        variables: ["s"],
+                        rows: ["s=new"],
+                    },
+                    {
+                        name: "for a term not in the store in a join",
+                        query: "SELECT ?o { ?s :p ?o . { BIND(:new AS ?s) } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p :b . :a :p :c . :b :p "x" . :c :p "x"@en . :d :p 1');
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should extend only the patterns before the BIND (BindPosition)", async () => {
-                // BIND extends the patterns before it in its group; FILTERs apply to the whole group
-                await checkQueries(":a :p 1 . :a :q 3 . :b :p 2 . :b :q 7 . :c :p 4", [
+            // BIND extends the patterns before it in its group; FILTERs apply to the whole group
+            describe("... should extend only the patterns before the BIND (BindPosition)", () => {
+                [
                     // after an OPTIONAL, BIND sees the solutions its filter left
-                    [
-                        "SELECT ?s ?b { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 5) } BIND(BOUND(?x) AS ?b) } ORDER BY ?s",
-                        ["s", "b"],
-                        ["s=a b=false^^boolean", "s=b b=true^^boolean", "s=c b=false^^boolean"],
-                    ],
-                    [
-                        "SELECT ?s ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 5) } BIND(STR(?x) AS ?z) } ORDER BY ?s",
-                        ["s", "z"],
-                        ["s=a z=-", "s=b z=7", "s=c z=-"],
-                    ],
+                    {
+                        name: "for BOUND after an OPTIONAL with a filter",
+                        query: "SELECT ?s ?b { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 5) } BIND(BOUND(?x) AS ?b) } ORDER BY ?s",
+                        variables: ["s", "b"],
+                        rows: ["s=a b=false^^boolean", "s=b b=true^^boolean", "s=c b=false^^boolean"],
+                    },
+                    {
+                        name: "for STR after an OPTIONAL with a filter",
+                        query: "SELECT ?s ?z { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > 5) } BIND(STR(?x) AS ?z) } ORDER BY ?s",
+                        variables: ["s", "z"],
+                        rows: ["s=a z=-", "s=b z=7", "s=c z=-"],
+                    },
                     // the OPTIONAL's filter does not see a later BIND
-                    [
-                        "SELECT ?s ?x { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > ?m) } BIND(5 AS ?m) } ORDER BY ?s",
-                        ["s", "x"],
-                        ["s=a x=-", "s=b x=-", "s=c x=-"],
-                    ],
+                    {
+                        name: "for a later BIND in the OPTIONAL's filter",
+                        query: "SELECT ?s ?x { ?s :p ?o OPTIONAL { ?s :q ?x FILTER(?x > ?m) } BIND(5 AS ?m) } ORDER BY ?s",
+                        variables: ["s", "x"],
+                        rows: ["s=a x=-", "s=b x=-", "s=c x=-"],
+                    },
                     // the patterns after a BIND join with its value
-                    ["SELECT ?o { BIND(:a AS ?s) ?s :p ?o }", ["o"], ["o=1^^integer"]],
-                    ["SELECT ?s { ?s :p ?o BIND(?o + 2 AS ?y) ?s :q ?y }", ["s"], ["s=a"]],
-                    ["SELECT ?s { ?s :p ?o BIND(?o * 2 AS ?d) FILTER(?d > 4) }", ["s"], ["s=c"]],
-                    ["SELECT ?z { :a :p ?o BIND(?o + 1 AS ?y) BIND(?y * 10 AS ?z) }", ["z"], ["z=20^^integer"]],
-                    [
-                        "SELECT ?s ?y { ?s :p ?o BIND(?x AS ?y) } ORDER BY ?s",
-                        ["s", "y"],
-                        ["s=a y=-", "s=b y=-", "s=c y=-"],
-                    ],
+                    {
+                        name: "for a triple pattern after the BIND",
+                        query: "SELECT ?o { BIND(:a AS ?s) ?s :p ?o }",
+                        variables: ["o"],
+                        rows: ["o=1^^integer"],
+                    },
+                    {
+                        name: "for a computed value joined after the BIND",
+                        query: "SELECT ?s { ?s :p ?o BIND(?o + 2 AS ?y) ?s :q ?y }",
+                        variables: ["s"],
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for a FILTER on the BIND",
+                        query: "SELECT ?s { ?s :p ?o BIND(?o * 2 AS ?d) FILTER(?d > 4) }",
+                        variables: ["s"],
+                        rows: ["s=c"],
+                    },
+                    {
+                        name: "for chained BINDs",
+                        query: "SELECT ?z { :a :p ?o BIND(?o + 1 AS ?y) BIND(?y * 10 AS ?z) }",
+                        variables: ["z"],
+                        rows: ["z=20^^integer"],
+                    },
+                    {
+                        name: "for an unbound variable",
+                        query: "SELECT ?s ?y { ?s :p ?o BIND(?x AS ?y) } ORDER BY ?s",
+                        variables: ["s", "y"],
+                        rows: ["s=a y=-", "s=b y=-", "s=c y=-"],
+                    },
                     // inside EXISTS, a BIND sees the outer solution
-                    [
-                        "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :q ?z BIND(?o + 2 AS ?w) FILTER(?w = ?z) } }",
-                        ["s"],
-                        ["s=a"],
-                    ],
-                    ["SELECT ?x { :nothing :p ?o BIND(1 AS ?x) }", ["x"], []],
-                    ["SELECT ?x { ?s :nothing ?o BIND(1 AS ?x) }", ["x"], []],
+                    {
+                        name: "for a BIND inside EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :q ?z BIND(?o + 2 AS ?w) FILTER(?w = ?z) } }",
+                        variables: ["s"],
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for a subject without a match",
+                        query: "SELECT ?x { :nothing :p ?o BIND(1 AS ?x) }",
+                        variables: ["x"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a predicate without a match",
+                        query: "SELECT ?x { ?s :nothing ?o BIND(1 AS ?x) }",
+                        variables: ["x"],
+                        rows: [],
+                    },
                     // nested groups keep their BINDs
-                    ["SELECT ?k { { :a :p ?o BIND(STR(?o) AS ?k) } }", ["k"], ["k=1"]],
-                    ["SELECT ?x { { :a :p ?o FILTER(true) } BIND(1 AS ?x) }", ["x"], ["x=1^^integer"]],
-                    ["SELECT ?x ?y { { BIND(1 AS ?x) } BIND(2 AS ?y) }", ["x", "y"], ["x=1^^integer y=2^^integer"]],
-                ]);
+                    {
+                        name: "for a BIND in a nested group",
+                        query: "SELECT ?k { { :a :p ?o BIND(STR(?o) AS ?k) } }",
+                        variables: ["k"],
+                        rows: ["k=1"],
+                    },
+                    {
+                        name: "for a BIND after a nested group with a FILTER",
+                        query: "SELECT ?x { { :a :p ?o FILTER(true) } BIND(1 AS ?x) }",
+                        variables: ["x"],
+                        rows: ["x=1^^integer"],
+                    },
+                    {
+                        name: "for a BIND after a nested group with a BIND",
+                        query: "SELECT ?x ?y { { BIND(1 AS ?x) } BIND(2 AS ?y) }",
+                        variables: ["x", "y"],
+                        rows: ["x=1^^integer y=2^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 3 . :b :p 2 . :b :q 7 . :c :p 4");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should join a blank node from a BIND with the same blank node from a pattern (BoundBlankNodes)", async () => {
-                // a blank node of the store from a BIND joins with the same blank node from a triple pattern, and
-                // one bound into an EXISTS pattern matches only itself
-                await checkQueries(':a :p _:x . _:x :q "v" . :b :p _:y', [
-                    ["SELECT ?v { :a :p ?o BIND(?o AS ?x) ?x :q ?v }", ["v"], ["v=v"]],
-                    ["SELECT ?v { { :a :p ?o BIND(?o AS ?x) } { ?x :q ?v } }", ["v"], ["v=v"]],
-                    ["SELECT ?s { ?s :p ?o FILTER EXISTS { ?o :q ?v } }", ["s"], ["s=a"]],
-                    ["SELECT ?s { ?s :p ?o FILTER NOT EXISTS { ?o :q ?v } }", ["s"], ["s=b"]],
-                    ["SELECT ?s { ?s :p ?o BIND(?o AS ?x) FILTER NOT EXISTS { ?x :q ?v } }", ["s"], ["s=b"]],
-                    ["SELECT ?s { ?s :p ?o FILTER EXISTS { ?o :q ?v FILTER(isBlank(?o)) } }", ["s"], ["s=a"]],
+            // a blank node of the store from a BIND joins with the same blank node from a triple pattern, and one bound
+            // into an EXISTS pattern matches only itself
+            describe("... should join a blank node from a BIND with the same blank node from a pattern (BoundBlankNodes)", () => {
+                [
+                    {
+                        name: "for a triple pattern after the BIND",
+                        query: "SELECT ?v { :a :p ?o BIND(?o AS ?x) ?x :q ?v }",
+                        variables: ["v"],
+                        rows: ["v=v"],
+                    },
+                    {
+                        name: "for a join of groups",
+                        query: "SELECT ?v { { :a :p ?o BIND(?o AS ?x) } { ?x :q ?v } }",
+                        variables: ["v"],
+                        rows: ["v=v"],
+                    },
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { ?o :q ?v } }",
+                        variables: ["s"],
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER NOT EXISTS { ?o :q ?v } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for NOT EXISTS over a BIND",
+                        query: "SELECT ?s { ?s :p ?o BIND(?o AS ?x) FILTER NOT EXISTS { ?x :q ?v } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for isBlank inside EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { ?o :q ?v FILTER(isBlank(?o)) } }",
+                        variables: ["s"],
+                        rows: ["s=a"],
+                    },
                     // a new blank node from BNODE() matches no quad inside EXISTS either
-                    ["SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) FILTER EXISTS { ?x ?q ?v } }", ["s"], []],
-                ]);
+                    {
+                        name: "for a new blank node from BNODE()",
+                        query: "SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) FILTER EXISTS { ?x ?q ?v } }",
+                        variables: ["s"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p _:x . _:x :q "v" . :b :p _:y');
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should let a BIND use the variables of the BINDs before it (ChainedBinds)", async () => {
-                const engine = await createEngine();
-
-                const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 }";
-
-                await execute(engine, query);
-
+            it("... should let a BIND use the variables of the BINDs before it (ChainedBinds)", async () => {
                 // a BIND sees the variables of the BINDs before it
-                const results = await execute(
-                    engine,
-                    "PREFIX : <http://example/> SELECT ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(?x * 10 AS ?y) BIND(STR(?y) AS ?z) }",
-                );
-                expect(termRows(results, ["x", "y", "z"])).toEqual(["x=3^^integer y=30^^integer z=30"]);
+                const engine = await engineWith(":b :p 2");
+                const query = "SELECT ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(?x * 10 AS ?y) BIND(STR(?y) AS ?z) }";
+
+                const rows = await queryRows(engine, query, ["x", "y", "z"]);
+                expect(rows).toEqual(["x=3^^integer y=30^^integer z=30"]);
             });
 
-            it("should filter on a value computed by BIND (BIND)", async () => {
-                const engine = await createEngine({ treeOrder: 15 });
+            it("... should filter on a value computed by BIND (BIND)", async () => {
+                const books = withPrefixes({ dc: DC11, ns: "http://example.org/ns#" });
+                const engine = await books.engineWith(
+                    `
+                    :book1 dc:title "SPARQL Tutorial" .
+                    :book1 ns:price 42 .
+                    :book1 ns:discount 0.2 .
+                    :book2 dc:title "The Semantic Web" .
+                    :book2 ns:price 23 .
+                    :book2 ns:discount 0.25 .
+                `,
+                    { treeOrder: 15 },
+                );
+                const query =
+                    "SELECT ?title ?price { ?x ns:price ?p . ?x ns:discount ?discount . FILTER(?price < 20) BIND (?p*(1-?discount) AS ?price) ?x dc:title ?title . }";
 
-                let query =
-                    'BASE <http://example.org/book/>\
-                               PREFIX dc:  <http://purl.org/dc/elements/1.1/> \
-                               PREFIX ns:  <http://example.org/ns#>\
-                               INSERT DATA {\
-                                 <book1>  dc:title     "SPARQL Tutorial" .\
-                                 <book1>  ns:price     42 .\
-                                 <book1>  ns:discount  0.2 .\
-                                 <book2>  dc:title     "The Semantic Web" .\
-                                 <book2>  ns:price     23 .\
-                                 <book2>  ns:discount  0.25 .\
-                               }';
-
-                await execute(engine, query);
-
-                query =
-                    "PREFIX  dc:  <http://purl.org/dc/elements/1.1/>\
-                                 PREFIX  ns:  <http://example.org/ns#>\
-                                 SELECT  ?title ?price\
-                                 {  ?x ns:price ?p .\
-                                    ?x ns:discount ?discount .\
-                                    FILTER(?price < 20)\
-                                    BIND (?p*(1-?discount) AS ?price)\
-                                    ?x dc:title ?title .\
-                                 }";
-
-                const results = await execute(engine, query);
-                expect(results.length).toBe(1);
-                expect(results[0].price.value).toBe("17.25");
-                expect(results[0].title.value).toBe("The Semantic Web");
+                const rows = await books.queryRows(engine, query, ["title", "price"]);
+                expect(rows).toEqual(["title=The Semantic Web price=17.25^^decimal"]);
             });
         });
     });

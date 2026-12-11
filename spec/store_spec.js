@@ -48,43 +48,6 @@ describe("Store", () => {
             await store.promises.close();
         });
 
-        // count: the solutions of a SELECT or the triples of a CONSTRUCT (its graph has a length)
-        [
-            {
-                name: "should match a variable used twice in a pattern only to equal terms (RedundantVars1)",
-                data: "<http://A> <http://B> <http://C>.",
-                query: "SELECT *  WHERE { ?x ?p ?x }",
-                count: 0,
-            },
-            {
-                name: "should select the triples whose subject equals their object (RedundantVars2)",
-                data: "<http://C> <http://B> <http://C>. <http://D> <http://E> <http://F>.",
-                query: "SELECT *  WHERE { ?x ?p ?x }",
-                count: 1,
-            },
-            {
-                name: "should construct nothing when a repeated variable matches no triple (RedundantVars3)",
-                data: "<http://A> <http://B> <http://C>.",
-                query: "CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }",
-                count: 0,
-            },
-            {
-                name: "should construct the triples whose subject equals their object (RedundantVars4)",
-                data: "<http://C> <http://B> <http://C>. <http://D> <http://E> <http://F>.",
-                query: "CONSTRUCT { ?x ?p ?x }  WHERE { ?x ?p ?x }",
-                count: 1,
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const store = await Store.promises.create({ name: "test", overwrite: true });
-
-                await store.promises.load("text/n3", testCase.data);
-
-                const results = await store.promises.execute(testCase.query);
-                expect(results.length).toBe(testCase.count);
-            });
-        });
-
         it("should execute requests that end in whitespace", async () => {
             const store = await Store.promises.create();
             const requests = [
