@@ -25,14 +25,6 @@ const resultRows = async (engine, result, variables) => {
     return termRows(bindingsList, variables);
 };
 
-// the form of an executeQuery result: "solutions" (an array), "boolean", "graph" (an RDFModel.Graph) or "other"
-const resultForm = (result) => {
-    if (Array.isArray(result)) return "solutions";
-    if (typeof result === "boolean") return "boolean";
-    if (result instanceof RDFModel.Graph) return "graph";
-    return "other";
-};
-
 // one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
 const tripleRows = (graph) =>
     graph
@@ -63,11 +55,15 @@ describe("QueryEngineQuery", () => {
     });
 
     describe("#executeQuery()", () => {
-        // one query per query form; form: the form of its result
+        // one query per query form; form: its result as a matcher
         const queryForms = [
-            { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }", form: "solutions" },
-            { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }", form: "boolean" },
-            { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }", form: "graph" },
+            { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }", form: jasmine.any(Array) },
+            { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }", form: jasmine.any(Boolean) },
+            {
+                name: "for a CONSTRUCT",
+                query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }",
+                form: jasmine.any(RDFModel.Graph),
+            },
         ];
 
         describe("... should give each query form its result", () => {
@@ -76,8 +72,7 @@ describe("QueryEngineQuery", () => {
                     const engine = await engineWith(':a :p "d"');
 
                     const result = await executeQueryPromise(engine, testCase.query);
-                    const form = resultForm(result);
-                    expect(form).toBe(testCase.form);
+                    expect(result).toEqual(testCase.form);
                 });
             });
         });
