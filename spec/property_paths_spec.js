@@ -1,4 +1,5 @@
 const rdfstore = require("../src/store");
+const { createEngine, execute, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 
 describe("Property paths", () => {
@@ -61,6 +62,34 @@ describe("Property paths", () => {
                 const error = await rejection(store.promises.execute(prefixes + "SELECT * { " + pattern + " }"));
                 expect(pattern + ": " + (error && error.name)).toBe(pattern + ": NonSupportedSparqlFeatureError");
             }
+        });
+
+        it("should report unsupported property paths (UnsupportedPropertyPaths)", async () => {
+            const engine = await createEngine();
+
+            // the other paths are supported, see the describes below
+            const patterns = [
+                "?s :p{2} ?o",
+                "?s !:p ?o",
+                "?s (:p/:p){1,2} ?o",
+                // inside EXISTS
+                "?s :p ?o FILTER EXISTS { ?o :p{2} ?x }",
+            ];
+
+            await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p :b . :b :p :c }");
+
+            for (const pattern of patterns) {
+                const err = await rejection(
+                    execute(engine, "PREFIX : <http://example/> SELECT ?s ?o { " + pattern + " }"),
+                );
+                expect(pattern + ": " + (err == null ? "no error" : err.name)).toBe(
+                    pattern + ": NonSupportedSparqlFeatureError",
+                );
+            }
+
+            // sequences, also with groups, are supported
+            const results = await execute(engine, "PREFIX : <http://example/> SELECT ?s ?o { ?s :p/(:p) ?o }");
+            expect(termRows(results || [], ["s", "o"])).toEqual(["s=a o=c"]);
         });
     });
 

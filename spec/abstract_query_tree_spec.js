@@ -2,6 +2,8 @@ const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTre
 const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
 const NonSupportedSparqlFeatureError = require("../src/abstract_query_tree").NonSupportedSparqlFeatureError;
 const SparqlParser = require("../src/parser");
+const { createEngine, execute } = require("./helpers/engine_helper");
+const fs = require("node:fs");
 const aqt = new AbstractQueryTree();
 
 // parses a SELECT query and rewrites it into SPARQL algebra
@@ -473,6 +475,72 @@ describe("AbstractQueryTree", () => {
 
             expect(error && error.message).toContain("[93] Var");
             expect(error && error.message).toContain("[119] IRIref");
+        });
+
+        it("should reject a BIND variable that is already in scope (BindScope)", async () => {
+            // the variable of a BIND must not be in scope of the patterns before it (W3C syntax-BINDscope1-8)
+            const w3c = function (n) {
+                return fs.readFileSync(__dirname + "/w3c/syntax-query/syntax-BINDscope" + n + ".rq").toString();
+            };
+            const prefixes = "PREFIX : <http://example/> ";
+            const data = [];
+            for (let i = 0; i < 150; i++) {
+                data.push(":s" + i + " :p " + i);
+            }
+            // [query, expected error name or null, expected result]
+            const cases = [
+                [w3c(1), null],
+                [w3c(2), null],
+                [w3c(3), null],
+                [w3c(4), null],
+                [w3c(5), null],
+                [w3c(6), "SparqlParserError"],
+                [w3c(7), "SparqlParserError"],
+                [w3c(8), "SparqlParserError"],
+                [prefixes + "SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x } BIND(1 AS ?x) }", "SparqlParserError"],
+                [prefixes + "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }", "SparqlParserError"],
+                // EXISTS builds its pattern per solution, after a nextTick
+                [prefixes + "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?z BIND(1 AS ?z) } }", "SparqlParserError"],
+                [prefixes + "INSERT { :n :p ?o } WHERE { ?s :p ?o BIND(1 AS ?o) }", "SparqlParserError"],
+                [prefixes + "SELECT * { GRAPH ?g { ?s :p ?o } BIND(1 AS ?g) }", "SparqlParserError"],
+                [prefixes + "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }", "NonSupportedSparqlFeatureError"],
+                // likewise the variable of a SELECT expression
+                [prefixes + "SELECT (1 AS ?s) { ?s :p ?o }", "SparqlParserError"],
+                [prefixes + "SELECT (1 AS ?x) (2 AS ?x) {}", "SparqlParserError"],
+                [prefixes + "SELECT (?o AS ?g) { GRAPH ?g { ?s :p ?o } }", "SparqlParserError"],
+                [prefixes + "SELECT (COUNT(?o) AS ?o) { ?s :p ?o }", "SparqlParserError"],
+                [prefixes + "SELECT ?s (STR(?o) AS ?k) (?k AS ?m) { ?s :p ?o } LIMIT 1", null],
+                [prefixes + "SELECT (COUNT(?o) AS ?k) { ?s :p ?o } GROUP BY (STR(?s) AS ?k)", "SparqlParserError"],
+                [prefixes + "SELECT (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (STR(?o) AS ?o)", "SparqlParserError"],
+                [prefixes + "SELECT ?k (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY (STR(?s) AS ?k) LIMIT 1", null],
+                // DELETE WHERE takes a QuadPattern (a nested group is accepted)
+                [prefixes + "DELETE WHERE { ?s :p ?o FILTER(?o > 1) }", "SyntaxError"],
+                [prefixes + "DELETE WHERE { ?s :p ?o OPTIONAL { ?s :q ?x } }", "SyntaxError"],
+                [prefixes + "DELETE WHERE { { :s0 :p ?o } }", null],
+                [prefixes + "ASK { :s0 :p ?o }", null, false],
+                [prefixes + "ASK { :n :p ?o }", null, false],
+                [prefixes + "SELECT * { ?s :p{2} ?o FILTER(true) }", "NonSupportedSparqlFeatureError"],
+            ];
+            const engine = await createEngine();
+
+            await execute(engine, prefixes + "INSERT DATA { " + data.join(" . ") + " }");
+
+            for (const testCase of cases) {
+                let err = null;
+                const result = await execute(engine, testCase[0]).catch((e) => {
+                    err = e;
+                });
+                if (testCase[1] == null) {
+                    expect(err).withContext(testCase[0]).toBeNull();
+                } else {
+                    expect(err != null && err.name)
+                        .withContext(testCase[0])
+                        .toBe(testCase[1]);
+                }
+                if (testCase.length > 2) {
+                    expect(result).withContext(testCase[0]).toBe(testCase[2]);
+                }
+            }
         });
     });
 });
