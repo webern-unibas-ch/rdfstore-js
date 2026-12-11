@@ -29,13 +29,6 @@ const loadedQuad = (value, graph) => ({
     graph: { uri: graph },
 });
 
-// a loader for LOAD that gives the quad a 1 for every source, in the graph LOAD names
-const loaderOfOneQuad = {
-    load: (source, graph, callback) => {
-        callback(null, [loadedQuad(1, graph.uri)]);
-    },
-};
-
 // subscribes to the quads with the subject and stops the subscription: the engine releases its terms with the next
 // update or load
 const stopSubscription = async (engine, subject) => {
@@ -1317,7 +1310,10 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    engine.rdfLoader = loaderOfOneQuad;
+                    // a loader that gives the quad a 1 for every source, in the graph LOAD names
+                    engine.rdfLoader = {
+                        load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                    };
 
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
 
