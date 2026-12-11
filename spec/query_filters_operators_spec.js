@@ -1,12 +1,18 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersOperators = require("../src/query_filters_operators");
-const { engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
 // numbers, strings, an IRI and literals of an unknown type as objects of :v; a date and a dateTime of :a
-const mixedTypes =
-    ':a :v 1 . :b :v 2 . :c :v "x"@en . :e :v "y" . :f :v :iri . :g :v "z"^^:custom . ' +
-    ':a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime';
+const mixedTypes = `
+    :a :v 1 .
+    :b :v 2 .
+    :c :v "x"@en .
+    :e :v "y" .
+    :f :v :iri .
+    :g :v "z"^^:custom .
+    :a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime
+`;
 
 // the types of two numbers and the type of the result of an arithmetic operator on them, wider types first
 const PROMOTIONS = [
@@ -18,6 +24,50 @@ const PROMOTIONS = [
     ["double", "float", "double"],
     ["float", "double", "double"],
 ];
+
+// the relational functions: the results for a smaller, an equal and a greater first value
+const relationalSpecs = (name, [smaller, equal, greater]) => {
+    describe("... should compare the values", () => {
+        [
+            {
+                name: "for a smaller value",
+                op1: literal("1", NS.xsd + "integer"),
+                op2: literal("2", NS.xsd + "integer"),
+                expected: smaller,
+            },
+            {
+                name: "for an equal value",
+                op1: literal("2", NS.xsd + "integer"),
+                op2: literal("2.0", NS.xsd + "decimal"),
+                expected: equal,
+            },
+            {
+                name: "for a greater value",
+                op1: literal("2", NS.xsd + "integer"),
+                op2: literal("1", NS.xsd + "integer"),
+                expected: greater,
+            },
+            {
+                name: "for NaN, false",
+                op1: literal("NaN", NS.xsd + "double"),
+                op2: literal("1", NS.xsd + "integer"),
+                expected: false,
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const result = QueryFilters[name](testCase.op1, testCase.op2);
+
+                expect(result).toEqual(literal(testCase.expected, NS.xsd + "boolean"));
+            });
+        });
+    });
+
+    it("... should give an error for values that can't be compared", () => {
+        const result = QueryFilters[name](literal("a"), literal("1", NS.xsd + "integer"));
+
+        expect(result).toEqual(errorTerm());
+    });
+};
 
 describe("QueryFiltersOperators", () => {
     it("... should provide its functions", () => {
@@ -161,6 +211,13 @@ describe("QueryFiltersOperators", () => {
                     expect(result).toEqual(testCase.expected);
                 });
             });
+        });
+
+        // SPARQL makes it an error (#519)
+        it("... should give NaN for a summand of an invalid lexical form", () => {
+            const result = addition("?x + 3", { x: literal("abc", NS.xsd + "integer") });
+
+            expect(result).toEqual(literal(Number.NaN, NS.xsd + "integer"));
         });
 
         // ?s is a string, (1 / 0) an error
@@ -500,6 +557,13 @@ describe("QueryFiltersOperators", () => {
                     op2: literal("0", NS.xsd + "double"),
                     expected: literal(Number.NaN, NS.xsd + "double"),
                 },
+                // SPARQL makes it an error (#519)
+                {
+                    name: "for a divisor of an invalid lexical form, NaN",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("abc", NS.xsd + "integer"),
+                    expected: literal(Number.NaN, NS.xsd + "decimal"),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runDivFunction(testCase.op1, testCase.op2);
@@ -727,50 +791,6 @@ describe("QueryFiltersOperators", () => {
         });
     });
 
-    // the relational functions: the results for a smaller, an equal and a greater first value
-    const relationalSpecs = (name, [smaller, equal, greater]) => {
-        describe("... should compare the values", () => {
-            [
-                {
-                    name: "for a smaller value",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
-                    expected: smaller,
-                },
-                {
-                    name: "for an equal value",
-                    op1: literal("2", NS.xsd + "integer"),
-                    op2: literal("2.0", NS.xsd + "decimal"),
-                    expected: equal,
-                },
-                {
-                    name: "for a greater value",
-                    op1: literal("2", NS.xsd + "integer"),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: greater,
-                },
-                {
-                    name: "for NaN, false",
-                    op1: literal("NaN", NS.xsd + "double"),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: false,
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters[name](testCase.op1, testCase.op2);
-
-                    expect(result).toEqual(literal(testCase.expected, NS.xsd + "boolean"));
-                });
-            });
-        });
-
-        it("... should give an error for values that can't be compared", () => {
-            const result = QueryFilters[name](literal("a"), literal("1", NS.xsd + "integer"));
-
-            expect(result).toEqual(errorTerm());
-        });
-    };
-
     describe("#runGtEqFunction()", () => {
         relationalSpecs("runGtEqFunction", [false, true, true]);
     });
@@ -838,6 +858,13 @@ describe("QueryFiltersOperators", () => {
                     expect(result).toEqual(testCase.expected);
                 });
             });
+        });
+
+        // SPARQL makes it an error (#519)
+        it("... should give NaN for a factor of an invalid lexical form", () => {
+            const result = multiplication("?x * 3", { x: literal("abc", NS.xsd + "integer") });
+
+            expect(result).toEqual(literal(Number.NaN, NS.xsd + "integer"));
         });
 
         // ?s is a string, (1 / 0) an error
@@ -1070,12 +1097,6 @@ describe("QueryFiltersOperators", () => {
                         variables: ["lt", "eq"],
                         rows: ["lt=- eq=false^^boolean"],
                     },
-                    {
-                        name: "for a simple literal and an xsd:string, which compare as strings",
-                        query: 'SELECT ("a" < "b"^^xsd:string AS ?lt) {}',
-                        variables: ["lt"],
-                        rows: ["lt=true^^boolean"],
-                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(mixedTypes);
@@ -1086,11 +1107,22 @@ describe("QueryFiltersOperators", () => {
                 });
             });
 
+            it("... should compare a simple literal and an xsd:string as strings", async () => {
+                const engine = await createEngine();
+
+                const rows = await queryRows(engine, 'SELECT ("a" < "b"^^xsd:string AS ?lt) {}', ["lt"]);
+                expect(rows).toEqual(["lt=true^^boolean"]);
+            });
+
             it("... should evaluate numeric filters", async () => {
-                const engine = await engineWith(
-                    ':a1 :b 16.0 . :a2 :b 3.0 . :a3 :d "11.4"^^xsd:double . :a4 :d "0.3"^^xsd:double . ' +
-                        ':a5 :c 13 . :a6 :c "3"^^xsd:integer',
-                );
+                const engine = await engineWith(`
+                    :a1 :b 16.0 .
+                    :a2 :b 3.0 .
+                    :a3 :d "11.4"^^xsd:double .
+                    :a4 :d "0.3"^^xsd:double .
+                    :a5 :c 13 .
+                    :a6 :c "3"^^xsd:integer
+                `);
 
                 const rows = await queryRows(
                     engine,
@@ -1173,7 +1205,7 @@ describe("QueryFiltersOperators", () => {
         });
     });
 
-    // ORDER BY ranks the kinds of terms before it calls runTotalGtFunction (#applyOrderBy in the modifiers)
+    // ORDER BY ranks the kinds of terms before it calls runTotalGtFunction (#compareFilteredBindings in the modifiers)
     describe("#runTotalGtFunction()", () => {
         describe("... should tell whether the first term sorts after the second", () => {
             [

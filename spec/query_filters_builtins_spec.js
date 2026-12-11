@@ -701,6 +701,13 @@ describe("QueryFiltersBuiltins", () => {
                     bindings: { x: literal("2", NS.xsd + "integer") },
                     expected: literal(-2, NS.xsd + "integer"),
                 },
+                // SPARQL makes it an error (#519)
+                {
+                    name: "for - of a number of an invalid lexical form, NaN",
+                    call: "-?x",
+                    bindings: { x: literal("abc", NS.xsd + "integer") },
+                    expected: literal(Number.NaN, NS.xsd + "integer"),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = unary(testCase.call, testCase.bindings);
