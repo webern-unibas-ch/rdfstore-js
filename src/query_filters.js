@@ -3,6 +3,9 @@
 const Utils = require("./utils");
 const { QueryFilters, booleanValue, dateValue, solutionKey, xmlSchema } = require("./query_filters_base");
 
+// the functions of each concern live in their own module; a name may be defined only once across them
+Object.assign(QueryFilters, require("./query_filters_aggregates"));
+
 QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset, queryEnv, queryEngine, callback) {
     let filters = [];
     if (pattern.filter && typeof pattern.filter !== "function") filters = pattern.filter;
@@ -272,145 +275,6 @@ QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine
         }
         return callback(filteredBindings);
     });
-};
-
-// The value of an aggregate's expression for one solution; null if it is unbound or an error, which aggregates skip
-const aggregateValue = function (aggregator, bindings, queryEngine, dataset, env) {
-    const ebv = QueryFilters.runFilter(aggregator.expression.expression, bindings, queryEngine, dataset, env);
-    return QueryFilters.isEbvError(ebv) ? null : ebv;
-};
-
-// @todo add more aggregation functions here
-QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, dataset, env) {
-    if (bindingsGroup == null || bindingsGroup.length === 0) {
-        // an aggregate without GROUP BY over no solutions: SPARQL 1.1 defines 0 for COUNT, SUM, AVG and "" for GROUP_CONCAT
-        const aggregateType = aggregator.expression?.aggregateType ?? null;
-        if (aggregateType === "count" || aggregateType === "sum" || aggregateType === "avg") {
-            return { token: "literal", type: xmlSchema + "integer", value: "0" };
-        } else if (aggregateType === "group_concat") {
-            return { token: "literal", value: "" };
-        }
-        // MIN, MAX and anything else stay unbound, like an unmatched OPTIONAL variable
-        return null;
-    } else if (aggregator.token === "variable" && aggregator.kind == "var") {
-        return bindingsGroup[0][aggregator.value.value];
-    } else if (aggregator.token === "variable" && aggregator.kind === "aliased") {
-        if (aggregator.expression.expressionType === "aggregate") {
-            const aggregateType = aggregator.expression.aggregateType;
-            const isDistinct = aggregator.expression.distinct != null && aggregator.expression.distinct != "";
-            if (aggregateType === "max" || aggregateType === "min") {
-                // SPARQL defines MIN and MAX by the ORDER BY order, which also orders values that < can't compare
-                const sign = aggregateType === "max" ? 1 : -1;
-                let best = null;
-                for (const solution of bindingsGroup) {
-                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (
-                        ebv != null &&
-                        (best === null ||
-                            sign *
-                                queryEngine.compareFilteredBindings(
-                                    { value: [ebv] },
-                                    { value: [best] },
-                                    [{ direction: "ASC" }],
-                                    env,
-                                ) >
-                                0)
-                    ) {
-                        best = ebv;
-                    }
-                }
-
-                return best === null ? QueryFilters.ebvError() : best;
-            } else if (aggregateType === "count") {
-                const distinct = {};
-                let count = 0;
-                if (aggregator.expression.expression === "*") {
-                    if (isDistinct) {
-                        for (const solution of bindingsGroup) {
-                            const key = solutionKey(solution);
-                            if (distinct[key] == null) {
-                                distinct[key] = true;
-                                count++;
-                            }
-                        }
-                    } else {
-                        count = bindingsGroup.length;
-                    }
-                } else {
-                    for (const solution of bindingsGroup) {
-                        const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                        if (ebv != null) {
-                            if (isDistinct) {
-                                const key = Utils.hashTerm(ebv);
-                                if (distinct[key] == null) {
-                                    distinct[key] = true;
-                                    count++;
-                                }
-                            } else {
-                                count++;
-                            }
-                        }
-                    }
-                }
-
-                return { token: "literal", type: xmlSchema + "integer", value: "" + count };
-            } else if (aggregateType === "sum" || aggregateType === "avg") {
-                const distinct = {};
-                let aggregated = { token: "literal", type: xmlSchema + "integer", value: "0" };
-                let count = 0;
-                for (const solution of bindingsGroup) {
-                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (ebv == null) {
-                        continue;
-                    } else if (!QueryFilters.isNumeric(ebv)) {
-                        // a value that is no number makes the aggregate a type error
-                        return QueryFilters.ebvError();
-                    }
-                    if (isDistinct) {
-                        const key = Utils.hashTerm(ebv);
-                        if (distinct[key] != null) {
-                            continue;
-                        }
-                        distinct[key] = true;
-                    }
-                    aggregated = QueryFilters.runSumFunction(aggregated, ebv);
-                    count++;
-                }
-
-                if (aggregateType === "sum" || count === 0) {
-                    // AVG of no values is 0, as for an empty group
-                    return QueryFilters.resultTerm(aggregated);
-                }
-                return QueryFilters.resultTerm(
-                    QueryFilters.runDivFunction(aggregated, {
-                        token: "literal",
-                        type: xmlSchema + "integer",
-                        value: "" + count,
-                    }),
-                );
-            } else if (aggregateType === "group_concat") {
-                const distinct = {};
-                const values = [];
-                const separator = aggregator.expression.separator ?? " ";
-                for (const solution of bindingsGroup) {
-                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (ebv?.token === "literal") {
-                        if (isDistinct) {
-                            const key = Utils.hashTerm(ebv);
-                            if (distinct[key] == null) {
-                                distinct[key] = true;
-                                values.push(ebv.value);
-                            }
-                        } else {
-                            values.push(ebv.value);
-                        }
-                    }
-                }
-
-                return { token: "literal", value: values.join(separator) };
-            }
-        }
-    }
 };
 
 // Evaluates an expression; every sub-expression goes through here as well. An exception while evaluating
