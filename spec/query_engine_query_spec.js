@@ -12,11 +12,11 @@ const {
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { EX, iri } = require("./helpers/term_helper");
+const { iri, NS } = require("./helpers/term_helper");
 
 // CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
 // a template (#508)
-const prefixed = withPrefixes({ ex: EX });
+const prefixed = withPrefixes("ex");
 
 // the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = async (engine, result, variables) => {
@@ -30,7 +30,7 @@ const tripleRows = (graph) =>
     graph
         .toArray()
         .map((triple) =>
-            [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(EX, "")).join(" "),
+            [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(NS.ex, "")).join(" "),
         );
 
 // the callback methods as promises
@@ -82,8 +82,8 @@ describe("QueryEngineQuery", () => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(':a :p "d"');
                     spyOn(engine, "executeSelect").and.callThrough();
-                    const defaultDataset = [iri(EX + "g")];
-                    const namedDataset = [iri(EX + "h")];
+                    const defaultDataset = [iri(NS.ex + "g")];
+                    const namedDataset = [iri(NS.ex + "h")];
 
                     await executeQueryPromise(engine, testCase.query, defaultDataset, namedDataset);
 
@@ -271,8 +271,8 @@ describe("QueryEngineQuery", () => {
         // graphs, whose dataset (graph :h) they replace as a whole
         describe("... should read the graphs passed in place of the dataset of the query", () => {
             [
-                { name: "for a default graph", defaultDataset: [iri(EX + "g")], namedDataset: null },
-                { name: "for named graphs", defaultDataset: null, namedDataset: [iri(EX + "g")] },
+                { name: "for a default graph", defaultDataset: [iri(NS.ex + "g")], namedDataset: null },
+                { name: "for named graphs", defaultDataset: null, namedDataset: [iri(NS.ex + "g")] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith('GRAPH :g { :a :p "g" } GRAPH :h { :a :p "h" }');

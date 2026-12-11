@@ -3,8 +3,8 @@ const Utils = require("../src/utils");
 const fs = require("node:fs");
 const path = require("node:path");
 const N3 = require("n3");
+const { NS } = require("./helpers/term_helper");
 
-const RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const DAWG_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-dawg#";
 
@@ -47,7 +47,7 @@ const readManifest = function (manifestPath) {
     const tests = [];
     Object.keys(subjects).forEach((subject) => {
         const properties = subjects[subject];
-        const type = properties[RDF_NS + "type"];
+        const type = properties[NS.rdf + "type"];
         if (!/SyntaxTest11$/.test(type) || properties[DAWG_NS + "approval"] !== DAWG_NS + "Approved") return;
         const file = properties[MF_NS + "action"].split("/").pop();
         tests.push({

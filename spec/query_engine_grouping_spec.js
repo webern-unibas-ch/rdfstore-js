@@ -2,7 +2,7 @@ const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
 const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { EX, integer, iri, literal } = require("./helpers/term_helper");
+const { integer, iri, literal, NS } = require("./helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
 const groupOf = (group) => selectUnit("SELECT * {} GROUP BY " + group).group;
@@ -104,8 +104,8 @@ describe("QueryEngineGrouping", () => {
     describe("#groupScope()", () => {
         // a group of two solutions of the class :c
         const twoSolutions = () => [
-            { c: iri(EX + "c"), s: iri(EX + "s1"), v: literal("a") },
-            { c: iri(EX + "c"), s: iri(EX + "s2"), v: literal("b") },
+            { c: iri(NS.ex + "c"), s: iri(NS.ex + "s1"), v: literal("a") },
+            { c: iri(NS.ex + "c"), s: iri(NS.ex + "s2"), v: literal("b") },
         ];
 
         it("... should bind the group variables to their values in the group's first solution", async () => {
@@ -152,7 +152,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope.x).toEqual(literal(EX + "c"));
+            expect(scope.x).toEqual(literal(NS.ex + "c"));
         });
 
         // SUM of a literal that is no number and the product of an IRI are errors; variable: the variable left unbound
@@ -259,12 +259,12 @@ describe("QueryEngineGrouping", () => {
                     "SELECT ?s (GROUP_CONCAT(?o) AS ?concat) {  ?s :p ?o . } GROUP BY ?s",
                 );
                 const concats = Object.fromEntries(results.map((result) => [result.s.value, result.concat]));
-                const s1Values = concats[EX + "s1"].value.split(" ").sort();
-                const s1Keys = Object.keys(concats[EX + "s1"]).sort();
+                const s1Values = concats[NS.ex + "s1"].value.split(" ").sort();
+                const s1Keys = Object.keys(concats[NS.ex + "s1"]).sort();
                 expect(results.length).toBe(2);
                 expect(s1Values).toEqual(["1", "22"]);
                 expect(s1Keys).toEqual(["token", "value"]);
-                expect(concats[EX + "s2"].value).toBe("3");
+                expect(concats[NS.ex + "s2"].value).toBe("3");
             });
 
             // separator: the separator the query names
@@ -472,8 +472,8 @@ describe("QueryEngineGrouping", () => {
                 },
                 {
                     name: "for an IRI and a literal of the same text",
-                    first: { v: iri(EX + "a") },
-                    second: { v: literal(EX + "a") },
+                    first: { v: iri(NS.ex + "a") },
+                    second: { v: literal(NS.ex + "a") },
                     group: "?v",
                 },
                 {
@@ -515,12 +515,12 @@ describe("QueryEngineGrouping", () => {
 
         it("... should bind the alias of a grouped expression to its value", async () => {
             const engine = await createEngine();
-            const bindings = [{ v: iri(EX + "a") }];
+            const bindings = [{ v: iri(NS.ex + "a") }];
 
             const groups = await groupSolutionPromise(engine, bindings, groupOf("(STR(?v) AS ?k)"));
 
             expect(groups).toEqual([[bindings[0]]]);
-            expect(bindings[0].k).toEqual(literal(EX + "a"));
+            expect(bindings[0].k).toEqual(literal(NS.ex + "a"));
         });
 
         it("... should keep the value of a grouped expression without an alias under groupCondition<n>", async () => {
@@ -541,7 +541,7 @@ describe("QueryEngineGrouping", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    const bindings = [{ v: iri(EX + "a") }, { v: literal("x", null, "en") }];
+                    const bindings = [{ v: iri(NS.ex + "a") }, { v: literal("x", null, "en") }];
 
                     const groups = await groupSolutionPromise(engine, bindings, groupOf(testCase.group));
 

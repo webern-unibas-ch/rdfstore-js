@@ -1,9 +1,17 @@
 "use strict";
 
-// namespace IRIs: the example data and queries (":" in the engine helpers), FOAF, XML Schema datatypes
-const EX = "http://example/";
-const FOAF = "http://xmlns.com/foaf/0.1/";
-const XSD = "http://www.w3.org/2001/XMLSchema#";
+// namespace IRIs by their usual prefix; ex is the ":" of the engine helpers, neg the vocabulary of the W3C negation
+// tests, ns that of the SPARQL examples
+const NS = Object.freeze({
+    dc10: "http://purl.org/dc/elements/1.0/",
+    dc11: "http://purl.org/dc/elements/1.1/",
+    ex: "http://example/",
+    foaf: "http://xmlns.com/foaf/0.1/",
+    neg: "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#",
+    ns: "http://example.org/ns#",
+    rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    xsd: "http://www.w3.org/2001/XMLSchema#",
+});
 
 /**
  * A blank node term, as the engine passes terms around without the lexicon.
@@ -16,7 +24,7 @@ function blank(value) {
  * An xsd:integer literal term (its value as a string, "1").
  */
 function integer(value) {
-    return literal(value, XSD + "integer");
+    return literal(value, NS.xsd + "integer");
 }
 
 /**
@@ -62,4 +70,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, EX, FOAF, integer, iri, literal, quad, unknownTerm, variable, XSD };
+module.exports = { blank, integer, iri, literal, NS, quad, unknownTerm, variable };

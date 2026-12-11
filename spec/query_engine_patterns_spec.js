@@ -15,17 +15,11 @@ const {
 } = require("./helpers/engine_helper");
 const { resolveUri } = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, EX, FOAF, integer, iri, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, integer, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
-// engineWith, queryResults and queryRows for the upstream specs: FOAF, Dublin Core 1.0 and 1.1, and the vocabularies
+// engineWith, queryResults and queryRows for the upstream specs: Dublin Core 1.0 and 1.1, FOAF, and the vocabularies
 // of the W3C negation tests and the BIND example
-const prefixed = withPrefixes({
-    dc10: "http://purl.org/dc/elements/1.0/",
-    dc11: "http://purl.org/dc/elements/1.1/",
-    foaf: FOAF,
-    neg: "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/negation#",
-    ns: "http://example.org/ns#",
-});
+const prefixed = withPrefixes("dc10", "dc11", "foaf", "neg", "ns");
 
 // the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
 // executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs
@@ -127,8 +121,8 @@ describe("QueryEnginePatterns", () => {
         it("... should give each quad its cost and call back with the quads", async () => {
             const engine = await createEngine();
             const quads = [
-                quad(variable("s"), iri(EX + "p"), variable("o")),
-                quad(iri(EX + "a"), iri(EX + "q"), variable("o")),
+                quad(variable("s"), iri(NS.ex + "p"), variable("o")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), variable("o")),
             ];
 
             const result = await computeCostsPromise(engine, quads);
@@ -209,7 +203,7 @@ describe("QueryEnginePatterns", () => {
                         name: "for SELECT *",
                         query: "SELECT * { _:x :q ?o }",
                         variables: null,
-                        expected: [{ o: iri(EX + "d") }, { o: iri(EX + "d") }],
+                        expected: [{ o: iri(NS.ex + "d") }, { o: iri(NS.ex + "d") }],
                     },
                     // only ?o is in scope, also for COUNT(DISTINCT *)
                     {
@@ -375,7 +369,7 @@ describe("QueryEnginePatterns", () => {
 
             await executeBGPScopePromise(engine, input, [input.pattern, path]);
             const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
-            expect(candidates).toEqual({ starts: [iri(EX + "new")], ends: undefined });
+            expect(candidates).toEqual({ starts: [iri(NS.ex + "new")], ends: undefined });
         });
 
         it("... should not evaluate the parts after a part without solutions", async () => {
@@ -567,9 +561,7 @@ describe("QueryEnginePatterns", () => {
             const optionalRows = function (results, vars) {
                 return results
                     .map((result) =>
-                        vars
-                            .map((v) => (result[v] == null ? "" : result[v].value.replace("http://example/", "")))
-                            .join("|"),
+                        vars.map((v) => (result[v] == null ? "" : result[v].value.replace(NS.ex, ""))).join("|"),
                     )
                     .sort();
             };
@@ -1328,7 +1320,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
                         const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
 
-                        const results = await execute(engine, query, [], [iri(EX + testCase.named)]);
+                        const results = await execute(engine, query, [], [iri(NS.ex + testCase.named)]);
                         expect(results.length).toBe(testCase.count);
                     });
                 });
@@ -1483,7 +1475,7 @@ describe("QueryEnginePatterns", () => {
 
     describe("#quadCost()", () => {
         it("... should give every quad the cost 1", () => {
-            const cost = QueryEnginePatterns.quadCost(quad(variable("s"), iri(EX + "p"), variable("o")), queryEnv());
+            const cost = QueryEnginePatterns.quadCost(quad(variable("s"), iri(NS.ex + "p"), variable("o")), queryEnv());
 
             expect(cost).toBe(1);
         });
@@ -1492,11 +1484,11 @@ describe("QueryEnginePatterns", () => {
     describe("#rangeQuery()", () => {
         it("... should call back with the quads that match the pattern", async () => {
             const engine = await engineWith(":a :p 1 . :b :p 2 . :a :q 3");
-            const a = await resolveUri(engine.lexicon, EX + "a");
-            const b = await resolveUri(engine.lexicon, EX + "b");
-            const p = await resolveUri(engine.lexicon, EX + "p");
+            const a = await resolveUri(engine.lexicon, NS.ex + "a");
+            const b = await resolveUri(engine.lexicon, NS.ex + "b");
+            const p = await resolveUri(engine.lexicon, NS.ex + "p");
 
-            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(EX + "p"), variable("o")));
+            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(NS.ex + "p"), variable("o")));
             const keys = quads.map((key) => ({ subject: key.subject, predicate: key.predicate, graph: key.graph }));
             expect(keys).toEqual(
                 jasmine.arrayWithExactContents([
@@ -1509,7 +1501,7 @@ describe("QueryEnginePatterns", () => {
         it("... should call back with an empty list if no quad matches", async () => {
             const engine = await engineWith(":a :p 1");
 
-            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(EX + "nothing"), variable("o")));
+            const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(NS.ex + "nothing"), variable("o")));
             expect(quads).toEqual([]);
         });
 

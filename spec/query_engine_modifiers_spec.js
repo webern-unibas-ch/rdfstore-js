@@ -1,9 +1,9 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
-const { blank, EX, FOAF, integer, iri, literal, XSD } = require("./helpers/term_helper");
+const { blank, integer, iri, literal, NS } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
-const prefixed = withPrefixes({ foaf: FOAF });
+const prefixed = withPrefixes("foaf");
 
 // the callback methods as promises; their callbacks take no error argument
 const applyOrderByPromise = (engine, order, bindingsList) =>
@@ -90,7 +90,7 @@ describe("QueryEngineModifiers", () => {
                 { name: "for REDUCED", modifier: "REDUCED" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const solutions = [{ x: iri(EX + "a") }, { x: iri(EX + "a") }];
+                    const solutions = [{ x: iri(NS.ex + "a") }, { x: iri(NS.ex + "a") }];
 
                     const result = QueryEngineModifiers.applyModifier(testCase.modifier, solutions);
 
@@ -110,12 +110,12 @@ describe("QueryEngineModifiers", () => {
                 },
                 {
                     name: "for literals with different datatypes",
-                    solutions: [{ x: integer("1") }, { x: literal("1", XSD + "string") }],
+                    solutions: [{ x: integer("1") }, { x: literal("1", NS.xsd + "string") }],
                     count: 2,
                 },
                 {
                     name: "for equal IRIs",
-                    solutions: [{ x: iri(EX + "a") }, { x: iri(EX + "a") }],
+                    solutions: [{ x: iri(NS.ex + "a") }, { x: iri(NS.ex + "a") }],
                     count: 1,
                 },
                 {
@@ -285,11 +285,11 @@ describe("QueryEngineModifiers", () => {
         it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
             const engine = await createEngine();
             const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
-            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
+            const bindings = { x: iri(NS.ex + "a"), y: iri(NS.ex + "b") };
 
             const result = await applySingleOrderByPromise(engine, order, bindings);
             expect(result.binding).toBe(bindings);
-            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
+            expect(result.value).toEqual([iri(NS.ex + "a"), literal(NS.ex + "b"), undefined]);
         });
     });
 
@@ -306,8 +306,8 @@ describe("QueryEngineModifiers", () => {
         // a sorts before b, ascending
         const orderedPairs = [
             { name: "for unbound before a blank node", a: null, b: blank("_:b1") },
-            { name: "for a blank node before an IRI", a: blank("_:b1"), b: iri(EX + "a") },
-            { name: "for an IRI before a simple literal", a: iri(EX + "z"), b: literal("a") },
+            { name: "for a blank node before an IRI", a: blank("_:b1"), b: iri(NS.ex + "a") },
+            { name: "for an IRI before a simple literal", a: iri(NS.ex + "z"), b: literal("a") },
             {
                 name: "for a simple literal before a typed literal",
                 a: literal("z"),
@@ -316,7 +316,7 @@ describe("QueryEngineModifiers", () => {
             {
                 name: "for an xsd:string like a simple literal, by value",
                 a: literal("a"),
-                b: literal("b", XSD + "string"),
+                b: literal("b", NS.xsd + "string"),
             },
             {
                 name: "for a language-tagged like a simple literal, by value",
@@ -494,7 +494,7 @@ describe("QueryEngineModifiers", () => {
             ["SELECT * {}", "SELECT ?x {}"].forEach((query) => {
                 it("for " + query, async () => {
                     const engine = await createEngine();
-                    const solutions = [{ x: iri(EX + "a") }];
+                    const solutions = [{ x: iri(NS.ex + "a") }];
 
                     const result = await extendBindingsPromise(engine, selectUnit(query).projection, solutions);
                     expect(result).toBe(solutions);
@@ -505,20 +505,20 @@ describe("QueryEngineModifiers", () => {
         it("... should add each alias to a copy of the solution", async () => {
             const engine = await createEngine();
             const projection = selectUnit("SELECT ?x (STR(?x) AS ?s) {}").projection;
-            const solutions = [{ x: iri(EX + "a") }];
+            const solutions = [{ x: iri(NS.ex + "a") }];
 
             const result = await extendBindingsPromise(engine, projection, solutions);
-            expect(result).toEqual([{ x: iri(EX + "a"), s: literal(EX + "a") }]);
+            expect(result).toEqual([{ x: iri(NS.ex + "a"), s: literal(NS.ex + "a") }]);
             expect(result[0]).not.toBe(solutions[0]);
-            expect(solutions).toEqual([{ x: iri(EX + "a") }]);
+            expect(solutions).toEqual([{ x: iri(NS.ex + "a") }]);
         });
 
         it("... should leave an alias unbound when its expression gives an error", async () => {
             const engine = await createEngine();
             const projection = selectUnit("SELECT ?x (?x + 1 AS ?e) {}").projection;
 
-            const result = await extendBindingsPromise(engine, projection, [{ x: iri(EX + "a") }]);
-            expect(result).toEqual([{ x: iri(EX + "a"), e: null }]);
+            const result = await extendBindingsPromise(engine, projection, [{ x: iri(NS.ex + "a") }]);
+            expect(result).toEqual([{ x: iri(NS.ex + "a"), e: null }]);
         });
 
         describe("via a query", () => {

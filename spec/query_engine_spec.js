@@ -11,7 +11,7 @@ const {
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { EX } = require("./helpers/term_helper");
+const { NS } = require("./helpers/term_helper");
 
 // the mixin modules that query_engine.js copies onto its prototype; query_engine_aggregates.js holds plain functions,
 // not methods
@@ -231,15 +231,15 @@ describe("QueryEngine", () => {
         it("... should add the prefix to the default prefixes", async () => {
             const engine = await createEngine();
 
-            engine.registerDefaultNamespace("ex", EX);
+            engine.registerDefaultNamespace("ex", NS.ex);
 
-            expect(engine.defaultPrefixes).toEqual({ ex: EX });
+            expect(engine.defaultPrefixes).toEqual({ ex: NS.ex });
         });
 
         describe("via a query", () => {
             it("... should resolve the prefix in a query that doesn't declare it", async () => {
                 const engine = await engineWith(":a :p 1");
-                engine.registerDefaultNamespace("ex", EX);
+                engine.registerDefaultNamespace("ex", NS.ex);
 
                 const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
                 expect(rows).toEqual(["o=1^^integer"]);
@@ -253,14 +253,14 @@ describe("QueryEngine", () => {
         [
             {
                 name: "... should start a new environment with the default prefixes",
-                defaults: { ex: EX },
+                defaults: { ex: NS.ex },
                 env: {},
                 prologue: null,
-                expected: { namespaces: { ex: EX }, base: null },
+                expected: { namespaces: { ex: NS.ex }, base: null },
             },
             {
                 name: "... should keep the namespaces of an environment in place of the default prefixes",
-                defaults: { ex: EX },
+                defaults: { ex: NS.ex },
                 env: { namespaces: { q: "http://other/" } },
                 prologue: null,
                 expected: { namespaces: { q: "http://other/" }, base: null },
@@ -269,28 +269,28 @@ describe("QueryEngine", () => {
                 name: "... should add the PREFIX declarations",
                 defaults: {},
                 env: { namespaces: { q: "http://other/" } },
-                prologue: prologue(prefix("p", EX + "p#")),
-                expected: { namespaces: { q: "http://other/", p: EX + "p#" }, base: null },
+                prologue: prologue(prefix("p", NS.ex + "p#")),
+                expected: { namespaces: { q: "http://other/", p: NS.ex + "p#" }, base: null },
             },
             {
                 name: "... should resolve a BASE against the BASE before it",
                 defaults: {},
-                env: { base: EX },
+                env: { base: NS.ex },
                 prologue: prologue(base("a/"), base("b/")),
-                expected: { namespaces: {}, base: EX + "a/b/" },
+                expected: { namespaces: {}, base: NS.ex + "a/b/" },
             },
             {
                 name: "... should resolve a PREFIX against the BASE in effect at its declaration",
                 defaults: {},
-                env: { base: EX },
+                env: { base: NS.ex },
                 prologue: prologue(prefix("p", "x/"), base("http://other/"), prefix("q", "y/")),
-                expected: { namespaces: { p: EX + "x/", q: "http://other/y/" }, base: "http://other/" },
+                expected: { namespaces: { p: NS.ex + "x/", q: "http://other/y/" }, base: "http://other/" },
             },
             {
                 name: "... should ignore a declaration of another kind",
                 defaults: {},
                 env: {},
-                prologue: prologue({ token: "other", prefix: "p", local: EX }),
+                prologue: prologue({ token: "other", prefix: "p", local: NS.ex }),
                 expected: { namespaces: {}, base: null },
             },
         ].forEach((testCase) => {
@@ -312,7 +312,7 @@ describe("QueryEngine", () => {
             const namespaces = { q: "http://other/" };
             const env = { namespaces: namespaces };
 
-            engine.registerNsInEnvironment(prologue(prefix("p", EX)), env);
+            engine.registerNsInEnvironment(prologue(prefix("p", NS.ex)), env);
 
             expect(namespaces).toEqual({ q: "http://other/" });
             expect(env.namespaces).not.toBe(namespaces);
@@ -383,12 +383,12 @@ describe("QueryEngine", () => {
 
     describe("#resolveNsInEnvironment()", () => {
         [
-            { name: "... should give the IRI of a declared prefix", prefix: "ex", expected: EX },
+            { name: "... should give the IRI of a declared prefix", prefix: "ex", expected: NS.ex },
             { name: "... should give undefined for an undeclared prefix", prefix: "q", expected: undefined },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const engine = await createEngine();
-                const env = { ...queryEnv(), namespaces: { ex: EX } };
+                const env = { ...queryEnv(), namespaces: { ex: NS.ex } };
 
                 const resolved = engine.resolveNsInEnvironment(testCase.prefix, env);
 
