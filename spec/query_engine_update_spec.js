@@ -1,15 +1,163 @@
 const QueryEngineUpdate = require("../src/query_engine_update");
-const Store = require("../src/store");
-const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
-const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
+const {
+    createEngine,
+    engineWith,
+    queryEnv,
+    queryResults,
+    queryRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
+const { lexiconTermCount, registeredGraphs, walkTree } = require("./helpers/lexicon_helper");
+const { rejection } = require("./helpers/promises_helper");
+const { blank, EX, FOAF, iri, literal, unknownTerm, XSD } = require("./helpers/term_helper");
+
+const prefixed = withPrefixes({ foaf: FOAF });
+
+// a quad of terms as the engine passes them around without the lexicon; without a graph it is in the default graph
+const quad = (subject, predicate, object, graph) => ({ subject, predicate, object, graph: graph ?? null });
+const variable = (name) => ({ token: "var", value: name });
+const integer = (value) => literal(value, XSD + "integer");
+
+// a quad as a parser gives it to batchLoad: an IRI as { uri }, a literal as { literal } in N-Triples form
+const loadedQuad = (value, graph) => ({
+    subject: { uri: EX + "a" },
+    predicate: { uri: EX + "p" },
+    object: { literal: '"' + value + '"^^<' + XSD + "integer>" },
+    graph: { uri: graph },
+});
+
+// the OID of a blank node in a query result ("_:7" -> 7)
+const blankOid = (term) => Number(term.value.slice(2));
+
+// the callback of a promise for a callback (err, result)
+const settle = (resolve, reject) => (err, result) => (err == null ? resolve(result) : reject(err));
+
+// runs an update function as execute does: inside a graph modification, announced at its end, dropped on an error
+const inModification = (engine, run) =>
+    new Promise((resolve, reject) => {
+        engine.callbacksBackend.startGraphModification();
+        run((err, result) => {
+            if (err == null) {
+                engine.callbacksBackend.endGraphModification(() => resolve(result));
+            } else {
+                engine.callbacksBackend.cancelGraphModification();
+                reject(err);
+            }
+        });
+    });
+
+// the parsed query, and its first operation as the engine executes it
+const syntaxTree = (engine, query) => engine.abstractQueryTree.parseQueryString(query);
+const executableUnit = (engine, query) =>
+    engine.abstractQueryTree.parseExecutableUnit(syntaxTree(engine, query).units[0]);
+
+// the callback methods as promises
+const batchLoadPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine.batchLoad(quads, settle(resolve, reject));
+    });
+const executeUpdatePromise = (engine, tree) =>
+    inModification(engine, (callback) => {
+        engine.executeUpdate(tree, callback);
+    });
+const instantiateTemplatePromise = (engine, template, solutions, bindings, defaultGraph, newBlanks) =>
+    new Promise((resolve) => {
+        engine.instantiateTemplate(template, solutions, bindings, defaultGraph, newBlanks, queryEnv(), resolve);
+    });
+const batchLoadQuadsPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine._batchLoadQuads(quads, settle(resolve, reject));
+    });
+const executeClearGraphPromise = (engine, destinyGraph) =>
+    inModification(engine, (callback) => {
+        engine._executeClearGraph(destinyGraph, queryEnv(), callback);
+    });
+const executeModifyQueryPromise = (engine, unit) =>
+    inModification(engine, (callback) => {
+        engine._executeModifyQuery(unit, queryEnv(), callback);
+    });
+const executeNestedUpdatePromise = (engine, query) =>
+    inModification(engine, (callback) => {
+        engine._executeNestedUpdate(query, callback);
+    });
+const executeQuadDeletePromise = (engine, quadToDelete, env, deletedBlanks) =>
+    inModification(engine, (callback) => {
+        engine._executeQuadDelete(quadToDelete, env, deletedBlanks, callback);
+    });
+const executeQuadInsertPromise = (engine, quadToInsert) =>
+    inModification(engine, (callback) => {
+        engine._executeQuadInsert(quadToInsert, queryEnv(), callback);
+    });
+const executeUpdateUnitPromise = (engine, unit) =>
+    inModification(engine, (callback) => {
+        engine._executeUpdateUnit(unit, queryEnv(), callback);
+    });
+const executeUpdateUnitsPromise = (engine, units, prologues) =>
+    inModification(engine, (callback) => {
+        engine._executeUpdateUnits(units, prologues, queryEnv(), callback);
+    });
+const releaseBlanksPromise = (engine, oids) =>
+    new Promise((resolve) => {
+        engine._releaseBlanks(oids, resolve);
+    });
+const registerBlankPromise = (engine) =>
+    new Promise((resolve) => {
+        engine.lexicon.registerBlank(resolve);
+    });
+const resolveUriPromise = (engine, uri) =>
+    new Promise((resolve) => {
+        engine.lexicon.resolveUri(uri, resolve);
+    });
+
+// subscribes to the quads with the subject and stops the subscription: the engine releases its terms with the next
+// update or load
+const stopSubscription = async (engine, subject) => {
+    const listener = () => {};
+    await new Promise((resolve) => {
+        engine.callbacksBackend.subscribe(subject, null, null, null, listener, resolve);
+    });
+    engine.callbacksBackend.unsubscribe(listener);
+};
+
+// subscribes to every change of the engine's quads; resolves with the list it fills ("added 2", "deleted 1", …)
+const announcements = (engine) =>
+    new Promise((resolve) => {
+        const events = [];
+        engine.callbacksBackend.subscribe(
+            null,
+            null,
+            null,
+            null,
+            (event, quads) => events.push(event + " " + quads.length),
+            () => resolve(events),
+        );
+    });
+
+// the number of blank nodes in the engine's lexicon
+const blankCount = async (engine) => (await walkTree(engine.lexicon.oidBlanks)).length;
+
+// a loader for LOAD that gives the quad a 1 for every source, in the graph LOAD names
+const loaderOfOneQuad = {
+    load: (source, graph, callback) => {
+        callback(null, [loadedQuad(1, graph.uri)]);
+    },
+};
+
+// the values of :a and the predicate (:p if not given), as rows: in the default graph, and in the named graphs of the
+// specs, which a query must name with FROM NAMED for GRAPH ?g (without it, the dataset has no named graphs, #480)
+const graphValues = async (engine, predicate = ":p") => {
+    const named = ["d", "g", "g1", "g2", "g3", "h", "n"].map((graph) => "FROM NAMED :" + graph).join(" ");
+    return {
+        default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
+        named: await queryRows(
+            engine,
+            "SELECT ?g ?o " + named + " { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o",
+            ["g", "o"],
+        ),
+    };
+};
 
 describe("QueryEngineUpdate", () => {
-    // the title of book3 alone, or with its page count; book4 likewise
-    const book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
-    const book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
-    const book4WithPages =
-        "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
-
     // given and family name of the presidents the update specs insert
     const presidents = {
         22: { givenName: "Grover", familyName: "Cleveland" },
@@ -18,13 +166,13 @@ describe("QueryEngineUpdate", () => {
         42: { givenName: "Bill", familyName: "Clinton" },
     };
 
-    // inserts the two name triples of a president into the given graph, or into the default graph
+    // inserts the two name triples of a president into the given graph (":addresses"), or into the default graph
     const insertPresident = async function (engine, number, graph) {
-        const president = "<http://example/president" + number + ">";
+        const president = ":president" + number;
         const name = presidents[number];
         const triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
-        const data = graph ? "GRAPH <" + graph + "> { " + triples + " }" : triples;
-        await execute(engine, "PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { " + data + " }");
+        const data = graph ? "GRAPH " + graph + " { " + triples + " }" : triples;
+        await prefixed.queryResults(engine, "INSERT DATA { " + data + " }");
     };
 
     it("... should provide its functions", () => {
@@ -50,140 +198,608 @@ describe("QueryEngineUpdate", () => {
         ]);
     });
 
+    describe("#batchLoad()", () => {
+        // component: the term the broken quad lacks; value: the term in its place (none if not given)
+        describe("... should reject a batch with a quad that lacks a term, and store none of its quads", () => {
+            [
+                { name: "for a quad without a subject", component: "subject" },
+                { name: "for a quad without a predicate", component: "predicate" },
+                { name: "for a quad without an object", component: "object" },
+                { name: "for a quad without a graph", component: "graph" },
+                { name: "for a term that is no object", component: "subject", value: EX + "b" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const broken = loadedQuad(2, EX + "g");
+                    broken[testCase.component] = testCase.value;
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, EX + "g"), broken]));
+                    expect(err && err.message).toBe("Cannot load a quad without a " + testCase.component);
+
+                    const values = await graphValues(engine);
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
+        it("... should store the quads and give the number of new ones", async () => {
+            const engine = await createEngine();
+            const quads = [loadedQuad(1, EX + "g"), loadedQuad(2, EX + "g"), loadedQuad(1, EX + "g")];
+
+            const count = await batchLoadPromise(engine, quads);
+            expect(count).toBe(2);
+
+            const rows = await queryRows(engine, "SELECT ?o { GRAPH :g { :a :p ?o } } ORDER BY ?o", ["o"]);
+            expect(rows).toEqual(["o=1^^integer", "o=2^^integer"]);
+        });
+
+        it("... should first release the terms of a stopped subscription", async () => {
+            const engine = await createEngine();
+            await stopSubscription(engine, EX + "watched");
+
+            await batchLoadPromise(engine, [loadedQuad(1, EX + "g")]);
+
+            const oid = await resolveUriPromise(engine, EX + "watched");
+            expect(oid).toBe(-1);
+        });
+    });
+
+    describe("#executeUpdate()", () => {
+        // prologues: whether the syntax tree keeps the prologue of each operation (as the parser gives it), or only
+        // the prologue of the request
+        describe("... should declare the prefixes of the update", () => {
+            [
+                { name: "for a syntax tree with the prologues of its operations", prologues: true },
+                { name: "for a syntax tree with only a prologue", prologues: false },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(engine, "PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 1 }");
+                    if (!testCase.prologues) {
+                        tree.prologue = tree.prologues[0];
+                        delete tree.prologues;
+                    }
+
+                    await executeUpdatePromise(engine, tree);
+
+                    const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+                    expect(rows).toEqual(["s=a o=1^^integer"]);
+                });
+            });
+        });
+
+        it("... should first release the terms of a stopped subscription", async () => {
+            const engine = await createEngine();
+            await stopSubscription(engine, EX + "watched");
+            const tree = syntaxTree(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
+
+            await executeUpdatePromise(engine, tree);
+
+            const oid = await resolveUriPromise(engine, EX + "watched");
+            expect(oid).toBe(-1);
+        });
+    });
+
     describe("#instantiateTemplate()", () => {
+        // the bindings of two solutions of ?s ?o, and their OIDs (the OIDs only count for blank nodes)
+        const bindings = [
+            { s: iri(EX + "a"), o: integer("1") },
+            { s: iri(EX + "b"), o: integer("2") },
+        ];
+        const solutions = [
+            { s: 1, o: 2 },
+            { s: 3, o: 4 },
+        ];
+
+        it("... should build the quads of every solution, a quad without a graph in the default graph it is given", async () => {
+            const engine = await createEngine();
+            const template = [
+                quad(variable("s"), iri(EX + "q"), variable("o")),
+                quad(variable("s"), iri(EX + "q"), variable("o"), iri(EX + "h")),
+            ];
+
+            const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, iri(EX + "g"));
+            const quads = instances.map((instance) => instance.quad);
+            expect(quads).toEqual([
+                quad(iri(EX + "a"), iri(EX + "q"), integer("1"), iri(EX + "g")),
+                quad(iri(EX + "a"), iri(EX + "q"), integer("1"), iri(EX + "h")),
+                quad(iri(EX + "b"), iri(EX + "q"), integer("2"), iri(EX + "g")),
+                quad(iri(EX + "b"), iri(EX + "q"), integer("2"), iri(EX + "h")),
+            ]);
+        });
+
+        it("... should skip a quad with an unbound variable", async () => {
+            const engine = await createEngine();
+            const template = [
+                quad(variable("s"), iri(EX + "q"), variable("unbound")),
+                quad(variable("s"), iri(EX + "q"), variable("o")),
+            ];
+
+            const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, null);
+            const quads = instances.map((instance) => instance.quad);
+            expect(quads).toEqual([
+                quad(iri(EX + "a"), iri(EX + "q"), integer("1")),
+                quad(iri(EX + "b"), iri(EX + "q"), integer("2")),
+            ]);
+        });
+
+        it("... should keep a blank node of the data that the solution binds", async () => {
+            const engine = await createEngine();
+            const template = [quad(variable("b"), iri(EX + "q"), integer("1"))];
+            const newBlanks = [];
+
+            const instances = await instantiateTemplatePromise(
+                engine,
+                template,
+                [{ b: 7 }],
+                [{ b: blank("_:7") }],
+                null,
+                newBlanks,
+            );
+            expect(instances[0].quad.subject).toEqual(blank("_:7"));
+            expect(instances[0].env.blanks).toEqual({ "_:7": 7 });
+            expect(newBlanks).toEqual([]);
+        });
+
+        // subject: the subject of the template quads, a blank node of the template, or the variable x, which the
+        // solutions bind to a blank node that is not in the data (as BNODE() gives one)
+        const newBlankCases = [
+            { name: "for a blank node of the template", subject: blank("n") },
+            { name: "for a blank node that the solution doesn't take from the data", subject: variable("x") },
+        ];
+        const blankBindings = [
+            { x: blank("b0"), o: integer("1") },
+            { x: blank("b1"), o: integer("2") },
+        ];
+
+        describe("... should skip a quad with a new blank node without newBlanks (DELETE)", () => {
+            newBlankCases.forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const template = [quad(testCase.subject, iri(EX + "q"), variable("o"))];
+
+                    const instances = await instantiateTemplatePromise(engine, template, [{}, {}], blankBindings, null);
+                    expect(instances).toEqual([]);
+                });
+            });
+        });
+
+        describe("... should give every solution a new blank node, shared by its quads, and add it to newBlanks", () => {
+            newBlankCases.forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const template = [
+                        quad(testCase.subject, iri(EX + "q"), variable("o")),
+                        quad(testCase.subject, iri(EX + "r"), variable("o")),
+                    ];
+                    const newBlanks = [];
+
+                    const instances = await instantiateTemplatePromise(
+                        engine,
+                        template,
+                        [{}, {}],
+                        blankBindings,
+                        null,
+                        newBlanks,
+                    );
+                    const subjects = instances.map((instance) => instance.quad.subject.value);
+                    const first = "_:" + newBlanks[0];
+                    const second = "_:" + newBlanks[1];
+                    expect(newBlanks.length).toBe(2);
+                    expect(subjects).toEqual([first, first, second, second]);
+                });
+            });
+        });
+
         describe("via a query", () => {
-            it("should create new blank nodes per solution from an INSERT template (InsertTemplateBlankNodes)", async () => {
-                // a blank node of an INSERT template is a new blank node per solution, shared by the quads of one solution
-                await checkQueries(":a :p 1 . :b :p 2 . :c :p 3", [
-                    ["INSERT { [] :q ?o } WHERE { ?s :p ?o }"],
-                    ["SELECT (COUNT(DISTINCT ?b) AS ?n) { ?b :q ?o FILTER(isBlank(?b)) }", ["n"], ["n=3^^integer"]],
-                    ["INSERT { _:x :r ?o . _:x :t ?s } WHERE { ?s :p ?o }"],
-                    [
-                        "SELECT ?s ?o { ?b :r ?o ; :t ?s } ORDER BY ?o",
-                        ["s", "o"],
-                        ["s=a o=1^^integer", "s=b o=2^^integer", "s=c o=3^^integer"],
-                    ],
-                    ["SELECT (COUNT(DISTINCT ?b) AS ?n) { ?b :r ?o }", ["n"], ["n=3^^integer"]],
-                    // the same label in a second operation of the request is another blank node
-                    ["INSERT { _:y :u ?o } WHERE { :a :p ?o } ; INSERT { _:y :u ?o } WHERE { :b :p ?o }"],
-                    ["SELECT (COUNT(DISTINCT ?b) AS ?n) { ?b :u ?o }", ["n"], ["n=2^^integer"]],
-                    // a quad with an unbound variable is skipped, the other quads of the solution are inserted
-                    ["INSERT { :n :w ?x . :n :v ?o } WHERE { ?s :p ?o OPTIONAL { ?s :none ?x } }"],
-                    ["SELECT ?o { :n :v ?o } ORDER BY ?o", ["o"], ["o=1^^integer", "o=2^^integer", "o=3^^integer"]],
-                    ["ASK { :n :w ?x }", null, false],
-                ]);
+            // update: runs on ":a :p 1 . :b :p 2 . :c :p 3"; rows: the results of the query after it
+            describe("... should create new blank nodes per solution from an INSERT template (InsertTemplateBlankNodes)", () => {
+                [
+                    {
+                        name: "for an anonymous blank node",
+                        update: "INSERT { [] :q ?o } WHERE { ?s :p ?o }",
+                        query: "SELECT (COUNT(DISTINCT ?b) AS ?n) { ?b :q ?o FILTER(isBlank(?b)) }",
+                        variables: ["n"],
+                        rows: ["n=3^^integer"],
+                    },
+                    {
+                        name: "for a label, shared by the quads of a solution",
+                        update: "INSERT { _:x :r ?o . _:x :t ?s } WHERE { ?s :p ?o }",
+                        query: "SELECT ?s ?o { ?b :r ?o ; :t ?s } ORDER BY ?o",
+                        variables: ["s", "o"],
+                        rows: ["s=a o=1^^integer", "s=b o=2^^integer", "s=c o=3^^integer"],
+                    },
+                    {
+                        name: "for a label in two operations of one request",
+                        update: "INSERT { _:y :u ?o } WHERE { :a :p ?o } ; INSERT { _:y :u ?o } WHERE { :b :p ?o }",
+                        query: "SELECT (COUNT(DISTINCT ?b) AS ?n) { ?b :u ?o }",
+                        variables: ["n"],
+                        rows: ["n=2^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :b :p 2 . :c :p 3");
+                        await queryResults(engine, testCase.update);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
-            it("should create a new blank node for a template label that the store already has (InsertTemplateBlankLabels)", async () => {
-                // a template label equal to the label of a blank node of the store is still a new blank node
-                const engine = await createEngine();
+            it("... should skip a template quad with an unbound variable and insert the others", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 2 . :c :p 3");
+                await queryResults(
+                    engine,
+                    "INSERT { :n :w ?x . :n :v ?o } WHERE { ?s :p ?o OPTIONAL { ?s :none ?x } }",
+                );
 
-                const prefix = "PREFIX : <http://example/> ";
-                await execute(engine, prefix + "INSERT DATA { _:d :p 1 }");
+                const rows = await queryRows(engine, "SELECT ?p ?o { :n ?p ?o } ORDER BY ?o", ["p", "o"]);
+                expect(rows).toEqual(["p=v o=1^^integer", "p=v o=2^^integer", "p=v o=3^^integer"]);
+            });
 
-                let results = await execute(engine, prefix + "SELECT ?b { ?b :p 1 }");
+            it("... should create a new blank node for a template label that the store already has (InsertTemplateBlankLabels)", async () => {
+                const engine = await engineWith("_:d :p 1");
+                const stored = await queryResults(engine, "SELECT ?b { ?b :p 1 }");
+                const label = stored[0].b.value;
+                await queryResults(engine, "INSERT { " + label + " :q ?o } WHERE { ?b :p ?o }");
 
-                const label = results[0].b.value;
-                await execute(engine, prefix + "INSERT { " + label + " :q ?o } WHERE { ?b :p ?o }");
-
-                const result = await execute(engine, prefix + "ASK { ?b :p 1 ; :q 1 }");
-                expect(result).toBe(false);
-
-                results = await execute(engine, prefix + "SELECT ?b { ?b :q 1 FILTER(isBlank(?b)) }");
+                const results = await queryResults(engine, "SELECT ?b ?c { ?b :p 1 . ?c :q 1 }");
                 expect(results.length).toBe(1);
-                expect(results[0].b.value).not.toBe(label);
+                expect(results[0].c.token).toBe("blank");
+                expect(results[0].c.value).not.toBe(label);
             });
 
-            it("should use a blank node bound by WHERE as that blank node in the templates (ModifyBoundBlankNodes)", async () => {
-                // a blank node of the store bound by WHERE is that blank node in the templates, also after a BIND, and
-                // deleting one of its quads keeps it for the others
-                await checkQueries('_:x :p 1 . _:x :k "keep" . :a :p 2', [
-                    ["INSERT { ?b :r ?z } WHERE { ?b :p 1 BIND(5 AS ?z) }"],
-                    ["SELECT ?k { ?b :r 5 ; :k ?k }", ["k"], ["k=keep"]],
-                    ["DELETE { ?b :r ?z } WHERE { ?b :p 1 BIND(5 AS ?z) }"],
-                    ["ASK { ?b :r 5 }", null, false],
-                    ["DELETE { ?b :p 1 } WHERE { ?b :p 1 }"],
-                    ["SELECT ?k { ?b :k ?k }", ["k"], ["k=keep"]],
-                    // deleting a quad the store does not have changes nothing
-                    ["DELETE { ?b :none 1 } WHERE { ?b :k ?k }"],
-                    ["SELECT ?k { ?b :k ?k }", ["k"], ["k=keep"]],
-                    // the insert still finds a blank node whose last quad the delete removed
-                    ["DELETE { ?b :k ?k } INSERT { ?b :k2 ?k } WHERE { ?b :k ?k }"],
-                    ["SELECT ?k { ?b :k2 ?k FILTER(isBlank(?b)) }", ["k"], ["k=keep"]],
-                    ["DELETE { _:t :p ?o } WHERE { ?s :p ?o }"],
-                    ["SELECT ?s ?o { ?s :p ?o }", ["s", "o"], ["s=a o=2^^integer"]],
-                ]);
+            // update: runs on '_:x :p 1 . _:x :k "keep" . :a :p 2' and the extra triples; rows: the results of the
+            // query after it
+            describe("... should use a blank node bound by WHERE as that blank node in the templates (ModifyBoundBlankNodes)", () => {
+                [
+                    {
+                        name: "for an INSERT template, also after a BIND",
+                        update: "INSERT { ?b :r ?z } WHERE { ?b :p 1 BIND(5 AS ?z) }",
+                        query: "SELECT ?k { ?b :r 5 ; :k ?k }",
+                        variables: ["k"],
+                        rows: ["k=keep"],
+                    },
+                    {
+                        name: "for a DELETE template, also after a BIND",
+                        extra: "_:x :r 5",
+                        update: "DELETE { ?b :r ?z } WHERE { ?b :p 1 BIND(5 AS ?z) }",
+                        query: "SELECT ?b { ?b :r 5 }",
+                        variables: ["b"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a DELETE template that leaves other quads of the blank node",
+                        update: "DELETE { ?b :p 1 } WHERE { ?b :p 1 }",
+                        query: "SELECT ?k { ?b :k ?k }",
+                        variables: ["k"],
+                        rows: ["k=keep"],
+                    },
+                    {
+                        name: "for a DELETE template with a quad the store doesn't have",
+                        update: "DELETE { ?b :none 1 } WHERE { ?b :k ?k }",
+                        query: "SELECT ?k { ?b :k ?k }",
+                        variables: ["k"],
+                        rows: ["k=keep"],
+                    },
+                    {
+                        name: "for an INSERT template after a DELETE template that removed the last quad of the blank node",
+                        update: "DELETE { ?b :k ?k } INSERT { ?b :k2 ?k } WHERE { ?b :k ?k }",
+                        query: "SELECT ?k { ?b :k2 ?k FILTER(isBlank(?b)) }",
+                        variables: ["k"],
+                        rows: ["k=keep"],
+                    },
+                    {
+                        name: "but not for a blank node of a DELETE template, which deletes nothing",
+                        update: "DELETE { _:t :p ?o } WHERE { ?s :p ?o }",
+                        query: "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o",
+                        variables: ["s", "o"],
+                        rows: ["s=_: o=1^^integer", "s=a o=2^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(
+                            '_:x :p 1 . _:x :k "keep" . :a :p 2 . ' + (testCase.extra ?? ""),
+                        );
+                        await queryResults(engine, testCase.update);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
         });
     });
 
-    describe("#_executeClearGraph()", () => {
-        describe("via a query", () => {
+    describe("#_batchLoadQuads()", () => {
+        // quad: the quad in one of the forms a parser gives
+        describe("... should store the terms of a quad in each form", () => {
             [
                 {
-                    name: "should clear one named graph with CLEAR GRAPH (ClearGraph1)",
-                    update: "CLEAR GRAPH <http://example/president27>",
-                    triplesLeft: { default: 2, president25: 2, president27: 0 },
+                    name: "for terms as strings ({ uri }, { literal }, { blank })",
+                    quad: {
+                        subject: { blank: "_:b" },
+                        predicate: { uri: EX + "p" },
+                        object: { literal: '"1"^^<' + XSD + "integer>" },
+                        graph: { uri: EX + "g" },
+                    },
                 },
                 {
-                    name: "should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
-                    update: "CLEAR DEFAULT",
-                    triplesLeft: { default: 0, president25: 2, president27: 2 },
-                },
-                {
-                    name: "should clear all named graphs with CLEAR NAMED (ClearGraph3)",
-                    update: "CLEAR NAMED",
-                    triplesLeft: { default: 2, president25: 0, president27: 0 },
-                },
-                {
-                    name: "should clear all graphs with CLEAR ALL (ClearGraph4)",
-                    update: "CLEAR ALL",
-                    triplesLeft: { default: 0, president25: 0, president27: 0 },
-                    registeredGraphs: 0,
-                },
-                {
-                    name: "should drop one named graph with DROP GRAPH (Drop1)",
-                    update: "DROP GRAPH <http://example/president27>",
-                    triplesLeft: { default: 2, president25: 2, president27: 0 },
-                },
-                {
-                    name: "should drop the default graph with DROP DEFAULT (Drop2)",
-                    update: "DROP DEFAULT",
-                    triplesLeft: { default: 0, president25: 2, president27: 2 },
-                },
-                {
-                    name: "should drop all named graphs with DROP NAMED (Drop3)",
-                    update: "DROP NAMED",
-                    triplesLeft: { default: 2, president25: 0, president27: 0 },
-                },
-                {
-                    name: "should drop all graphs with DROP ALL (Drop4)",
-                    update: "DROP ALL",
-                    triplesLeft: { default: 0, president25: 0, president27: 0 },
-                    registeredGraphs: 0,
+                    name: "for terms as tokens",
+                    quad: {
+                        subject: blank("_:b"),
+                        predicate: iri(EX + "p"),
+                        object: integer("1"),
+                        graph: iri(EX + "g"),
+                    },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
 
+                    await batchLoadQuadsPromise(engine, [testCase.quad]);
+
+                    const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :g { ?s :p ?o } }", ["s", "o"]);
+                    expect(rows).toEqual(["s=_: o=1^^integer"]);
+                });
+            });
+        });
+
+        // subject: the blank node of both quads in one of the forms a parser gives
+        describe("... should give a blank node label one blank node in the whole batch", () => {
+            [
+                { name: "for labels as strings ({ blank })", subject: () => ({ blank: "_:b" }) },
+                { name: "for labels as tokens", subject: () => blank("_:b") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const quads = [loadedQuad(1, EX + "g"), loadedQuad(2, EX + "g")];
+                    quads.forEach((loaded) => {
+                        loaded.subject = testCase.subject();
+                    });
+
+                    await batchLoadQuadsPromise(engine, quads);
+
+                    const results = await queryResults(engine, "SELECT ?s { GRAPH :g { ?s :p ?o } }");
+                    const labels = new Set(results.map((result) => result.s.value));
+                    expect(results.length).toBe(2);
+                    expect(labels.size).toBe(1);
+                });
+            });
+        });
+
+        it("... should store a literal under the key a query looks it up by (lower-case language tag)", async () => {
+            const engine = await createEngine();
+            const loaded = quad(iri(EX + "a"), iri(EX + "p"), literal("x", null, "EN"), iri(EX + "g"));
+
+            await batchLoadQuadsPromise(engine, [loaded]);
+
+            const rows = await queryRows(engine, 'SELECT ?s { GRAPH :g { ?s :p "x"@en } }', ["s"]);
+            expect(rows).toEqual(["s=a"]);
+        });
+
+        it("... should give the number of new quads", async () => {
+            const engine = await createEngine();
+
+            const count = await batchLoadQuadsPromise(engine, [loadedQuad(1, EX + "g"), loadedQuad(1, EX + "g")]);
+            expect(count).toBe(1);
+        });
+
+        it("... should release the terms it registered again for a quad the store already has", async () => {
+            const engine = await createEngine();
+            await batchLoadQuadsPromise(engine, [loadedQuad(1, EX + "g"), loadedQuad(1, EX + "g")]);
+
+            await queryResults(engine, "DELETE DATA { GRAPH :g { :a :p 1 } }");
+
+            const count = await lexiconTermCount(engine.lexicon);
+            expect(count).toBe(0);
+        });
+
+        it("... should register the graph of a quad", async () => {
+            const engine = await createEngine();
+
+            await batchLoadQuadsPromise(engine, [loadedQuad(1, EX + "g")]);
+
+            const graphs = await registeredGraphs(engine.lexicon);
+            expect(graphs).toEqual([EX + "g"]);
+        });
+
+        // eventsOnBatchLoad: the engine's option; events: what a subscriber gets
+        describe("... should announce the stored quads only with eventsOnBatchLoad", () => {
+            [
+                { name: "for eventsOnBatchLoad set", eventsOnBatchLoad: true, events: ["added 1"] },
+                { name: "for eventsOnBatchLoad not set", eventsOnBatchLoad: false, events: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    engine.eventsOnBatchLoad = testCase.eventsOnBatchLoad;
+                    const events = await announcements(engine);
+
+                    await batchLoadQuadsPromise(engine, [loadedQuad(1, EX + "g")]);
+                    expect(events).toEqual(testCase.events);
+                });
+            });
+        });
+
+        it("... should call the updateAfterWrite hook of a lexicon that has one", async () => {
+            const engine = await createEngine();
+            engine.lexicon.updateAfterWrite = jasmine.createSpy("updateAfterWrite");
+
+            await batchLoadQuadsPromise(engine, [loadedQuad(1, EX + "g")]);
+            expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("#_blankOids()", () => {
+        // the OIDs of subject, predicate, object and graph of the quad
+        const normalized = { subject: 1, predicate: 2, object: 3, graph: 4 };
+
+        describe("... should give the OIDs of the blank nodes of a quad", () => {
+            [
+                { name: "for a blank subject", subject: blank("s"), object: iri(EX + "o"), oids: [1] },
+                { name: "for a blank object", subject: iri(EX + "s"), object: blank("o"), oids: [3] },
+                { name: "for a blank subject and object", subject: blank("s"), object: blank("o"), oids: [1, 3] },
+                { name: "for no blank node", subject: iri(EX + "s"), object: integer("1"), oids: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const blankQuad = quad(testCase.subject, iri(EX + "p"), testCase.object, iri(EX + "g"));
+
+                    const oids = QueryEngineUpdate._blankOids(blankQuad, normalized);
+                    expect(oids).toEqual(testCase.oids);
+                });
+            });
+        });
+    });
+
+    describe("#_executeClearGraph()", () => {
+        const data = ":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }";
+
+        // destinyGraph: what the operation names; values: the values of :a :p left
+        describe("... should remove the quads of the graphs it is given", () => {
+            [
+                {
+                    name: 'for "default"',
+                    destinyGraph: "default",
+                    values: { default: [], named: ["g=g1 o=2^^integer", "g=g2 o=3^^integer"] },
+                },
+                { name: 'for "named"', destinyGraph: "named", values: { default: ["o=1^^integer"], named: [] } },
+                { name: 'for "all"', destinyGraph: "all", values: { default: [], named: [] } },
+                {
+                    name: "for a graph IRI",
+                    destinyGraph: iri(EX + "g1"),
+                    values: { default: ["o=1^^integer"], named: ["g=g2 o=3^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+
+                    const result = await executeClearGraphPromise(engine, testCase.destinyGraph);
+                    expect(result).toBe(true);
+
+                    const values = await graphValues(engine);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should forget the named graphs it clears, also one whose IRI the store still uses", async () => {
+            const engine = await engineWith(":g1 :p 0 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+
+            await executeClearGraphPromise(engine, "named");
+
+            const graphs = await registeredGraphs(engine.lexicon);
+            expect(graphs).toEqual([]);
+        });
+
+        it("... should reject a graph that is no IRI", async () => {
+            const engine = await engineWith(data);
+
+            const err = await rejection(executeClearGraphPromise(engine, variable("g")));
+            expect(err && err.message).toBe("wrong graph URI");
+        });
+
+        it("... should report that it can't list the named graphs", async () => {
+            const engine = await engineWith(data);
+            spyOn(engine.lexicon, "registeredGraphs").and.callFake((returnUris, callback) => callback(null));
+
+            const err = await rejection(executeClearGraphPromise(engine, "named"));
+            expect(err && err.message).toBe("Error deleting named graphs");
+        });
+
+        // destinyGraph: what the operation names; the first nested update that clears a graph fails
+        describe("... should stop at the first graph it can't clear", () => {
+            [
+                { name: 'for "named"', destinyGraph: "named" },
+                { name: 'for "all"', destinyGraph: "all" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const nested = spyOn(engine, "_executeNestedUpdate").and.callFake((query, callback) =>
+                        callback(new Error("failed")),
+                    );
+
+                    const err = await rejection(executeClearGraphPromise(engine, testCase.destinyGraph));
+                    expect(err && err.message).toBe("failed");
+                    expect(nested).toHaveBeenCalledTimes(1);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // the subjects of the triples in the default graph, and the graph of each triple in the named graphs
+            const presidentGraphs = async (engine) => ({
+                default: await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]),
+                named: await queryRows(
+                    engine,
+                    "SELECT ?g FROM NAMED :president25 FROM NAMED :president27 { GRAPH ?g { ?s ?p ?o } } ORDER BY ?g",
+                    ["g"],
+                ),
+            });
+            const president22 = ["s=president22", "s=president22"];
+            const president25 = ["g=president25", "g=president25"];
+            const president27 = ["g=president27", "g=president27"];
+
+            // runs on the triples of president 22 in the default graph and of 25 and 27 in graphs of their own;
+            // left: what presidentGraphs gives after the update; graphs: the named graphs the lexicon still knows
+            [
+                {
+                    name: "... should clear one named graph with CLEAR GRAPH (ClearGraph1)",
+                    update: "CLEAR GRAPH :president27",
+                    left: { default: president22, named: president25 },
+                },
+                {
+                    name: "... should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
+                    update: "CLEAR DEFAULT",
+                    left: { default: [], named: [...president25, ...president27] },
+                },
+                {
+                    name: "... should clear all named graphs with CLEAR NAMED (ClearGraph3)",
+                    update: "CLEAR NAMED",
+                    left: { default: president22, named: [] },
+                },
+                {
+                    name: "... should clear all graphs with CLEAR ALL (ClearGraph4)",
+                    update: "CLEAR ALL",
+                    left: { default: [], named: [] },
+                    graphs: [],
+                },
+                {
+                    name: "... should drop one named graph with DROP GRAPH (Drop1)",
+                    update: "DROP GRAPH :president27",
+                    left: { default: president22, named: president25 },
+                },
+                {
+                    name: "... should drop the default graph with DROP DEFAULT (Drop2)",
+                    update: "DROP DEFAULT",
+                    left: { default: [], named: [...president25, ...president27] },
+                },
+                {
+                    name: "... should drop all named graphs with DROP NAMED (Drop3)",
+                    update: "DROP NAMED",
+                    left: { default: president22, named: [] },
+                },
+                {
+                    name: "... should drop all graphs with DROP ALL (Drop4)",
+                    update: "DROP ALL",
+                    left: { default: [], named: [] },
+                    graphs: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
                     await insertPresident(engine, 22);
-                    await insertPresident(engine, 25, "http://example/president25");
-                    await insertPresident(engine, 27, "http://example/president27");
+                    await insertPresident(engine, 25, ":president25");
+                    await insertPresident(engine, 27, ":president27");
 
-                    await execute(engine, testCase.update);
+                    await queryResults(engine, testCase.update);
 
-                    let results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-                    expect(results.length).toBe(testCase.triplesLeft.default);
+                    const left = await presidentGraphs(engine);
+                    expect(left).toEqual(testCase.left);
 
-                    results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-                    expect(results.length).toBe(testCase.triplesLeft.president25);
-
-                    results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-                    expect(results.length).toBe(testCase.triplesLeft.president27);
-
-                    if (testCase.registeredGraphs !== undefined) {
+                    if (testCase.graphs !== undefined) {
                         const graphs = await registeredGraphs(engine.lexicon);
-                        expect(graphs.length).toBe(testCase.registeredGraphs);
+                        expect(graphs).toEqual(testCase.graphs);
                     }
                 });
             });
@@ -191,388 +807,704 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_executeModifyQuery()", () => {
+        const data = ":a :p 1 . GRAPH :g { :a :p 2 } GRAPH :d { :a :p 3 } GRAPH :n { :a :p 4 }";
+
+        // update: an INSERT of :a :q from the values of :a :p; values: the values of :a :q after it
+        describe("... should evaluate WHERE over the graphs that WITH and USING name", () => {
+            [
+                {
+                    name: "for neither",
+                    update: "INSERT { <http://example/a> <http://example/q> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: ["o=1^^integer"], named: [] },
+                },
+                {
+                    name: "for WITH",
+                    update: "WITH <http://example/g> INSERT { <http://example/a> <http://example/q> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: ["g=g o=2^^integer"] },
+                },
+                {
+                    // the WITH graph is empty: the engine still reads it next to the USING graphs (#510)
+                    name: "for USING, over WITH",
+                    update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING <http://example/d> WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: ["g=h o=3^^integer"] },
+                },
+                {
+                    name: "for USING NAMED",
+                    update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING NAMED <http://example/n> WHERE { GRAPH ?x { <http://example/a> <http://example/p> ?o } }",
+                    values: { default: [], named: ["g=h o=4^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+
+                    await executeModifyQueryPromise(engine, executableUnit(engine, testCase.update));
+
+                    const values = await graphValues(engine, ":q");
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        // template: the template removed from the update; values: the values of :a :p after it
+        describe("... should take a missing template as an empty one", () => {
+            const update =
+                "DELETE { <http://example/a> <http://example/p> ?o } INSERT { <http://example/a> <http://example/q> ?o } WHERE { <http://example/a> <http://example/p> ?o }";
+            const named = ["g=d o=3^^integer", "g=g o=2^^integer", "g=n o=4^^integer"];
+            [
+                {
+                    name: "for a missing DELETE template",
+                    template: "delete",
+                    values: { default: ["o=1^^integer"], named },
+                },
+                {
+                    name: "for a missing INSERT template",
+                    template: "insert",
+                    values: { default: [], named },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const unit = executableUnit(engine, update);
+                    delete unit[testCase.template];
+
+                    const result = await executeModifyQueryPromise(engine, unit);
+                    expect(result).toBe(true);
+
+                    const values = await graphValues(engine);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should pass on an error of the WHERE pattern and change nothing", async () => {
+            const engine = await engineWith(":a :p 1");
+            const unit = executableUnit(
+                engine,
+                "DELETE { <http://example/a> <http://example/p> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+            );
+            const executeSelect = spyOn(engine, "executeSelect").and.callFake(
+                (aqt, env, defaultGraphs, namedGraphs, callback) => callback(new Error("failed")),
+            );
+
+            const err = await rejection(executeModifyQueryPromise(engine, unit));
+            expect(err && err.message).toBe("failed");
+
+            // the query that checks the data selects as usual
+            executeSelect.and.callThrough();
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+            expect(rows).toEqual(["o=1^^integer"]);
+        });
+
+        // data: the blank nodes before the update; blanks: the number of blank nodes the lexicon keeps
+        describe("... should release the blank nodes of the deleted quads that no quad uses anymore", () => {
+            [
+                {
+                    name: "for blank nodes without other quads, and one with",
+                    data: "_:x :p 1 . _:y :p 2 . _:y :k 3",
+                    update: "DELETE { ?b <http://example/p> ?o } WHERE { ?b <http://example/p> ?o }",
+                    blanks: 1,
+                },
+                {
+                    name: "for a blank node that the INSERT template uses",
+                    data: "_:x :p 1",
+                    update: "DELETE { ?b <http://example/p> ?o } INSERT { ?b <http://example/q> ?o } WHERE { ?b <http://example/p> ?o }",
+                    blanks: 1,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+
+                    await executeModifyQueryPromise(engine, executableUnit(engine, testCase.update));
+
+                    const blanks = await blankCount(engine);
+                    expect(blanks).toBe(testCase.blanks);
+                });
+            });
+        });
+
         describe("via a query", () => {
-            it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async () => {
+            it("... should modify a named graph with WITH, DELETE and INSERT (Modify1)", async () => {
                 const engine = await createEngine();
+                await insertPresident(engine, 25, ":addresses");
+                await insertPresident(engine, 27, ":addresses");
+                await insertPresident(engine, 42, ":addresses");
 
-                await insertPresident(engine, 25, "http://example/addresses");
-                await insertPresident(engine, 27, "http://example/addresses");
-                await insertPresident(engine, 42, "http://example/addresses");
-
-                await execute(
+                await prefixed.queryResults(
                     engine,
-                    "PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                              WITH <http://example/addresses>\
-                              DELETE { ?person foaf:givenName 'Bill' }\
-                              INSERT { ?person foaf:givenName 'William' }\
-                              WHERE  { ?person foaf:givenName 'Bill' }",
+                    "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
                 );
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
-                              SELECT * FROM NAMED <http://example/addresses> { \
-                              GRAPH <http://example/addresses> { ?s ?p ?o } }\
-                              ORDER BY ?s ?p",
-                );
-                expect(results[0].s.value).toBe("http://example/president25");
-                expect(results[1].s.value).toBe("http://example/president25");
-                expect(results[0].o.value).toBe("McKinley");
-                expect(results[1].o.value).toBe("William");
-
-                expect(results[2].s.value).toBe("http://example/president27");
-                expect(results[3].s.value).toBe("http://example/president27");
-                expect(results[2].o.value).toBe("Taft");
-                expect(results[3].o.value).toBe("William");
-
-                expect(results[4].s.value).toBe("http://example/president42");
-                expect(results[5].s.value).toBe("http://example/president42");
-                expect(results[4].o.value).toBe("Clinton");
-                expect(results[5].o.value).toBe("William");
+                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s ?p", [
+                    "s",
+                    "o",
+                ]);
+                expect(rows).toEqual([
+                    "s=president25 o=McKinley",
+                    "s=president25 o=William",
+                    "s=president27 o=Taft",
+                    "s=president27 o=William",
+                    "s=president42 o=Clinton",
+                    "s=president42 o=William",
+                ]);
             });
 
-            it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async () => {
+            it("... should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async () => {
                 const engine = await createEngine();
-
                 await insertPresident(engine, 25);
                 await insertPresident(engine, 27);
                 await insertPresident(engine, 42);
 
-                await execute(
+                await prefixed.queryResults(
                     engine,
-                    "PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                              DELETE { ?person foaf:givenName 'Bill' }\
-                              INSERT { ?person foaf:givenName 'William' }\
-                              WHERE  { ?person foaf:givenName 'Bill' }",
+                    "DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
                 );
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
-                              SELECT * { ?s ?p ?o }\
-                              ORDER BY ?s ?p",
-                );
-                expect(results[0].s.value).toBe("http://example/president25");
-                expect(results[1].s.value).toBe("http://example/president25");
-                expect(results[0].o.value).toBe("McKinley");
-                expect(results[1].o.value).toBe("William");
-
-                expect(results[2].s.value).toBe("http://example/president27");
-                expect(results[3].s.value).toBe("http://example/president27");
-                expect(results[2].o.value).toBe("Taft");
-                expect(results[3].o.value).toBe("William");
-
-                expect(results[4].s.value).toBe("http://example/president42");
-                expect(results[5].s.value).toBe("http://example/president42");
-                expect(results[4].o.value).toBe("Clinton");
-                expect(results[5].o.value).toBe("William");
+                const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s ?p", ["s", "o"]);
+                expect(rows).toEqual([
+                    "s=president25 o=McKinley",
+                    "s=president25 o=William",
+                    "s=president27 o=Taft",
+                    "s=president27 o=William",
+                    "s=president42 o=Clinton",
+                    "s=president42 o=William",
+                ]);
             });
 
-            it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async () => {
+            it("... should insert into another graph with WITH and USING (ModifyOnlyInsert)", async () => {
                 const engine = await createEngine();
+                await insertPresident(engine, 25, ":addresses");
+                await insertPresident(engine, 27, ":addresses");
+                await insertPresident(engine, 42, ":addresses");
 
-                await insertPresident(engine, 25, "http://example/addresses");
-                await insertPresident(engine, 27, "http://example/addresses");
-                await insertPresident(engine, 42, "http://example/addresses");
-
-                await execute(
+                await prefixed.queryResults(
                     engine,
-                    "PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                              WITH <http://example/addresses_bis>\
-                              INSERT { ?person foaf:givenName 'William' }\
-                              USING <http://example/addresses>\
-                              WHERE  { ?person foaf:givenName 'Bill' }",
+                    "WITH :addresses_bis INSERT { ?person foaf:givenName 'William' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
                 );
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
-                              SELECT * FROM <http://example/addresses_bis> \
-                              { ?s ?p ?o }\
-                              ORDER BY ?s ?p",
-                );
-                expect(results[0].s.value).toBe("http://example/president25");
-                expect(results[0].o.value).toBe("William");
-
-                expect(results[1].s.value).toBe("http://example/president27");
-                expect(results[1].o.value).toBe("William");
-
-                expect(results[2].s.value).toBe("http://example/president42");
-                expect(results[2].o.value).toBe("William");
+                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses_bis { ?s ?p ?o } } ORDER BY ?s", [
+                    "s",
+                    "o",
+                ]);
+                expect(rows).toEqual(["s=president25 o=William", "s=president27 o=William", "s=president42 o=William"]);
             });
 
-            it("should delete with WITH and USING (ModifyOnlyDelete)", async () => {
+            it("... should delete with WITH and USING (ModifyOnlyDelete)", async () => {
                 const engine = await createEngine();
+                await insertPresident(engine, 25, ":addresses");
+                await insertPresident(engine, 27, ":addresses");
+                await insertPresident(engine, 42, ":addresses");
 
-                await insertPresident(engine, 25, "http://example/addresses");
-                await insertPresident(engine, 27, "http://example/addresses");
-                await insertPresident(engine, 42, "http://example/addresses");
-
-                await execute(
+                await prefixed.queryResults(
                     engine,
-                    "PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                              WITH <http://example/addresses>\
-                              DELETE { ?person foaf:givenName 'Bill' }\
-                              USING <http://example/addresses>\
-                              WHERE  { ?person foaf:givenName 'Bill' }",
+                    "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
                 );
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
-                              SELECT * FROM <http://example/addresses> \
-                              { ?s ?p ?o }\
-                              ORDER BY ?s ?p",
-                );
-                expect(results.length).toBe(3);
+                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s", [
+                    "s",
+                    "o",
+                ]);
+                expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
             });
 
-            it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async () => {
+            it("... should delete the matching triples with DELETE WHERE (DeleteWhere1)", async () => {
                 const engine = await createEngine();
-
                 await insertPresident(engine, 25);
                 await insertPresident(engine, 27);
                 await insertPresident(engine, 42);
 
-                await execute(
-                    engine,
-                    "PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                              DELETE WHERE  { ?person foaf:givenName 'Bill'}",
-                );
+                await prefixed.queryResults(engine, "DELETE WHERE { ?person foaf:givenName 'Bill' }");
 
-                const results = await execute(
-                    engine,
-                    "PREFIX foaf:<http://xmlns.com/foaf/0.1/>\
-                              SELECT *  \
-                              { ?s ?p ?o }\
-                              ORDER BY ?s ?p",
-                );
-                expect(results.length).toBe(3);
+                const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s", ["s", "o"]);
+                expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
             });
         });
     });
 
+    describe("#_executeNestedUpdate()", () => {
+        it("... should run the update and call back with true", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2");
+
+            const result = await executeNestedUpdatePromise(engine, "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
+            expect(result).toBe(true);
+
+            const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+            expect(rows).toEqual([]);
+        });
+
+        it("... should leave announcing its changes to the update around it", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2");
+            const events = await announcements(engine);
+            engine.callbacksBackend.startGraphModification();
+
+            await new Promise((resolve) => {
+                engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", resolve);
+            });
+            engine.callbacksBackend.cancelGraphModification();
+            expect(events).toEqual([]);
+        });
+
+        it("... should reject an update it can't parse", async () => {
+            const engine = await createEngine();
+
+            const err = await rejection(executeNestedUpdatePromise(engine, "DELETE {"));
+            expect(err).toEqual(jasmine.any(Error));
+        });
+    });
+
     describe("#_executeQuadDelete()", () => {
+        const stored = quad(iri(EX + "a"), iri(EX + "p"), integer("1"));
+
+        it("... should reject a quad with a term it can't normalize", async () => {
+            const engine = await engineWith(":a :p 1");
+            const broken = quad(unknownTerm(), iri(EX + "p"), integer("1"));
+
+            const err = await rejection(executeQuadDeletePromise(engine, broken, queryEnv(), null));
+            expect(err && err.message).toBe("Error normalizing quad.");
+        });
+
+        it("... should delete the quad and announce it", async () => {
+            const engine = await engineWith(":a :p 1 . :a :p 2");
+            const events = await announcements(engine);
+
+            await executeQuadDeletePromise(engine, stored, queryEnv(), null);
+            expect(events).toEqual(["deleted 1"]);
+
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+            expect(rows).toEqual(["o=2^^integer"]);
+        });
+
+        it("... should release the terms of the deleted quad that no other quad uses", async () => {
+            const engine = await engineWith(":a :p 1");
+
+            await executeQuadDeletePromise(engine, stored, queryEnv(), null);
+
+            const count = await lexiconTermCount(engine.lexicon);
+            expect(count).toBe(0);
+        });
+
+        it("... should leave the store and its terms as they are for a quad it doesn't have", async () => {
+            const engine = await engineWith(":a :p 2");
+            const countBefore = await lexiconTermCount(engine.lexicon);
+            const events = await announcements(engine);
+
+            await executeQuadDeletePromise(engine, stored, queryEnv(), null);
+            expect(events).toEqual([]);
+
+            const count = await lexiconTermCount(engine.lexicon);
+            expect(count).toBe(countBefore);
+        });
+
+        // the stored quad "_:b :p 1" as a quad to delete, with the environment that maps the label of its blank node
+        const blankQuad = async (engine) => {
+            const results = await queryResults(engine, "SELECT ?b { ?b :p 1 }");
+            const oid = blankOid(results[0].b);
+            const env = queryEnv();
+            env.blanks[results[0].b.value] = oid;
+            return { env, oid, quad: quad(results[0].b, iri(EX + "p"), integer("1")) };
+        };
+
+        it("... should release a blank node of the deleted quad right away without deletedBlanks", async () => {
+            const engine = await engineWith("_:b :p 1");
+            const toDelete = await blankQuad(engine);
+
+            await executeQuadDeletePromise(engine, toDelete.quad, toDelete.env, null);
+
+            const blanks = await blankCount(engine);
+            expect(blanks).toBe(0);
+        });
+
+        it("... should add the blank nodes of the deleted quad to deletedBlanks and keep them", async () => {
+            const engine = await engineWith("_:b :p 1");
+            const toDelete = await blankQuad(engine);
+            const deletedBlanks = [];
+
+            await executeQuadDeletePromise(engine, toDelete.quad, toDelete.env, deletedBlanks);
+            expect(deletedBlanks).toEqual([toDelete.oid]);
+
+            const blanks = await blankCount(engine);
+            expect(blanks).toBe(1);
+        });
+
         describe("via a query", () => {
-            it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async () => {
-                const engine = await createEngine();
+            it("... should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async () => {
+                const engine = await engineWith(":book3 :title :example");
 
-                await execute(engine, "INSERT DATA { " + book3Title + " }");
+                await queryResults(engine, "DELETE DATA { :book3 :title :example }");
 
-                let result = await execute(engine, "SELECT * { ?s ?p ?o }");
-                expect(result.length).toBe(1);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
-                expect(result[0]["o"].value).toBe("http://test.com/example");
-
-                await execute(engine, "DELETE DATA { " + book3Title + " }");
-
-                result = await execute(engine, "SELECT * { ?s ?p ?o }");
-                expect(result.length).toBe(0);
+                const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+                expect(rows).toEqual([]);
 
                 const count = await lexiconTermCount(engine.lexicon);
                 expect(count).toBe(0);
             });
 
-            it("should delete a triple from one named graph only (InsertionDeletion2)", async () => {
-                const engine = await createEngine();
+            it("... should delete a triple from one named graph only (InsertionDeletion2)", async () => {
+                const engine = await engineWith(
+                    "GRAPH :a { :book3 :title :example } GRAPH :b { :book3 :title :example }",
+                );
 
-                await execute(engine, "INSERT DATA { GRAPH <a> { " + book3Title + " } }");
+                await queryResults(engine, "DELETE DATA { GRAPH :a { :book3 :title :example } }");
 
-                await execute(engine, "INSERT DATA { GRAPH <b> { " + book3Title + " } }");
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?g ?s ?o FROM NAMED :a FROM NAMED :b { GRAPH ?g { ?s :title ?o } }",
+                    ["g", "s", "o"],
+                );
+                expect(rows).toEqual(["g=b s=book3 o=example"]);
 
-                let result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
-                expect(result.length).toBe(1);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
-                expect(result[0]["o"].value).toBe("http://test.com/example");
-
-                result = await execute(engine, "SELECT * FROM NAMED <b> { GRAPH <b> { ?s ?p ?o } }");
-                expect(result.length).toBe(1);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
-                expect(result[0]["o"].value).toBe("http://test.com/example");
-
-                await execute(engine, "DELETE DATA { GRAPH <a> { " + book3Title + " } }");
-
-                result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
-                expect(result.length).toBe(0);
-
-                result = await execute(engine, "SELECT * FROM NAMED <b> { GRAPH <b> { ?s ?p ?o } }");
-                expect(result.length).toBe(1);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
-                expect(result[0]["o"].value).toBe("http://test.com/example");
-
+                // book3, title, example and b, each in both directions
                 const count = await lexiconTermCount(engine.lexicon);
                 expect(count).toBe(8);
             });
 
-            it("should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
-                // deleting quads the store does not have leaves no graph and no blank node in the lexicon
-                const engine = await createEngine();
+            it("... should leave no terms behind after deleting quads the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 2");
+                const registerBlank = spyOn(engine.lexicon, "registerBlank").and.callThrough();
 
-                const lexicon = engine.lexicon;
-                let registered = 0,
-                    released = 0;
-                const registerBlank = lexicon.registerBlank.bind(lexicon);
-                const unregisterTerm = lexicon._unregisterTerm.bind(lexicon);
-                lexicon.registerBlank = function (cb) {
-                    registered++;
-                    registerBlank(cb);
-                };
-                lexicon._unregisterTerm = function (kind, oid, cb) {
-                    if (kind === "blank") released++;
-                    unregisterTerm(kind, oid, cb);
-                };
-                const prefix = "PREFIX : <http://example/> ";
-                await execute(engine, prefix + "DELETE DATA { GRAPH :g { :a :b :c } }");
-                expect(await registeredGraphs(lexicon)).toEqual([]);
+                await queryResults(engine, "DELETE DATA { GRAPH :g { :a :b :c } }");
 
-                await execute(engine, prefix + "INSERT DATA { :a :p 1 . :b :p 2 }");
-                await execute(engine, prefix + "DELETE { ?x :p 1 } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
+                const graphs = await registeredGraphs(engine.lexicon);
+                expect(graphs).toEqual([]);
+
                 // a new blank node from BNODE() is in no quad, so there is nothing to delete
-                expect(registered).toBe(0);
-                expect(released).toBe(0);
+                await queryResults(engine, "DELETE { ?x :p 1 } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
+                expect(registerBlank).not.toHaveBeenCalled();
             });
         });
     });
 
     describe("#_executeQuadInsert()", () => {
+        const toInsert = quad(iri(EX + "a"), iri(EX + "p"), integer("1"));
+
+        it("... should reject a quad with a term it can't normalize", async () => {
+            const engine = await createEngine();
+            const broken = quad(unknownTerm(), iri(EX + "p"), integer("1"));
+
+            const err = await rejection(executeQuadInsertPromise(engine, broken));
+            expect(err && err.message).toBe("Error normalizing quad.");
+        });
+
+        it("... should store the quad and announce it", async () => {
+            const engine = await createEngine();
+            const events = await announcements(engine);
+
+            await executeQuadInsertPromise(engine, toInsert);
+            expect(events).toEqual(["added 1"]);
+
+            const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+            expect(rows).toEqual(["s=a o=1^^integer"]);
+        });
+
+        it("... should store a quad the store already has once, without announcing it", async () => {
+            const engine = await engineWith(":a :p 1");
+            const events = await announcements(engine);
+
+            await executeQuadInsertPromise(engine, toInsert);
+            expect(events).toEqual([]);
+
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+            expect(rows).toEqual(["o=1^^integer"]);
+        });
+
+        it("... should release the terms it registered again for a quad the store already has", async () => {
+            const engine = await engineWith(":a :p 1");
+            await executeQuadInsertPromise(engine, toInsert);
+
+            await queryResults(engine, "DELETE DATA { :a :p 1 }");
+
+            const count = await lexiconTermCount(engine.lexicon);
+            expect(count).toBe(0);
+        });
+
+        it("... should register the graph of the quad", async () => {
+            const engine = await createEngine();
+
+            await executeQuadInsertPromise(engine, quad(iri(EX + "a"), iri(EX + "p"), integer("1"), iri(EX + "g")));
+
+            const graphs = await registeredGraphs(engine.lexicon);
+            expect(graphs).toEqual([EX + "g"]);
+        });
+
         describe("via a query", () => {
-            it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async () => {
+            it("... should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async () => {
                 const engine = await createEngine();
 
-                await execute(engine, "INSERT DATA { " + book3Title + " }");
+                await queryResults(engine, "INSERT DATA { :book3 :title :example }");
 
-                const result = await execute(engine, "SELECT * { ?s ?p ?o }");
-                expect(result.length).toBe(1);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
-                expect(result[0]["o"].value).toBe("http://test.com/example");
+                const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+                expect(rows).toEqual(["s=book3 p=title o=example"]);
             });
 
-            it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async () => {
+            it("... should insert triples with a shared subject (InsertDataTrivialRecovery2)", async () => {
                 const engine = await createEngine();
 
-                await execute(engine, "INSERT DATA { " + book3WithPages + " }");
+                await queryResults(engine, "INSERT DATA { :book3 :title :example ; :pages 95 }");
 
-                const result = await execute(engine, "SELECT * { ?s ?p ?o }");
-                expect(result.length).toBe(2);
-                expect(result[0]["s"].value).toBe("http://example/book3");
-                expect(result[1]["s"].value).toBe("http://example/book3");
-
-                if (result[0]["p"].value === "http://example.com/vocab#title") {
-                    expect(result[0]["o"].value).toBe("http://test.com/example");
-                } else if (result[0]["p"].value === "http://example.com/vocab#pages") {
-                    expect(result[0]["o"].value).toBe("95");
-                    expect(result[0]["o"].type).toBe("http://www.w3.org/2001/XMLSchema#integer");
-                } else {
-                    fail("unexpected solution");
-                }
-
-                if (result[1]["p"].value === "http://example.com/vocab#title") {
-                    expect(result[1]["o"].value).toBe("http://test.com/example");
-                } else if (result[1]["p"].value === "http://example.com/vocab#pages") {
-                    expect(result[1]["o"].value).toBe("95");
-                    expect(result[1]["o"].type).toBe("http://www.w3.org/2001/XMLSchema#integer");
-                } else {
-                    fail("unexpected solution");
-                }
+                const rows = await queryRows(engine, "SELECT * { ?s ?p ?o } ORDER BY ?p", ["s", "p", "o"]);
+                expect(rows).toEqual(["s=book3 p=pages o=95^^integer", "s=book3 p=title o=example"]);
             });
 
-            it("should insert data in two requests (InsertDataTrivialRecovery3)", async () => {
+            it("... should insert data in two requests (InsertDataTrivialRecovery3)", async () => {
                 const engine = await createEngine();
+                await queryResults(engine, "INSERT DATA { :book3 :title :example ; :pages 95 }");
 
-                await execute(engine, "INSERT DATA { " + book3WithPages + " }");
+                await queryResults(engine, "INSERT DATA { :book4 :title :example ; :pages 96 }");
 
-                await execute(engine, "INSERT DATA { " + book4WithPages + " }");
-
-                const result = await execute(engine, "SELECT * { <http://example/book3> ?p ?o }");
-                expect(result.length).toBe(2);
-
-                if (result[0]["p"].value === "http://example.com/vocab#title") {
-                    expect(result[0]["o"].value).toBe("http://test.com/example");
-                } else if (result[0]["p"].value === "http://example.com/vocab#pages") {
-                    expect(result[0]["o"].value).toBe("95");
-                    expect(result[0]["o"].type).toBe("http://www.w3.org/2001/XMLSchema#integer");
-                } else {
-                    fail("unexpected solution");
-                }
-
-                if (result[1]["p"].value === "http://example.com/vocab#title") {
-                    expect(result[1]["o"].value).toBe("http://test.com/example");
-                } else if (result[1]["p"].value === "http://example.com/vocab#pages") {
-                    expect(result[1]["o"].value).toBe("95");
-                    expect(result[1]["o"].type).toBe("http://www.w3.org/2001/XMLSchema#integer");
-                } else {
-                    fail("unexpected solution");
-                }
+                const rows = await queryRows(engine, "SELECT * { ?s ?p ?o } ORDER BY ?s ?p", ["s", "p", "o"]);
+                expect(rows).toEqual([
+                    "s=book3 p=pages o=95^^integer",
+                    "s=book3 p=title o=example",
+                    "s=book4 p=pages o=96^^integer",
+                    "s=book4 p=title o=example",
+                ]);
             });
 
-            it("should store a triple inserted twice once (DuplicatedInsert)", async () => {
-                const store = await Store.promises.create({ name: "test", overwrite: true });
+            it("... should store a triple inserted twice once (DuplicatedInsert)", async () => {
+                const engine = await engineWith(":book3 :title :example");
 
-                await store.promises.execute("INSERT DATA { " + book3Title + " }");
+                await queryResults(engine, "INSERT DATA { :book3 :title :example }");
 
-                await store.promises.execute("INSERT DATA { " + book3Title + " }");
-
-                const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
-                expect(results.length).toBe(1);
-                expect(results[0].s.value).toBe("http://example/book3");
-                expect(results[0].p.value).toBe("http://example.com/vocab#title");
-                expect(results[0].o.value).toBe("http://test.com/example");
-
-                await store.promises.close();
+                const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+                expect(rows).toEqual(["s=book3 p=title o=example"]);
             });
         });
     });
 
     describe("#_executeUpdateUnit()", () => {
+        // update: runs on ":a :p 1 . GRAPH :g { :a :p 2 }"; values: the values of :a :p after it
+        describe("... should run each kind of operation and call back with true", () => {
+            [
+                {
+                    name: "for INSERT DATA",
+                    update: "INSERT DATA { <http://example/a> <http://example/p> 3 }",
+                    values: { default: ["o=1^^integer", "o=3^^integer"], named: ["g=g o=2^^integer"] },
+                },
+                {
+                    name: "for DELETE DATA",
+                    update: "DELETE DATA { <http://example/a> <http://example/p> 1 }",
+                    values: { default: [], named: ["g=g o=2^^integer"] },
+                },
+                {
+                    name: "for DELETE ... WHERE",
+                    update: "DELETE { <http://example/a> <http://example/p> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: ["g=g o=2^^integer"] },
+                },
+                {
+                    name: "for CREATE GRAPH",
+                    update: "CREATE GRAPH <http://example/h>",
+                    values: { default: ["o=1^^integer"], named: ["g=g o=2^^integer"] },
+                },
+                {
+                    name: "for DROP GRAPH",
+                    update: "DROP GRAPH <http://example/g>",
+                    values: { default: ["o=1^^integer"], named: [] },
+                },
+                {
+                    name: "for CLEAR DEFAULT",
+                    update: "CLEAR DEFAULT",
+                    values: { default: [], named: ["g=g o=2^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1 . GRAPH :g { :a :p 2 }");
+
+                    const result = await executeUpdateUnitPromise(engine, executableUnit(engine, testCase.update));
+                    expect(result).toBe(true);
+
+                    const values = await graphValues(engine);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        // update: a LOAD; values: the values of :a :p after it
+        describe("... should load into the default graph, or into the graph INTO GRAPH names", () => {
+            [
+                {
+                    name: "for LOAD",
+                    update: "LOAD <http://example/src>",
+                    values: { default: ["o=1^^integer"], named: [] },
+                },
+                {
+                    name: "for LOAD INTO GRAPH",
+                    update: "LOAD <http://example/src> INTO GRAPH <http://example/g>",
+                    values: { default: [], named: ["g=g o=1^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    engine.rdfLoader = loaderOfOneQuad;
+
+                    await executeUpdateUnitPromise(engine, executableUnit(engine, testCase.update));
+
+                    const values = await graphValues(engine);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should pass on an error of the loader", async () => {
+            const engine = await createEngine();
+            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            const unit = executableUnit(engine, "LOAD <http://example/src>");
+
+            const err = await rejection(executeUpdateUnitPromise(engine, unit));
+            expect(err && err.message).toBe("unreachable");
+        });
+
+        // kind: an INSERT DATA or DELETE DATA with a quad of a term the engine can't normalize
+        describe("... should pass on the error of a quad of the data", () => {
+            [
+                { name: "for INSERT DATA", kind: "insertdata" },
+                { name: "for DELETE DATA", kind: "deletedata" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const unit = { kind: testCase.kind, quads: [quad(unknownTerm(), iri(EX + "p"), integer("1"))] };
+
+                    const err = await rejection(executeUpdateUnitPromise(engine, unit));
+                    expect(err && err.message).toBe("Error normalizing quad.");
+                });
+            });
+        });
+
+        it("... should reject an operation of a kind it doesn't know", async () => {
+            const engine = await createEngine();
+
+            const err = await rejection(executeUpdateUnitPromise(engine, { kind: "move" }));
+            expect(err && err.message).toBe("not supported execution unit: move");
+        });
+
         describe("via a query", () => {
-            it("should accept CREATE GRAPH (Create)", async () => {
+            it("... should accept CREATE GRAPH (Create)", async () => {
                 const engine = await createEngine();
 
-                const result = await execute(engine, "CREATE GRAPH <a>");
+                const result = await queryResults(engine, "CREATE GRAPH :a");
                 expect(result).toBe(true);
             });
 
-            it("should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", async () => {
-                // every GRAPH block of INSERT DATA, DELETE DATA and update templates counts, and so do the triples between them
-                const named =
-                    "FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> FROM NAMED <http://example/g3> ";
-                await checkQueries(
-                    ":a :p 1 . GRAPH :g1 { :a :p 2 } :a :p 3 . GRAPH :g2 { :a :p 4 } GRAPH :g3 { :a :p 5 } :a :p 6",
-                    [
-                        ["SELECT ?o { :a :p ?o } ORDER BY ?o", ["o"], ["o=1^^integer", "o=3^^integer", "o=6^^integer"]],
-                        [
-                            "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?o } } ORDER BY ?o",
-                            ["g", "o"],
-                            ["g=g1 o=2^^integer", "g=g2 o=4^^integer", "g=g3 o=5^^integer"],
-                        ],
-                        ["DELETE DATA { GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 4 } :a :p 6 }"],
-                        ["SELECT ?o { :a :p ?o } ORDER BY ?o", ["o"], ["o=1^^integer", "o=3^^integer"]],
-                        [
-                            "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?o } } ORDER BY ?o",
-                            ["g", "o"],
-                            ["g=g3 o=5^^integer"],
-                        ],
-                        ["INSERT { GRAPH :h1 { ?s :q ?o } GRAPH :h2 { ?s :q ?o } } WHERE { ?s :p ?o FILTER(?o = 1) }"],
-                        [
-                            "SELECT ?g FROM NAMED <http://example/h1> FROM NAMED <http://example/h2> { GRAPH ?g { :a :q 1 } } ORDER BY ?g",
-                            ["g"],
-                            ["g=h1", "g=h2"],
-                        ],
-                        ["DELETE WHERE { :a :p 1 . GRAPH :g3 { :a :p ?o } GRAPH :h1 { ?s :q ?x } }"],
-                        ["SELECT ?o { :a :p ?o }", ["o"], ["o=3^^integer"]],
-                        [
-                            "SELECT ?g ?o FROM NAMED <http://example/g3> FROM NAMED <http://example/h1> FROM NAMED <http://example/h2> { GRAPH ?g { ?s ?p ?o } }",
-                            ["g", "o"],
-                            ["g=h2 o=1^^integer"],
-                        ],
-                    ],
-                );
+            // the values 1 to 6 of :a :p, in the default graph and in the graphs g1, g2 and g3, one GRAPH block after
+            // the other; update: runs on them; values: the values of :a :p after it
+            describe("... should handle several GRAPH blocks in one update (QuadsWithSeveralGraphs)", () => {
+                const data =
+                    ":a :p 1 . GRAPH :g1 { :a :p 2 } :a :p 3 . GRAPH :g2 { :a :p 4 } GRAPH :g3 { :a :p 5 } :a :p 6";
+                [
+                    {
+                        name: "for INSERT DATA",
+                        values: {
+                            default: ["o=1^^integer", "o=3^^integer", "o=6^^integer"],
+                            named: ["g=g1 o=2^^integer", "g=g2 o=4^^integer", "g=g3 o=5^^integer"],
+                        },
+                    },
+                    {
+                        name: "for DELETE DATA",
+                        update: "DELETE DATA { GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 4 } :a :p 6 }",
+                        values: { default: ["o=1^^integer", "o=3^^integer"], named: ["g=g3 o=5^^integer"] },
+                    },
+                    {
+                        name: "for an INSERT template",
+                        update: "INSERT { GRAPH :g1 { ?s :p 7 } GRAPH :g2 { ?s :p 7 } } WHERE { ?s :p 1 }",
+                        values: {
+                            default: ["o=1^^integer", "o=3^^integer", "o=6^^integer"],
+                            named: [
+                                "g=g1 o=2^^integer",
+                                "g=g1 o=7^^integer",
+                                "g=g2 o=4^^integer",
+                                "g=g2 o=7^^integer",
+                                "g=g3 o=5^^integer",
+                            ],
+                        },
+                    },
+                    {
+                        name: "for DELETE WHERE",
+                        update: "DELETE WHERE { :a :p 1 . GRAPH :g3 { :a :p ?o } GRAPH :g1 { ?s :p ?x } }",
+                        values: { default: ["o=3^^integer", "o=6^^integer"], named: ["g=g2 o=4^^integer"] },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(data);
+                        if (testCase.update !== undefined) await queryResults(engine, testCase.update);
+
+                        const values = await graphValues(engine);
+                        expect(values).toEqual(testCase.values);
+                    });
+                });
             });
+        });
+    });
+
+    describe("#_executeUpdateUnits()", () => {
+        it("... should declare the prefixes of each later operation before it", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                engine,
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:b ex:p 2 }",
+            );
+
+            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
+            const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o", ["s", "o"]);
+            expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
+        });
+
+        it("... should stop at the first operation that fails", async () => {
+            const engine = await createEngine();
+            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            const tree = syntaxTree(
+                engine,
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
+            );
+
+            const err = await rejection(executeUpdateUnitsPromise(engine, tree.units, tree.prologues));
+            expect(err && err.message).toBe("unreachable");
+
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+            expect(rows).toEqual(["o=1^^integer"]);
+        });
+
+        it("... should reject an operation it can't turn into an executable unit", async () => {
+            const engine = await createEngine();
+
+            const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }], [null]));
+            expect(err && err.message).toBe("unknown executable unit: move");
+        });
+
+        it("... should call back with the result of the last operation", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(engine, "CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
+
+            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            expect(result).toBe(true);
+        });
+    });
+
+    describe("#_releaseBlanks()", () => {
+        // data: a quad with the blank node; query: finds it as ?b
+        describe("... should keep a blank node that a quad still uses", () => {
+            [
+                { name: "as its subject", data: "_:b :p 1", query: "SELECT ?b { ?b :p 1 }" },
+                { name: "as its object", data: ":a :p _:b", query: "SELECT ?b { :a :p ?b }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+                    const results = await queryResults(engine, testCase.query);
+
+                    await releaseBlanksPromise(engine, [blankOid(results[0].b)]);
+
+                    const blanks = await blankCount(engine);
+                    expect(blanks).toBe(1);
+                });
+            });
+        });
+
+        it("... should remove a blank node that no quad uses", async () => {
+            const engine = await createEngine();
+            const oid = await registerBlankPromise(engine);
+
+            await releaseBlanksPromise(engine, [oid, oid]);
+
+            const blanks = await blankCount(engine);
+            expect(blanks).toBe(0);
         });
     });
 });
