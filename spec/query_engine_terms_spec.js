@@ -4,26 +4,6 @@ const { registerUri, resolveUri, retrieve } = require("./helpers/lexicon_helper"
 const { blank, EX, integer, iri, literal, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
-const normalizeTermPromise = (engine, term, env, shouldIndex) =>
-    new Promise((resolve) => {
-        engine.normalizeTerm(term, env, shouldIndex, resolve);
-    });
-const normalizeDatasetsPromise = (engine, datasets) =>
-    new Promise((resolve) => {
-        engine.normalizeDatasets(datasets, queryEnv(), resolve);
-    });
-const isDatasetGraphPromise = (engine, graph, dataset) =>
-    new Promise((resolve) => {
-        engine.isDatasetGraph(graph, dataset, queryEnv(), resolve);
-    });
-const normalizeQuadPromise = (engine, input, shouldIndex) =>
-    new Promise((resolve) => {
-        engine.normalizeQuad(input, queryEnv(), shouldIndex, resolve);
-    });
-const denormalizeBindingsListPromise = (engine, bindingsList, env) =>
-    new Promise((resolve) => {
-        engine.denormalizeBindingsList(bindingsList, env, resolve);
-    });
 const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
     new Promise((resolve) => {
         engine.copyDenormalizedBindings(bindingsList, out, resolve);
@@ -31,6 +11,26 @@ const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
 const denormalizeBindingsPromise = (engine, bindings, env) =>
     new Promise((resolve) => {
         engine.denormalizeBindings(bindings, env, resolve);
+    });
+const denormalizeBindingsListPromise = (engine, bindingsList, env) =>
+    new Promise((resolve) => {
+        engine.denormalizeBindingsList(bindingsList, env, resolve);
+    });
+const isDatasetGraphPromise = (engine, graph, dataset) =>
+    new Promise((resolve) => {
+        engine.isDatasetGraph(graph, dataset, queryEnv(), resolve);
+    });
+const normalizeDatasetsPromise = (engine, datasets) =>
+    new Promise((resolve) => {
+        engine.normalizeDatasets(datasets, queryEnv(), resolve);
+    });
+const normalizeQuadPromise = (engine, input, shouldIndex) =>
+    new Promise((resolve) => {
+        engine.normalizeQuad(input, queryEnv(), shouldIndex, resolve);
+    });
+const normalizeTermPromise = (engine, term, env, shouldIndex) =>
+    new Promise((resolve) => {
+        engine.normalizeTerm(term, env, shouldIndex, resolve);
     });
 
 describe("QueryEngineTerms", () => {
@@ -47,6 +47,247 @@ describe("QueryEngineTerms", () => {
             "normalizeTerm",
             "resultBindingsList",
         ]);
+    });
+
+    describe("#copyDenormalizedBindings()", () => {
+        it("... should give the terms of the solutions in new solutions", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const bindingsList = [{ unbound: null, term: literal("t"), stored: a }];
+
+            const result = await copyDenormalizedBindingsPromise(engine, bindingsList, {});
+            expect(result).toEqual([{ unbound: null, term: literal("t"), stored: iri(EX + "a") }]);
+            expect(bindingsList).toEqual([{ unbound: null, term: literal("t"), stored: a }]);
+        });
+
+        it("... should keep the term of an OID in the cache", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const out = {};
+
+            await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
+            expect(out).toEqual({ [a]: iri(EX + "a") });
+        });
+
+        it("... should take the term of an OID from the cache", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const out = { [a]: literal("cached") };
+
+            const result = await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
+            expect(result).toEqual([{ x: literal("cached") }]);
+        });
+    });
+
+    describe("#denormalizeBindings()", () => {
+        it("... should replace the OIDs of the solution by their terms", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const bindings = { unbound: null, term: literal("t"), stored: a };
+
+            const result = await denormalizeBindingsPromise(engine, bindings, queryEnv());
+            expect(result).toBe(bindings);
+            expect(result).toEqual({ unbound: null, term: literal("t"), stored: iri(EX + "a") });
+        });
+
+        it("... should take the term of an OID from the cache of the environment", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const env = queryEnv();
+            env.outCache[a] = literal("cached");
+
+            const result = await denormalizeBindingsPromise(engine, { x: a }, env);
+            expect(result).toEqual({ x: literal("cached") });
+        });
+    });
+
+    describe("#denormalizeBindingsList()", () => {
+        it("... should give the terms of the OIDs of each solution, in order", async () => {
+            const engine = await createEngine();
+            const a = await registerUri(engine.lexicon, EX + "a");
+            const b = await registerUri(engine.lexicon, EX + "b");
+
+            const result = await denormalizeBindingsListPromise(engine, [{ x: a }, { x: b }], queryEnv());
+            expect(result).toEqual([{ x: iri(EX + "a") }, { x: iri(EX + "b") }]);
+        });
+    });
+
+    describe("#isDatasetGraph()", () => {
+        // the store holds the graphs :g1 and :g2
+        const engineWithGraphs = () => engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+        // graph: the graph asked for; dataset: the dataset (named: the local names of its named graphs, resolved as
+        // normalizeDatasets does; registeredGraphs: the graphs of the store kept on it)
+        describe("... should tell whether a graph is a graph of the dataset", () => {
+            [
+                {
+                    name: "for a named graph the store doesn't hold",
+                    graph: iri(EX + "h"),
+                    dataset: { named: ["h"] },
+                    result: false,
+                },
+                {
+                    name: "for a term of no known kind",
+                    graph: unknownTerm(),
+                    dataset: { registeredGraphs: [null] },
+                    result: false,
+                },
+                { name: "for a graph of the store", graph: iri(EX + "g1"), dataset: {}, result: true },
+                {
+                    name: "for one of the named graphs",
+                    graph: iri(EX + "g1"),
+                    dataset: { named: ["g1"] },
+                    result: true,
+                },
+                {
+                    name: "for a graph of the store that isn't one of the named graphs",
+                    graph: iri(EX + "g1"),
+                    dataset: { named: ["g2"] },
+                    result: false,
+                },
+                {
+                    name: "for a graph of the store with the named graphs of a union",
+                    graph: iri(EX + "g1"),
+                    dataset: { named: ["g2"], union: true },
+                    result: true,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWithGraphs();
+                    const dataset = { ...testCase.dataset };
+                    if (dataset.named != null) {
+                        dataset.named = await Promise.all(
+                            dataset.named.map(async (name) => ({ oid: await resolveUri(engine.lexicon, EX + name) })),
+                        );
+                    }
+
+                    const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
+                    expect(result).toBe(testCase.result);
+                });
+            });
+        });
+
+        it("... should keep the graphs of the store on the dataset", async () => {
+            const engine = await engineWithGraphs();
+            const g1 = await resolveUri(engine.lexicon, EX + "g1");
+            const g2 = await resolveUri(engine.lexicon, EX + "g2");
+            const dataset = {};
+
+            await isDatasetGraphPromise(engine, iri(EX + "g1"), dataset);
+            expect(dataset.registeredGraphs).toEqual(jasmine.arrayWithExactContents([g1, g2]));
+        });
+
+        it("... should take the graphs of the store kept on the dataset", async () => {
+            const engine = await engineWithGraphs();
+            const dataset = { registeredGraphs: [] };
+
+            const result = await isDatasetGraphPromise(engine, iri(EX + "g1"), dataset);
+            expect(result).toBeFalse();
+        });
+    });
+
+    describe("#normalizeDatasets()", () => {
+        it("... should give the default graph its OID without normalizing it", async () => {
+            const engine = await createEngine();
+            spyOn(engine, "normalizeTerm").and.callThrough();
+            const dataset = iri(engine.lexicon.defaultGraphUri);
+
+            await normalizeDatasetsPromise(engine, [dataset]);
+            expect(dataset.oid).toBe(engine.lexicon.defaultGraphOid);
+            expect(engine.normalizeTerm).not.toHaveBeenCalled();
+        });
+
+        it("... should give a graph the OID of the stored IRI", async () => {
+            const engine = await createEngine();
+            const graphOid = await registerUri(engine.lexicon, EX + "g");
+            const dataset = iri(EX + "g");
+
+            await normalizeDatasetsPromise(engine, [dataset]);
+            expect(dataset.oid).toBe(graphOid);
+        });
+
+        it("... should give a graph the store doesn't hold the OID -1", async () => {
+            const engine = await createEngine();
+            const dataset = iri(EX + "g");
+
+            await normalizeDatasetsPromise(engine, [dataset]);
+            expect(dataset.oid).toBe(-1);
+        });
+
+        it("... should leave a dataset term of no known kind without OID", async () => {
+            const engine = await createEngine();
+            const dataset = unknownTerm();
+
+            await normalizeDatasetsPromise(engine, [dataset]);
+            expect(dataset.oid).toBeUndefined();
+        });
+
+        describe("via a query", () => {
+            it("... should match no graph for a named graph the store doesn't hold", async () => {
+                const engine = await engineWith("GRAPH :g { :a :p 1 }");
+
+                const rows = await queryRows(engine, "SELECT ?g FROM NAMED :h { GRAPH ?g { ?s ?p ?o } }", ["g"]);
+                expect(rows).toEqual([]);
+            });
+        });
+    });
+
+    describe("#normalizeQuad()", () => {
+        // the quad :s :p "o" in the graph
+        const quadIn = (graph) => quad(iri(EX + "s"), iri(EX + "p"), literal("o"), graph);
+
+        it("... should give the OIDs of the stored terms", async () => {
+            const engine = await createEngine();
+
+            const result = await normalizeQuadPromise(engine, quadIn(null), true);
+            const subject = await retrieve(engine.lexicon, result.subject);
+            const predicate = await retrieve(engine.lexicon, result.predicate);
+            const object = await retrieve(engine.lexicon, result.object);
+            expect({ subject, predicate, object }).toEqual({
+                subject: iri(EX + "s"),
+                predicate: iri(EX + "p"),
+                object: literal("o"),
+            });
+        });
+
+        describe("... should give the default graph the OID 0 without normalizing it", () => {
+            [
+                { name: "for no graph", graph: () => null },
+                { name: "for the default graph IRI", graph: (engine) => iri(engine.lexicon.defaultGraphUri) },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine, "normalizeTerm").and.callThrough();
+                    const input = quadIn(testCase.graph(engine));
+
+                    const result = await normalizeQuadPromise(engine, input, true);
+                    expect(result.graph).toBe(0);
+                    // subject, predicate and object only
+                    expect(engine.normalizeTerm).toHaveBeenCalledTimes(3);
+                });
+            });
+        });
+
+        it("... should give a named graph the OID of its IRI", async () => {
+            const engine = await createEngine();
+            const graphOid = await registerUri(engine.lexicon, EX + "g");
+
+            const result = await normalizeQuadPromise(engine, quadIn(iri(EX + "g")), false);
+            expect(result.graph).toBe(graphOid);
+        });
+
+        describe("... should give null when a term normalizes to nothing", () => {
+            ["graph", "subject", "predicate", "object"].forEach((position) => {
+                it("for the " + position, async () => {
+                    const engine = await createEngine();
+                    const input = quadIn(iri(EX + "g"));
+                    input[position] = unknownTerm();
+
+                    const result = await normalizeQuadPromise(engine, input, true);
+                    expect(result).toBeNull();
+                });
+            });
+        });
     });
 
     describe("#normalizeTerm()", () => {
@@ -177,195 +418,6 @@ describe("QueryEngineTerms", () => {
         });
     });
 
-    describe("#normalizeDatasets()", () => {
-        it("... should give the default graph its OID without normalizing it", async () => {
-            const engine = await createEngine();
-            spyOn(engine, "normalizeTerm").and.callThrough();
-            const dataset = iri(engine.lexicon.defaultGraphUri);
-
-            await normalizeDatasetsPromise(engine, [dataset]);
-            expect(dataset.oid).toBe(engine.lexicon.defaultGraphOid);
-            expect(engine.normalizeTerm).not.toHaveBeenCalled();
-        });
-
-        it("... should give a graph the OID of the stored IRI", async () => {
-            const engine = await createEngine();
-            const graphOid = await registerUri(engine.lexicon, EX + "g");
-            const dataset = iri(EX + "g");
-
-            await normalizeDatasetsPromise(engine, [dataset]);
-            expect(dataset.oid).toBe(graphOid);
-        });
-
-        it("... should give a graph the store doesn't hold the OID -1", async () => {
-            const engine = await createEngine();
-            const dataset = iri(EX + "g");
-
-            await normalizeDatasetsPromise(engine, [dataset]);
-            expect(dataset.oid).toBe(-1);
-        });
-
-        it("... should leave a dataset term of no known kind without OID", async () => {
-            const engine = await createEngine();
-            const dataset = unknownTerm();
-
-            await normalizeDatasetsPromise(engine, [dataset]);
-            expect(dataset.oid).toBeUndefined();
-        });
-
-        describe("via a query", () => {
-            it("... should match no graph for a named graph the store doesn't hold", async () => {
-                const engine = await engineWith("GRAPH :g { :a :p 1 }");
-
-                const rows = await queryRows(engine, "SELECT ?g FROM NAMED :h { GRAPH ?g { ?s ?p ?o } }", ["g"]);
-                expect(rows).toEqual([]);
-            });
-        });
-    });
-
-    describe("#isDatasetGraph()", () => {
-        // the store holds the graphs :g1 and :g2
-        const engineWithGraphs = () => engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-        // graph: the graph asked for; dataset: the dataset (named: the local names of its named graphs, resolved as
-        // normalizeDatasets does; registeredGraphs: the graphs of the store kept on it)
-        describe("... should tell whether a graph is a graph of the dataset", () => {
-            [
-                {
-                    name: "for a named graph the store doesn't hold",
-                    graph: iri(EX + "h"),
-                    dataset: { named: ["h"] },
-                    result: false,
-                },
-                {
-                    name: "for a term of no known kind",
-                    graph: unknownTerm(),
-                    dataset: { registeredGraphs: [null] },
-                    result: false,
-                },
-                { name: "for a graph of the store", graph: iri(EX + "g1"), dataset: {}, result: true },
-                {
-                    name: "for one of the named graphs",
-                    graph: iri(EX + "g1"),
-                    dataset: { named: ["g1"] },
-                    result: true,
-                },
-                {
-                    name: "for a graph of the store that isn't one of the named graphs",
-                    graph: iri(EX + "g1"),
-                    dataset: { named: ["g2"] },
-                    result: false,
-                },
-                {
-                    name: "for a graph of the store with the named graphs of a union",
-                    graph: iri(EX + "g1"),
-                    dataset: { named: ["g2"], union: true },
-                    result: true,
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWithGraphs();
-                    const dataset = { ...testCase.dataset };
-                    if (dataset.named != null) {
-                        dataset.named = await Promise.all(
-                            dataset.named.map(async (name) => ({ oid: await resolveUri(engine.lexicon, EX + name) })),
-                        );
-                    }
-
-                    const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
-                    expect(result).toBe(testCase.result);
-                });
-            });
-        });
-
-        it("... should keep the graphs of the store on the dataset", async () => {
-            const engine = await engineWithGraphs();
-            const g1 = await resolveUri(engine.lexicon, EX + "g1");
-            const g2 = await resolveUri(engine.lexicon, EX + "g2");
-            const dataset = {};
-
-            await isDatasetGraphPromise(engine, iri(EX + "g1"), dataset);
-            expect(dataset.registeredGraphs).toEqual(jasmine.arrayWithExactContents([g1, g2]));
-        });
-
-        it("... should take the graphs of the store kept on the dataset", async () => {
-            const engine = await engineWithGraphs();
-            const dataset = { registeredGraphs: [] };
-
-            const result = await isDatasetGraphPromise(engine, iri(EX + "g1"), dataset);
-            expect(result).toBeFalse();
-        });
-    });
-
-    describe("#normalizeQuad()", () => {
-        // the quad :s :p "o" in the graph
-        const quadIn = (graph) => quad(iri(EX + "s"), iri(EX + "p"), literal("o"), graph);
-
-        it("... should give the OIDs of the stored terms", async () => {
-            const engine = await createEngine();
-
-            const result = await normalizeQuadPromise(engine, quadIn(null), true);
-            const subject = await retrieve(engine.lexicon, result.subject);
-            const predicate = await retrieve(engine.lexicon, result.predicate);
-            const object = await retrieve(engine.lexicon, result.object);
-            expect({ subject, predicate, object }).toEqual({
-                subject: iri(EX + "s"),
-                predicate: iri(EX + "p"),
-                object: literal("o"),
-            });
-        });
-
-        describe("... should give the default graph the OID 0 without normalizing it", () => {
-            [
-                { name: "for no graph", graph: () => null },
-                { name: "for the default graph IRI", graph: (engine) => iri(engine.lexicon.defaultGraphUri) },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine, "normalizeTerm").and.callThrough();
-                    const input = quadIn(testCase.graph(engine));
-
-                    const result = await normalizeQuadPromise(engine, input, true);
-                    expect(result.graph).toBe(0);
-                    // subject, predicate and object only
-                    expect(engine.normalizeTerm).toHaveBeenCalledTimes(3);
-                });
-            });
-        });
-
-        it("... should give a named graph the OID of its IRI", async () => {
-            const engine = await createEngine();
-            const graphOid = await registerUri(engine.lexicon, EX + "g");
-
-            const result = await normalizeQuadPromise(engine, quadIn(iri(EX + "g")), false);
-            expect(result.graph).toBe(graphOid);
-        });
-
-        describe("... should give null when a term normalizes to nothing", () => {
-            ["graph", "subject", "predicate", "object"].forEach((position) => {
-                it("for the " + position, async () => {
-                    const engine = await createEngine();
-                    const input = quadIn(iri(EX + "g"));
-                    input[position] = unknownTerm();
-
-                    const result = await normalizeQuadPromise(engine, input, true);
-                    expect(result).toBeNull();
-                });
-            });
-        });
-    });
-
-    describe("#denormalizeBindingsList()", () => {
-        it("... should give the terms of the OIDs of each solution, in order", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const b = await registerUri(engine.lexicon, EX + "b");
-
-            const result = await denormalizeBindingsListPromise(engine, [{ x: a }, { x: b }], queryEnv());
-            expect(result).toEqual([{ x: iri(EX + "a") }, { x: iri(EX + "b") }]);
-        });
-    });
-
     describe("#resultBindingsList()", () => {
         it("... should drop the null fields of the terms, but keep a null value", () => {
             const bindingsList = [
@@ -382,58 +434,6 @@ describe("QueryEngineTerms", () => {
 
             const result = QueryEngineTerms.resultBindingsList(bindingsList);
             expect(result).toEqual([{ x: null, y: 3 }]);
-        });
-    });
-
-    describe("#copyDenormalizedBindings()", () => {
-        it("... should give the terms of the solutions in new solutions", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const bindingsList = [{ unbound: null, term: literal("t"), stored: a }];
-
-            const result = await copyDenormalizedBindingsPromise(engine, bindingsList, {});
-            expect(result).toEqual([{ unbound: null, term: literal("t"), stored: iri(EX + "a") }]);
-            expect(bindingsList).toEqual([{ unbound: null, term: literal("t"), stored: a }]);
-        });
-
-        it("... should keep the term of an OID in the cache", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const out = {};
-
-            await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
-            expect(out).toEqual({ [a]: iri(EX + "a") });
-        });
-
-        it("... should take the term of an OID from the cache", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const out = { [a]: literal("cached") };
-
-            const result = await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
-            expect(result).toEqual([{ x: literal("cached") }]);
-        });
-    });
-
-    describe("#denormalizeBindings()", () => {
-        it("... should replace the OIDs of the solution by their terms", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const bindings = { unbound: null, term: literal("t"), stored: a };
-
-            const result = await denormalizeBindingsPromise(engine, bindings, queryEnv());
-            expect(result).toBe(bindings);
-            expect(result).toEqual({ unbound: null, term: literal("t"), stored: iri(EX + "a") });
-        });
-
-        it("... should take the term of an OID from the cache of the environment", async () => {
-            const engine = await createEngine();
-            const a = await registerUri(engine.lexicon, EX + "a");
-            const env = queryEnv();
-            env.outCache[a] = literal("cached");
-
-            const result = await denormalizeBindingsPromise(engine, { x: a }, env);
-            expect(result).toEqual({ x: literal("cached") });
         });
     });
 });

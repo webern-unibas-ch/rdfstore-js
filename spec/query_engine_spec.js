@@ -74,23 +74,175 @@ describe("QueryEngine", () => {
         });
     });
 
-    describe("#setCustomFunctions()", () => {
-        it("... should replace the custom functions of the engine", async () => {
+    describe("#execute()", () => {
+        it("... should run an update inside a graph modification", async () => {
             const engine = await createEngine();
-            const customFns = { twice: (queryEngine, args) => args[0] };
+            spyOn(engine.callbacksBackend, "startGraphModification").and.callThrough();
+            spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
 
-            engine.setCustomFunctions(customFns);
+            const result = await execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
 
-            expect(engine.customFns).toBe(customFns);
+            expect(result).toBe(true);
+            expect(engine.callbacksBackend.startGraphModification).toHaveBeenCalledTimes(1);
+            expect(engine.callbacksBackend.endGraphModification).toHaveBeenCalledTimes(1);
+        });
+
+        it("... should update the lexicon after an update when the lexicon can", async () => {
+            const engine = await createEngine();
+            engine.lexicon.updateAfterWrite = jasmine.createSpy("updateAfterWrite");
+
+            await execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
+
+            expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
+        });
+
+        // update: how executeUpdate fails
+        describe("... should cancel the graph modification of an update", () => {
+            [
+                {
+                    name: "for an update that fails",
+                    update: (syntaxTree, callback) => callback(new Error("update failed")),
+                    message: "update failed",
+                },
+                {
+                    name: "for an update that throws",
+                    update: () => {
+                        throw new Error("update threw");
+                    },
+                    message: "update threw",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
+                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
+                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
+
+                    const err = await rejection(
+                        execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }"),
+                    );
+                    expect(err && err.message).toBe(testCase.message);
+                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
+                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
+                });
+            });
+        });
+
+        // syntaxTree: what the parser gives (the AQT never gives these)
+        describe("... should reject a syntax tree it can't run", () => {
+            [
+                { name: "for no syntax tree", syntaxTree: null, message: "Error parsing query string" },
+                {
+                    name: "for a query of another kind",
+                    syntaxTree: { token: "query", kind: "other" },
+                    message: "Cannot execute query of kind other",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(testCase.syntaxTree);
+
+                    const err = await rejection(execute(engine, "SELECT * {}"));
+                    expect(err && err.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
+            const engine = await createEngine();
+            spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(null);
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+
+            let caught = null;
+            try {
+                engine.execute("SELECT * {}", callback);
+            } catch (e) {
+                caught = e;
+            }
+
+            expect(caught).toBe(thrown);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+
+        // the parser reads the query with its \uXXXX escapes decoded
+        describe("... should give the position of a syntax error in the text of the caller", () => {
+            [
+                {
+                    name: "for a query with \\u escapes",
+                    query: 'SELECT * { ?s ?p "\\u00e9" ?? }',
+                    start: { offset: 26, line: 1, column: 27 },
+                },
+                {
+                    name: "for a query without escapes",
+                    query: 'SELECT * { ?s ?p "e" ?? }',
+                    start: { offset: 21, line: 1, column: 22 },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(execute(engine, testCase.query));
+                    expect(err && err.location && err.location.start).toEqual(testCase.start);
+                });
+            });
         });
 
         describe("via a query", () => {
-            it("... should let a query call the functions", async () => {
-                const engine = await engineWith(':a :p "x"');
-                engine.setCustomFunctions({ same: (queryEngine, args) => args[0] });
+            it("... should match keywords in any case (MixedCaseKeywords)", async () => {
+                const engine = await createEngine();
+                await execute(engine, "prefix : <http://example/> insert data { :b :p 2 . :c :p 3 . :c :q 4 }");
 
-                const rows = await queryRows(engine, "SELECT ?v { :a :p ?o BIND(custom:same(?o) AS ?v) }", ["v"]);
-                expect(rows).toEqual(["v=x"]);
+                const results = await execute(
+                    engine,
+                    "Prefix : <http://example/> Select Distinct ?s (Count(?v) As ?n) Where { ?s :p ?v Optional { ?s :q ?w } Filter(?v > 1) } Group By ?s Having (Count(?v) > 0) Order By Desc(?s) Limit 5",
+                );
+                const rows = termRows(results, ["s", "n"]);
+                expect(rows).toEqual(["s=c n=1^^integer", "s=b n=1^^integer"]);
+            });
+
+            describe("... should read double literals (DoubleLiterals)", () => {
+                [
+                    {
+                        name: "for computing with them",
+                        query: "SELECT ?s ?v (?v + 1e0 AS ?x) { ?s :p ?v } ORDER BY ?s",
+                        variables: ["s", "v", "x"],
+                        rows: ["s=a v=2e1^^double x=21^^double", "s=b v=1.0e0^^double x=2^^double"],
+                    },
+                    {
+                        name: "for matching them",
+                        query: "SELECT ?s { ?s :p 1.0e0 }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 2e1 . :b :p 1.0e0");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+        });
+    });
+
+    describe("#registerDefaultNamespace()", () => {
+        it("... should add the prefix to the default prefixes", async () => {
+            const engine = await createEngine();
+
+            engine.registerDefaultNamespace("ex", EX);
+
+            expect(engine.defaultPrefixes).toEqual({ ex: EX });
+        });
+
+        describe("via a query", () => {
+            it("... should resolve the prefix in a query that doesn't declare it", async () => {
+                const engine = await engineWith(":a :p 1");
+                engine.registerDefaultNamespace("ex", EX);
+
+                const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
+                expect(rows).toEqual(["o=1^^integer"]);
             });
         });
     });
@@ -245,175 +397,23 @@ describe("QueryEngine", () => {
         });
     });
 
-    describe("#registerDefaultNamespace()", () => {
-        it("... should add the prefix to the default prefixes", async () => {
+    describe("#setCustomFunctions()", () => {
+        it("... should replace the custom functions of the engine", async () => {
             const engine = await createEngine();
+            const customFns = { twice: (queryEngine, args) => args[0] };
 
-            engine.registerDefaultNamespace("ex", EX);
+            engine.setCustomFunctions(customFns);
 
-            expect(engine.defaultPrefixes).toEqual({ ex: EX });
+            expect(engine.customFns).toBe(customFns);
         });
 
         describe("via a query", () => {
-            it("... should resolve the prefix in a query that doesn't declare it", async () => {
-                const engine = await engineWith(":a :p 1");
-                engine.registerDefaultNamespace("ex", EX);
+            it("... should let a query call the functions", async () => {
+                const engine = await engineWith(':a :p "x"');
+                engine.setCustomFunctions({ same: (queryEngine, args) => args[0] });
 
-                const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
-                expect(rows).toEqual(["o=1^^integer"]);
-            });
-        });
-    });
-
-    describe("#execute()", () => {
-        it("... should run an update inside a graph modification", async () => {
-            const engine = await createEngine();
-            spyOn(engine.callbacksBackend, "startGraphModification").and.callThrough();
-            spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
-
-            const result = await execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
-
-            expect(result).toBe(true);
-            expect(engine.callbacksBackend.startGraphModification).toHaveBeenCalledTimes(1);
-            expect(engine.callbacksBackend.endGraphModification).toHaveBeenCalledTimes(1);
-        });
-
-        it("... should update the lexicon after an update when the lexicon can", async () => {
-            const engine = await createEngine();
-            engine.lexicon.updateAfterWrite = jasmine.createSpy("updateAfterWrite");
-
-            await execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
-
-            expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
-        });
-
-        // update: how executeUpdate fails
-        describe("... should cancel the graph modification of an update", () => {
-            [
-                {
-                    name: "for an update that fails",
-                    update: (syntaxTree, callback) => callback(new Error("update failed")),
-                    message: "update failed",
-                },
-                {
-                    name: "for an update that throws",
-                    update: () => {
-                        throw new Error("update threw");
-                    },
-                    message: "update threw",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
-                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
-                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
-
-                    const err = await rejection(
-                        execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }"),
-                    );
-                    expect(err && err.message).toBe(testCase.message);
-                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
-                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
-                });
-            });
-        });
-
-        // syntaxTree: what the parser gives (the AQT never gives these)
-        describe("... should reject a syntax tree it can't run", () => {
-            [
-                { name: "for no syntax tree", syntaxTree: null, message: "Error parsing query string" },
-                {
-                    name: "for a query of another kind",
-                    syntaxTree: { token: "query", kind: "other" },
-                    message: "Cannot execute query of kind other",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(testCase.syntaxTree);
-
-                    const err = await rejection(execute(engine, "SELECT * {}"));
-                    expect(err && err.message).toBe(testCase.message);
-                });
-            });
-        });
-
-        it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
-            const engine = await createEngine();
-            spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(null);
-            const thrown = new Error("thrown by the callback");
-            const callback = jasmine.createSpy("callback").and.throwError(thrown);
-
-            let caught = null;
-            try {
-                engine.execute("SELECT * {}", callback);
-            } catch (e) {
-                caught = e;
-            }
-
-            expect(caught).toBe(thrown);
-            expect(callback).toHaveBeenCalledTimes(1);
-        });
-
-        // the parser reads the query with its \uXXXX escapes decoded
-        describe("... should give the position of a syntax error in the text of the caller", () => {
-            [
-                {
-                    name: "for a query with \\u escapes",
-                    query: 'SELECT * { ?s ?p "\\u00e9" ?? }',
-                    start: { offset: 26, line: 1, column: 27 },
-                },
-                {
-                    name: "for a query without escapes",
-                    query: 'SELECT * { ?s ?p "e" ?? }',
-                    start: { offset: 21, line: 1, column: 22 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-
-                    const err = await rejection(execute(engine, testCase.query));
-                    expect(err && err.location && err.location.start).toEqual(testCase.start);
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            it("... should match keywords in any case (MixedCaseKeywords)", async () => {
-                const engine = await createEngine();
-                await execute(engine, "prefix : <http://example/> insert data { :b :p 2 . :c :p 3 . :c :q 4 }");
-
-                const results = await execute(
-                    engine,
-                    "Prefix : <http://example/> Select Distinct ?s (Count(?v) As ?n) Where { ?s :p ?v Optional { ?s :q ?w } Filter(?v > 1) } Group By ?s Having (Count(?v) > 0) Order By Desc(?s) Limit 5",
-                );
-                const rows = termRows(results, ["s", "n"]);
-                expect(rows).toEqual(["s=c n=1^^integer", "s=b n=1^^integer"]);
-            });
-
-            describe("... should read double literals (DoubleLiterals)", () => {
-                [
-                    {
-                        name: "for computing with them",
-                        query: "SELECT ?s ?v (?v + 1e0 AS ?x) { ?s :p ?v } ORDER BY ?s",
-                        variables: ["s", "v", "x"],
-                        rows: ["s=a v=2e1^^double x=21^^double", "s=b v=1.0e0^^double x=2^^double"],
-                    },
-                    {
-                        name: "for matching them",
-                        query: "SELECT ?s { ?s :p 1.0e0 }",
-                        variables: ["s"],
-                        rows: ["s=b"],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":a :p 2e1 . :b :p 1.0e0");
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
+                const rows = await queryRows(engine, "SELECT ?v { :a :p ?o BIND(custom:same(?o) AS ?v) }", ["v"]);
+                expect(rows).toEqual(["v=x"]);
             });
         });
     });

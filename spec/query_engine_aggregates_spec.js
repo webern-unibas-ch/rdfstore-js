@@ -83,6 +83,47 @@ describe("QueryEngineAggregates", () => {
         });
     });
 
+    describe("#expressionVariables()", () => {
+        it("... should collect the variables of an expression in order, with repeats", () => {
+            const expression = expressionOf("?a + STR(?b) + ?a");
+
+            const result = QueryEngineAggregates.expressionVariables(expression, []);
+
+            expect(result).toEqual(["a", "b", "a"]);
+        });
+
+        describe("... should skip the pattern", () => {
+            [
+                { name: "for EXISTS", expression: expressionOf("?a && EXISTS { ?s ?p ?o }") },
+                { name: "for NOT EXISTS", expression: expressionOf("?a && NOT EXISTS { ?s ?p ?o }") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryEngineAggregates.expressionVariables(testCase.expression, []);
+
+                    expect(result).toEqual(["a"]);
+                });
+            });
+        });
+
+        it("... should add the variables to the list passed in and return it", () => {
+            const vars = ["x"];
+
+            const result = QueryEngineAggregates.expressionVariables(expressionOf("?a"), vars);
+
+            expect(result).toBe(vars);
+            expect(vars).toEqual(["x", "a"]);
+        });
+
+        it("... should return the list unchanged for a value that is no object", () => {
+            const vars = ["x"];
+
+            const result = QueryEngineAggregates.expressionVariables("*", vars);
+
+            expect(result).toBe(vars);
+            expect(vars).toEqual(["x"]);
+        });
+    });
+
     describe("#extractAggregates()", () => {
         describe("... should return a value that is no object unchanged", () => {
             [
@@ -159,47 +200,6 @@ describe("QueryEngineAggregates", () => {
             expect(result.factors).toEqual([jasmine.any(Object)]);
             expect(result.factor).toEqual(original.factor);
             expect(expression).toEqual(original);
-        });
-    });
-
-    describe("#expressionVariables()", () => {
-        it("... should collect the variables of an expression in order, with repeats", () => {
-            const expression = expressionOf("?a + STR(?b) + ?a");
-
-            const result = QueryEngineAggregates.expressionVariables(expression, []);
-
-            expect(result).toEqual(["a", "b", "a"]);
-        });
-
-        describe("... should skip the pattern", () => {
-            [
-                { name: "for EXISTS", expression: expressionOf("?a && EXISTS { ?s ?p ?o }") },
-                { name: "for NOT EXISTS", expression: expressionOf("?a && NOT EXISTS { ?s ?p ?o }") },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryEngineAggregates.expressionVariables(testCase.expression, []);
-
-                    expect(result).toEqual(["a"]);
-                });
-            });
-        });
-
-        it("... should add the variables to the list passed in and return it", () => {
-            const vars = ["x"];
-
-            const result = QueryEngineAggregates.expressionVariables(expressionOf("?a"), vars);
-
-            expect(result).toBe(vars);
-            expect(vars).toEqual(["x", "a"]);
-        });
-
-        it("... should return the list unchanged for a value that is no object", () => {
-            const vars = ["x"];
-
-            const result = QueryEngineAggregates.expressionVariables("*", vars);
-
-            expect(result).toBe(vars);
-            expect(vars).toEqual(["x"]);
         });
     });
 

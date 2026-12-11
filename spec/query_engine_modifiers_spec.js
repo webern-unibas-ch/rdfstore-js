@@ -6,13 +6,13 @@ const { blank, EX, FOAF, integer, iri, literal, XSD } = require("./helpers/term_
 const prefixed = withPrefixes({ foaf: FOAF });
 
 // the callback methods as promises; their callbacks take no error argument
-const applySingleOrderByPromise = (engine, order, bindings) =>
-    new Promise((resolve) => {
-        engine.applySingleOrderBy(order, bindings, null, queryEnv(), resolve);
-    });
 const applyOrderByPromise = (engine, order, bindingsList) =>
     new Promise((resolve) => {
         engine.applyOrderBy(order, bindingsList, null, queryEnv(), resolve);
+    });
+const applySingleOrderByPromise = (engine, order, bindings) =>
+    new Promise((resolve) => {
+        engine.applySingleOrderBy(order, bindings, null, queryEnv(), resolve);
     });
 const extendBindingsPromise = (engine, projection, results) =>
     new Promise((resolve) => {
@@ -32,6 +32,55 @@ describe("QueryEngineModifiers", () => {
             "extendBindings",
             "projectBindings",
         ]);
+    });
+
+    describe("#applyLimitOffset()", () => {
+        it("... should return the solutions unchanged without LIMIT and OFFSET", () => {
+            const solutions = [1, 2, 3];
+
+            const result = QueryEngineModifiers.applyLimitOffset(null, null, solutions);
+
+            expect(result).toBe(solutions);
+        });
+
+        // the solutions are [1, 2, 3, 4, 5]
+        describe("... should return the solutions between OFFSET and LIMIT", () => {
+            [
+                { name: "for an OFFSET alone", offset: 2, limit: null, expected: [3, 4, 5] },
+                { name: "for a LIMIT alone", offset: null, limit: 2, expected: [1, 2] },
+                { name: "for OFFSET and LIMIT", offset: 1, limit: 2, expected: [2, 3] },
+                { name: "for LIMIT 0", offset: 0, limit: 0, expected: [] },
+                { name: "for a LIMIT beyond the end", offset: null, limit: 10, expected: [1, 2, 3, 4, 5] },
+                { name: "for an OFFSET beyond the end", offset: 10, limit: null, expected: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryEngineModifiers.applyLimitOffset(
+                        testCase.offset,
+                        testCase.limit,
+                        [1, 2, 3, 4, 5],
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should return at most LIMIT solutions (Limit1)", async () => {
+                const engine = await prefixed.engineWith(`
+                    _:x foaf:name 'Alice' .
+                    _:x foaf:mbox <mailto:alice@example.com> .
+                    _:y foaf:name 'Alice' .
+                    _:y foaf:mbox <mailto:asmith@example.com> .
+                    _:z foaf:name 'Alice' .
+                    _:z foaf:mbox <mailto:alice.smith@example.com> .
+                `);
+                const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
+
+                const rows = await prefixed.queryRows(engine, query, ["name"]);
+                expect(rows).toEqual(["name=Alice", "name=Alice"]);
+            });
+        });
     });
 
     describe("#applyModifier()", () => {
@@ -112,67 +161,6 @@ describe("QueryEngineModifiers", () => {
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
                 expect(rows).toEqual(["name=Alice"]);
             });
-        });
-    });
-
-    describe("#applyLimitOffset()", () => {
-        it("... should return the solutions unchanged without LIMIT and OFFSET", () => {
-            const solutions = [1, 2, 3];
-
-            const result = QueryEngineModifiers.applyLimitOffset(null, null, solutions);
-
-            expect(result).toBe(solutions);
-        });
-
-        // the solutions are [1, 2, 3, 4, 5]
-        describe("... should return the solutions between OFFSET and LIMIT", () => {
-            [
-                { name: "for an OFFSET alone", offset: 2, limit: null, expected: [3, 4, 5] },
-                { name: "for a LIMIT alone", offset: null, limit: 2, expected: [1, 2] },
-                { name: "for OFFSET and LIMIT", offset: 1, limit: 2, expected: [2, 3] },
-                { name: "for LIMIT 0", offset: 0, limit: 0, expected: [] },
-                { name: "for a LIMIT beyond the end", offset: null, limit: 10, expected: [1, 2, 3, 4, 5] },
-                { name: "for an OFFSET beyond the end", offset: 10, limit: null, expected: [] },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryEngineModifiers.applyLimitOffset(
-                        testCase.offset,
-                        testCase.limit,
-                        [1, 2, 3, 4, 5],
-                    );
-
-                    expect(result).toEqual(testCase.expected);
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            it("... should return at most LIMIT solutions (Limit1)", async () => {
-                const engine = await prefixed.engineWith(`
-                    _:x foaf:name 'Alice' .
-                    _:x foaf:mbox <mailto:alice@example.com> .
-                    _:y foaf:name 'Alice' .
-                    _:y foaf:mbox <mailto:asmith@example.com> .
-                    _:z foaf:name 'Alice' .
-                    _:z foaf:mbox <mailto:alice.smith@example.com> .
-                `);
-                const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
-
-                const rows = await prefixed.queryRows(engine, query, ["name"]);
-                expect(rows).toEqual(["name=Alice", "name=Alice"]);
-            });
-        });
-    });
-
-    describe("#applySingleOrderBy()", () => {
-        it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
-            const engine = await createEngine();
-            const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
-            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
-
-            const result = await applySingleOrderByPromise(engine, order, bindings);
-            expect(result.binding).toBe(bindings);
-            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
         });
     });
 
@@ -290,6 +278,18 @@ describe("QueryEngineModifiers", () => {
                     expect(rows).toEqual(testCase.rows);
                 });
             });
+        });
+    });
+
+    describe("#applySingleOrderBy()", () => {
+        it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
+            const engine = await createEngine();
+            const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
+            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
+
+            const result = await applySingleOrderByPromise(engine, order, bindings);
+            expect(result.binding).toBe(bindings);
+            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
         });
     });
 
