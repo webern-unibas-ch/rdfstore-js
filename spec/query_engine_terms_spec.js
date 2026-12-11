@@ -1,7 +1,7 @@
 const QueryEngineTerms = require("../src/query_engine_terms");
 const { createEngine, engineWith, queryEnv, queryRows } = require("./helpers/engine_helper");
 const { registerUri, resolveUri, retrieve } = require("./helpers/lexicon_helper");
-const { blank, integer, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
 const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
@@ -335,7 +335,7 @@ describe("QueryEngineTerms", () => {
             [
                 { name: "for a simple literal", data: ':s :p "a"', term: literal("a") },
                 { name: "for a literal with a language", data: ':s :p "a"@en', term: literal("a", null, "en") },
-                { name: "for a typed literal", data: ":s :p 1", term: integer("1") },
+                { name: "for a typed literal", data: ":s :p 1", term: literal("1", NS.xsd + "integer") },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(testCase.data);

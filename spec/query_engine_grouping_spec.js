@@ -2,7 +2,7 @@ const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
 const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { integer, iri, literal, NS } = require("./helpers/term_helper");
+const { iri, literal, NS } = require("./helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
 const groupOf = (group) => selectUnit("SELECT * {} GROUP BY " + group).group;
@@ -133,7 +133,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope.n).toEqual(integer("2"));
+            expect(scope.n).toEqual(literal("2", NS.xsd + "integer"));
         });
 
         it("... should compute the aggregates of the plan and evaluate an expression on them", async () => {
@@ -142,8 +142,8 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
-            expect(scope["#aggregate0"]).toEqual(integer("2"));
-            expect(scope.d).toEqual(integer("4"));
+            expect(scope["#aggregate0"]).toEqual(literal("2", NS.xsd + "integer"));
+            expect(scope.d).toEqual(literal("4", NS.xsd + "integer"));
         });
 
         it("... should evaluate an expression on the group variables", async () => {
@@ -460,7 +460,7 @@ describe("QueryEngineGrouping", () => {
             [
                 {
                     name: "for literals with different datatypes",
-                    first: { v: integer("1") },
+                    first: { v: literal("1", NS.xsd + "integer") },
                     second: { v: literal("1") },
                     group: "?v",
                 },

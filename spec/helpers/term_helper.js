@@ -28,13 +28,6 @@ function errorTerm() {
 }
 
 /**
- * An xsd:integer literal term (its value as a string, "1").
- */
-function integer(value) {
-    return literal(value, NS.xsd + "integer");
-}
-
-/**
  * An IRI term, as the engine passes terms around without the lexicon.
  */
 function iri(value) {
@@ -77,4 +70,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, errorTerm, integer, iri, literal, NS, quad, unknownTerm, variable };
+module.exports = { blank, errorTerm, iri, literal, NS, quad, unknownTerm, variable };

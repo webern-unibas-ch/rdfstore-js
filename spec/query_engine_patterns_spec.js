@@ -15,7 +15,7 @@ const {
 } = require("./helpers/engine_helper");
 const { resolveUri } = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, integer, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 // engineWith, queryResults and queryRows for the upstream specs: Dublin Core 1.0 and 1.1, FOAF, and the vocabularies
 // of the W3C negation tests and the BIND example
@@ -1523,11 +1523,11 @@ describe("QueryEnginePatterns", () => {
                     const engine = await createEngine();
                     const input = await patternInput(engine, "SELECT * {}");
                     input.pattern = { binds: testCase.binds };
-                    const solutions = [{ o: integer("1") }];
+                    const solutions = [{ o: literal("1", NS.xsd + "integer") }];
 
                     const result = await runBindsPromise(engine, input, solutions);
                     expect(result).toBe(solutions);
-                    expect(result).toEqual([{ o: integer("1") }]);
+                    expect(result).toEqual([{ o: literal("1", NS.xsd + "integer") }]);
                 });
             });
         });
@@ -1548,7 +1548,7 @@ describe("QueryEnginePatterns", () => {
                     const engine = await engineWith(":a :p :b");
                     const input = await patternInput(engine, "SELECT * { " + testCase.bind + " }");
 
-                    const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
+                    const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
                     const rows = termRows(solutions, ["o", "x"]);
                     const variables = Object.keys(solutions[0]);
                     expect(rows).toEqual(testCase.rows);
@@ -1561,15 +1561,15 @@ describe("QueryEnginePatterns", () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * { BIND(?unbound + 1 AS ?x) }");
 
-            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
-            expect(solutions).toEqual([{ o: integer("1") }]);
+            const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
+            expect(solutions).toEqual([{ o: literal("1", NS.xsd + "integer") }]);
         });
 
         it("... should let a BIND see the values of the BINDs before it", async () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * { BIND(?o + 1 AS ?x) BIND(?x * 10 AS ?y) }");
 
-            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }]);
+            const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
             const rows = termRows(solutions, ["x", "y"]);
             expect(rows).toEqual(["x=2^^integer y=20^^integer"]);
         });
@@ -1606,7 +1606,10 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { BIND(<http://example/b> AS ?x) }");
             spyOn(engine, "normalizeTerm").and.callThrough();
 
-            const solutions = await runBindsPromise(engine, input, [{ o: integer("1") }, { o: integer("2") }]);
+            const solutions = await runBindsPromise(engine, input, [
+                { o: literal("1", NS.xsd + "integer") },
+                { o: literal("2", NS.xsd + "integer") },
+            ]);
             const oids = solutions.map((solution) => solution.x);
             expect(oids).toEqual([jasmine.any(Number), jasmine.any(Number)]);
             expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);

@@ -1,6 +1,6 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
-const { blank, integer, iri, literal, NS } = require("./helpers/term_helper");
+const { blank, iri, literal, NS } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
 const prefixed = withPrefixes("foaf");
@@ -110,7 +110,7 @@ describe("QueryEngineModifiers", () => {
                 },
                 {
                     name: "for literals with different datatypes",
-                    solutions: [{ x: integer("1") }, { x: literal("1", NS.xsd + "string") }],
+                    solutions: [{ x: literal("1", NS.xsd + "integer") }, { x: literal("1", NS.xsd + "string") }],
                     count: 2,
                 },
                 {
@@ -184,9 +184,9 @@ describe("QueryEngineModifiers", () => {
             const engine = await createEngine();
             const order = selectUnit("SELECT * {} ORDER BY ?x DESC(?y)").order;
             const solutions = [
-                { x: literal("b"), y: integer("1") },
-                { x: literal("a"), y: integer("2") },
-                { x: literal("a"), y: integer("10") },
+                { x: literal("b"), y: literal("1", NS.xsd + "integer") },
+                { x: literal("a"), y: literal("2", NS.xsd + "integer") },
+                { x: literal("a"), y: literal("10", NS.xsd + "integer") },
             ];
 
             const result = await applyOrderByPromise(engine, order, solutions);
@@ -311,7 +311,7 @@ describe("QueryEngineModifiers", () => {
             {
                 name: "for a simple literal before a typed literal",
                 a: literal("z"),
-                b: integer("1"),
+                b: literal("1", NS.xsd + "integer"),
             },
             {
                 name: "for an xsd:string like a simple literal, by value",
@@ -325,8 +325,8 @@ describe("QueryEngineModifiers", () => {
             },
             {
                 name: "for numbers by value, not by lexical form",
-                a: integer("2"),
-                b: integer("10"),
+                a: literal("2", NS.xsd + "integer"),
+                b: literal("10", NS.xsd + "integer"),
             },
         ];
 
@@ -374,8 +374,8 @@ describe("QueryEngineModifiers", () => {
 
         // the first keys are equal, the second key is DESC
         describe("... should compare the next key when the first ones are equal", () => {
-            const smaller = { value: [literal("a"), integer("1")] };
-            const greater = { value: [literal("a"), integer("2")] };
+            const smaller = { value: [literal("a"), literal("1", NS.xsd + "integer")] };
+            const greater = { value: [literal("a"), literal("2", NS.xsd + "integer")] };
             [
                 { name: "for a smaller second key first", first: smaller, second: greater, expected: 1 },
                 { name: "for a greater second key first", first: greater, second: smaller, expected: -1 },

@@ -11,7 +11,7 @@ const {
 } = require("./helpers/engine_helper");
 const { lexiconTermCount, registerBlank, registeredGraphs, resolveUri, walkTree } = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, integer, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 const prefixed = withPrefixes("foaf");
 
@@ -257,8 +257,8 @@ describe("QueryEngineUpdate", () => {
     describe("#instantiateTemplate()", () => {
         // the bindings of two solutions of ?s ?o, and their OIDs (the OIDs only count for blank nodes)
         const bindings = [
-            { s: iri(NS.ex + "a"), o: integer("1") },
-            { s: iri(NS.ex + "b"), o: integer("2") },
+            { s: iri(NS.ex + "a"), o: literal("1", NS.xsd + "integer") },
+            { s: iri(NS.ex + "b"), o: literal("2", NS.xsd + "integer") },
         ];
         const solutions = [
             { s: 1, o: 2 },
@@ -275,10 +275,10 @@ describe("QueryEngineUpdate", () => {
             const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, iri(NS.ex + "g"));
             const quads = instances.map((instance) => instance.quad);
             expect(quads).toEqual([
-                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), integer("1"), iri(NS.ex + "g")),
-                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), integer("1"), iri(NS.ex + "h")),
-                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), integer("2"), iri(NS.ex + "g")),
-                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), integer("2"), iri(NS.ex + "h")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer"), iri(NS.ex + "g")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer"), iri(NS.ex + "h")),
+                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), literal("2", NS.xsd + "integer"), iri(NS.ex + "g")),
+                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), literal("2", NS.xsd + "integer"), iri(NS.ex + "h")),
             ]);
         });
 
@@ -292,14 +292,14 @@ describe("QueryEngineUpdate", () => {
             const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, null);
             const quads = instances.map((instance) => instance.quad);
             expect(quads).toEqual([
-                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), integer("1")),
-                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), integer("2")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer")),
+                quad(iri(NS.ex + "b"), iri(NS.ex + "q"), literal("2", NS.xsd + "integer")),
             ]);
         });
 
         it("... should keep a blank node of the data that the solution binds", async () => {
             const engine = await createEngine();
-            const template = [quad(variable("b"), iri(NS.ex + "q"), integer("1"))];
+            const template = [quad(variable("b"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer"))];
             const newBlanks = [];
 
             const instances = await instantiateTemplatePromise(
@@ -322,8 +322,8 @@ describe("QueryEngineUpdate", () => {
             { name: "for a blank node that the solution doesn't take from the data", subject: variable("x") },
         ];
         const blankBindings = [
-            { x: blank("b0"), o: integer("1") },
-            { x: blank("b1"), o: integer("2") },
+            { x: blank("b0"), o: literal("1", NS.xsd + "integer") },
+            { x: blank("b1"), o: literal("2", NS.xsd + "integer") },
         ];
 
         describe("... should skip a quad with a new blank node without newBlanks, as for a DELETE template", () => {
@@ -504,7 +504,7 @@ describe("QueryEngineUpdate", () => {
                     quad: {
                         subject: blank("_:b"),
                         predicate: iri(NS.ex + "p"),
-                        object: integer("1"),
+                        object: literal("1", NS.xsd + "integer"),
                         graph: iri(NS.ex + "g"),
                     },
                 },
@@ -614,7 +614,12 @@ describe("QueryEngineUpdate", () => {
                 { name: "for a blank subject", subject: blank("s"), object: iri(NS.ex + "o"), oids: [1] },
                 { name: "for a blank object", subject: iri(NS.ex + "s"), object: blank("o"), oids: [3] },
                 { name: "for a blank subject and object", subject: blank("s"), object: blank("o"), oids: [1, 3] },
-                { name: "for no blank node", subject: iri(NS.ex + "s"), object: integer("1"), oids: [] },
+                {
+                    name: "for no blank node",
+                    subject: iri(NS.ex + "s"),
+                    object: literal("1", NS.xsd + "integer"),
+                    oids: [],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const blankQuad = quad(testCase.subject, iri(NS.ex + "p"), testCase.object, iri(NS.ex + "g"));
@@ -1025,11 +1030,11 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_executeQuadDelete()", () => {
-        const stored = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), integer("1"));
+        const stored = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
         it("... should reject a quad with a term it can't normalize", async () => {
             const engine = await engineWith(":a :p 1");
-            const broken = quad(unknownTerm(), iri(NS.ex + "p"), integer("1"));
+            const broken = quad(unknownTerm(), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
             const err = await rejection(executeQuadDeletePromise(engine, broken, queryEnv(), null));
             expect(err && err.message).toBe("Error normalizing quad.");
@@ -1073,7 +1078,7 @@ describe("QueryEngineUpdate", () => {
             const oid = blankOid(results[0].b);
             const env = queryEnv();
             env.blanks[results[0].b.value] = oid;
-            return { env, oid, quad: quad(results[0].b, iri(NS.ex + "p"), integer("1")) };
+            return { env, oid, quad: quad(results[0].b, iri(NS.ex + "p"), literal("1", NS.xsd + "integer")) };
         };
 
         it("... should release a blank node of the deleted quad right away without deletedBlanks", async () => {
@@ -1151,11 +1156,11 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_executeQuadInsert()", () => {
-        const toInsert = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), integer("1"));
+        const toInsert = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
         it("... should reject a quad with a term it can't normalize", async () => {
             const engine = await createEngine();
-            const broken = quad(unknownTerm(), iri(NS.ex + "p"), integer("1"));
+            const broken = quad(unknownTerm(), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
             const err = await rejection(executeQuadInsertPromise(engine, broken));
             expect(err && err.message).toBe("Error normalizing quad.");
@@ -1198,7 +1203,7 @@ describe("QueryEngineUpdate", () => {
 
             await executeQuadInsertPromise(
                 engine,
-                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), integer("1"), iri(NS.ex + "g")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"), iri(NS.ex + "g")),
             );
 
             const graphs = await registeredGraphs(engine.lexicon);
@@ -1343,7 +1348,10 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    const unit = { kind: testCase.kind, quads: [quad(unknownTerm(), iri(NS.ex + "p"), integer("1"))] };
+                    const unit = {
+                        kind: testCase.kind,
+                        quads: [quad(unknownTerm(), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"))],
+                    };
 
                     const err = await rejection(executeUpdateUnitPromise(engine, unit));
                     expect(err && err.message).toBe("Error normalizing quad.");
