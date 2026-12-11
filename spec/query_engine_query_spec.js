@@ -18,20 +18,6 @@ const { EX, iri } = require("./helpers/term_helper");
 // a template (#508)
 const prefixed = withPrefixes({ ex: EX });
 
-// the callback methods as promises
-const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
-    new Promise((resolve, reject) => {
-        engine.executeQuery(syntaxTree(query), settle(resolve, reject), defaultDataset, namedDataset);
-    });
-const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
-    new Promise((resolve, reject) => {
-        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
-    });
-const denormalizeBindingsListPromise = (engine, bindingsList) =>
-    new Promise((resolve) => {
-        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
-    });
-
 // the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = async (engine, result, variables) => {
     const bindingsList =
@@ -54,6 +40,20 @@ const tripleRows = (graph) =>
         .map((triple) =>
             [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(EX, "")).join(" "),
         );
+
+// the callback methods as promises
+const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeQuery(syntaxTree(query), settle(resolve, reject), defaultDataset, namedDataset);
+    });
+const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
+    });
+const denormalizeBindingsListPromise = (engine, bindingsList) =>
+    new Promise((resolve) => {
+        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
+    });
 
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {

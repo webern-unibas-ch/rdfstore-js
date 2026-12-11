@@ -17,7 +17,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 ## Async style
 
 - Specs use `async`/`await`: over `store.promises` and `rdfstore.promises.create` for the store, over the engine helpers for a bare engine.
-- Callback methods under test are wrapped in small promise helpers in the spec file, named after the method with the suffix `Promise` (`applyOrderByPromise(engine, order, bindings)`). The low-level specs (btree, lexicon, quad index/backend) still use short names (`insert(tree, key, data)`) until they move to the function layout, and await each call inside plain `for` loops.
+- Callback methods under test are wrapped in small promise helpers in the spec file, named after the method with the suffix `Promise` (`applyOrderByPromise(engine, order, bindings)`). They come last before the outer describe, in the order of its function describes, after the other helpers of the file. The low-level specs (btree, lexicon, quad index/backend) still use short names (`insert(tree, key, data)`) until they move to the function layout, and await each call inside plain `for` loops.
 - Callback style stays where the callback itself is under test: error contract, events and observers, "… via the callback".
 - One call per spec: a direct spec calls the function under test once, a `via a query` spec runs one query after its setup. Several cases run from a table (see below), so each gets its own `it`. A case with its own steps (an update between queries that checks the changed state) stays one `it`, see "Tables and fixtures".
 - No call inside an `expect`: the result, and any value derived from it (`termRows(results, …)`, `Object.keys(result[0])`, a `map`), goes into a constant first, and the `expect` checks the constant or its properties.
