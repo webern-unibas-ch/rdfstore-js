@@ -21,12 +21,12 @@ function assignedNames(file, owner) {
 function duplicateNames(modules) {
     const owners = new Map();
     const duplicates = [];
-    modules.forEach((module) => {
-        module.names.forEach((name) => {
+    modules.forEach((entry) => {
+        entry.names.forEach((name) => {
             if (owners.has(name)) {
-                duplicates.push(name + " (" + owners.get(name) + ", " + module.file + ")");
+                duplicates.push(name + " (" + owners.get(name) + ", " + entry.file + ")");
             }
-            owners.set(name, module.file);
+            owners.set(name, entry.file);
         });
     });
     return duplicates;
@@ -45,7 +45,7 @@ function missingNames(target, mixins) {
 
 /**
  * The mixin modules src/<prefix>*.js but the excluded files, as `{ file, functions, names }`: the module's exports
- * and their names.
+ * and their names. Requires each module on its own: to call a function, require the module that assembles them first.
  */
 function mixinModules(prefix, excluded) {
     return fs

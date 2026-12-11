@@ -64,8 +64,8 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
    - [query_filters_aggregates.js](src/query_filters_aggregates.js): `runAggregator`.
    - [query_filters_builtins.js](src/query_filters_builtins.js): `runBuiltInCall`, `runUnaryExpression`, `runRegex`.
    - [query_filters_functions.js](src/query_filters_functions.js): arguments, custom functions, XSD casts, `runIriRefOrFunction`.
-   - [query_filters_operators.js](src/query_filters_operators.js): `||`, `&&`, comparisons, arithmetic.
-   - [query_filters_values.js](src/query_filters_values.js): type tests (`is*`, `RDFTermEquality`), effective boolean values (`ebv*`), value conversions (`effectiveTypeValue`, `numericValue`, `lexicalForm`, `resultTerm`).
+   - [query_filters_operators.js](src/query_filters_operators.js): `||`, `&&`, comparisons (`comparisonKind`, `runCompare`, `isKnownLiteral`, ORDER BY's `runTotalGtFunction`), arithmetic.
+   - [query_filters_values.js](src/query_filters_values.js): type tests (`is*` but `isKnownLiteral`, `RDFTermEquality`), effective boolean values (`ebv*`), value conversions (`effectiveTypeValue`, `numericValue`, `lexicalForm`, `resultTerm`).
 
    Custom functions get `QueryFilters` as their first argument, so all its names are public ([spec/query_filters_spec.js](spec/query_filters_spec.js) lists them). The functions call each other statically (`QueryFilters.name(…)`, no `this`): a mixin takes `QueryFilters` and the helpers several modules share (`xmlSchema`, `solutionKey`, …) from [query_filters_base.js](src/query_filters_base.js), and never requires `query_filters.js` (cycle). A mixin works only once `query_filters.js` has filled `QueryFilters`: callers and specs require `query_filters.js`, never a mixin alone. A new function goes into the module of its concern (`QueryFiltersOperators.name = function …`); names stay unique across modules.
 5. **[src/lexicon.js](src/lexicon.js)**: maps URIs, literals and blank nodes to numeric OIDs; quads are stored as IDs.

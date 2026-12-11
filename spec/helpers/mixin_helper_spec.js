@@ -104,8 +104,8 @@ describe("MixinHelper", () => {
         it("... should give the modules with the prefix but the excluded ones, with their exports and names", () => {
             const modules = MixinHelper.mixinModules("query_filters_", ["query_filters_base.js"]);
 
-            const files = modules.map((module) => module.file);
-            const values = modules.find((module) => module.file === "query_filters_values.js");
+            const files = modules.map((mixin) => mixin.file);
+            const values = modules.find((mixin) => mixin.file === "query_filters_values.js");
             expect(files).toEqual([
                 "query_filters_aggregates.js",
                 "query_filters_builtins.js",
