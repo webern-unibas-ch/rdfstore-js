@@ -78,16 +78,6 @@ function execute(engine, query, defaultDataset, namedDataset) {
 }
 
 /**
- * The IRI of the prefix name in NS; throws for an unknown name, so that a typo doesn't show up as a parse error.
- */
-function namespace(name) {
-    if (!Object.hasOwn(NS, name)) {
-        throw new Error('unknown prefix "' + name + '"');
-    }
-    return NS[name];
-}
-
-/**
  * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
  * which the engine uses without the lexicon.
  */
@@ -155,7 +145,7 @@ function termRows(results, vars) {
 
 /**
  * engineWith, queryResults and queryRows with more prefixes, declared after ":" and "xsd:": each argument is a prefix
- * name, whose IRI comes from NS (an unknown name throws), or { name: iri } for IRIs that are themselves under test:
+ * name, whose IRI comes from NS, or { name: iri } for IRIs that are themselves under test; a name without IRI throws:
  *
  *     const prefixed = withPrefixes("foaf");
  *     const engine = await prefixed.engineWith("_:x foaf:name 'Alice'");
@@ -165,8 +155,14 @@ function withPrefixes(...prefixes) {
     const declarations =
         DEFAULT_PREFIXES +
         prefixes
-            .flatMap((prefix) => (typeof prefix === "string" ? [[prefix, namespace(prefix)]] : Object.entries(prefix)))
-            .map(([name, iri]) => "PREFIX " + name + ": <" + iri + "> ")
+            .flatMap((prefix) => (typeof prefix === "string" ? [[prefix, NS[prefix]]] : Object.entries(prefix)))
+            .map(([name, iri]) => {
+                // an unknown name or a typo would otherwise declare <undefined> and let specs pass on empty results
+                if (typeof iri !== "string") {
+                    throw new TypeError('no IRI for prefix "' + name + '"');
+                }
+                return "PREFIX " + name + ": <" + iri + "> ";
+            })
             .join("");
     const prefixedResults = (engine, query) => execute(engine, declarations + query);
     return {
