@@ -65,7 +65,7 @@ describe("QueryFiltersBuiltins", () => {
                     bindings: { x: iri(NS.ex + "a") },
                     expected: literal(NS.ex + "a"),
                 },
-                // SPARQL makes it an error
+                // SPARQL makes it an error (#516)
                 {
                     name: "for STR of a blank node, false",
                     call: builtInCall("STR(?x)"),
@@ -228,6 +228,7 @@ describe("QueryFiltersBuiltins", () => {
                     call: builtInCall("LANG(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
                 },
+                // SPARQL 1.1 gives rdf:langString (#517)
                 {
                     name: "for DATATYPE of a language-tagged literal",
                     call: builtInCall("DATATYPE(?x)"),
@@ -331,6 +332,15 @@ describe("QueryFiltersBuiltins", () => {
         });
 
         describe("via a query", () => {
+            // two solutions of ?s :p ?o
+            const twoSolutions = ":a :p 1 . :b :p 2";
+
+            // the labels of the variables' values, null for a value that is no blank node
+            const blankLabels = (results, variables) =>
+                results.flatMap((result) =>
+                    variables.map((v) => (result[v]?.token === "blank" ? result[v].value : null)),
+                );
+
             // data: a literal, an IRI and a blank node as objects of :a
             describe("... should evaluate the built-in", () => {
                 const data = ':a :p "x"@en , :b , _:c';
@@ -418,132 +428,121 @@ describe("QueryFiltersBuiltins", () => {
                 expect(results[0].v).toEqual(results[0].o);
             });
 
-            // data: two solutions of ?s :p ?o
-            describe("BNODE (BNodeFunction)", () => {
-                const data = ":a :p 1 . :b :p 2";
+            // count: the number of blank nodes the query gives, all different
+            describe("... should give a new blank node per call (BNodeFunction)", () => {
+                [
+                    {
+                        name: "for two calls in one solution",
+                        query: "SELECT ?x ?y { ?s :p ?o BIND(BNODE() AS ?x) BIND(BNODE() AS ?y) }",
+                        variables: ["x", "y"],
+                        count: 4,
+                    },
+                    {
+                        name: "for a projected expression",
+                        query: "SELECT (BNODE() AS ?x) { ?s :p ?o }",
+                        variables: ["x"],
+                        count: 2,
+                    },
+                    {
+                        name: "for a string that differs per solution",
+                        query: "SELECT ?x { ?s :p ?o BIND(BNODE(STR(?s)) AS ?x) }",
+                        variables: ["x"],
+                        count: 2,
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(twoSolutions);
 
-                // the labels of the variables' values, null for a value that is no blank node
-                const blankLabels = (results, variables) =>
-                    results.flatMap((result) =>
-                        variables.map((v) => (result[v]?.token === "blank" ? result[v].value : null)),
-                    );
-
-                // count: the number of blank nodes the query gives, all different
-                describe("... should give a new blank node per call", () => {
-                    [
-                        {
-                            name: "for two calls in one solution",
-                            query: "SELECT ?x ?y { ?s :p ?o BIND(BNODE() AS ?x) BIND(BNODE() AS ?y) }",
-                            variables: ["x", "y"],
-                            count: 4,
-                        },
-                        {
-                            name: "for a projected expression",
-                            query: "SELECT (BNODE() AS ?x) { ?s :p ?o }",
-                            variables: ["x"],
-                            count: 2,
-                        },
-                        {
-                            name: "for a string that differs per solution",
-                            query: "SELECT ?x { ?s :p ?o BIND(BNODE(STR(?s)) AS ?x) }",
-                            variables: ["x"],
-                            count: 2,
-                        },
-                    ].forEach((testCase) => {
-                        it(testCase.name, async () => {
-                            const engine = await engineWith(data);
-
-                            const results = await queryResults(engine, testCase.query);
-                            const labels = blankLabels(results, testCase.variables);
-                            expect(labels).not.toContain(null);
-                            expect(labels.length).toBe(testCase.count);
-                            expect(new Set(labels).size).toBe(testCase.count);
-                        });
+                        const results = await queryResults(engine, testCase.query);
+                        const labels = blankLabels(results, testCase.variables);
+                        expect(labels).not.toContain(null);
+                        expect(labels.length).toBe(testCase.count);
+                        expect(new Set(labels).size).toBe(testCase.count);
                     });
                 });
+            });
 
-                it("... should give the same blank node for the same string within a solution only", async () => {
-                    const engine = await engineWith(data);
+            it("... should give the same blank node for the same string within a solution only (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
 
-                    const results = await queryResults(
-                        engine,
-                        'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
-                    );
-                    const labels = blankLabels(results, ["x", "y"]);
-                    expect(labels.length).toBe(4);
-                    expect(labels[1]).toBe(labels[0]);
-                    expect(labels[3]).toBe(labels[2]);
-                    expect(labels[2]).not.toBe(labels[0]);
-                    expect(labels).not.toContain(null);
-                });
+                const results = await queryResults(
+                    engine,
+                    'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
+                );
+                const labels = blankLabels(results, ["x", "y"]);
+                expect(labels.length).toBe(4);
+                expect(labels[1]).toBe(labels[0]);
+                expect(labels[3]).toBe(labels[2]);
+                expect(labels[2]).not.toBe(labels[0]);
+                expect(labels).not.toContain(null);
+            });
 
-                describe("... should leave the value unbound for BNODE of no string", () => {
-                    [
-                        { name: "for a number", query: "SELECT ?x { :a :p ?o BIND(BNODE(1) AS ?x) }" },
-                        {
-                            name: "for a language-tagged literal",
-                            query: 'SELECT ?x { :a :p ?o BIND(BNODE("k"@en) AS ?x) }',
-                        },
-                    ].forEach((testCase) => {
-                        it(testCase.name, async () => {
-                            const engine = await engineWith(data);
+            describe("... should leave the value unbound for BNODE of no string (BNodeFunction)", () => {
+                [
+                    { name: "for a number", query: "SELECT ?x { :a :p ?o BIND(BNODE(1) AS ?x) }" },
+                    {
+                        name: "for a language-tagged literal",
+                        query: 'SELECT ?x { :a :p ?o BIND(BNODE("k"@en) AS ?x) }',
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(twoSolutions);
 
-                            const rows = await queryRows(engine, testCase.query, ["x"]);
-                            expect(rows).toEqual(["x=-"]);
-                        });
+                        const rows = await queryRows(engine, testCase.query, ["x"]);
+                        expect(rows).toEqual(["x=-"]);
                     });
                 });
+            });
 
-                it("... should give a blank node inside EXISTS", async () => {
-                    const engine = await engineWith(data);
+            it("... should give a blank node inside EXISTS (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
 
-                    const rows = await queryRows(
-                        engine,
-                        "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
-                        ["s"],
-                    );
-                    expect(rows).toEqual(["s=a", "s=b"]);
-                });
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
+                    ["s"],
+                );
+                expect(rows).toEqual(["s=a", "s=b"]);
+            });
 
-                it("... should give a blank node that matches no quad of the store", async () => {
-                    const engine = await engineWith(data);
+            it("... should give a blank node that matches no quad of the store (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
 
-                    const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"]);
-                    expect(rows).toEqual([]);
-                });
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"]);
+                expect(rows).toEqual([]);
+            });
 
-                it("... should insert one blank node per solution", async () => {
-                    const engine = await engineWith(data);
-                    await queryResults(engine, "INSERT { ?x :q ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
+            it("... should insert one blank node per solution (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
+                await queryResults(engine, "INSERT { ?x :q ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
 
-                    const rows = await queryRows(
-                        engine,
-                        "SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }",
-                        ["n"],
-                    );
-                    expect(rows).toEqual(["n=2^^integer"]);
-                });
+                const rows = await queryRows(
+                    engine,
+                    "SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }",
+                    ["n"],
+                );
+                expect(rows).toEqual(["n=2^^integer"]);
+            });
 
-                it("... should insert the blank node of a solution in every template triple", async () => {
-                    const engine = await engineWith(data);
-                    await queryResults(engine, "INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
+            it("... should insert the blank node of a solution in every template triple (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
+                await queryResults(engine, "INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
 
-                    const rows = await queryRows(engine, "SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"]);
-                    expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
-                });
+                const rows = await queryRows(engine, "SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"]);
+                expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
+            });
 
-                it("... should construct the blank node of a solution in every template triple", async () => {
-                    const engine = await engineWith(data);
+            it("... should construct the blank node of a solution in every template triple (BNodeFunction)", async () => {
+                const engine = await engineWith(twoSolutions);
 
-                    const graph = await queryResults(
-                        engine,
-                        "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
-                    );
-                    const subjects = graph.toArray().map((triple) => triple.subject);
-                    const kinds = subjects.map((subject) => subject.interfaceName);
-                    expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
-                    expect(new Set(subjects.map(String)).size).toBe(2);
-                });
+                const graph = await queryResults(
+                    engine,
+                    "CONSTRUCT { ?x :r ?o . ?x :t ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }",
+                );
+                const subjects = graph.toArray().map((triple) => triple.subject);
+                const kinds = subjects.map((subject) => subject.interfaceName);
+                expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
+                expect(new Set(subjects.map(String)).size).toBe(2);
             });
         });
     });
