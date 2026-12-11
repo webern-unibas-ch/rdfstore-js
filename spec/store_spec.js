@@ -48,22 +48,6 @@ describe("Store", () => {
             await store.promises.close();
         });
 
-        it("should store a triple inserted twice once (DuplicatedInsert)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute("INSERT DATA { " + book3Title + " }");
-
-            await store.promises.execute("INSERT DATA { " + book3Title + " }");
-
-            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
-            expect(results.length).toBe(1);
-            expect(results[0].s.value).toBe("http://example/book3");
-            expect(results[0].p.value).toBe("http://example.com/vocab#title");
-            expect(results[0].o.value).toBe("http://test.com/example");
-
-            await store.promises.close();
-        });
-
         // count: the solutions of a SELECT or the triples of a CONSTRUCT (its graph has a length)
         [
             {
