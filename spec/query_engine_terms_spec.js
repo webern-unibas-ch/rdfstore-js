@@ -1,6 +1,6 @@
 const QueryEngineTerms = require("../src/query_engine_terms");
 const { createEngine, engineWith, queryEnv, queryRows } = require("./helpers/engine_helper");
-const { blank, EX, iri, literal, unknownTerm, XSD } = require("./helpers/term_helper");
+const { blank, EX, iri, literal, quad, unknownTerm, variable, XSD } = require("./helpers/term_helper");
 
 // the callback methods and the lexicon calls as promises; their callbacks take no error argument
 const normalizeTermPromise = (engine, term, env, shouldIndex) =>
@@ -15,9 +15,9 @@ const isDatasetGraphPromise = (engine, graph, dataset) =>
     new Promise((resolve) => {
         engine.isDatasetGraph(graph, dataset, queryEnv(), resolve);
     });
-const normalizeQuadPromise = (engine, quad, shouldIndex) =>
+const normalizeQuadPromise = (engine, input, shouldIndex) =>
     new Promise((resolve) => {
-        engine.normalizeQuad(quad, queryEnv(), shouldIndex, resolve);
+        engine.normalizeQuad(input, queryEnv(), shouldIndex, resolve);
     });
 const denormalizeBindingsListPromise = (engine, bindingsList, env) =>
     new Promise((resolve) => {
@@ -167,7 +167,7 @@ describe("QueryEngineTerms", () => {
         it("... should give a variable its name", async () => {
             const engine = await createEngine();
 
-            const oid = await normalizeTermPromise(engine, { token: "var", value: "x" }, queryEnv(), false);
+            const oid = await normalizeTermPromise(engine, variable("x"), queryEnv(), false);
             expect(oid).toBe("x");
         });
 
@@ -310,12 +310,7 @@ describe("QueryEngineTerms", () => {
 
     describe("#normalizeQuad()", () => {
         // the quad :s :p "o" in the graph
-        const quadIn = (graph) => ({
-            subject: iri(EX + "s"),
-            predicate: iri(EX + "p"),
-            object: literal("o"),
-            graph: graph,
-        });
+        const quadIn = (graph) => quad(iri(EX + "s"), iri(EX + "p"), literal("o"), graph);
 
         it("... should give the OIDs of the stored terms", async () => {
             const engine = await createEngine();
@@ -339,9 +334,9 @@ describe("QueryEngineTerms", () => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
                     spyOn(engine, "normalizeTerm").and.callThrough();
-                    const quad = quadIn(testCase.graph(engine));
+                    const input = quadIn(testCase.graph(engine));
 
-                    const result = await normalizeQuadPromise(engine, quad, true);
+                    const result = await normalizeQuadPromise(engine, input, true);
                     expect(result.graph).toBe(0);
                     // subject, predicate and object only
                     expect(engine.normalizeTerm).toHaveBeenCalledTimes(3);
@@ -361,10 +356,10 @@ describe("QueryEngineTerms", () => {
             ["graph", "subject", "predicate", "object"].forEach((position) => {
                 it("for the " + position, async () => {
                     const engine = await createEngine();
-                    const quad = quadIn(iri(EX + "g"));
-                    quad[position] = unknownTerm();
+                    const input = quadIn(iri(EX + "g"));
+                    input[position] = unknownTerm();
 
-                    const result = await normalizeQuadPromise(engine, quad, true);
+                    const result = await normalizeQuadPromise(engine, input, true);
                     expect(result).toBeNull();
                 });
             });

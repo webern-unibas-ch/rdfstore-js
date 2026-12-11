@@ -2,20 +2,19 @@ const QueryEngineUpdate = require("../src/query_engine_update");
 const {
     createEngine,
     engineWith,
+    executableUnit,
     queryEnv,
     queryResults,
     queryRows,
+    syntaxTree,
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { lexiconTermCount, registeredGraphs, walkTree } = require("./helpers/lexicon_helper");
-const { rejection } = require("./helpers/promises_helper");
-const { blank, EX, FOAF, iri, literal, unknownTerm, XSD } = require("./helpers/term_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
+const { blank, EX, FOAF, iri, literal, quad, unknownTerm, variable, XSD } = require("./helpers/term_helper");
 
 const prefixed = withPrefixes({ foaf: FOAF });
 
-// a quad of terms as the engine passes them around without the lexicon; without a graph it is in the default graph
-const quad = (subject, predicate, object, graph) => ({ subject, predicate, object, graph: graph ?? null });
-const variable = (name) => ({ token: "var", value: name });
 const integer = (value) => literal(value, XSD + "integer");
 
 // a quad as a parser gives it to batchLoad: an IRI as { uri }, a literal as { literal } in N-Triples form
@@ -28,9 +27,6 @@ const loadedQuad = (value, graph) => ({
 
 // the OID of a blank node in a query result ("_:7" -> 7)
 const blankOid = (term) => Number(term.value.slice(2));
-
-// the callback of a promise for a callback (err, result)
-const settle = (resolve, reject) => (err, result) => (err == null ? resolve(result) : reject(err));
 
 // runs an update function as execute does: inside a graph modification, announced at its end, dropped on an error
 const inModification = (engine, run) =>
@@ -45,11 +41,6 @@ const inModification = (engine, run) =>
             }
         });
     });
-
-// the parsed query, and its first operation as the engine executes it
-const syntaxTree = (engine, query) => engine.abstractQueryTree.parseQueryString(query);
-const executableUnit = (engine, query) =>
-    engine.abstractQueryTree.parseExecutableUnit(syntaxTree(engine, query).units[0]);
 
 // the callback methods as promises
 const batchLoadPromise = (engine, quads) =>
@@ -254,7 +245,7 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    const tree = syntaxTree(engine, "PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 1 }");
+                    const tree = syntaxTree("PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 1 }");
                     if (!testCase.prologues) {
                         tree.prologue = tree.prologues[0];
                         delete tree.prologues;
@@ -271,7 +262,7 @@ describe("QueryEngineUpdate", () => {
         it("... should first release the terms of a stopped subscription", async () => {
             const engine = await createEngine();
             await stopSubscription(engine, EX + "watched");
-            const tree = syntaxTree(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
+            const tree = syntaxTree("INSERT DATA { <http://example/a> <http://example/p> 1 }");
 
             await executeUpdatePromise(engine, tree);
 
@@ -837,7 +828,7 @@ describe("QueryEngineUpdate", () => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
 
-                    await executeModifyQueryPromise(engine, executableUnit(engine, testCase.update));
+                    await executeModifyQueryPromise(engine, executableUnit(testCase.update));
 
                     const values = await graphValues(engine, ":q");
                     expect(values).toEqual(testCase.values);
@@ -864,7 +855,7 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
-                    const unit = executableUnit(engine, update);
+                    const unit = executableUnit(update);
                     delete unit[testCase.template];
 
                     const result = await executeModifyQueryPromise(engine, unit);
@@ -879,7 +870,6 @@ describe("QueryEngineUpdate", () => {
         it("... should pass on an error of the WHERE pattern and change nothing", async () => {
             const engine = await engineWith(":a :p 1");
             const unit = executableUnit(
-                engine,
                 "DELETE { <http://example/a> <http://example/p> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
             );
             const executeSelect = spyOn(engine, "executeSelect").and.callFake(
@@ -914,7 +904,7 @@ describe("QueryEngineUpdate", () => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(testCase.data);
 
-                    await executeModifyQueryPromise(engine, executableUnit(engine, testCase.update));
+                    await executeModifyQueryPromise(engine, executableUnit(testCase.update));
 
                     const blanks = await blankCount(engine);
                     expect(blanks).toBe(testCase.blanks);
@@ -1312,7 +1302,7 @@ describe("QueryEngineUpdate", () => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(":a :p 1 . GRAPH :g { :a :p 2 }");
 
-                    const result = await executeUpdateUnitPromise(engine, executableUnit(engine, testCase.update));
+                    const result = await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
                     expect(result).toBe(true);
 
                     const values = await graphValues(engine);
@@ -1339,7 +1329,7 @@ describe("QueryEngineUpdate", () => {
                     const engine = await createEngine();
                     engine.rdfLoader = loaderOfOneQuad;
 
-                    await executeUpdateUnitPromise(engine, executableUnit(engine, testCase.update));
+                    await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
 
                     const values = await graphValues(engine);
                     expect(values).toEqual(testCase.values);
@@ -1350,7 +1340,7 @@ describe("QueryEngineUpdate", () => {
         it("... should pass on an error of the loader", async () => {
             const engine = await createEngine();
             engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
-            const unit = executableUnit(engine, "LOAD <http://example/src>");
+            const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
             expect(err && err.message).toBe("unreachable");
@@ -1442,7 +1432,6 @@ describe("QueryEngineUpdate", () => {
         it("... should declare the prefixes of each later operation before it", async () => {
             const engine = await createEngine();
             const tree = syntaxTree(
-                engine,
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:b ex:p 2 }",
             );
 
@@ -1456,7 +1445,6 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
             const tree = syntaxTree(
-                engine,
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );
 
@@ -1476,7 +1464,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should call back with the result of the last operation", async () => {
             const engine = await createEngine();
-            const tree = syntaxTree(engine, "CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
+            const tree = syntaxTree("CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
 
             const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
             expect(result).toBe(true);

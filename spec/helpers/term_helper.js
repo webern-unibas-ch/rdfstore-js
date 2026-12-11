@@ -35,10 +35,24 @@ function literal(value, type, lang) {
 }
 
 /**
+ * A quad of terms, as the engine passes them around without the lexicon; without a graph it is in the default graph.
+ */
+function quad(subject, predicate, object, graph) {
+    return { subject: subject, predicate: predicate, object: object, graph: graph ?? null };
+}
+
+/**
  * A term of no kind the engine knows (no IRI, literal, blank node or variable): the engine normalizes it to null.
  */
 function unknownTerm() {
     return { token: "unknown" };
 }
 
-module.exports = { blank, EX, FOAF, iri, literal, unknownTerm, XSD };
+/**
+ * A variable, as the parser gives it in a pattern or template.
+ */
+function variable(name) {
+    return { token: "var", value: name };
+}
+
+module.exports = { blank, EX, FOAF, iri, literal, quad, unknownTerm, variable, XSD };

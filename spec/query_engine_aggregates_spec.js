@@ -1,7 +1,7 @@
 const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { literal, XSD } = require("./helpers/term_helper");
+const { literal, variable, XSD } = require("./helpers/term_helper");
 
 // the parsed expression of the SELECT expression `(<expression> AS ?x)`
 const expressionOf = (expression) => selectUnit("SELECT (" + expression + " AS ?x) {}").projection[0].expression;
@@ -11,7 +11,7 @@ const varExpression = (name) => ({
     token: "expression",
     expressionType: "atomic",
     primaryexpression: "var",
-    value: { token: "var", value: name },
+    value: variable(name),
 });
 
 describe("QueryEngineAggregates", () => {

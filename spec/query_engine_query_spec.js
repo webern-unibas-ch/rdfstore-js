@@ -1,17 +1,17 @@
-const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineQuery = require("../src/query_engine_query");
 const RDFModel = require("../src/rdf_model");
 const {
     createEngine,
     engineWith,
+    executableUnit,
     queryEnv,
     queryResults,
     queryRows,
-    selectUnit,
+    syntaxTree,
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { rejection } = require("./helpers/promises_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
 const { EX, iri } = require("./helpers/term_helper");
 
 // CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
@@ -21,27 +21,16 @@ const prefixed = withPrefixes({ ex: EX });
 // the callback methods as promises
 const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
-        const syntaxTree = engine.abstractQueryTree.parseQueryString(query);
-        engine.executeQuery(
-            syntaxTree,
-            (err, result) => (err == null ? resolve(result) : reject(err)),
-            defaultDataset,
-            namedDataset,
-        );
+        engine.executeQuery(syntaxTree(query), settle(resolve, reject), defaultDataset, namedDataset);
     });
 const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
-        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, (err, result) =>
-            err == null ? resolve(result) : reject(err),
-        );
+        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
     });
 const denormalizeBindingsListPromise = (engine, bindingsList) =>
     new Promise((resolve) => {
         engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
     });
-
-// the unit of the query as executeQuery passes it to executeSelect
-const executableUnit = (query) => new AbstractQueryTree().parseExecutableUnit(selectUnit(query));
 
 // the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = async (engine, result, variables) => {
