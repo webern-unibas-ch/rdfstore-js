@@ -21,13 +21,6 @@ function blank(value) {
 }
 
 /**
- * An xsd:boolean literal term with the value true or false, as the engine computes it (ebvTrue, ebvFalse).
- */
-function boolean(value) {
-    return literal(value, NS.xsd + "boolean");
-}
-
-/**
  * The error value of an expression, as the engine computes it (ebvError).
  */
 function errorTerm() {
@@ -84,4 +77,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, boolean, errorTerm, integer, iri, literal, NS, quad, unknownTerm, variable };
+module.exports = { blank, errorTerm, integer, iri, literal, NS, quad, unknownTerm, variable };
