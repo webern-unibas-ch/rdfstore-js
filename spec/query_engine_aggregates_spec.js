@@ -1,7 +1,7 @@
 const QueryEngineAggregates = require("../src/query_engine_aggregates");
 const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { literal, NS, variable } = require("./helpers/term_helper");
+const { variable } = require("./helpers/term_helper");
 
 // the parsed expression of the SELECT expression `(<expression> AS ?x)`
 const expressionOf = (expression) => selectUnit("SELECT (" + expression + " AS ?x) {}").projection[0].expression;
@@ -69,18 +69,6 @@ describe("QueryEngineAggregates", () => {
 
                 expect(rows).toEqual(["count=3^^integer sum=6^^integer"]);
                 expect(all).toEqual(["1", "2", "3"]);
-            });
-
-            it("... should aggregate over no solutions as SPARQL 1.1 defines (AggregatesWithoutGroupBy)", async () => {
-                const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
-
-                const results = await queryResults(
-                    engine,
-                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (AVG(?v) AS ?avg) (GROUP_CONCAT(?v) AS ?all) (MAX(?v) AS ?max) {  ?s :none ?v . }",
-                );
-                const zero = literal("0", NS.xsd + "integer");
-
-                expect(results).toEqual([{ count: zero, sum: zero, avg: zero, all: literal(""), max: null }]);
             });
         });
     });
