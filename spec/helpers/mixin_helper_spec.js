@@ -106,6 +106,7 @@ describe("MixinHelper", () => {
 
             const files = modules.map((mixin) => mixin.file);
             const values = modules.find((mixin) => mixin.file === "query_filters_values.js");
+
             expect(files).toEqual([
                 "query_filters_aggregates.js",
                 "query_filters_builtins.js",

@@ -56,6 +56,7 @@ describe("QueryEngineTerms", () => {
             const bindingsList = [{ unbound: null, term: literal("t"), stored: a }];
 
             const result = await copyDenormalizedBindingsPromise(engine, bindingsList, {});
+
             expect(result).toEqual([{ unbound: null, term: literal("t"), stored: iri(NS.ex + "a") }]);
             expect(bindingsList).toEqual([{ unbound: null, term: literal("t"), stored: a }]);
         });
@@ -66,6 +67,7 @@ describe("QueryEngineTerms", () => {
             const out = {};
 
             await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
+
             expect(out).toEqual({ [a]: iri(NS.ex + "a") });
         });
 
@@ -75,6 +77,7 @@ describe("QueryEngineTerms", () => {
             const out = { [a]: literal("cached") };
 
             const result = await copyDenormalizedBindingsPromise(engine, [{ x: a }], out);
+
             expect(result).toEqual([{ x: literal("cached") }]);
         });
     });
@@ -86,6 +89,7 @@ describe("QueryEngineTerms", () => {
             const bindings = { unbound: null, term: literal("t"), stored: a };
 
             const result = await denormalizeBindingsPromise(engine, bindings, queryEnv());
+
             expect(result).toBe(bindings);
             expect(result).toEqual({ unbound: null, term: literal("t"), stored: iri(NS.ex + "a") });
         });
@@ -97,6 +101,7 @@ describe("QueryEngineTerms", () => {
             env.outCache[a] = literal("cached");
 
             const result = await denormalizeBindingsPromise(engine, { x: a }, env);
+
             expect(result).toEqual({ x: literal("cached") });
         });
     });
@@ -108,6 +113,7 @@ describe("QueryEngineTerms", () => {
             const b = await registerUri(engine.lexicon, NS.ex + "b");
 
             const result = await denormalizeBindingsListPromise(engine, [{ x: a }, { x: b }], queryEnv());
+
             expect(result).toEqual([{ x: iri(NS.ex + "a") }, { x: iri(NS.ex + "b") }]);
         });
     });
@@ -144,6 +150,7 @@ describe("QueryEngineTerms", () => {
                     const dataset = await resolvedDataset(engine, testCase.dataset);
 
                     const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
+
                     expect(result).toBeTrue();
                 });
             });
@@ -168,6 +175,7 @@ describe("QueryEngineTerms", () => {
                     const dataset = await resolvedDataset(engine, testCase.dataset);
 
                     const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
+
                     expect(result).toBeFalse();
                 });
             });
@@ -180,6 +188,7 @@ describe("QueryEngineTerms", () => {
             const dataset = {};
 
             await isDatasetGraphPromise(engine, iri(NS.ex + "g1"), dataset);
+
             expect(dataset.registeredGraphs).toEqual(jasmine.arrayWithExactContents([g1, g2]));
         });
 
@@ -188,6 +197,7 @@ describe("QueryEngineTerms", () => {
             const dataset = { registeredGraphs: [] };
 
             const result = await isDatasetGraphPromise(engine, iri(NS.ex + "g1"), dataset);
+
             expect(result).toBeFalse();
         });
     });
@@ -199,6 +209,7 @@ describe("QueryEngineTerms", () => {
             const dataset = iri(engine.lexicon.defaultGraphUri);
 
             await normalizeDatasetsPromise(engine, [dataset]);
+
             expect(dataset.oid).toBe(engine.lexicon.defaultGraphOid);
             expect(engine.normalizeTerm).not.toHaveBeenCalled();
         });
@@ -209,6 +220,7 @@ describe("QueryEngineTerms", () => {
             const dataset = iri(NS.ex + "g");
 
             await normalizeDatasetsPromise(engine, [dataset]);
+
             expect(dataset.oid).toBe(graphOid);
         });
 
@@ -217,6 +229,7 @@ describe("QueryEngineTerms", () => {
             const dataset = iri(NS.ex + "g");
 
             await normalizeDatasetsPromise(engine, [dataset]);
+
             expect(dataset.oid).toBe(-1);
         });
 
@@ -225,6 +238,7 @@ describe("QueryEngineTerms", () => {
             const dataset = unknownTerm();
 
             await normalizeDatasetsPromise(engine, [dataset]);
+
             expect(dataset.oid).toBeUndefined();
         });
 
@@ -233,6 +247,7 @@ describe("QueryEngineTerms", () => {
                 const engine = await engineWith("GRAPH :g { :a :p 1 }");
 
                 const rows = await queryRows(engine, "SELECT ?g FROM NAMED :h { GRAPH ?g { ?s ?p ?o } }", ["g"]);
+
                 expect(rows).toEqual([]);
             });
         });
@@ -249,6 +264,7 @@ describe("QueryEngineTerms", () => {
             const subject = await retrieve(engine.lexicon, result.subject);
             const predicate = await retrieve(engine.lexicon, result.predicate);
             const object = await retrieve(engine.lexicon, result.object);
+
             expect({ subject, predicate, object }).toEqual({
                 subject: iri(NS.ex + "s"),
                 predicate: iri(NS.ex + "p"),
@@ -267,6 +283,7 @@ describe("QueryEngineTerms", () => {
                     const input = quadIn(testCase.graph(engine));
 
                     const result = await normalizeQuadPromise(engine, input, true);
+
                     expect(result.graph).toBe(0);
                     // subject, predicate and object only
                     expect(engine.normalizeTerm).toHaveBeenCalledTimes(3);
@@ -279,6 +296,7 @@ describe("QueryEngineTerms", () => {
             const graphOid = await registerUri(engine.lexicon, NS.ex + "g");
 
             const result = await normalizeQuadPromise(engine, quadIn(iri(NS.ex + "g")), false);
+
             expect(result.graph).toBe(graphOid);
         });
 
@@ -290,6 +308,7 @@ describe("QueryEngineTerms", () => {
                     input[position] = unknownTerm();
 
                     const result = await normalizeQuadPromise(engine, input, true);
+
                     expect(result).toBeNull();
                 });
             });
@@ -314,6 +333,7 @@ describe("QueryEngineTerms", () => {
 
                     const oid = await normalizeTermPromise(engine, testCase.term, env, false);
                     const stored = await retrieve(engine.lexicon, oid);
+
                     expect(stored).toEqual(iri(NS.ex + "a"));
                 });
             });
@@ -323,6 +343,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, iri(NS.ex + "a"), queryEnv(), false);
+
             expect(oid).toBe(-1);
         });
 
@@ -331,6 +352,7 @@ describe("QueryEngineTerms", () => {
 
             const oid = await normalizeTermPromise(engine, iri(NS.ex + "a"), queryEnv(), true);
             const stored = await retrieve(engine.lexicon, oid);
+
             expect(stored).toEqual(iri(NS.ex + "a"));
         });
 
@@ -346,6 +368,7 @@ describe("QueryEngineTerms", () => {
 
                     const oid = await normalizeTermPromise(engine, testCase.term, queryEnv(), false);
                     const stored = await retrieve(engine.lexicon, oid);
+
                     expect(stored).toEqual(testCase.term);
                 });
             });
@@ -355,6 +378,7 @@ describe("QueryEngineTerms", () => {
             const engine = await engineWith(':s :p "a"@en');
 
             const oid = await normalizeTermPromise(engine, literal("a"), queryEnv(), false);
+
             expect(oid).toBe(-1);
         });
 
@@ -363,6 +387,7 @@ describe("QueryEngineTerms", () => {
 
             const oid = await normalizeTermPromise(engine, literal("a", null, "en"), queryEnv(), true);
             const stored = await retrieve(engine.lexicon, oid);
+
             expect(stored).toEqual(literal("a", null, "en"));
         });
 
@@ -371,6 +396,7 @@ describe("QueryEngineTerms", () => {
             const term = { token: "blank", value: "_:b", oid: 7 };
 
             const oid = await normalizeTermPromise(engine, term, queryEnv(), true);
+
             expect(oid).toBe(7);
         });
 
@@ -378,6 +404,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, blank("_:b"), queryEnv(), false);
+
             expect(oid).toBe("blank:_:b");
         });
 
@@ -387,6 +414,7 @@ describe("QueryEngineTerms", () => {
             env.blanks["_:b"] = 42;
 
             const oid = await normalizeTermPromise(engine, blank("_:b"), env, true);
+
             expect(oid).toBe(42);
         });
 
@@ -396,6 +424,7 @@ describe("QueryEngineTerms", () => {
 
             const oid = await normalizeTermPromise(engine, blank("_:b"), env, true);
             const stored = await retrieve(engine.lexicon, oid);
+
             expect(env.blanks["_:b"]).toBe(oid);
             expect(stored).toEqual(blank("_:" + oid));
         });
@@ -404,6 +433,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, variable("x"), queryEnv(), false);
+
             expect(oid).toBe("x");
         });
 
@@ -411,6 +441,7 @@ describe("QueryEngineTerms", () => {
             const engine = await createEngine();
 
             const oid = await normalizeTermPromise(engine, unknownTerm(), queryEnv(), true);
+
             expect(oid).toBeNull();
         });
 
@@ -419,6 +450,7 @@ describe("QueryEngineTerms", () => {
                 const engine = await engineWith(":a :p 1 . _:x :p 2");
 
                 const rows = await queryRows(engine, "SELECT ?o { _:x :p ?o } ORDER BY ?o", ["o"]);
+
                 expect(rows).toEqual(["o=1^^integer", "o=2^^integer"]);
             });
         });
@@ -431,6 +463,7 @@ describe("QueryEngineTerms", () => {
             ];
 
             const result = QueryEngineTerms.resultBindingsList(bindingsList);
+
             expect(result).toBe(bindingsList);
             expect(result).toEqual([{ x: literal("a"), y: { token: "literal", value: null } }]);
         });
@@ -439,6 +472,7 @@ describe("QueryEngineTerms", () => {
             const bindingsList = [{ x: null, y: 3 }];
 
             const result = QueryEngineTerms.resultBindingsList(bindingsList);
+
             expect(result).toEqual([{ x: null, y: 3 }]);
         });
     });

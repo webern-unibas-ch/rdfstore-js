@@ -72,6 +72,7 @@ describe("QueryEngineQuery", () => {
                     const engine = await engineWith(':a :p "d"');
 
                     const result = await executeQueryPromise(engine, testCase.query);
+
                     expect(result).toEqual(testCase.form);
                 });
             });
@@ -107,6 +108,7 @@ describe("QueryEngineQuery", () => {
                     });
 
                     const err = await rejection(executeQueryPromise(engine, testCase.query));
+
                     expect(err && err.message).toBe("select failed");
                 });
             });
@@ -119,6 +121,7 @@ describe("QueryEngineQuery", () => {
             });
 
             const err = await rejection(executeQueryPromise(engine, "CONSTRUCT WHERE { ?s <http://example/p> ?o }"));
+
             expect(err && err.message).toBe("Error denormalizing bindings.");
         });
 
@@ -142,6 +145,7 @@ describe("QueryEngineQuery", () => {
                         const engine = await engineWith(':a :p "d" , "e" . :b :p "f"');
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -151,6 +155,7 @@ describe("QueryEngineQuery", () => {
                 const engine = await engineWith(':a :p "d"');
 
                 const result = await queryResults(engine, 'ASK { :a :p "d" }');
+
                 expect(result).toBe(true);
             });
 
@@ -158,6 +163,7 @@ describe("QueryEngineQuery", () => {
                 const engine = await engineWith(':a :p "d"');
 
                 const result = await queryResults(engine, 'ASK { :a :p "x" }');
+
                 expect(result).toBe(false);
             });
 
@@ -189,6 +195,7 @@ describe("QueryEngineQuery", () => {
 
                     const graph = await prefixed.queryResults(engine, testCase.query);
                     const triples = tripleRows(graph);
+
                     expect(triples).toEqual(testCase.triples);
                 });
             });
@@ -201,6 +208,7 @@ describe("QueryEngineQuery", () => {
                     'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } FROM ex:people WHERE { ?s a ex:Person }',
                 );
                 const triples = tripleRows(graph);
+
                 expect(triples).toEqual([
                     "_:b1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <Item>",
                     '_:b1 <prop1> "Value of property 1"',
@@ -227,6 +235,7 @@ describe("QueryEngineQuery", () => {
                     hasLanguage: "language" in triple.object,
                     hasDatatype: "datatype" in triple.object,
                 }));
+
                 expect(objects).toEqual([
                     { literal: '"z"', interfaceName: "Literal", hasLanguage: false, hasDatatype: false },
                     { literal: '"c"', interfaceName: "Literal", hasLanguage: false, hasDatatype: false },
@@ -248,6 +257,7 @@ describe("QueryEngineQuery", () => {
                         const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
 
                         const err = await rejection(queryRows(engine, testCase.query, []));
+
                         expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                         expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
                     });
@@ -264,6 +274,7 @@ describe("QueryEngineQuery", () => {
             const engine = await createEngine();
 
             const err = await rejection(executeSelectPromise(engine, { kind: "insertdata" }));
+
             expect(err && err.message).toBe("Cannot execute insertdata query as a select query");
         });
 
@@ -287,6 +298,7 @@ describe("QueryEngineQuery", () => {
                         testCase.namedDataset,
                     );
                     const rows = await resultRows(engine, result, ["o"]);
+
                     expect(rows).toEqual(["o=g"]);
                 });
             });
@@ -322,6 +334,7 @@ describe("QueryEngineQuery", () => {
 
                     const result = await executeSelectPromise(engine, unit);
                     const rows = await resultRows(engine, result, ["o"]);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });
@@ -341,6 +354,7 @@ describe("QueryEngineQuery", () => {
                     const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
 
                     const err = await rejection(executeSelectPromise(engine, unit));
+
                     expect(err && err.message).toBe(testCase.message);
                 });
             });
@@ -371,6 +385,7 @@ describe("QueryEngineQuery", () => {
 
                     const result = await executeSelectPromise(engine, unit);
                     const rows = await resultRows(engine, result, ["x"]);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });
@@ -394,6 +409,7 @@ describe("QueryEngineQuery", () => {
                     const unit = executableUnit(testCase.query);
 
                     const err = await rejection(executeSelectPromise(engine, unit));
+
                     expect(err && err.message).toBe(testCase.message);
                 });
             });
@@ -405,6 +421,7 @@ describe("QueryEngineQuery", () => {
 
             const result = await executeSelectPromise(engine, unit);
             const rows = await resultRows(engine, result, ["s"]);
+
             expect(rows).toEqual(["s=a"]);
         });
 
@@ -427,6 +444,7 @@ describe("QueryEngineQuery", () => {
 
                     const result = await executeSelectPromise(engine, unit);
                     const rows = await resultRows(engine, result, ["x"]);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });

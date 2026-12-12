@@ -126,6 +126,7 @@ describe("QueryEnginePatterns", () => {
             ];
 
             const result = await computeCostsPromise(engine, quads);
+
             expect(result).toBe(quads);
             expect(result.map((q) => q._cost)).toEqual([1, 1]);
         });
@@ -138,6 +139,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeAndBGPPromise(engine, input);
             const variables = solutions.map((solution) => Object.keys(solution));
+
             expect(variables).toEqual([["o"], ["o"]]);
         });
 
@@ -148,6 +150,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeAndBGPPromise(engine, input);
             const variables = solutions.map((solution) => Object.keys(solution).sort());
+
             expect(variables).toEqual([["blank:x", "o"]]);
         });
 
@@ -157,6 +160,7 @@ describe("QueryEnginePatterns", () => {
             input.pattern = { kind: "BGP", value: [] };
 
             const solutions = await executeAndBGPPromise(engine, input);
+
             expect(solutions).toBeNull();
         });
 
@@ -168,6 +172,7 @@ describe("QueryEnginePatterns", () => {
             });
 
             const err = await rejection(executeAndBGPPromise(engine, input));
+
             expect(err && err.message).toBe("plan failed");
         });
 
@@ -181,6 +186,7 @@ describe("QueryEnginePatterns", () => {
                     "SELECT * { ?s <http://example.com/vocab#title> ?o . ?s <http://example.com/vocab#pages> 95 }";
 
                 const rows = await queryRows(engine, query, ["s"]);
+
                 expect(rows).toEqual(["s=book3"]);
             });
 
@@ -224,6 +230,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+
                         expect(actual).toEqual(testCase.expected);
                     });
                 });
@@ -261,6 +268,7 @@ describe("QueryEnginePatterns", () => {
                     const engine = await engineWith(testCase.data);
 
                     const results = await queryResults(engine, testCase.query);
+
                     expect(results.length).toBe(testCase.count);
                 });
             });
@@ -281,6 +289,7 @@ describe("QueryEnginePatterns", () => {
             const solutions = await executeBGPScopePromise(engine, input, input.pattern.value);
             const rows = await solutionRows(engine, solutions, ["s", "o"]);
             const variables = solutions.map((solution) => Object.keys(solution).sort());
+
             expect(rows).toEqual(["s=b o=c"]);
             expect(variables).toEqual([["o", "s"]]);
         });
@@ -324,6 +333,7 @@ describe("QueryEnginePatterns", () => {
                               );
                     const starts = await toRows(candidates.starts);
                     const ends = await toRows(candidates.ends);
+
                     expect(starts).toEqual(testCase.starts);
                     expect(ends).toEqual(testCase.ends);
                 });
@@ -341,6 +351,7 @@ describe("QueryEnginePatterns", () => {
 
             await executeBGPScopePromise(engine, input, input.pattern.value);
             const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+
             expect(candidates).toEqual({});
         });
 
@@ -355,6 +366,7 @@ describe("QueryEnginePatterns", () => {
 
             await executeBGPScopePromise(engine, input, [input.pattern, path]);
             const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+
             expect(candidates).toEqual({ starts: undefined, ends: undefined });
         });
 
@@ -369,6 +381,7 @@ describe("QueryEnginePatterns", () => {
 
             await executeBGPScopePromise(engine, input, [input.pattern, path]);
             const candidates = PropertyPaths.execute.calls.mostRecent().args[4];
+
             expect(candidates).toEqual({ starts: [iri(NS.ex + "new")], ends: undefined });
         });
 
@@ -381,6 +394,7 @@ describe("QueryEnginePatterns", () => {
             spyOn(PropertyPaths, "execute").and.callThrough();
 
             const solutions = await executeBGPScopePromise(engine, input, input.pattern.value);
+
             expect(solutions).toEqual([]);
             expect(PropertyPaths.execute).not.toHaveBeenCalled();
         });
@@ -390,6 +404,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * {}");
 
             const err = await rejection(executeBGPScopePromise(engine, input, [unknownPattern]));
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
     });
@@ -404,6 +419,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeJOINPromise(engine, input, input.pattern);
             const rows = await solutionRows(engine, solutions, ["s", "o", "x"]);
+
             expect(rows).toEqual(["s=a o=1^^integer x=3^^integer"]);
         });
 
@@ -423,6 +439,7 @@ describe("QueryEnginePatterns", () => {
                     const input = await patternInput(engine, testCase.query);
 
                     const solutions = await executeJOINPromise(engine, input, input.pattern);
+
                     expect(solutions).toEqual([]);
                 });
             });
@@ -435,6 +452,7 @@ describe("QueryEnginePatterns", () => {
             const err = await rejection(
                 executeJOINPromise(engine, input, { kind: "JOIN", lvalue: unknownPattern, rvalue: input.pattern }),
             );
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
 
@@ -465,6 +483,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith(":a :p :b . :b :p :c . :a :q 1 . :t1 :r 1 . :t2 :r 2");
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -482,6 +501,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeLEFT_JOINPromise(engine, input, input.pattern);
             const rows = await solutionRows(engine, solutions, ["s", "x"]);
+
             expect(rows).toEqual(["s=a x=3^^integer", "s=b x=-"]);
         });
 
@@ -516,6 +536,7 @@ describe("QueryEnginePatterns", () => {
                     const rows = await solutionRows(engine, solutions, ["s", "x"]);
                     const sorted = rows.slice().sort();
                     const unbound = solutions.filter((solution) => solution.x === null).length;
+
                     expect(sorted).toEqual(testCase.rows);
                     expect(unbound).toBe(testCase.unbound);
                 });
@@ -533,6 +554,7 @@ describe("QueryEnginePatterns", () => {
                     rvalue: unknownPattern,
                 }),
             );
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
 
@@ -553,6 +575,7 @@ describe("QueryEnginePatterns", () => {
             });
 
             const err = await rejection(executeLEFT_JOINPromise(engine, input, input.pattern));
+
             expect(err && err.message).toBe("filter failed");
         });
 
@@ -584,6 +607,7 @@ describe("QueryEnginePatterns", () => {
                 const results = await prefixed.queryResults(engine, query);
                 const sorted = termRows(results, ["nameX", "nameY", "nickY"]).sort();
                 const unbound = results.filter((result) => result.nickY === null).length;
+
                 expect(sorted).toEqual(["nameX=Alice nameY=Bob nickY=-", "nameX=Alice nameY=Clare nickY=CT"]);
                 expect(unbound).toBe(1);
             });
@@ -598,6 +622,7 @@ describe("QueryEnginePatterns", () => {
                 const xs = results.map((result) => result.x);
                 const ys = results.map((result) => result.y);
                 const blankTerm = blank(jasmine.any(String));
+
                 expect(nicks).toEqual(["CT", null]);
                 expect(xs).toEqual([blankTerm, blankTerm]);
                 expect(xs[1].value).toBe(xs[0].value);
@@ -613,6 +638,7 @@ describe("QueryEnginePatterns", () => {
 
                 const results = await queryResults(engine, query);
                 const rows = optionalRows(results, ["s", "x"]);
+
                 expect(rows).toEqual(["a|", "b|", "c|20"]);
             });
 
@@ -636,6 +662,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const rows = optionalRows(results, ["s", "x", "y"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -650,6 +677,7 @@ describe("QueryEnginePatterns", () => {
 
                 const results = await queryResults(engine, query);
                 const rows = optionalRows(results, ["s", "x"]);
+
                 expect(rows).toEqual(["a|1", "b|", "c|20"]);
             });
 
@@ -661,6 +689,7 @@ describe("QueryEnginePatterns", () => {
 
                 const results = await queryResults(engine, query);
                 const rows = optionalRows(results, ["s", "x", "z"]);
+
                 expect(rows).toEqual(["a||1", "b||2", "c|20|3"]);
             });
 
@@ -685,6 +714,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const rows = optionalRows(results, ["s", "o", "x", "z"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -698,6 +728,7 @@ describe("QueryEnginePatterns", () => {
 
                 const results = await queryResults(engine, query);
                 const rows = optionalRows(results, ["s", "x"]);
+
                 expect(rows).toEqual(["a|", "a|", "b|", "b|"]);
             });
         });
@@ -752,6 +783,7 @@ describe("QueryEnginePatterns", () => {
                     const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
                     const rows = await solutionRows(engine, solutions, ["s", "o"]);
                     const sorted = rows.slice().sort();
+
                     expect(sorted).toEqual(testCase.rows);
                 });
             });
@@ -764,6 +796,7 @@ describe("QueryEnginePatterns", () => {
                 const solutions = await executeSelectUnitPromise(engine, input, path);
                 const rows = await solutionRows(engine, solutions, ["s", "o"]);
                 const sorted = rows.slice().sort();
+
                 expect(sorted).toEqual(["s=a o=b", "s=a o=c", "s=b o=c"]);
             });
         });
@@ -783,6 +816,7 @@ describe("QueryEnginePatterns", () => {
                     };
 
                     const err = await rejection(executeSelectUnitPromise(engine, input, pattern));
+
                     expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                 });
             });
@@ -808,6 +842,7 @@ describe("QueryEnginePatterns", () => {
                     };
 
                     const solutions = await executeSelectUnitPromise(engine, input, pattern);
+
                     expect(solutions).toEqual(testCase.expected);
                 });
             });
@@ -822,6 +857,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
             const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
             expect(rows).toEqual(["s=a o=b"]);
         });
 
@@ -846,6 +882,7 @@ describe("QueryEnginePatterns", () => {
                     const internal = solutions.flatMap((solution) =>
                         Object.keys(solution).filter((v) => v.startsWith("graph:")),
                     );
+
                     expect(rows).toEqual(testCase.rows);
                     expect(internal).toEqual([]);
                 });
@@ -878,6 +915,7 @@ describe("QueryEnginePatterns", () => {
 
                     const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
                     const rows = await solutionRows(engine, solutions, ["g"]);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });
@@ -888,6 +926,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * {}");
 
             const err = await rejection(executeSelectUnitPromise(engine, input, unknownPattern));
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
 
@@ -934,6 +973,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+
                         expect(actual).toEqual(testCase.expected);
                     });
                 });
@@ -945,6 +985,7 @@ describe("QueryEnginePatterns", () => {
                 await queryResults(engine, "INSERT { :n :p :m } WHERE {}");
 
                 const rows = await queryRows(engine, "SELECT ?o { :n :p ?o }", ["o"]);
+
                 expect(rows).toEqual(["o=m"]);
             });
 
@@ -967,6 +1008,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -996,6 +1038,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+
                         expect(actual).toEqual(testCase.expected);
                     });
                 });
@@ -1119,6 +1162,7 @@ describe("QueryEnginePatterns", () => {
                         `);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1230,6 +1274,7 @@ describe("QueryEnginePatterns", () => {
                         `);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1284,6 +1329,7 @@ describe("QueryEnginePatterns", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const actual = testCase.variables == null ? results : termRows(results, testCase.variables);
+
                         expect(actual).toEqual(testCase.expected);
                     });
                 });
@@ -1298,6 +1344,7 @@ describe("QueryEnginePatterns", () => {
                 );
 
                 const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+
                 expect(rows).toEqual(["o=1^^integer"]);
             });
 
@@ -1307,6 +1354,7 @@ describe("QueryEnginePatterns", () => {
                 await queryResults(engine, "DELETE WHERE { GRAPH :g1 { :a :p ?o } }");
 
                 const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+
                 expect(rows).toEqual([]);
             });
 
@@ -1321,6 +1369,7 @@ describe("QueryEnginePatterns", () => {
                         const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
 
                         const results = await execute(engine, query, [], [iri(NS.ex + testCase.named)]);
+
                         expect(results.length).toBe(testCase.count);
                     });
                 });
@@ -1337,6 +1386,7 @@ describe("QueryEnginePatterns", () => {
             const sets = await executeSelectUnitsPromise(engine, first, first.pattern, second.pattern, false);
             const rows1 = await solutionRows(engine, sets.set1, ["s", "o"]);
             const rows2 = await solutionRows(engine, sets.set2, ["s", "o"]);
+
             expect(rows1).toEqual(["s=a o=1^^integer"]);
             expect(rows2).toEqual(["s=b o=2^^integer"]);
         });
@@ -1346,6 +1396,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
 
             const sets = await executeSelectUnitsPromise(engine, input, input.pattern, unknownPattern, true);
+
             expect(sets).toEqual({ set1: [], set2: [] });
         });
 
@@ -1354,6 +1405,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
 
             const err = await rejection(executeSelectUnitsPromise(engine, input, input.pattern, unknownPattern, false));
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
 
@@ -1362,6 +1414,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o }");
 
             const err = await rejection(executeSelectUnitsPromise(engine, input, unknownPattern, input.pattern, false));
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
     });
@@ -1376,6 +1429,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeUNIONPromise(engine, input, input.pattern.value);
             const rows = await solutionRows(engine, solutions, ["s", "o", "x"]);
+
             expect(rows).toEqual(["s=a o=1^^integer x=-", "s=b o=- x=2^^integer"]);
         });
 
@@ -1386,6 +1440,7 @@ describe("QueryEnginePatterns", () => {
             const err = await rejection(
                 executeUNIONPromise(engine, input, [input.pattern, input.pattern, input.pattern]),
             );
+
             expect(err && err.message).toBe("SPARQL algebra UNION with more than two components");
         });
 
@@ -1394,6 +1449,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * {}");
 
             const err = await rejection(executeUNIONPromise(engine, input, [input.pattern, unknownPattern]));
+
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
         });
 
@@ -1414,6 +1470,7 @@ describe("QueryEnginePatterns", () => {
 
                 const rows = await prefixed.queryRows(engine, query, ["title"]);
                 const sorted = rows.slice().sort();
+
                 expect(sorted).toEqual([
                     "title=SPARQL",
                     "title=SPARQL (updated)",
@@ -1428,6 +1485,7 @@ describe("QueryEnginePatterns", () => {
 
                 const rows = await prefixed.queryRows(engine, query, ["x", "y"]);
                 const sorted = rows.slice().sort();
+
                 expect(sorted).toEqual([
                     "x=- y=SPARQL (updated)",
                     "x=- y=SPARQL Protocol Tutorial",
@@ -1443,6 +1501,7 @@ describe("QueryEnginePatterns", () => {
 
                 const rows = await prefixed.queryRows(engine, query, ["author", "title"]);
                 const sorted = rows.slice().sort();
+
                 expect(sorted).toEqual([
                     "author=Alice title=SPARQL Query Language Tutorial",
                     "author=Bob title=SPARQL Protocol Tutorial",
@@ -1456,6 +1515,7 @@ describe("QueryEnginePatterns", () => {
                 const results = await prefixed.queryResults(engine, query);
                 const terms = results.map((result) => result.book);
                 const blankTerm = blank(jasmine.any(String));
+
                 expect(terms).toEqual([blankTerm, blankTerm, blankTerm, blankTerm, blankTerm, blankTerm]);
             });
 
@@ -1467,6 +1527,7 @@ describe("QueryEnginePatterns", () => {
                 const rows = termRows(results, ["a", "b"]).map((row) => row.replace(/http:\/\/[^ ]*#/g, ""));
                 const sorted = rows.slice().sort();
                 const unbound = results.map((result) => [result.a, result.b].filter((term) => term === null).length);
+
                 expect(sorted).toEqual(["a=- b=d", "a=a b=-"]);
                 expect(unbound).toEqual([1, 1]);
             });
@@ -1490,6 +1551,7 @@ describe("QueryEnginePatterns", () => {
 
             const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(NS.ex + "p"), variable("o")));
             const keys = quads.map((key) => ({ subject: key.subject, predicate: key.predicate, graph: key.graph }));
+
             expect(keys).toEqual(
                 jasmine.arrayWithExactContents([
                     { subject: a, predicate: p, graph: 0 },
@@ -1502,6 +1564,7 @@ describe("QueryEnginePatterns", () => {
             const engine = await engineWith(":a :p 1");
 
             const quads = await rangeQueryPromise(engine, quad(variable("s"), iri(NS.ex + "nothing"), variable("o")));
+
             expect(quads).toEqual([]);
         });
 
@@ -1509,6 +1572,7 @@ describe("QueryEnginePatterns", () => {
             const engine = await engineWith(":a :p 1");
 
             const quads = await rangeQueryPromise(engine, quad(variable("s"), unknownTerm(), variable("o")));
+
             expect(quads).toBeNull();
         });
     });
@@ -1526,6 +1590,7 @@ describe("QueryEnginePatterns", () => {
                     const solutions = [{ o: literal("1", NS.xsd + "integer") }];
 
                     const result = await runBindsPromise(engine, input, solutions);
+
                     expect(result).toBe(solutions);
                     expect(result).toEqual([{ o: literal("1", NS.xsd + "integer") }]);
                 });
@@ -1551,6 +1616,7 @@ describe("QueryEnginePatterns", () => {
                     const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
                     const rows = termRows(solutions, ["o", "x"]);
                     const variables = Object.keys(solutions[0]);
+
                     expect(rows).toEqual(testCase.rows);
                     expect(variables).toEqual(["o", "x"]);
                 });
@@ -1562,6 +1628,7 @@ describe("QueryEnginePatterns", () => {
             const input = await patternInput(engine, "SELECT * { BIND(?unbound + 1 AS ?x) }");
 
             const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
+
             expect(solutions).toEqual([{ o: literal("1", NS.xsd + "integer") }]);
         });
 
@@ -1571,6 +1638,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]);
             const rows = termRows(solutions, ["x", "y"]);
+
             expect(rows).toEqual(["x=2^^integer y=20^^integer"]);
         });
 
@@ -1595,6 +1663,7 @@ describe("QueryEnginePatterns", () => {
                     const bindings = await executeSelectUnitPromise(engine, bgp, bgp.pattern);
 
                     const solutions = await runBindsPromise(engine, input, bindings);
+
                     expect(solutions[0].x).toEqual(jasmine.any(Number));
                     expect(solutions[0].x).toBe(solutions[0].r);
                 });
@@ -1611,6 +1680,7 @@ describe("QueryEnginePatterns", () => {
                 { o: literal("2", NS.xsd + "integer") },
             ]);
             const oids = solutions.map((solution) => solution.x);
+
             expect(oids).toEqual([jasmine.any(Number), jasmine.any(Number)]);
             expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
         });
@@ -1673,6 +1743,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith(':a :p :b . :a :p :c . :b :p "x" . :c :p "x"@en . :d :p 1');
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1775,6 +1846,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith(":a :p 1 . :a :q 3 . :b :p 2 . :b :q 7 . :c :p 4");
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1832,6 +1904,7 @@ describe("QueryEnginePatterns", () => {
                         const engine = await engineWith(':a :p _:x . _:x :q "v" . :b :p _:y');
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1843,6 +1916,7 @@ describe("QueryEnginePatterns", () => {
                 const query = "SELECT ?x ?y ?z { ?s :p ?v BIND(?v + 1 AS ?x) BIND(?x * 10 AS ?y) BIND(STR(?y) AS ?z) }";
 
                 const rows = await queryRows(engine, query, ["x", "y", "z"]);
+
                 expect(rows).toEqual(["x=3^^integer y=30^^integer z=30"]);
             });
 
@@ -1862,6 +1936,7 @@ describe("QueryEnginePatterns", () => {
                     "SELECT ?title ?price { ?x ns:price ?p . ?x ns:discount ?discount . FILTER(?price < 20) BIND (?p*(1-?discount) AS ?price) ?x dc11:title ?title . }";
 
                 const rows = await prefixed.queryRows(engine, query, ["title", "price"]);
+
                 expect(rows).toEqual(["title=The Semantic Web price=17.25^^decimal"]);
             });
         });

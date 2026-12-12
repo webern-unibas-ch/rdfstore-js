@@ -188,9 +188,11 @@ describe("QueryEngineUpdate", () => {
                     broken[testCase.component] = testCase.value;
 
                     const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), broken]));
+
                     expect(err && err.message).toBe("Cannot load a quad without a " + testCase.component);
 
                     const values = await graphValues(engine);
+
                     expect(values).toEqual({ default: [], named: [] });
                 });
             });
@@ -201,9 +203,11 @@ describe("QueryEngineUpdate", () => {
             const quads = [loadedQuad(1, NS.ex + "g"), loadedQuad(2, NS.ex + "g"), loadedQuad(1, NS.ex + "g")];
 
             const count = await batchLoadPromise(engine, quads);
+
             expect(count).toBe(2);
 
             const rows = await queryRows(engine, "SELECT ?o { GRAPH :g { :a :p ?o } } ORDER BY ?o", ["o"]);
+
             expect(rows).toEqual(["o=1^^integer", "o=2^^integer"]);
         });
 
@@ -214,6 +218,7 @@ describe("QueryEngineUpdate", () => {
             await batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g")]);
 
             const oid = await resolveUri(engine.lexicon, NS.ex + "watched");
+
             expect(oid).toBe(-1);
         });
     });
@@ -237,6 +242,7 @@ describe("QueryEngineUpdate", () => {
                     await executeUpdatePromise(engine, tree);
 
                     const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+
                     expect(rows).toEqual(["s=a o=1^^integer"]);
                 });
             });
@@ -250,6 +256,7 @@ describe("QueryEngineUpdate", () => {
             await executeUpdatePromise(engine, tree);
 
             const oid = await resolveUri(engine.lexicon, NS.ex + "watched");
+
             expect(oid).toBe(-1);
         });
     });
@@ -274,6 +281,7 @@ describe("QueryEngineUpdate", () => {
 
             const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, iri(NS.ex + "g"));
             const quads = instances.map((instance) => instance.quad);
+
             expect(quads).toEqual([
                 quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer"), iri(NS.ex + "g")),
                 quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer"), iri(NS.ex + "h")),
@@ -291,6 +299,7 @@ describe("QueryEngineUpdate", () => {
 
             const instances = await instantiateTemplatePromise(engine, template, solutions, bindings, null);
             const quads = instances.map((instance) => instance.quad);
+
             expect(quads).toEqual([
                 quad(iri(NS.ex + "a"), iri(NS.ex + "q"), literal("1", NS.xsd + "integer")),
                 quad(iri(NS.ex + "b"), iri(NS.ex + "q"), literal("2", NS.xsd + "integer")),
@@ -310,6 +319,7 @@ describe("QueryEngineUpdate", () => {
                 null,
                 newBlanks,
             );
+
             expect(instances[0].quad.subject).toEqual(blank("_:7"));
             expect(instances[0].env.blanks).toEqual({ "_:7": 7 });
             expect(newBlanks).toEqual([]);
@@ -333,6 +343,7 @@ describe("QueryEngineUpdate", () => {
                     const template = [quad(testCase.subject, iri(NS.ex + "q"), variable("o"))];
 
                     const instances = await instantiateTemplatePromise(engine, template, [{}, {}], blankBindings, null);
+
                     expect(instances).toEqual([]);
                 });
             });
@@ -359,6 +370,7 @@ describe("QueryEngineUpdate", () => {
                     const subjects = instances.map((instance) => instance.quad.subject.value);
                     const first = "_:" + newBlanks[0];
                     const second = "_:" + newBlanks[1];
+
                     expect(newBlanks.length).toBe(2);
                     expect(subjects).toEqual([first, first, second, second]);
                 });
@@ -396,6 +408,7 @@ describe("QueryEngineUpdate", () => {
                         await queryResults(engine, testCase.update);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -409,6 +422,7 @@ describe("QueryEngineUpdate", () => {
                 );
 
                 const rows = await queryRows(engine, "SELECT ?p ?o { :n ?p ?o } ORDER BY ?o", ["p", "o"]);
+
                 expect(rows).toEqual(["p=v o=1^^integer", "p=v o=2^^integer", "p=v o=3^^integer"]);
             });
 
@@ -419,6 +433,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "INSERT { " + label + " :q ?o } WHERE { ?b :p ?o }");
 
                 const results = await queryResults(engine, "SELECT ?b ?c { ?b :p 1 . ?c :q 1 }");
+
                 expect(results.length).toBe(1);
                 expect(results[0].c.token).toBe("blank");
                 expect(results[0].c.value).not.toBe(label);
@@ -479,6 +494,7 @@ describe("QueryEngineUpdate", () => {
                         await queryResults(engine, testCase.update);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -515,6 +531,7 @@ describe("QueryEngineUpdate", () => {
                     await batchLoadQuadsPromise(engine, [testCase.quad]);
 
                     const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :g { ?s :p ?o } }", ["s", "o"]);
+
                     expect(rows).toEqual(["s=_: o=1^^integer"]);
                 });
             });
@@ -537,6 +554,7 @@ describe("QueryEngineUpdate", () => {
 
                     const results = await queryResults(engine, "SELECT ?s { GRAPH :g { ?s :p ?o } }");
                     const labels = new Set(results.map((result) => result.s.value));
+
                     expect(results.length).toBe(2);
                     expect(labels.size).toBe(1);
                 });
@@ -550,6 +568,7 @@ describe("QueryEngineUpdate", () => {
             await batchLoadQuadsPromise(engine, [loaded]);
 
             const rows = await queryRows(engine, 'SELECT ?s { GRAPH :g { ?s :p "x"@en } }', ["s"]);
+
             expect(rows).toEqual(["s=a"]);
         });
 
@@ -557,6 +576,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
 
             const count = await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g"), loadedQuad(1, NS.ex + "g")]);
+
             expect(count).toBe(1);
         });
 
@@ -567,6 +587,7 @@ describe("QueryEngineUpdate", () => {
             await queryResults(engine, "DELETE DATA { GRAPH :g { :a :p 1 } }");
 
             const count = await lexiconTermCount(engine.lexicon);
+
             expect(count).toBe(0);
         });
 
@@ -576,6 +597,7 @@ describe("QueryEngineUpdate", () => {
             await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g")]);
 
             const graphs = await registeredGraphs(engine.lexicon);
+
             expect(graphs).toEqual([NS.ex + "g"]);
         });
 
@@ -591,6 +613,7 @@ describe("QueryEngineUpdate", () => {
                     const events = await announcements(engine);
 
                     await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g")]);
+
                     expect(events).toEqual(testCase.events);
                 });
             });
@@ -601,6 +624,7 @@ describe("QueryEngineUpdate", () => {
             engine.lexicon.updateAfterWrite = jasmine.createSpy("updateAfterWrite");
 
             await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g")]);
+
             expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
         });
     });
@@ -625,6 +649,7 @@ describe("QueryEngineUpdate", () => {
                     const blankQuad = quad(testCase.subject, iri(NS.ex + "p"), testCase.object, iri(NS.ex + "g"));
 
                     const oids = QueryEngineUpdate._blankOids(blankQuad, normalized);
+
                     expect(oids).toEqual(testCase.oids);
                 });
             });
@@ -654,9 +679,11 @@ describe("QueryEngineUpdate", () => {
                     const engine = await engineWith(data);
 
                     const result = await executeClearGraphPromise(engine, testCase.destinyGraph);
+
                     expect(result).toBe(true);
 
                     const values = await graphValues(engine);
+
                     expect(values).toEqual(testCase.values);
                 });
             });
@@ -668,6 +695,7 @@ describe("QueryEngineUpdate", () => {
             await executeClearGraphPromise(engine, "named");
 
             const graphs = await registeredGraphs(engine.lexicon);
+
             expect(graphs).toEqual([]);
         });
 
@@ -675,6 +703,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await engineWith(data);
 
             const err = await rejection(executeClearGraphPromise(engine, variable("g")));
+
             expect(err && err.message).toBe("wrong graph URI");
         });
 
@@ -683,6 +712,7 @@ describe("QueryEngineUpdate", () => {
             spyOn(engine.lexicon, "registeredGraphs").and.callFake((returnUris, callback) => callback(null));
 
             const err = await rejection(executeClearGraphPromise(engine, "named"));
+
             expect(err && err.message).toBe("Error deleting named graphs");
         });
 
@@ -699,6 +729,7 @@ describe("QueryEngineUpdate", () => {
                     );
 
                     const err = await rejection(executeClearGraphPromise(engine, testCase.destinyGraph));
+
                     expect(err && err.message).toBe("failed");
                     expect(nested).toHaveBeenCalledTimes(1);
                 });
@@ -774,10 +805,12 @@ describe("QueryEngineUpdate", () => {
                     await queryResults(engine, testCase.update);
 
                     const left = await presidentGraphs(engine);
+
                     expect(left).toEqual(testCase.left);
 
                     if (testCase.graphs !== undefined) {
                         const graphs = await registeredGraphs(engine.lexicon);
+
                         expect(graphs).toEqual(testCase.graphs);
                     }
                 });
@@ -819,6 +852,7 @@ describe("QueryEngineUpdate", () => {
                     await executeModifyQueryPromise(engine, executableUnit(testCase.update));
 
                     const values = await graphValues(engine, ":q");
+
                     expect(values).toEqual(testCase.values);
                 });
             });
@@ -847,9 +881,11 @@ describe("QueryEngineUpdate", () => {
                     delete unit[testCase.template];
 
                     const result = await executeModifyQueryPromise(engine, unit);
+
                     expect(result).toBe(true);
 
                     const values = await graphValues(engine);
+
                     expect(values).toEqual(testCase.values);
                 });
             });
@@ -865,11 +901,13 @@ describe("QueryEngineUpdate", () => {
             );
 
             const err = await rejection(executeModifyQueryPromise(engine, unit));
+
             expect(err && err.message).toBe("failed");
 
             // the query that checks the data selects as usual
             executeSelect.and.callThrough();
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
             expect(rows).toEqual(["o=1^^integer"]);
         });
 
@@ -895,6 +933,7 @@ describe("QueryEngineUpdate", () => {
                     await executeModifyQueryPromise(engine, executableUnit(testCase.update));
 
                     const blanks = await blankCount(engine);
+
                     expect(blanks).toBe(testCase.blanks);
                 });
             });
@@ -916,6 +955,7 @@ describe("QueryEngineUpdate", () => {
                     "s",
                     "o",
                 ]);
+
                 expect(rows).toEqual([
                     "s=president25 o=McKinley",
                     "s=president25 o=William",
@@ -938,6 +978,7 @@ describe("QueryEngineUpdate", () => {
                 );
 
                 const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s ?p", ["s", "o"]);
+
                 expect(rows).toEqual([
                     "s=president25 o=McKinley",
                     "s=president25 o=William",
@@ -963,6 +1004,7 @@ describe("QueryEngineUpdate", () => {
                     "s",
                     "o",
                 ]);
+
                 expect(rows).toEqual(["s=president25 o=William", "s=president27 o=William", "s=president42 o=William"]);
             });
 
@@ -981,6 +1023,7 @@ describe("QueryEngineUpdate", () => {
                     "s",
                     "o",
                 ]);
+
                 expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
             });
 
@@ -993,6 +1036,7 @@ describe("QueryEngineUpdate", () => {
                 await prefixed.queryResults(engine, "DELETE WHERE { ?person foaf:givenName 'Bill' }");
 
                 const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s", ["s", "o"]);
+
                 expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
             });
         });
@@ -1003,9 +1047,11 @@ describe("QueryEngineUpdate", () => {
             const engine = await engineWith(":a :p 1 . :b :p 2");
 
             const result = await executeNestedUpdatePromise(engine, "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
+
             expect(result).toBe(true);
 
             const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+
             expect(rows).toEqual([]);
         });
 
@@ -1018,6 +1064,7 @@ describe("QueryEngineUpdate", () => {
                 engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", settle(resolve, reject));
             });
             engine.callbacksBackend.cancelGraphModification();
+
             expect(events).toEqual([]);
         });
 
@@ -1025,6 +1072,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
 
             const err = await rejection(executeNestedUpdatePromise(engine, "DELETE {"));
+
             expect(err).toEqual(jasmine.any(Error));
         });
     });
@@ -1037,6 +1085,7 @@ describe("QueryEngineUpdate", () => {
             const broken = quad(unknownTerm(), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
             const err = await rejection(executeQuadDeletePromise(engine, broken, queryEnv(), null));
+
             expect(err && err.message).toBe("Error normalizing quad.");
         });
 
@@ -1045,9 +1094,11 @@ describe("QueryEngineUpdate", () => {
             const events = await announcements(engine);
 
             await executeQuadDeletePromise(engine, stored, queryEnv(), null);
+
             expect(events).toEqual(["deleted 1"]);
 
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
             expect(rows).toEqual(["o=2^^integer"]);
         });
 
@@ -1057,6 +1108,7 @@ describe("QueryEngineUpdate", () => {
             await executeQuadDeletePromise(engine, stored, queryEnv(), null);
 
             const count = await lexiconTermCount(engine.lexicon);
+
             expect(count).toBe(0);
         });
 
@@ -1066,9 +1118,11 @@ describe("QueryEngineUpdate", () => {
             const events = await announcements(engine);
 
             await executeQuadDeletePromise(engine, stored, queryEnv(), null);
+
             expect(events).toEqual([]);
 
             const count = await lexiconTermCount(engine.lexicon);
+
             expect(count).toBe(countBefore);
         });
 
@@ -1088,6 +1142,7 @@ describe("QueryEngineUpdate", () => {
             await executeQuadDeletePromise(engine, toDelete.quad, toDelete.env, null);
 
             const blanks = await blankCount(engine);
+
             expect(blanks).toBe(0);
         });
 
@@ -1097,9 +1152,11 @@ describe("QueryEngineUpdate", () => {
             const deletedBlanks = [];
 
             await executeQuadDeletePromise(engine, toDelete.quad, toDelete.env, deletedBlanks);
+
             expect(deletedBlanks).toEqual([toDelete.oid]);
 
             const blanks = await blankCount(engine);
+
             expect(blanks).toBe(1);
         });
 
@@ -1110,9 +1167,11 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "DELETE DATA { :book3 :title :example }");
 
                 const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+
                 expect(rows).toEqual([]);
 
                 const count = await lexiconTermCount(engine.lexicon);
+
                 expect(count).toBe(0);
             });
 
@@ -1128,10 +1187,12 @@ describe("QueryEngineUpdate", () => {
                     "SELECT ?g ?s ?o FROM NAMED :a FROM NAMED :b { GRAPH ?g { ?s :title ?o } }",
                     ["g", "s", "o"],
                 );
+
                 expect(rows).toEqual(["g=b s=book3 o=example"]);
 
                 // book3, title, example and b, each in both directions
                 const count = await lexiconTermCount(engine.lexicon);
+
                 expect(count).toBe(8);
             });
 
@@ -1141,6 +1202,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "DELETE DATA { GRAPH :g { :a :b :c } }");
 
                 const graphs = await registeredGraphs(engine.lexicon);
+
                 expect(graphs).toEqual([]);
             });
 
@@ -1150,6 +1212,7 @@ describe("QueryEngineUpdate", () => {
 
                 // a new blank node from BNODE() is in no quad, so there is nothing to delete
                 await queryResults(engine, "DELETE { ?x :p 1 } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
+
                 expect(registerBlankSpy).not.toHaveBeenCalled();
             });
         });
@@ -1163,6 +1226,7 @@ describe("QueryEngineUpdate", () => {
             const broken = quad(unknownTerm(), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"));
 
             const err = await rejection(executeQuadInsertPromise(engine, broken));
+
             expect(err && err.message).toBe("Error normalizing quad.");
         });
 
@@ -1171,9 +1235,11 @@ describe("QueryEngineUpdate", () => {
             const events = await announcements(engine);
 
             await executeQuadInsertPromise(engine, toInsert);
+
             expect(events).toEqual(["added 1"]);
 
             const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+
             expect(rows).toEqual(["s=a o=1^^integer"]);
         });
 
@@ -1182,9 +1248,11 @@ describe("QueryEngineUpdate", () => {
             const events = await announcements(engine);
 
             await executeQuadInsertPromise(engine, toInsert);
+
             expect(events).toEqual([]);
 
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
             expect(rows).toEqual(["o=1^^integer"]);
         });
 
@@ -1195,6 +1263,7 @@ describe("QueryEngineUpdate", () => {
             await queryResults(engine, "DELETE DATA { :a :p 1 }");
 
             const count = await lexiconTermCount(engine.lexicon);
+
             expect(count).toBe(0);
         });
 
@@ -1207,6 +1276,7 @@ describe("QueryEngineUpdate", () => {
             );
 
             const graphs = await registeredGraphs(engine.lexicon);
+
             expect(graphs).toEqual([NS.ex + "g"]);
         });
 
@@ -1217,6 +1287,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "INSERT DATA { :book3 :title :example }");
 
                 const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
                 expect(rows).toEqual(["s=book3 p=title o=example"]);
             });
 
@@ -1226,6 +1297,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "INSERT DATA { :book3 :title :example ; :pages 95 }");
 
                 const rows = await queryRows(engine, "SELECT * { ?s ?p ?o } ORDER BY ?p", ["s", "p", "o"]);
+
                 expect(rows).toEqual(["s=book3 p=pages o=95^^integer", "s=book3 p=title o=example"]);
             });
 
@@ -1236,6 +1308,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "INSERT DATA { :book4 :title :example ; :pages 96 }");
 
                 const rows = await queryRows(engine, "SELECT * { ?s ?p ?o } ORDER BY ?s ?p", ["s", "p", "o"]);
+
                 expect(rows).toEqual([
                     "s=book3 p=pages o=95^^integer",
                     "s=book3 p=title o=example",
@@ -1250,6 +1323,7 @@ describe("QueryEngineUpdate", () => {
                 await queryResults(engine, "INSERT DATA { :book3 :title :example }");
 
                 const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
                 expect(rows).toEqual(["s=book3 p=title o=example"]);
             });
         });
@@ -1294,9 +1368,11 @@ describe("QueryEngineUpdate", () => {
                     const engine = await engineWith(":a :p 1 . GRAPH :g { :a :p 2 }");
 
                     const result = await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
+
                     expect(result).toBe(true);
 
                     const values = await graphValues(engine);
+
                     expect(values).toEqual(testCase.values);
                 });
             });
@@ -1326,6 +1402,7 @@ describe("QueryEngineUpdate", () => {
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
 
                     const values = await graphValues(engine);
+
                     expect(values).toEqual(testCase.values);
                 });
             });
@@ -1337,6 +1414,7 @@ describe("QueryEngineUpdate", () => {
             const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
+
             expect(err && err.message).toBe("unreachable");
         });
 
@@ -1354,6 +1432,7 @@ describe("QueryEngineUpdate", () => {
                     };
 
                     const err = await rejection(executeUpdateUnitPromise(engine, unit));
+
                     expect(err && err.message).toBe("Error normalizing quad.");
                 });
             });
@@ -1363,6 +1442,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
 
             const err = await rejection(executeUpdateUnitPromise(engine, { kind: "move" }));
+
             expect(err && err.message).toBe("not supported execution unit: move");
         });
 
@@ -1371,6 +1451,7 @@ describe("QueryEngineUpdate", () => {
                 const engine = await createEngine();
 
                 const result = await queryResults(engine, "CREATE GRAPH :a");
+
                 expect(result).toBe(true);
             });
 
@@ -1418,6 +1499,7 @@ describe("QueryEngineUpdate", () => {
                         if (testCase.update !== undefined) await queryResults(engine, testCase.update);
 
                         const values = await graphValues(engine);
+
                         expect(values).toEqual(testCase.values);
                     });
                 });
@@ -1435,6 +1517,7 @@ describe("QueryEngineUpdate", () => {
             await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
 
             const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o", ["s", "o"]);
+
             expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
         });
 
@@ -1446,9 +1529,11 @@ describe("QueryEngineUpdate", () => {
             );
 
             const err = await rejection(executeUpdateUnitsPromise(engine, tree.units, tree.prologues));
+
             expect(err && err.message).toBe("unreachable");
 
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
             expect(rows).toEqual(["o=1^^integer"]);
         });
 
@@ -1456,6 +1541,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
 
             const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }], [null]));
+
             expect(err && err.message).toBe("unknown executable unit: move");
         });
 
@@ -1464,6 +1550,7 @@ describe("QueryEngineUpdate", () => {
             const tree = syntaxTree("CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
 
             const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
             expect(result).toBe(true);
         });
     });
@@ -1482,6 +1569,7 @@ describe("QueryEngineUpdate", () => {
                     await releaseBlanksPromise(engine, [blankOid(results[0].b)]);
 
                     const blanks = await blankCount(engine);
+
                     expect(blanks).toBe(1);
                 });
             });
@@ -1494,6 +1582,7 @@ describe("QueryEngineUpdate", () => {
             await releaseBlanksPromise(engine, [oid, oid]);
 
             const blanks = await blankCount(engine);
+
             expect(blanks).toBe(0);
         });
     });

@@ -143,6 +143,7 @@ describe("QueryFiltersValues", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, "SELECT ?s { ?s :v ?o " + testCase.filter + " }", ["s"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -234,6 +235,7 @@ describe("QueryFiltersValues", () => {
                         const engine = await engineWith(testCase.data);
 
                         const rows = await queryRows(engine, "SELECT ?s { ?s :p ?v " + testCase.filter + " }", ["s"]);
+
                         expect(rows).toEqual([]);
                     });
                 });
@@ -261,6 +263,7 @@ describe("QueryFiltersValues", () => {
                             "SELECT ?s { ?s :b ?b " + testCase.filter + " } ORDER BY ?s",
                             ["s"],
                         );
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -436,6 +439,7 @@ describe("QueryFiltersValues", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, ["s"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -470,6 +474,7 @@ describe("QueryFiltersValues", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, ["s"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -481,6 +486,7 @@ describe("QueryFiltersValues", () => {
                 const rows = await queryRows(engine, 'SELECT ?s { ?s :d ?d FILTER(?d < "2021-01-01"^^xsd:date) }', [
                     "s",
                 ]);
+
                 expect(rows).toEqual(["s=a"]);
             });
 
@@ -492,6 +498,7 @@ describe("QueryFiltersValues", () => {
                     'SELECT (?t = "2020-01-01T00:00:00"^^xsd:dateTime AS ?eq) { :b :t ?t }',
                     ["eq"],
                 );
+
                 expect(rows).toEqual(["eq=-"]);
             });
         });
@@ -815,6 +822,7 @@ describe("QueryFiltersValues", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -883,6 +891,7 @@ describe("QueryFiltersValues", () => {
                 const engine = await engineWith(":a :p 2");
 
                 const results = await queryResults(engine, "SELECT ?v { :a :p ?o BIND(?o * 2 AS ?v) }");
+
                 expect(results[0].v).toEqual(literal("4", NS.xsd + "integer"));
             });
         });

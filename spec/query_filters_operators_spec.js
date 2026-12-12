@@ -223,6 +223,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(testCase.data);
 
                         const rows = await queryRows(engine, "SELECT ?x { :a :p ?v BIND(?v + 1 AS ?x) }", ["x"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -232,6 +233,7 @@ describe("QueryFiltersOperators", () => {
                 const engine = await engineWith(":a :p 2");
 
                 const results = await queryResults(engine, "SELECT ?x { :a :p ?v BIND(?v + 1 AS ?x) }");
+
                 expect(results.length).toBe(1);
                 expect(results[0].x.value).toBe("3");
             });
@@ -306,6 +308,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(":a :p 1 . :b :p 2 . :c :p :u");
 
                         const rows = await queryRows(engine, testCase.query, ["s"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -592,6 +595,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(":a :p 2");
 
                         const rows = await queryRows(engine, testCase.query, ["x"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -718,6 +722,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(":a :p :b , :c , :d , 2");
 
                         const rows = await queryRows(engine, testCase.query, ["o"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -755,6 +760,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(mixedTypes);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -954,6 +960,7 @@ describe("QueryFiltersOperators", () => {
                     'SELECT ?y ?z { :a :p ?v BIND(1/"a" AS ?y) BIND(!(1/"a") AS ?z) }',
                     ["y", "z"],
                 );
+
                 expect(rows).toEqual(["y=- z=-"]);
             });
         });
@@ -1016,6 +1023,7 @@ describe("QueryFiltersOperators", () => {
                 const rows = await queryRows(engine, "SELECT ?s { ?s :p ?v FILTER(?v + 1 > 2 || true) } ORDER BY ?s", [
                     "s",
                 ]);
+
                 expect(rows).toEqual(["s=b", "s=c"]);
             });
         });
@@ -1158,6 +1166,7 @@ describe("QueryFiltersOperators", () => {
                         const engine = await engineWith(mixedTypes);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -1167,6 +1176,7 @@ describe("QueryFiltersOperators", () => {
                 const engine = await createEngine();
 
                 const rows = await queryRows(engine, 'SELECT ("a" < "b"^^xsd:string AS ?lt) {}', ["lt"]);
+
                 expect(rows).toEqual(["lt=true^^boolean"]);
             });
 
@@ -1185,6 +1195,7 @@ describe("QueryFiltersOperators", () => {
                     'SELECT ?s { ?s ?p ?o FILTER(xsd:double(?o) > "10.0"^^xsd:double) } ORDER BY ?s',
                     ["s"],
                 );
+
                 expect(rows).toEqual(["s=a1", "s=a3", "s=a5"]);
             });
 
@@ -1192,6 +1203,7 @@ describe("QueryFiltersOperators", () => {
                 const engine = await engineWith(":A :prop 5 . :B :prop 4 . :A :prop 1 . :D :prop 3");
 
                 const rows = await queryRows(engine, "SELECT ?o { ?s ?p ?o FILTER(?s = :A) } ORDER BY ?o", ["o"]);
+
                 expect(rows).toEqual(["o=1^^integer", "o=5^^integer"]);
             });
         });

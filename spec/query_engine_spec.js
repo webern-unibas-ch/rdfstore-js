@@ -43,6 +43,7 @@ describe("QueryEngine", () => {
     describe("mixin modules", () => {
         it("... should define each method name in one module only", () => {
             const duplicates = duplicateNames([{ file: "query_engine.js", names: coreNames }, ...mixins]);
+
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
             expect(duplicates).toEqual([]);
@@ -50,6 +51,7 @@ describe("QueryEngine", () => {
 
         it("... should put every module method on the prototype unchanged", () => {
             const missing = missingNames(QueryEngine.prototype, mixins);
+
             expect(missing).toEqual([]);
         });
     });
@@ -101,6 +103,7 @@ describe("QueryEngine", () => {
                     const err = await rejection(
                         execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }"),
                     );
+
                     expect(err && err.message).toBe(testCase.message);
                     expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
                     expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
@@ -123,6 +126,7 @@ describe("QueryEngine", () => {
                     spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(testCase.syntaxTree);
 
                     const err = await rejection(execute(engine, "SELECT * {}"));
+
                     expect(err && err.message).toBe(testCase.message);
                 });
             });
@@ -163,6 +167,7 @@ describe("QueryEngine", () => {
                     const engine = await createEngine();
 
                     const err = await rejection(execute(engine, testCase.query));
+
                     expect(err && err.location && err.location.start).toEqual(testCase.start);
                 });
             });
@@ -178,6 +183,7 @@ describe("QueryEngine", () => {
                     "Prefix : <http://example/> Select Distinct ?s (Count(?v) As ?n) Where { ?s :p ?v Optional { ?s :q ?w } Filter(?v > 1) } Group By ?s Having (Count(?v) > 0) Order By Desc(?s) Limit 5",
                 );
                 const rows = termRows(results, ["s", "n"]);
+
                 expect(rows).toEqual(["s=c n=1^^integer", "s=b n=1^^integer"]);
             });
 
@@ -200,6 +206,7 @@ describe("QueryEngine", () => {
                         const engine = await engineWith(":a :p 2e1 . :b :p 1.0e0");
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -222,6 +229,7 @@ describe("QueryEngine", () => {
                 engine.registerDefaultNamespace("ex", NS.ex);
 
                 const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
+
                 expect(rows).toEqual(["o=1^^integer"]);
             });
         });
@@ -319,6 +327,7 @@ describe("QueryEngine", () => {
                     "BASE <http://example.org/x/> PREFIX : <> SELECT * WHERE { :x ?p ?v }",
                 );
                 const rows = termRows(results, ["p", "v"]);
+
                 expect(rows).toEqual(
                     jasmine.arrayWithExactContents([
                         "p=http://example.org/ns#p v=d:x ns:p",
@@ -332,6 +341,7 @@ describe("QueryEngine", () => {
 
                 const results = await execute(engine, "SELECT * { ?s ?p ?o }");
                 const rows = termRows(results, ["s", "p", "o"]);
+
                 expect(rows).toEqual(
                     jasmine.arrayWithExactContents([
                         "s=http://example.org/x/x p=http://example.org/ns#p o=d:x ns:p",
@@ -354,6 +364,7 @@ describe("QueryEngine", () => {
                         const engine = await engineWith(":a :p 1");
 
                         const rows = await queryRows(engine, testCase.query, ["o"]);
+
                         expect(rows).toEqual(["o=1^^integer"]);
                     });
                 });
@@ -393,6 +404,7 @@ describe("QueryEngine", () => {
                 engine.setCustomFunctions({ same: (queryEngine, args) => args[0] });
 
                 const rows = await queryRows(engine, "SELECT ?v { :a :p ?o BIND(custom:same(?o) AS ?v) }", ["v"]);
+
                 expect(rows).toEqual(["v=x"]);
             });
         });

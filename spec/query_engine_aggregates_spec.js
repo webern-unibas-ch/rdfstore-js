@@ -66,6 +66,7 @@ describe("QueryEngineAggregates", () => {
                 );
                 const rows = termRows(results, ["count", "sum"]);
                 const all = results[0].all.value.split(" ").sort();
+
                 expect(rows).toEqual(["count=3^^integer sum=6^^integer"]);
                 expect(all).toEqual(["1", "2", "3"]);
             });
@@ -78,6 +79,7 @@ describe("QueryEngineAggregates", () => {
                     "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (AVG(?v) AS ?avg) (GROUP_CONCAT(?v) AS ?all) (MAX(?v) AS ?max) {  ?s :none ?v . }",
                 );
                 const zero = literal("0", NS.xsd + "integer");
+
                 expect(results).toEqual([{ count: zero, sum: zero, avg: zero, all: literal(""), max: null }]);
             });
         });
@@ -160,6 +162,7 @@ describe("QueryEngineAggregates", () => {
             const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
+
             expect(result.factor).toEqual(varExpression("#aggregate0"));
             expect(result.factors[0].expression).toEqual(varExpression("#aggregate1"));
             expect(names).toEqual(["#aggregate0", "#aggregate1"]);
@@ -184,6 +187,7 @@ describe("QueryEngineAggregates", () => {
             const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
+
             expect(result.factor).toEqual(varExpression("#aggregate1"));
             expect(result.factors[0].expression).toEqual(varExpression("#aggregate0"));
             expect(names).toEqual(["#aggregate0", "#aggregate1"]);
@@ -260,6 +264,7 @@ describe("QueryEngineAggregates", () => {
             const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             const names = plan.aggregates.map((aggregate) => aggregate.name);
+
             expect(plan.projection[1].name).toBe("d");
             expect(plan.projection[1].expression.factor).toEqual(varExpression("#aggregate0"));
             expect(names).toEqual(["#aggregate0"]);
@@ -273,6 +278,7 @@ describe("QueryEngineAggregates", () => {
             const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             const names = plan.aggregates.map((aggregate) => aggregate.name);
+
             expect(names).toEqual(["#aggregate0"]);
             expect(plan.having.length).toBe(1);
             expect(plan.having[0].op1).toEqual(varExpression("#aggregate0"));
@@ -421,6 +427,7 @@ describe("QueryEngineAggregates", () => {
                         const engine = await engineWith(groupCountData());
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -464,6 +471,7 @@ describe("QueryEngineAggregates", () => {
                         const engine = await engineWith(groupCountData());
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -482,6 +490,7 @@ describe("QueryEngineAggregates", () => {
                         const engine = await engineWith(groupCountData());
 
                         const err = await rejection(queryRows(engine, testCase.query, []));
+
                         expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
                     });
                 });
@@ -493,6 +502,7 @@ describe("QueryEngineAggregates", () => {
                     "SELECT ?class ((COUNT(?s) * 2) AS ?double) { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) * 2 > 5) ORDER BY ?double";
 
                 const rows = await queryRows(engine, query, ["class", "double"]);
+
                 expect(rows).toEqual([
                     "class=C2 double=6^^integer",
                     "class=C5 double=18^^integer",
@@ -507,6 +517,7 @@ describe("QueryEngineAggregates", () => {
                     'SELECT ?class (COUNT(?s) AS ?__aggregate0) { ?s a ?class } GROUP BY ?class HAVING (MAX(STR(?s)) != "") ORDER BY ?__aggregate0 LIMIT 2';
 
                 const rows = await queryRows(engine, query, ["__aggregate0"]);
+
                 expect(rows).toEqual(["__aggregate0=1^^integer", "__aggregate0=2^^integer"]);
             });
 
@@ -514,6 +525,7 @@ describe("QueryEngineAggregates", () => {
                 const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
 
                 const rows = await queryRows(engine, "SELECT (COUNT(?s)*2 AS ?double) {  ?s :p ?v . }", ["double"]);
+
                 expect(rows).toEqual(["double=4^^integer"]);
             });
         });

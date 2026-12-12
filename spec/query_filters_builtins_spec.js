@@ -384,6 +384,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -406,6 +407,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await createEngine();
 
                         const results = await queryResults(engine, testCase.query);
+
                         expect(results.length).toBe(1);
                         expect(results[0].v).toEqual(testCase.expected);
                     });
@@ -416,6 +418,7 @@ describe("QueryFiltersBuiltins", () => {
                 const engine = await engineWith(':a :p "x"');
 
                 const results = await queryResults(engine, "SELECT ?o (STR(?o) AS ?v) { :a :p ?o }");
+
                 expect(results.length).toBe(1);
                 expect(results[0].v).toEqual(results[0].o);
             });
@@ -447,6 +450,7 @@ describe("QueryFiltersBuiltins", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const labels = blankLabels(results, testCase.variables);
+
                         expect(labels).not.toContain(null);
                         expect(labels.length).toBe(testCase.count);
                         expect(new Set(labels).size).toBe(testCase.count);
@@ -462,6 +466,7 @@ describe("QueryFiltersBuiltins", () => {
                     'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
                 );
                 const labels = blankLabels(results, ["x", "y"]);
+
                 expect(labels.length).toBe(4);
                 expect(labels[1]).toBe(labels[0]);
                 expect(labels[3]).toBe(labels[2]);
@@ -481,6 +486,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(twoSolutions);
 
                         const rows = await queryRows(engine, testCase.query, ["x"]);
+
                         expect(rows).toEqual(["x=-"]);
                     });
                 });
@@ -494,6 +500,7 @@ describe("QueryFiltersBuiltins", () => {
                     "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
                     ["s"],
                 );
+
                 expect(rows).toEqual(["s=a", "s=b"]);
             });
 
@@ -501,6 +508,7 @@ describe("QueryFiltersBuiltins", () => {
                 const engine = await engineWith(twoSolutions);
 
                 const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"]);
+
                 expect(rows).toEqual([]);
             });
 
@@ -513,6 +521,7 @@ describe("QueryFiltersBuiltins", () => {
                     "SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }",
                     ["n"],
                 );
+
                 expect(rows).toEqual(["n=2^^integer"]);
             });
 
@@ -521,6 +530,7 @@ describe("QueryFiltersBuiltins", () => {
                 await queryResults(engine, "INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
 
                 const rows = await queryRows(engine, "SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"]);
+
                 expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
             });
 
@@ -533,6 +543,7 @@ describe("QueryFiltersBuiltins", () => {
                 );
                 const subjects = graph.toArray().map((triple) => triple.subject);
                 const kinds = subjects.map((subject) => subject.interfaceName);
+
                 expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
                 expect(new Set(subjects.map(String)).size).toBe(2);
             });
@@ -642,6 +653,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, ["s"]);
+
                         expect(rows).toEqual(["s=a1", "s=a11"]);
                     });
                 });
@@ -739,6 +751,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(":a :v 2");
 
                         const rows = await queryRows(engine, testCase.query, ["x"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });

@@ -177,6 +177,7 @@ describe("QueryFiltersFunctions", () => {
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(custom:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
+
                 expect(received).toEqual([
                     literal("x"),
                     literal("k"),
@@ -200,6 +201,7 @@ describe("QueryFiltersFunctions", () => {
                     "o",
                     "r",
                 ]);
+
                 expect(rows).toEqual(["o=x r=ok"]);
             });
         });
@@ -325,6 +327,7 @@ describe("QueryFiltersFunctions", () => {
                 const engine = await createEngine();
 
                 const rows = await queryRows(engine, bindQuery('xsd:integer("1", "2")'), ["v"]);
+
                 expect(rows).toEqual(["v=-"]);
             });
 
@@ -337,6 +340,7 @@ describe("QueryFiltersFunctions", () => {
                 );
                 const objects = results.map((result) => result.o);
                 const values = results.map((result) => result.v);
+
                 expect(objects).toEqual([literal("3", NS.xsd + "integer"), literal("3", NS.xsd + "integer")]);
                 expect(values).toEqual([literal("3", NS.xsd + "string"), literal("3", NS.xsd + "string")]);
             });
@@ -355,6 +359,7 @@ describe("QueryFiltersFunctions", () => {
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
+
                 expect(received).toEqual([
                     literal("x"),
                     literal("k"),
@@ -375,6 +380,7 @@ describe("QueryFiltersFunctions", () => {
                 });
 
                 const rows = await queryRows(engine, "SELECT ?o ?r { :a :p ?o BIND(:change(?o) AS ?r) }", ["o", "r"]);
+
                 expect(rows).toEqual(["o=x r=ok"]);
             });
         });
@@ -708,6 +714,7 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, ["x", "y"]);
+
                         expect(rows).toEqual([testCase.row]);
                     });
                 });
@@ -731,6 +738,7 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await createEngine();
 
                         const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+
                         expect(rows).toEqual([testCase.row]);
                     });
                 });
@@ -740,6 +748,7 @@ describe("QueryFiltersFunctions", () => {
                 const engine = await createEngine();
 
                 const rows = await queryRows(engine, bindQuery('xsd:date("012345-01-01")'), ["v"]);
+
                 expect(rows).toEqual(["v=-"]);
             });
 
@@ -887,6 +896,7 @@ describe("QueryFiltersFunctions", () => {
 
                         const results = await queryResults(engine, bindQuery(testCase.call));
                         const values = results.map((result) => result.v);
+
                         expect(values).toEqual([testCase.expected]);
                     });
                 });
@@ -938,6 +948,7 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await createEngine();
 
                         const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+
                         expect(rows).toEqual(["v=-"]);
                     });
                 });
@@ -956,6 +967,7 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await createEngine();
 
                         const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+
                         expect(rows).toEqual(["v=-"]);
                     });
                 });

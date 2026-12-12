@@ -21,12 +21,13 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - Callback style stays where the callback itself is under test: error contract, events and observers, "… via the callback".
 - One call per spec: a direct spec calls the function under test once, a `via a query` spec runs one query after its setup. Several cases run from a table (see below), so each gets its own `it`. A case with its own steps (an update between queries that checks the changed state) stays one `it`, see "Tables and fixtures".
 - No call inside an `expect`: the result, and any value derived from it (`termRows(results, …)`, `Object.keys(result[0])`, a `map`), goes into a constant first, and the `expect` checks the constant or its properties.
-- An `await` sits directly above the `expect`s that check its result (derived values may stand in between), with one blank line between such blocks. Setup (the awaits without an `expect` of their own, like `createEngine` or an `INSERT DATA`, and the inputs of the call) forms one block, followed by a blank line. A result is awaited on its own line (`const results = await …;`, then `expect(results)…`).
+- A spec has three blocks, each followed by a blank line: setup (the awaits without an `expect` of their own, like `createEngine` or an `INSERT DATA`, and the inputs of the call), the call (`const result = …`, `const rows = await …`, with the values derived from it), and its `expect`s. A case with its own steps repeats call and `expect`s per step, a blank line between each. A result is awaited on its own line (`const results = await …;`, then `expect(results)…`), as a synchronous result is.
 - A query result is checked as rows, with one helper call per query and the `expect` in the `it`:
   ```js
   const engine = await engineWith(':s :v 2 , "y"');
 
   const rows = await queryRows(engine, "SELECT ?v { :s :v ?v } ORDER BY ?v", ["v"]);
+
   expect(rows).toEqual(["v=y", "v=2^^integer"]);
   ```
   For more prefixes, `const prefixed = withPrefixes("foaf");` above the specs gives the helpers with them (`prefixed.engineWith(data)`, `prefixed.queryRows(engine, query, variables)`), so the prefixes stand before the data, as in SPARQL. What rows don't show (language tags, whether two results share a blank node) is checked on the raw results of `queryResults`. Don't use `checkQueries` in new specs: its `expect`s sit in the helper, where SonarCloud can't see them and reports the spec as having no assertion (Jasmine still checks it at runtime, see `failSpecWithNoExpectations`). Existing `checkQueries` specs move to `engineWith`/`queryRows` when their file is restructured.
@@ -50,6 +51,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
           const engine = await engineWith(testCase.data);
 
           const rows = await queryRows(engine, testCase.query, testCase.variables);
+
           expect(rows).toEqual(testCase.rows);
       });
   });

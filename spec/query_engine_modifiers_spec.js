@@ -78,6 +78,7 @@ describe("QueryEngineModifiers", () => {
                 const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
 
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
+
                 expect(rows).toEqual(["name=Alice", "name=Alice"]);
             });
         });
@@ -159,6 +160,7 @@ describe("QueryEngineModifiers", () => {
                 const query = "SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }";
 
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
+
                 expect(rows).toEqual(["name=Alice"]);
             });
         });
@@ -175,6 +177,7 @@ describe("QueryEngineModifiers", () => {
                     const solutions = [{ x: literal("b") }, { x: literal("a") }];
 
                     const result = await applyOrderByPromise(engine, testCase.order, solutions);
+
                     expect(result).toBe(solutions);
                 });
             });
@@ -190,6 +193,7 @@ describe("QueryEngineModifiers", () => {
             ];
 
             const result = await applyOrderByPromise(engine, order, solutions);
+
             expect(result).toEqual([solutions[2], solutions[1], solutions[0]]);
         });
 
@@ -204,6 +208,7 @@ describe("QueryEngineModifiers", () => {
 
             const result = await applyOrderByPromise(engine, order, solutions);
             const ids = result.map((solution) => solution.id);
+
             expect(ids).toEqual([1, 2, 3]);
         });
 
@@ -275,6 +280,7 @@ describe("QueryEngineModifiers", () => {
                     const engine = await prefixed.engineWith(testCase.data);
 
                     const rows = await prefixed.queryRows(engine, testCase.query, testCase.variables);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });
@@ -288,6 +294,7 @@ describe("QueryEngineModifiers", () => {
             const bindings = { x: iri(NS.ex + "a"), y: iri(NS.ex + "b") };
 
             const result = await applySingleOrderByPromise(engine, order, bindings);
+
             expect(result.binding).toBe(bindings);
             expect(result.value).toEqual([iri(NS.ex + "a"), literal(NS.ex + "b"), undefined]);
         });
@@ -425,6 +432,7 @@ describe("QueryEngineModifiers", () => {
                         `);
 
                         const rows = await queryRows(engine, testCase.query, ["v"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -482,6 +490,7 @@ describe("QueryEngineModifiers", () => {
                             "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY " + testCase.order,
                             ["s", "o"],
                         );
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -497,6 +506,7 @@ describe("QueryEngineModifiers", () => {
                     const solutions = [{ x: iri(NS.ex + "a") }];
 
                     const result = await extendBindingsPromise(engine, selectUnit(query).projection, solutions);
+
                     expect(result).toBe(solutions);
                 });
             });
@@ -508,6 +518,7 @@ describe("QueryEngineModifiers", () => {
             const solutions = [{ x: iri(NS.ex + "a") }];
 
             const result = await extendBindingsPromise(engine, projection, solutions);
+
             expect(result).toEqual([{ x: iri(NS.ex + "a"), s: literal(NS.ex + "a") }]);
             expect(result[0]).not.toBe(solutions[0]);
             expect(solutions).toEqual([{ x: iri(NS.ex + "a") }]);
@@ -518,6 +529,7 @@ describe("QueryEngineModifiers", () => {
             const projection = selectUnit("SELECT ?x (?x + 1 AS ?e) {}").projection;
 
             const result = await extendBindingsPromise(engine, projection, [{ x: iri(NS.ex + "a") }]);
+
             expect(result).toEqual([{ x: iri(NS.ex + "a"), e: null }]);
         });
 
@@ -530,6 +542,7 @@ describe("QueryEngineModifiers", () => {
                     "SELECT ?s (?v * 2 AS ?d) { ?s :p ?v } ORDER BY DESC(?d) LIMIT 2",
                     ["s", "d"],
                 );
+
                 expect(rows).toEqual(["s=c d=6^^integer", "s=b d=4^^integer"]);
             });
         });

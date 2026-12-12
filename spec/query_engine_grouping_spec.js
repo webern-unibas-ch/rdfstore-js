@@ -77,6 +77,7 @@ describe("QueryEngineGrouping", () => {
 
                 // ?s is neither grouped nor aggregated, so the query is invalid
                 const err = await rejection(queryRows(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }", []));
+
                 expect(err && err.message).toBe("Incompatible Group and Projection variables");
             });
 
@@ -94,6 +95,7 @@ describe("QueryEngineGrouping", () => {
                         const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
 
                         const err = await rejection(queryRows(engine, testCase.query, []));
+
                         expect(err && err.message).toBe("Incompatible Group and Projection variables");
                     });
                 });
@@ -178,6 +180,7 @@ describe("QueryEngineGrouping", () => {
                     const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
 
                     const variables = Object.keys(scope);
+
                     expect(variables).not.toContain(testCase.variable);
                 });
             });
@@ -247,6 +250,7 @@ describe("QueryEngineGrouping", () => {
                     const engine = await engineWith(testCase.data);
 
                     const rows = await queryRows(engine, testCase.query, [testCase.variable]);
+
                     expect(rows).toEqual(testCase.rows);
                 });
             });
@@ -261,6 +265,7 @@ describe("QueryEngineGrouping", () => {
                 const concats = Object.fromEntries(results.map((result) => [result.s.value, result.concat]));
                 const s1Values = concats[NS.ex + "s1"].value.split(" ").sort();
                 const s1Keys = Object.keys(concats[NS.ex + "s1"]).sort();
+
                 expect(results.length).toBe(2);
                 expect(s1Values).toEqual(["1", "22"]);
                 expect(s1Keys).toEqual(["token", "value"]);
@@ -286,6 +291,7 @@ describe("QueryEngineGrouping", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const values = results[0].concat.value.split(testCase.separator).sort();
+
                         expect(results.length).toBe(1);
                         expect(values).toEqual(["1", "22", "333"]);
                     });
@@ -301,6 +307,7 @@ describe("QueryEngineGrouping", () => {
                 );
                 const all = results[0].all.value.split(" ").sort();
                 const distinct = results[0].distinct.value.split(" ").sort();
+
                 expect(results.length).toBe(1);
                 expect(all).toEqual(["a", "a", "b"]);
                 expect(distinct).toEqual(["a", "b"]);
@@ -326,6 +333,7 @@ describe("QueryEngineGrouping", () => {
                         const engine = await engineWith(":a :p 1 . :a :p 2 . :b :p 1");
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -336,6 +344,7 @@ describe("QueryEngineGrouping", () => {
                 const query = "SELECT (COUNT(DISTINCT ?o) AS ?c) (COUNT(DISTINCT *) AS ?d) { :a :p ?o }";
 
                 const rows = await queryRows(engine, query, ["c", "d"]);
+
                 expect(rows).toEqual(["c=4^^integer d=4^^integer"]);
             });
 
@@ -348,6 +357,7 @@ describe("QueryEngineGrouping", () => {
                     "SELECT ?s (SUM(?o) AS ?sum) (SUM(DISTINCT ?o) AS ?sd) (AVG(?o) AS ?avg) { ?s :v ?o } GROUP BY ?s ORDER BY ?s";
 
                 const rows = await queryRows(engine, query, ["s", "sum", "sd", "avg"]);
+
                 expect(rows).toEqual(["s=a sum=- sd=- avg=-", "s=b sum=7^^integer sd=7^^integer avg=3.5^^decimal"]);
             });
 
@@ -357,6 +367,7 @@ describe("QueryEngineGrouping", () => {
                     "SELECT (SUM(?o) AS ?sum) (AVG(?o) AS ?avg) (COUNT(?o) AS ?n) { ?s :k ?k OPTIONAL { ?s :n ?o } }";
 
                 const rows = await queryRows(engine, query, ["sum", "avg", "n"]);
+
                 expect(rows).toEqual(["sum=8^^integer avg=4^^decimal n=2^^integer"]);
             });
 
@@ -365,6 +376,7 @@ describe("QueryEngineGrouping", () => {
                 const query = "SELECT (AVG(?o) AS ?avg) { ?s :k ?k OPTIONAL { ?s :zz ?o } }";
 
                 const rows = await queryRows(engine, query, ["avg"]);
+
                 expect(rows).toEqual(["avg=0^^integer"]);
             });
 
@@ -373,6 +385,7 @@ describe("QueryEngineGrouping", () => {
                 const query = "SELECT ?s (AVG(?v) AS ?a) { ?s :p ?v } GROUP BY ?s ORDER BY ?s";
 
                 const rows = await queryRows(engine, query, ["s", "a"]);
+
                 expect(rows).toEqual(["s=b a=2^^decimal", "s=d a=-"]);
             });
 
@@ -382,6 +395,7 @@ describe("QueryEngineGrouping", () => {
                 const query = "SELECT (GROUP_CONCAT(?o) AS ?g) { ?s :k ?k OPTIONAL { ?s :n ?o } }";
 
                 const rows = await queryRows(engine, query, ["g"]);
+
                 expect(rows).toEqual(["g=x"]);
             });
 
@@ -410,6 +424,7 @@ describe("QueryEngineGrouping", () => {
                         const query = "SELECT (MIN(?o) AS ?min) (MAX(?o) AS ?max) { ?s :v ?o }";
 
                         const rows = await queryRows(engine, query, ["min", "max"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -555,6 +570,7 @@ describe("QueryEngineGrouping", () => {
                 const engine = await engineWith(":s1 :p 1 . :s1 :q 9 . :s2 :p 2");
 
                 const rows = await queryRows(engine, "SELECT (?s AS ?t) {  ?s :p ?v . } GROUP BY ?s", ["t"]);
+
                 expect(rows).toEqual(["t=s1", "t=s2"]);
             });
 
@@ -564,6 +580,7 @@ describe("QueryEngineGrouping", () => {
 
                 const rows = await queryRows(engine, query, ["count"]);
                 const counts = [...rows].sort();
+
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
             });
 
@@ -577,6 +594,7 @@ describe("QueryEngineGrouping", () => {
 
                 const rows = await queryRows(engine, query, ["count"]);
                 const counts = [...rows].sort();
+
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
             });
 
@@ -585,6 +603,7 @@ describe("QueryEngineGrouping", () => {
                 const query = "SELECT (COUNT(?s) AS ?count) {  ?s :q ?a . ?s :r ?b . } GROUP BY STR(?a) STR(?b)";
 
                 const rows = await queryRows(engine, query, ["count"]);
+
                 expect(rows).toEqual(["count=1^^integer", "count=1^^integer"]);
             });
 
@@ -594,6 +613,7 @@ describe("QueryEngineGrouping", () => {
 
                 const rows = await queryRows(engine, query, ["key", "count"]);
                 const sorted = [...rows].sort();
+
                 expect(sorted).toEqual(["key=1 count=1^^integer", "key=2 count=2^^integer"]);
             });
 
@@ -603,6 +623,7 @@ describe("QueryEngineGrouping", () => {
 
                 const rows = await queryRows(engine, query, ["count"]);
                 const counts = [...rows].sort();
+
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
             });
 
@@ -634,6 +655,7 @@ describe("QueryEngineGrouping", () => {
                         const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
 
                         const rows = await queryRows(engine, testCase.query, ["count"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
