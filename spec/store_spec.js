@@ -830,42 +830,4 @@ describe("Store", () => {
             expect(calls).toBe(0);
         });
     });
-
-    describe("filters", () => {
-        it("should evaluate EXISTS and NOT EXISTS filters", async () => {
-            const query =
-                "SELECT ?s WHERE { \
-                     FILTER NOT EXISTS {\
-                       ?s <c> ?c\
-                     }\
-                     { ?s <b> ?a }\
-                     UNION\
-                     {\
-                      ?s <d> ?a\
-                     }\
-                   }";
-
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute(
-                "INSERT DATA {  <a> <b> <b1> . \
-                                          <a> <c> <c1> . \
-                                          <a2> <b> <b2> . \
-                                          <a3> <d> <d1> . \
-                                          <a4> <d> <d3> . \
-                                          <a4> <b> <b> . \
-                                          <a4> <c> <c1> }",
-            );
-
-            const results = await store.promises.execute(query);
-            expect(results.length).toBe(2);
-
-            const vars = {};
-            for (let i = 0; i < results.length; i++) {
-                vars[results[i]["s"].value] = true;
-            }
-            expect(vars["a2"]).toBe(true);
-            expect(vars["a3"]).toBe(true);
-        });
-    });
 });

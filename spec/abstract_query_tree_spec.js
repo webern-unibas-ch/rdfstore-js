@@ -3,6 +3,7 @@ const SparqlParserError = require("../src/abstract_query_tree").SparqlParserErro
 const NonSupportedSparqlFeatureError = require("../src/abstract_query_tree").NonSupportedSparqlFeatureError;
 const SparqlParser = require("../src/parser");
 const { createEngine, execute } = require("./helpers/engine_helper");
+const { rejection } = require("./helpers/promises_helper");
 const fs = require("node:fs");
 const aqt = new AbstractQueryTree();
 
@@ -396,6 +397,102 @@ describe("AbstractQueryTree", () => {
 
             expect(firstCall(tree)).toBe(null);
             expect(tree.units[0].pattern.filters[0].value.expressionType).toBe("irireforfunction");
+        });
+    });
+
+    describe("should reject an unimplemented function as unsupported, also without solutions", () => {
+        // the first function of the query, in a pattern without solutions on an empty store
+        const expectUnsupported = async function (query, name) {
+            const engine = await createEngine();
+
+            const err = await rejection(execute(engine, query));
+
+            expect(err && err.name)
+                .withContext(query)
+                .toBe("NonSupportedSparqlFeatureError");
+            expect(err && err.message)
+                .withContext(query)
+                .toBe(name + " is not supported");
+        };
+
+        it("for each unimplemented builtin", async () => {
+            const calls = {
+                COALESCE: "COALESCE(?o)",
+                IF: "IF(?o, 1, 2)",
+                IRI: "IRI(?o)",
+                URI: "URI(?o)",
+                RAND: "RAND()",
+                NOW: "NOW()",
+                UUID: "UUID()",
+                STRUUID: "STRUUID()",
+                STRLEN: "STRLEN(?o)",
+                UCASE: "UCASE(?o)",
+                LCASE: "LCASE(?o)",
+                ENCODE_FOR_URI: "ENCODE_FOR_URI(?o)",
+                ABS: "ABS(?o)",
+                CEIL: "CEIL(?o)",
+                FLOOR: "FLOOR(?o)",
+                ROUND: "ROUND(?o)",
+                YEAR: "YEAR(?o)",
+                MONTH: "MONTH(?o)",
+                DAY: "DAY(?o)",
+                HOURS: "HOURS(?o)",
+                MINUTES: "MINUTES(?o)",
+                SECONDS: "SECONDS(?o)",
+                TIMEZONE: "TIMEZONE(?o)",
+                TZ: "TZ(?o)",
+                MD5: "MD5(?o)",
+                SHA1: "SHA1(?o)",
+                SHA256: "SHA256(?o)",
+                SHA384: "SHA384(?o)",
+                SHA512: "SHA512(?o)",
+                ISNUMERIC: "isNUMERIC(?o)",
+                STRSTARTS: 'STRSTARTS(?o, "x")',
+                STRENDS: 'STRENDS(?o, "x")',
+                CONTAINS: 'CONTAINS(?o, "x")',
+                STRBEFORE: 'STRBEFORE(?o, "x")',
+                STRAFTER: 'STRAFTER(?o, "x")',
+                STRLANG: 'STRLANG(?o, "en")',
+                STRDT: "STRDT(?o, <http://example/t>)",
+                CONCAT: 'CONCAT(?o, "x")',
+                SUBSTR: "SUBSTR(?o, 1)",
+                REPLACE: 'REPLACE(?o, "a", "b")',
+            };
+            for (const name of Object.keys(calls)) {
+                await expectUnsupported("SELECT * { ?s ?p ?o FILTER(" + calls[name] + ") }", name);
+            }
+        });
+
+        [
+            { name: "for SAMPLE", query: "SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }", builtin: "SAMPLE" },
+            { name: "in a BIND", query: "SELECT * { ?s ?p ?o BIND(STRLEN(?o) AS ?v) }", builtin: "STRLEN" },
+            { name: "in a projected expression", query: "SELECT (UCASE(?o) AS ?v) { ?s ?p ?o }", builtin: "UCASE" },
+            { name: "in ORDER BY", query: "SELECT * { ?s ?p ?o } ORDER BY LCASE(?o)", builtin: "LCASE" },
+            { name: "in GROUP BY", query: "SELECT ?v { ?s ?p ?o } GROUP BY (STRLEN(?o) AS ?v)", builtin: "STRLEN" },
+            {
+                name: "in HAVING",
+                query: "SELECT ?s { ?s ?p ?o } GROUP BY ?s HAVING (SAMPLE(?o) = 1)",
+                builtin: "SAMPLE",
+            },
+            {
+                name: "inside EXISTS",
+                query: 'SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?x FILTER(CONTAINS(?x, "a")) } }',
+                builtin: "CONTAINS",
+            },
+            {
+                name: "inside OPTIONAL",
+                query: "SELECT * { ?s ?p ?o OPTIONAL { ?s ?q ?x FILTER(ABS(?x) > 1) } }",
+                builtin: "ABS",
+            },
+            {
+                name: "in the WHERE of an update",
+                query: 'DELETE { ?s ?p ?o } WHERE { ?s ?p ?o FILTER(STRSTARTS(?o, "x")) }',
+                builtin: "STRSTARTS",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                await expectUnsupported(testCase.query, testCase.builtin);
+            });
         });
     });
 

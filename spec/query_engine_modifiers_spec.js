@@ -1,5 +1,14 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
-const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    execute,
+    queryEnv,
+    queryRows,
+    selectUnit,
+    termRows,
+    withPrefixes,
+} = require("./helpers/engine_helper");
 const { blank, iri, literal, NS } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
@@ -544,6 +553,35 @@ describe("QueryEngineModifiers", () => {
                 );
 
                 expect(rows).toEqual(["s=c d=6^^integer", "s=b d=4^^integer"]);
+            });
+
+            it("should leave a projected expression with an error unbound and keep the solution (ProjectedExpressions)", async () => {
+                const engine = await createEngine();
+
+                const query = 'PREFIX : <http://example/> INSERT DATA { :a :p "x"@en . :b :p 2 . :c :p :u }';
+
+                await execute(engine, query);
+
+                let results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> SELECT ?s (STR(?v) AS ?x) (?v AS ?y) { ?s :p ?v } ORDER BY ?s",
+                );
+                expect(termRows(results, ["s", "x", "y"])).toEqual([
+                    "s=a x=x y=x",
+                    "s=b x=2 y=2^^integer",
+                    "s=c x=u y=u",
+                ]);
+
+                // an error leaves the variable unbound and keeps the solution
+                results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> SELECT ?s (LANG(?v) AS ?x) (-?v AS ?z) { ?s :p ?v } ORDER BY ?s",
+                );
+                expect(termRows(results, ["s", "x", "z"])).toEqual([
+                    "s=a x=en z=-",
+                    "s=b x= z=-2^^integer",
+                    "s=c x=- z=-",
+                ]);
             });
         });
     });
