@@ -1,8 +1,10 @@
-// query_filters fills QueryFilters with its mixins
-require("../src/query_filters");
+const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersAggregates = require("../src/query_filters_aggregates");
-const { engineWith, queryResults, queryRows } = require("./helpers/engine_helper");
-const { literal, NS } = require("./helpers/term_helper");
+const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
+const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
+
+// the projection item of `SELECT <text> {} GROUP BY ?g`, as runAggregator gets it: an aggregate, or the grouped ?g
+const aggregator = (text) => selectUnit("SELECT " + text + " {} GROUP BY ?g").projection[0];
 
 describe("QueryFiltersAggregates", () => {
     it("... should provide its functions", () => {
@@ -12,6 +14,430 @@ describe("QueryFiltersAggregates", () => {
     });
 
     describe("#runAggregator()", () => {
+        // aggregate: the projection item; group: an empty group, as SPARQL 1.1 defines the aggregates over it
+        describe("... should give the integer 0 for an empty group", () => {
+            [
+                { name: "for COUNT", aggregate: "(COUNT(?v) AS ?x)", group: [] },
+                { name: "for SUM", aggregate: "(SUM(?v) AS ?x)", group: [] },
+                { name: "for AVG", aggregate: "(AVG(?v) AS ?x)", group: [] },
+                { name: "for a group that is null", aggregate: "(COUNT(?v) AS ?x)", group: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal("0", NS.xsd + "integer"));
+                });
+            });
+        });
+
+        it("... should give the empty string for GROUP_CONCAT of an empty group", () => {
+            const result = QueryFilters.runAggregator(
+                aggregator("(GROUP_CONCAT(?v) AS ?x)"),
+                [],
+                null,
+                null,
+                queryEnv(),
+            );
+
+            expect(result).toEqual(literal(""));
+        });
+
+        // left unbound, like an unmatched OPTIONAL variable
+        describe("... should give null for an empty group", () => {
+            [
+                { name: "for MIN", aggregate: "(MIN(?v) AS ?x)" },
+                { name: "for MAX", aggregate: "(MAX(?v) AS ?x)" },
+                { name: "for the grouped variable", aggregate: "?g" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        [],
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toBeNull();
+                });
+            });
+        });
+
+        it("... should give the grouped variable's value in the group's first solution", () => {
+            const group = [{ g: iri(NS.ex + "a") }, { g: iri(NS.ex + "b") }];
+
+            const result = QueryFilters.runAggregator(aggregator("?g"), group, null, null, queryEnv());
+
+            expect(result).toEqual(iri(NS.ex + "a"));
+        });
+
+        // MIN and MAX follow the ORDER BY order: IRIs before literals with a language tag before numbers
+        describe("... should give the smallest value for MIN", () => {
+            [
+                {
+                    name: "for numbers",
+                    group: [
+                        { v: literal("2", NS.xsd + "integer") },
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("3", NS.xsd + "integer") },
+                    ],
+                    expected: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for mixed types",
+                    group: [
+                        { v: literal("x", null, "en") },
+                        { v: iri(NS.ex + "i") },
+                        { v: literal("2", NS.xsd + "integer") },
+                    ],
+                    expected: iri(NS.ex + "i"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(MIN(?v) AS ?x)"),
+                        testCase.group,
+                        engine,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        describe("... should give the largest value for MAX", () => {
+            [
+                {
+                    name: "for numbers",
+                    group: [
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("3", NS.xsd + "integer") },
+                        { v: literal("2", NS.xsd + "integer") },
+                    ],
+                    expected: literal("3", NS.xsd + "integer"),
+                },
+                {
+                    name: "for mixed types",
+                    group: [
+                        { v: literal("2", NS.xsd + "integer") },
+                        { v: iri(NS.ex + "i") },
+                        { v: literal("x", null, "en") },
+                    ],
+                    expected: literal("2", NS.xsd + "integer"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(MAX(?v) AS ?x)"),
+                        testCase.group,
+                        engine,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        // ?v + 1 is an error for the IRI and unbound for the solution without ?v; the value is computed, not stored
+        describe("... should skip unbound values and errors", () => {
+            const group = [{}, { v: iri(NS.ex + "i") }, { v: literal("1", NS.xsd + "integer") }, {}];
+            ["MIN", "MAX"].forEach((name) => {
+                it("for " + name, async () => {
+                    const engine = await createEngine();
+
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(" + name + "(?v + 1) AS ?x)"),
+                        group,
+                        engine,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(2, NS.xsd + "integer"));
+                });
+            });
+        });
+
+        describe("... should give an error for a group without values", () => {
+            ["MIN", "MAX"].forEach((name) => {
+                it("for " + name, async () => {
+                    const engine = await createEngine();
+
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(" + name + "(?v) AS ?x)"),
+                        [{}, {}],
+                        engine,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        // aggregate: the projection item; group: the solutions; expected: the count
+        describe("... should count with COUNT", () => {
+            [
+                {
+                    name: "all solutions for COUNT(*)",
+                    aggregate: "(COUNT(*) AS ?x)",
+                    group: [{ v: literal("1") }, { v: literal("1") }, {}],
+                    expected: "3",
+                },
+                {
+                    name: "distinct solutions for COUNT(DISTINCT *)",
+                    aggregate: "(COUNT(DISTINCT *) AS ?x)",
+                    group: [{ v: literal("1") }, { v: literal("1") }, {}],
+                    expected: "2",
+                },
+                {
+                    name: "the bound values, of any kind, for COUNT(?v)",
+                    aggregate: "(COUNT(?v) AS ?x)",
+                    group: [{ v: literal("1") }, { v: literal("1") }, {}, { v: iri(NS.ex + "i") }],
+                    expected: "3",
+                },
+                {
+                    name: "the values that are no error for COUNT of an expression",
+                    aggregate: "(COUNT(?v + 1) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: iri(NS.ex + "i") }],
+                    expected: "1",
+                },
+                {
+                    name: "values apart that differ only in their datatype for COUNT(DISTINCT ?v)",
+                    aggregate: "(COUNT(DISTINCT ?v) AS ?x)",
+                    group: [
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("1") },
+                    ],
+                    expected: "2",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(testCase.expected, NS.xsd + "integer"));
+                });
+            });
+        });
+
+        // aggregate: the projection item; group: the solutions, a solution without ?v is skipped
+        describe("... should add up the numbers with SUM", () => {
+            [
+                {
+                    name: "for integers",
+                    aggregate: "(SUM(?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, {}, { v: literal("2", NS.xsd + "integer") }],
+                    expected: literal("3", NS.xsd + "integer"),
+                },
+                {
+                    name: "for an integer and a decimal",
+                    aggregate: "(SUM(?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: literal("1.5", NS.xsd + "decimal") }],
+                    expected: literal("2.5", NS.xsd + "decimal"),
+                },
+                {
+                    name: "for distinct values with SUM(DISTINCT)",
+                    aggregate: "(SUM(DISTINCT ?v) AS ?x)",
+                    group: [
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("2", NS.xsd + "integer") },
+                    ],
+                    expected: literal("3", NS.xsd + "integer"),
+                },
+                {
+                    name: "for values apart that differ only in their datatype with SUM(DISTINCT)",
+                    aggregate: "(SUM(DISTINCT ?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: literal("1", NS.xsd + "decimal") }],
+                    expected: literal("2", NS.xsd + "decimal"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        describe("... should give the decimal mean with AVG", () => {
+            [
+                {
+                    name: "for integers",
+                    aggregate: "(AVG(?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, {}, { v: literal("2", NS.xsd + "integer") }],
+                    expected: literal("1.5", NS.xsd + "decimal"),
+                },
+                {
+                    name: "for distinct values with AVG(DISTINCT)",
+                    aggregate: "(AVG(DISTINCT ?v) AS ?x)",
+                    group: [
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("1", NS.xsd + "integer") },
+                        { v: literal("4", NS.xsd + "integer") },
+                    ],
+                    expected: literal("2.5", NS.xsd + "decimal"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        // as for an empty group
+        describe("... should give the integer 0 for a group without values", () => {
+            ["SUM", "AVG"].forEach((name) => {
+                it("for " + name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(" + name + "(?v) AS ?x)"),
+                        [{}, {}],
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal("0", NS.xsd + "integer"));
+                });
+            });
+        });
+
+        // aggregate: the projection item; group: a number and a value that is no number
+        describe("... should give an error for a value that is no number", () => {
+            [
+                {
+                    name: "for a literal in SUM",
+                    aggregate: "(SUM(?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: literal("a") }],
+                },
+                {
+                    name: "for an IRI in AVG",
+                    aggregate: "(AVG(?v) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: iri(NS.ex + "i") }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        // aggregate: the projection item; group: the solutions; expected: the concatenated string
+        describe("... should concatenate the literals with GROUP_CONCAT", () => {
+            [
+                {
+                    name: "with a space as the default separator",
+                    aggregate: "(GROUP_CONCAT(?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: literal("b") }],
+                    expected: "a b",
+                },
+                {
+                    name: "with the SEPARATOR given",
+                    aggregate: '(GROUP_CONCAT(?v ; SEPARATOR="|") AS ?x)',
+                    group: [{ v: literal("a") }, { v: literal("b") }],
+                    expected: "a|b",
+                },
+                {
+                    name: "once for each distinct value with GROUP_CONCAT(DISTINCT)",
+                    aggregate: "(GROUP_CONCAT(DISTINCT ?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: literal("a") }, { v: literal("b") }],
+                    expected: "a b",
+                },
+                {
+                    name: "apart for values that differ only in their language tag with GROUP_CONCAT(DISTINCT)",
+                    aggregate: "(GROUP_CONCAT(DISTINCT ?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: literal("a", null, "en") }],
+                    expected: "a a",
+                },
+                // SPARQL concatenates only strings: a number makes GROUP_CONCAT an error (#528)
+                {
+                    name: "by their lexical form, also for a language tag or a datatype",
+                    aggregate: "(GROUP_CONCAT(?v) AS ?x)",
+                    group: [{ v: literal("a", null, "en") }, { v: literal("1", NS.xsd + "integer") }],
+                    expected: "a 1",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(testCase.expected));
+                });
+            });
+        });
+
+        // SPARQL concatenates only strings: an IRI or a blank node makes GROUP_CONCAT an error (#528)
+        describe("... should skip values that are no literals in GROUP_CONCAT", () => {
+            [
+                { name: "for an IRI", value: iri(NS.ex + "i") },
+                { name: "for a blank node", value: blank("_:b1") },
+                { name: "for an unbound value", value: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const group = [{ v: literal("a") }, { v: testCase.value }, { v: literal("b") }];
+
+                    const result = QueryFilters.runAggregator(
+                        aggregator("(GROUP_CONCAT(?v) AS ?x)"),
+                        group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal("a b"));
+                });
+            });
+        });
+
         describe("via a query", () => {
             it("... should aggregate over no solutions as SPARQL 1.1 defines (AggregatesWithoutGroupBy)", async () => {
                 const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
