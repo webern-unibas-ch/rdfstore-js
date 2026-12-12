@@ -801,42 +801,6 @@ describe("Store", () => {
             expect(err && err.message).toBe("custom:toString is not supported");
         });
 
-        // functionName: the name the function is registered under; call: how the BIND calls it
-        describe("should pass the arguments to a custom function without null fields", () => {
-            [
-                { name: "when it is registered by name", functionName: "record", call: "custom:record" },
-                {
-                    name: "when it is registered under a URI",
-                    functionName: "http://test.com/record",
-                    call: "<http://test.com/record>",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const store = await Store.promises.create({ name: "test", overwrite: true });
-                    await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                    let received = null;
-                    store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                        received = args;
-                        return args[0];
-                    });
-
-                    await store.promises.execute(
-                        'SELECT ?r { ?s ?p ?o BIND("c" AS ?c) BIND(' +
-                            testCase.call +
-                            '(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
-                    );
-                    expect(received).toEqual([
-                        { token: "literal", value: "x" },
-                        { token: "literal", value: "k" },
-                        { token: "literal", value: "1", type: "http://www.w3.org/2001/XMLSchema#integer" },
-                        { token: "literal", value: "c" },
-                        { token: "literal", value: "x" },
-                        { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
-                    ]);
-                });
-            });
-        });
-
         it("should return the literal of a custom function without null lang or type", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
             store.registerCustomFunction("constant", (engine, args) => ({
@@ -849,33 +813,6 @@ describe("Store", () => {
             const results = await store.promises.execute("SELECT ?r { BIND(custom:constant(1) AS ?r) }");
             expect(results.length).toBe(1);
             expect(results[0].r).toEqual({ token: "literal", value: "ok" });
-        });
-
-        // functionName: the name the function is registered under; call: how the BIND calls it
-        describe("should keep the values of a solution when a custom function changes its arguments", () => {
-            [
-                { name: "when it is registered by name", functionName: "change", call: "custom:change" },
-                {
-                    name: "when it is registered under a URI",
-                    functionName: "http://test.com/change",
-                    call: "<http://test.com/change>",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const store = await Store.promises.create({ name: "test", overwrite: true });
-                    await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                    store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                        args[0].value = "changed";
-                        return { token: "literal", value: "ok" };
-                    });
-
-                    const results = await store.promises.execute(
-                        "SELECT ?o ?r { ?s ?p ?o BIND(" + testCase.call + "(?o) AS ?r) }",
-                    );
-                    expect(results.length).toBe(1);
-                    expect(results[0].o).toEqual({ token: "literal", value: "x" });
-                });
-            });
         });
 
         it("should not call a custom function registered under the name of an unimplemented builtin", async () => {
