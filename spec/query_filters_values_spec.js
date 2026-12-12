@@ -3,7 +3,7 @@ const QueryFiltersValues = require("../src/query_filters_values");
 const { engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
 
-// the numeric XSD types: the integer types, then decimal, float and double
+// the XSD integer types, which isInteger and isNumeric accept
 const INTEGER_TYPES = [
     "integer",
     "nonPositiveInteger",
@@ -176,6 +176,9 @@ describe("QueryFiltersValues", () => {
                 { name: "for a zero", term: literal("0", NS.xsd + "integer") },
                 { name: "for a zero decimal", term: literal("0.0", NS.xsd + "decimal") },
                 { name: "for a NaN double", term: literal("NaN", NS.xsd + "double") },
+                // SPARQL 1.1 gives true for an infinity (#524)
+                { name: "for INF", term: literal("INF", NS.xsd + "double") },
+                { name: "for -INF", term: literal("-INF", NS.xsd + "double") },
                 { name: "for an integer of an invalid lexical form", term: literal("abc", NS.xsd + "integer") },
                 { name: "for a false boolean", term: literal("0", NS.xsd + "boolean") },
                 { name: "for a boolean of an invalid lexical form", term: literal("maybe", NS.xsd + "boolean") },
@@ -380,7 +383,7 @@ describe("QueryFiltersValues", () => {
             });
         });
 
-        // the callers pass literals only (comparisonKind, the arithmetic functions, rdf_model)
+        // the callers pass literals only (runCompare, the arithmetic functions, rdf_model)
         it("... should throw for a term that is no literal", () => {
             const call = () => QueryFilters.effectiveTypeValue(iri(NS.ex + "a"));
 
