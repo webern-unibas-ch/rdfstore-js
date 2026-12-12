@@ -151,7 +151,7 @@ describe("QueryEngineTerms", () => {
 
                     const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
 
-                    expect(result).toBeTrue();
+                    expect(result).toBe(true);
                 });
             });
         });
@@ -176,7 +176,7 @@ describe("QueryEngineTerms", () => {
 
                     const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
 
-                    expect(result).toBeFalse();
+                    expect(result).toBe(false);
                 });
             });
         });
@@ -198,7 +198,7 @@ describe("QueryEngineTerms", () => {
 
             const result = await isDatasetGraphPromise(engine, iri(NS.ex + "g1"), dataset);
 
-            expect(result).toBeFalse();
+            expect(result).toBe(false);
         });
     });
 
