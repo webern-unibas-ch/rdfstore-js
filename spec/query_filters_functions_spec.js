@@ -1,7 +1,22 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersFunctions = require("../src/query_filters_functions");
-const Store = require("../src/store");
-const { checkQueries, createEngine, execute } = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
+
+// a query environment with the prefixes ex: and xsd: and a base IRI, for IRIs of the query
+const iriEnv = () => ({ ...queryEnv(), namespaces: { ex: NS.ex, xsd: NS.xsd }, base: NS.ex + "dir/" });
+
+// the IRI and the arguments of an IRI or a function call, as runIriRefOrFunction takes them
+const iriCall = (text) => {
+    const call = expression(text);
+    return [call.iriref, call.args];
+};
+
+// an engine as the functions read it: only its custom functions
+const engineStub = (customFns) => ({ customFns: customFns });
+
+// the query that binds the value of a call to ?v, in one solution
+const bindQuery = (call) => "SELECT ?v { BIND(" + call + " AS ?v) }";
 
 describe("QueryFiltersFunctions", () => {
     it("... should provide its functions", () => {
@@ -10,452 +25,869 @@ describe("QueryFiltersFunctions", () => {
         expect(names).toEqual(["runArguments", "runCustomFunction", "runIriRefOrFunction", "runXsdCast"]);
     });
 
-    describe("#runCustomFunction()", () => {
-        describe("via a query", () => {
-            // functionName: the name the function is registered under; call: how the BIND calls it
-            describe("should pass the arguments to a custom function without null fields", () => {
-                [{ name: "when it is registered by name", functionName: "record", call: "custom:record" }].forEach(
-                    (testCase) => {
-                        it(testCase.name, async () => {
-                            const store = await Store.promises.create({ name: "test", overwrite: true });
-                            await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                            let received = null;
-                            store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                                received = args;
-                                return args[0];
-                            });
+    describe("#runArguments()", () => {
+        it("... should return the values of the arguments", () => {
+            const args = expression("custom:f(?x, ?y)").args;
 
-                            await store.promises.execute(
-                                'SELECT ?r { ?s ?p ?o BIND("c" AS ?c) BIND(' +
-                                    testCase.call +
-                                    '(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
-                            );
-                            expect(received).toEqual([
-                                { token: "literal", value: "x" },
-                                { token: "literal", value: "k" },
-                                { token: "literal", value: "1", type: "http://www.w3.org/2001/XMLSchema#integer" },
-                                { token: "literal", value: "c" },
-                                { token: "literal", value: "x" },
-                                { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
-                            ]);
-                        });
-                    },
-                );
+            const ops = QueryFilters.runArguments(
+                args,
+                { x: literal("a"), y: iri(NS.ex + "b") },
+                null,
+                null,
+                queryEnv(),
+            );
+
+            expect(ops).toEqual([literal("a"), iri(NS.ex + "b")]);
+        });
+
+        it("... should leave a bare variable as it is", () => {
+            const args = expression("BOUND(?x)").args;
+
+            const ops = QueryFilters.runArguments(args, { x: literal("a") }, null, null, queryEnv());
+
+            expect(ops).toEqual([variable("x")]);
+        });
+
+        it("... should return the error of an argument instead of the values", () => {
+            const args = expression("custom:f(?y, -?x)").args;
+
+            const ops = QueryFilters.runArguments(args, { x: literal("a"), y: literal("b") }, null, null, queryEnv());
+
+            expect(ops).toEqual(errorTerm());
+        });
+    });
+
+    describe("#runCustomFunction()", () => {
+        it("... should call the function with QueryFilters and the values of the arguments", () => {
+            const calls = [];
+            const engine = engineStub({
+                f: (filters, args) => {
+                    calls.push({ filters: filters, args: args });
+                    return literal("ok");
+                },
             });
 
-            // functionName: the name the function is registered under; call: how the BIND calls it
-            describe("should keep the values of a solution when a custom function changes its arguments", () => {
-                [{ name: "when it is registered by name", functionName: "change", call: "custom:change" }].forEach(
-                    (testCase) => {
-                        it(testCase.name, async () => {
-                            const store = await Store.promises.create({ name: "test", overwrite: true });
-                            await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                            store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                                args[0].value = "changed";
-                                return { token: "literal", value: "ok" };
-                            });
+            const result = QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(?x, ?y)").args,
+                { x: literal("a"), y: null },
+                engine,
+                null,
+                queryEnv(),
+            );
 
-                            const results = await store.promises.execute(
-                                "SELECT ?o ?r { ?s ?p ?o BIND(" + testCase.call + "(?o) AS ?r) }",
-                            );
-                            expect(results.length).toBe(1);
-                            expect(results[0].o).toEqual({ token: "literal", value: "x" });
-                        });
+            expect(result).toEqual(literal("ok"));
+            expect(calls.length).toBe(1);
+            expect(calls[0].filters).toBe(QueryFilters);
+            expect(calls[0].args).toEqual([literal("a"), null]);
+        });
+
+        it("... should pass the values without null fields", () => {
+            let received = null;
+            const engine = engineStub({
+                f: (filters, args) => {
+                    received = args;
+                    return literal("ok");
+                },
+            });
+
+            QueryFilters.runCustomFunction("f", expression("custom:f(1)").args, {}, engine, null, queryEnv());
+
+            expect(received).toEqual([literal("1", NS.xsd + "integer")]);
+        });
+
+        it("... should pass copies of the values, so that the function can't change the solution", () => {
+            const bindings = { x: literal("a") };
+            const engine = engineStub({
+                f: (filters, args) => {
+                    args[0].value = "changed";
+                    return args[0];
+                },
+            });
+
+            const result = QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(?x)").args,
+                bindings,
+                engine,
+                null,
+                queryEnv(),
+            );
+
+            expect(result).toEqual(literal("changed"));
+            expect(bindings.x).toEqual(literal("a"));
+        });
+
+        it("... should give the error of an argument without calling the function", () => {
+            let calls = 0;
+            const engine = engineStub({
+                f: () => {
+                    calls++;
+                    return literal("ok");
+                },
+            });
+
+            const result = QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(-?x)").args,
+                { x: literal("a") },
+                engine,
+                null,
+                queryEnv(),
+            );
+
+            expect(result).toEqual(errorTerm());
+            expect(calls).toBe(0);
+        });
+
+        describe("... should give an error for a function that isn't registered", () => {
+            [
+                { name: "for an unknown name", functionName: "missing" },
+                { name: "for the name of an Object method", functionName: "toString" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const engine = engineStub({ f: () => literal("ok") });
+
+                    const result = QueryFilters.runCustomFunction(
+                        testCase.functionName,
+                        expression("custom:" + testCase.functionName + "(?x)").args,
+                        { x: literal("a") },
+                        engine,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should pass the arguments to the function without null fields", async () => {
+                const engine = await engineWith(':a :p "x"');
+                let received = null;
+                engine.setCustomFunctions({
+                    record: (filters, args) => {
+                        received = args;
+                        return args[0];
                     },
+                });
+
+                await queryResults(
+                    engine,
+                    'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(custom:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
+
+                expect(received).toEqual([
+                    literal("x"),
+                    literal("k"),
+                    literal("1", NS.xsd + "integer"),
+                    literal("c"),
+                    literal("x"),
+                    iri(NS.xsd + "string"),
+                ]);
+            });
+
+            it("... should keep the values of a solution when the function changes its arguments", async () => {
+                const engine = await engineWith(':a :p "x"');
+                engine.setCustomFunctions({
+                    change: (filters, args) => {
+                        args[0].value = "changed";
+                        return literal("ok");
+                    },
+                });
+
+                const rows = await queryRows(engine, "SELECT ?o ?r { :a :p ?o BIND(custom:change(?o) AS ?r) }", [
+                    "o",
+                    "r",
+                ]);
+                expect(rows).toEqual(["o=x r=ok"]);
             });
         });
     });
 
     describe("#runIriRefOrFunction()", () => {
-        const xsd = "http://www.w3.org/2001/XMLSchema#";
-        const env = { namespaces: { xsd: xsd, ex: "http://example.org/" }, base: "http://example.org/dir/" };
-        const varX = {
-            token: "expression",
-            expressionType: "atomic",
-            primaryexpression: "var",
-            value: { token: "var", value: "x" },
-        };
-        const xsdInteger = { token: "uri", prefix: "xsd", suffix: "integer", value: null };
+        describe("... should return an IRI of the query", () => {
+            [
+                { name: "for a prefixed IRI", text: "ex:a", expected: iri(NS.ex + "a") },
+                { name: "for a relative IRI, resolved against the base", text: "<b>", expected: iri(NS.ex + "dir/b") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const [iriref, args] = iriCall(testCase.text);
 
-        [
-            {
-                name: "should resolve a prefixed IRI without arguments",
-                iriref: { token: "uri", prefix: "ex", suffix: "a", value: null },
-                args: null,
-                bindings: {},
-                expected: { token: "uri", value: "http://example.org/a" },
-            },
-            {
-                name: "should resolve a relative IRI against the base",
-                iriref: { token: "uri", prefix: null, suffix: null, value: "b" },
-                args: null,
-                bindings: {},
-                expected: { token: "uri", value: "http://example.org/dir/b" },
-            },
-            {
-                name: "should cast a boolean with xsd:integer",
-                iriref: xsdInteger,
-                args: [varX],
-                bindings: { x: { token: "literal", type: xsd + "boolean", value: "true" } },
-                expected: { token: "literal", type: xsd + "integer", value: "1" },
-            },
-            {
-                name: "should truncate a float cast with xsd:integer",
-                iriref: xsdInteger,
-                args: [varX],
-                bindings: { x: { token: "literal", type: xsd + "float", value: "2.7" } },
-                expected: { token: "literal", type: xsd + "integer", value: "2" },
-            },
-            {
-                name: "should report a malformed string cast with xsd:integer as an error",
-                iriref: xsdInteger,
-                args: [varX],
-                bindings: { x: { token: "literal", type: xsd + "string", value: "1.5" } },
-                expected: QueryFilters.ebvError(),
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const result = QueryFilters.runIriRefOrFunction(
-                    testCase.iriref,
-                    testCase.args,
-                    testCase.bindings,
-                    null,
-                    null,
-                    env,
-                );
-                expect(result).toEqual(testCase.expected);
+                    const result = QueryFilters.runIriRefOrFunction(iriref, args, {}, engineStub({}), null, iriEnv());
+
+                    expect(result).toEqual(testCase.expected);
+                });
             });
         });
 
-        it("should leave the argument of a cast unchanged", () => {
-            const xsdString = { token: "uri", prefix: "xsd", suffix: "string", value: null };
-            const bindings = { x: { token: "literal", value: "3", type: xsd + "integer" } };
+        it("... should cast the argument with the constructor function of an XSD type", () => {
+            const [iriref, args] = iriCall("xsd:integer(?x)");
 
-            const result = QueryFilters.runIriRefOrFunction(xsdString, [varX], bindings, null, null, env);
+            const result = QueryFilters.runIriRefOrFunction(
+                iriref,
+                args,
+                { x: literal("true", NS.xsd + "boolean") },
+                engineStub({}),
+                null,
+                iriEnv(),
+            );
 
-            expect(result).toEqual({ token: "literal", value: "3", type: xsd + "string" });
-            expect(bindings.x).toEqual({ token: "literal", value: "3", type: xsd + "integer" });
+            expect(result).toEqual(literal("1", NS.xsd + "integer"));
+        });
+
+        it("... should leave the argument of a cast unchanged", () => {
+            const [iriref, args] = iriCall("xsd:string(?x)");
+            const bindings = { x: literal("3", NS.xsd + "integer") };
+
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engineStub({}), null, iriEnv());
+
+            expect(result).toEqual(literal("3", NS.xsd + "string"));
+            expect(bindings.x).toEqual(literal("3", NS.xsd + "integer"));
+        });
+
+        describe("... should give an error for a cast without exactly one argument", () => {
+            [
+                { name: "for no argument", text: "xsd:integer()" },
+                { name: "for two arguments", text: "xsd:integer(?x, ?x)" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const [iriref, args] = iriCall(testCase.text);
+
+                    const result = QueryFilters.runIriRefOrFunction(
+                        iriref,
+                        args,
+                        { x: literal("1") },
+                        engineStub({}),
+                        null,
+                        iriEnv(),
+                    );
+
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        it("... should call a custom function registered under the IRI, with copies of the values", () => {
+            const calls = [];
+            const bindings = { x: literal("a") };
+            const engine = engineStub({
+                [NS.ex + "f"]: (filters, args) => {
+                    calls.push({ filters: filters, args: args });
+                    args[0].value = "changed";
+                    return literal("ok");
+                },
+            });
+            const [iriref, args] = iriCall("ex:f(?x)");
+
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engine, null, iriEnv());
+
+            expect(result).toEqual(literal("ok"));
+            expect(calls.length).toBe(1);
+            expect(calls[0].filters).toBe(QueryFilters);
+            expect(bindings.x).toEqual(literal("a"));
+        });
+
+        // runCustomFunction gives the error instead (#477)
+        it("... should pass the error of an argument on to a custom function", () => {
+            let received = null;
+            const engine = engineStub({
+                [NS.ex + "f"]: (filters, args) => {
+                    received = args;
+                    return literal("ok");
+                },
+            });
+            const [iriref, args] = iriCall("ex:f(-?x)");
+
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, { x: literal("a") }, engine, null, iriEnv());
+
+            expect(result).toEqual(literal("ok"));
+            expect(received).toEqual([errorTerm()]);
+        });
+
+        it("... should give an error for an unknown function", () => {
+            const [iriref, args] = iriCall("ex:unknown(?x)");
+
+            const result = QueryFilters.runIriRefOrFunction(
+                iriref,
+                args,
+                { x: literal("a") },
+                engineStub({}),
+                null,
+                iriEnv(),
+            );
+
+            expect(result).toEqual(errorTerm());
         });
 
         describe("via a query", () => {
-            it("should give an error for a cast with more than one argument", async () => {
-                await checkQueries(":a :p 1", [['SELECT ?v { BIND(xsd:integer("1", "2") AS ?v) }', ["v"], ["v=-"]]]);
-            });
-
-            it("should leave the cast variable unchanged in every solution sharing its value", async () => {
+            it("... should give an error for a cast with more than one argument", async () => {
                 const engine = await createEngine();
 
-                await execute(engine, "PREFIX : <http://example/> INSERT DATA { :a :p 3 . :b :p 3 }");
+                const rows = await queryRows(engine, bindQuery('xsd:integer("1", "2")'), ["v"]);
+                expect(rows).toEqual(["v=-"]);
+            });
 
-                const results = await execute(
+            it("... should leave the cast variable unchanged in every solution sharing its value", async () => {
+                const engine = await engineWith(":a :p 3 . :b :p 3");
+
+                const results = await queryResults(
                     engine,
-                    "PREFIX : <http://example/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?s ?o ?v { ?s :p ?o BIND(xsd:string(?o) AS ?v) } ORDER BY ?s",
+                    "SELECT ?s ?o ?v { ?s :p ?o BIND(xsd:string(?o) AS ?v) } ORDER BY ?s",
                 );
-                expect(results.length).toBe(2);
-                results.forEach((result) => {
-                    expect(result.o).toEqual({
-                        token: "literal",
-                        value: "3",
-                        type: "http://www.w3.org/2001/XMLSchema#integer",
-                    });
-                    expect(result.v).toEqual({
-                        token: "literal",
-                        value: "3",
-                        type: "http://www.w3.org/2001/XMLSchema#string",
-                    });
-                });
+                const objects = results.map((result) => result.o);
+                const values = results.map((result) => result.v);
+                expect(objects).toEqual([literal("3", NS.xsd + "integer"), literal("3", NS.xsd + "integer")]);
+                expect(values).toEqual([literal("3", NS.xsd + "string"), literal("3", NS.xsd + "string")]);
             });
 
-            // functionName: the name the function is registered under; call: how the BIND calls it
-            describe("should pass the arguments to a custom function without null fields", () => {
-                [
-                    {
-                        name: "when it is registered under a URI",
-                        functionName: "http://test.com/record",
-                        call: "<http://test.com/record>",
+            it("... should pass the arguments to a custom function without null fields", async () => {
+                const engine = await engineWith(':a :p "x"');
+                let received = null;
+                engine.setCustomFunctions({
+                    [NS.ex + "record"]: (filters, args) => {
+                        received = args;
+                        return args[0];
                     },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const store = await Store.promises.create({ name: "test", overwrite: true });
-                        await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                        let received = null;
-                        store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                            received = args;
-                            return args[0];
-                        });
-
-                        await store.promises.execute(
-                            'SELECT ?r { ?s ?p ?o BIND("c" AS ?c) BIND(' +
-                                testCase.call +
-                                '(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
-                        );
-                        expect(received).toEqual([
-                            { token: "literal", value: "x" },
-                            { token: "literal", value: "k" },
-                            { token: "literal", value: "1", type: "http://www.w3.org/2001/XMLSchema#integer" },
-                            { token: "literal", value: "c" },
-                            { token: "literal", value: "x" },
-                            { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string" },
-                        ]);
-                    });
                 });
+
+                await queryResults(
+                    engine,
+                    'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
+                );
+
+                expect(received).toEqual([
+                    literal("x"),
+                    literal("k"),
+                    literal("1", NS.xsd + "integer"),
+                    literal("c"),
+                    literal("x"),
+                    iri(NS.xsd + "string"),
+                ]);
             });
 
-            // functionName: the name the function is registered under; call: how the BIND calls it
-            describe("should keep the values of a solution when a custom function changes its arguments", () => {
-                [
-                    {
-                        name: "when it is registered under a URI",
-                        functionName: "http://test.com/change",
-                        call: "<http://test.com/change>",
+            it("... should keep the values of a solution when a custom function changes its arguments", async () => {
+                const engine = await engineWith(':a :p "x"');
+                engine.setCustomFunctions({
+                    [NS.ex + "change"]: (filters, args) => {
+                        args[0].value = "changed";
+                        return literal("ok");
                     },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const store = await Store.promises.create({ name: "test", overwrite: true });
-                        await store.promises.load("text/n3", '<http://test.com/A> <http://test.com/prop> "x".');
-                        store.registerCustomFunction(testCase.functionName, (engine, args) => {
-                            args[0].value = "changed";
-                            return { token: "literal", value: "ok" };
-                        });
-
-                        const results = await store.promises.execute(
-                            "SELECT ?o ?r { ?s ?p ?o BIND(" + testCase.call + "(?o) AS ?r) }",
-                        );
-                        expect(results.length).toBe(1);
-                        expect(results[0].o).toEqual({ token: "literal", value: "x" });
-                    });
                 });
+
+                const rows = await queryRows(engine, "SELECT ?o ?r { :a :p ?o BIND(:change(?o) AS ?r) }", ["o", "r"]);
+                expect(rows).toEqual(["o=x r=ok"]);
             });
         });
     });
 
     describe("#runXsdCast()", () => {
-        describe("via a query", () => {
-            it("should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", async () => {
-                await checkQueries(
-                    ':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime',
-                    [
-                        [
-                            'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
-                            ["x", "y"],
-                            ["x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date"],
-                        ],
-                        [
-                            "SELECT (xsd:dateTime(?d) AS ?x) (xsd:date(?t) AS ?y) { :a :d ?d ; :t ?t }",
-                            ["x", "y"],
-                            ["x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date"],
-                        ],
-                        // a string must have the lexical form of the target type and a valid value
-                        [
-                            'SELECT (xsd:dateTime("2020-01-01") AS ?x) (xsd:date("2020-01-01T10:00:00") AS ?y) (xsd:dateTime("2020-13-01T00:00:00") AS ?z) { :a :d ?d }',
-                            ["x", "y", "z"],
-                            ["x=- y=- z=-"],
-                        ],
-                    ],
-                );
-            });
+        // type: the XSD type cast to; from: the term cast
+        describe("... should give an error", () => {
+            [
+                { name: "for no value", type: "integer", from: null },
+                { name: "for an error", type: "integer", from: errorTerm() },
+                { name: "for a language-tagged literal", type: "string", from: literal("3", null, "en") },
+                { name: "for a blank node to xsd:string", type: "string", from: blank("b") },
+                { name: "for an IRI to a number", type: "integer", from: iri(NS.ex + "a") },
+                { name: "for a blank node to a number, whatever its label", type: "integer", from: blank("1") },
+                {
+                    name: "for a literal of an unknown type to xsd:string",
+                    type: "string",
+                    from: literal("x", NS.ex + "t"),
+                },
+                {
+                    name: "for an invalid boolean to xsd:string",
+                    type: "string",
+                    from: literal("yes", NS.xsd + "boolean"),
+                },
+                {
+                    name: "for an invalid integer to xsd:string",
+                    type: "string",
+                    from: literal("abc", NS.xsd + "integer"),
+                },
+                {
+                    name: "for an invalid date to xsd:string",
+                    type: "string",
+                    from: literal("2021-02-29", NS.xsd + "date"),
+                },
+                {
+                    name: "for a literal of an unknown type to xsd:boolean",
+                    type: "boolean",
+                    from: literal("1", NS.ex + "t"),
+                },
+                { name: "for an invalid string to xsd:boolean", type: "boolean", from: literal("yes") },
+                {
+                    name: "for an invalid integer to xsd:boolean",
+                    type: "boolean",
+                    from: literal("1.5", NS.xsd + "integer"),
+                },
+                {
+                    name: "for an invalid boolean to a number",
+                    type: "double",
+                    from: literal("yes", NS.xsd + "boolean"),
+                },
+                {
+                    name: "for a literal of an unknown type to a number",
+                    type: "integer",
+                    from: literal("1", NS.ex + "t"),
+                },
+                { name: "for a string of another form than the type's", type: "integer", from: literal("1.5") },
+                {
+                    name: "for a number of another form than its type's",
+                    type: "double",
+                    from: literal("1.5", NS.xsd + "integer"),
+                },
+                { name: "for INF to xsd:integer", type: "integer", from: literal("INF", NS.xsd + "double") },
+                {
+                    name: "for a computed infinity to xsd:integer",
+                    type: "integer",
+                    from: literal(Number.POSITIVE_INFINITY, NS.xsd + "double"),
+                },
+                { name: "for INF to xsd:decimal", type: "decimal", from: literal("-INF", NS.xsd + "float") },
+                { name: "for a value above the range of the type", type: "byte", from: literal("128") },
+                { name: "for a value below the range of the type", type: "byte", from: literal("-129") },
+                { name: "for a value below a lower bound only", type: "nonNegativeInteger", from: literal("-1") },
+                { name: "for a value above an upper bound only", type: "negativeInteger", from: literal("0") },
+                {
+                    name: "for a literal of an unknown type in the form of a date",
+                    type: "date",
+                    from: literal("2020-01-01", NS.ex + "t"),
+                },
+                { name: "for an impossible date", type: "date", from: literal("2021-02-29") },
+                {
+                    name: "for a string of another form than the type's to a date",
+                    type: "dateTime",
+                    from: literal("2020-01-01"),
+                },
+                {
+                    name: "for a date of another form than its type's",
+                    type: "dateTime",
+                    from: literal("2020-01-01T10:00:00", NS.xsd + "date"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runXsdCast(NS.xsd + testCase.type, testCase.from);
 
-            describe("should cast with the XSD constructor functions", () => {
-                const xsd = "http://www.w3.org/2001/XMLSchema#";
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        // type: the XSD type cast to; from: the term cast; value: the value of the result, of that type
+        describe("... should cast to xsd:string", () => {
+            [
+                { name: "for an IRI", from: iri(NS.ex + "a"), value: NS.ex + "a" },
+                { name: "for a simple literal", from: literal("x"), value: "x" },
+                { name: "for an xsd:string", from: literal("x", NS.xsd + "string"), value: "x" },
+                { name: "for a boolean, in canonical form", from: literal("1", NS.xsd + "boolean"), value: "true" },
+                { name: "for an integer, in canonical form", from: literal("+007", NS.xsd + "integer"), value: "7" },
+                { name: "for a decimal, in canonical form", from: literal("01.50", NS.xsd + "decimal"), value: "1.5" },
+                { name: "for a decimal without a fraction", from: literal("1.0", NS.xsd + "decimal"), value: "1" },
+                {
+                    name: "for a decimal without whole digits",
+                    from: literal("-.50", NS.xsd + "decimal"),
+                    value: "-0.5",
+                },
+                {
+                    name: "for a negative zero, without its sign",
+                    from: literal("-0.0", NS.xsd + "decimal"),
+                    value: "0",
+                },
+                {
+                    name: "for a double, in its lexical form",
+                    from: literal(" 1.0e1 ", NS.xsd + "double"),
+                    value: "1.0e1",
+                },
+                {
+                    name: "for a computed infinity",
+                    from: literal(Number.POSITIVE_INFINITY, NS.xsd + "double"),
+                    value: "INF",
+                },
+                {
+                    name: "for a large computed integer, without an exponent",
+                    from: literal(1e21, NS.xsd + "integer"),
+                    value: "1000000000000000000000",
+                },
+                { name: "for a date, trimmed", from: literal(" 2020-01-01 ", NS.xsd + "date"), value: "2020-01-01" },
+                {
+                    name: "for a dateTime",
+                    from: literal("2020-01-01T10:00:00Z", NS.xsd + "dateTime"),
+                    value: "2020-01-01T10:00:00Z",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runXsdCast(NS.xsd + "string", testCase.from);
+
+                    expect(result).toEqual(literal(testCase.value, NS.xsd + "string"));
+                });
+            });
+        });
+
+        describe("... should cast to xsd:boolean", () => {
+            [
+                { name: "for a string", from: literal(" 1 "), value: true },
+                { name: "for an xsd:string", from: literal("false", NS.xsd + "string"), value: false },
+                { name: "for a boolean", from: literal("0", NS.xsd + "boolean"), value: false },
+                { name: "for a non-zero integer", from: literal("2", NS.xsd + "integer"), value: true },
+                { name: "for a zero decimal", from: literal("0.0", NS.xsd + "decimal"), value: false },
+                { name: "for NaN", from: literal("NaN", NS.xsd + "double"), value: false },
+                { name: "for a computed number", from: literal(0.5, NS.xsd + "double"), value: true },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runXsdCast(NS.xsd + "boolean", testCase.from);
+
+                    expect(result).toEqual(literal(testCase.value, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        // an integer type gives the canonical lexical form, the other numeric types a number
+        describe("... should cast to a number", () => {
+            [
+                {
+                    name: "for true to an integer",
+                    type: "integer",
+                    from: literal("true", NS.xsd + "boolean"),
+                    value: "1",
+                },
+                { name: "for false to a double", type: "double", from: literal("0", NS.xsd + "boolean"), value: 0 },
+                { name: "for a string to an integer, trimmed", type: "integer", from: literal(" +03 "), value: "3" },
+                { name: "for a string to a decimal", type: "decimal", from: literal(".5"), value: 0.5 },
+                {
+                    name: "for an xsd:string to a double",
+                    type: "double",
+                    from: literal("-INF", NS.xsd + "string"),
+                    value: Number.NEGATIVE_INFINITY,
+                },
+                { name: "for a long to a float", type: "float", from: literal("3", NS.xsd + "long"), value: 3 },
+                {
+                    name: "for a double to an integer, truncated",
+                    type: "integer",
+                    from: literal("2.7", NS.xsd + "double"),
+                    value: "2",
+                },
+                {
+                    name: "for a float to an integer, truncated",
+                    type: "integer",
+                    from: literal("2.7", NS.xsd + "float"),
+                    value: "2",
+                },
+                {
+                    name: "for a decimal to an integer, truncated",
+                    type: "integer",
+                    from: literal("-2.7", NS.xsd + "decimal"),
+                    value: "-2",
+                },
+                {
+                    name: "for a decimal without whole digits to an integer",
+                    type: "integer",
+                    from: literal("-.5", NS.xsd + "decimal"),
+                    value: "0",
+                },
+                {
+                    name: "for a computed decimal to an integer",
+                    type: "integer",
+                    from: literal(-2.7, NS.xsd + "decimal"),
+                    value: "-2",
+                },
+                {
+                    name: "for a string beyond 2^53 to an integer, keeping every digit",
+                    type: "integer",
+                    from: literal("12345678901234567890"),
+                    value: "12345678901234567890",
+                },
+                {
+                    name: "for a decimal beyond 2^53 to an integer, keeping every digit",
+                    type: "integer",
+                    from: literal("123456789012345678901.9", NS.xsd + "decimal"),
+                    value: "123456789012345678901",
+                },
+                { name: "for the smallest value of a type", type: "byte", from: literal("-128"), value: "-128" },
+                {
+                    name: "for the largest value of a type",
+                    type: "unsignedLong",
+                    from: literal("18446744073709551615"),
+                    value: "18446744073709551615",
+                },
+                { name: "for the lower bound of a type", type: "positiveInteger", from: literal("1"), value: "1" },
+                { name: "for the upper bound of a type", type: "nonPositiveInteger", from: literal("0"), value: "0" },
+                {
+                    name: "for a value below an upper bound only",
+                    type: "negativeInteger",
+                    from: literal("-99999999999999999999"),
+                    value: "-99999999999999999999",
+                },
+                {
+                    name: "for a type without bounds",
+                    type: "integer",
+                    from: literal("-99999999999999999999"),
+                    value: "-99999999999999999999",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runXsdCast(NS.xsd + testCase.type, testCase.from);
+
+                    expect(result).toEqual(literal(testCase.value, NS.xsd + testCase.type));
+                });
+            });
+        });
+
+        // a date keeps its time zone
+        describe("... should cast to xsd:date and xsd:dateTime", () => {
+            [
+                {
+                    name: "for a string to a date, trimmed",
+                    type: "date",
+                    from: literal(" 2020-01-01 "),
+                    value: "2020-01-01",
+                },
+                {
+                    name: "for an xsd:string to a dateTime",
+                    type: "dateTime",
+                    from: literal("2020-01-01T10:00:00Z", NS.xsd + "string"),
+                    value: "2020-01-01T10:00:00Z",
+                },
+                {
+                    name: "for a date to a dateTime, at its start",
+                    type: "dateTime",
+                    from: literal("2020-01-01+02:00", NS.xsd + "date"),
+                    value: "2020-01-01T00:00:00+02:00",
+                },
+                {
+                    name: "for a dateTime to a date",
+                    type: "date",
+                    from: literal("2020-01-01T10:00:00+02:00", NS.xsd + "dateTime"),
+                    value: "2020-01-01+02:00",
+                },
+                {
+                    name: "for a dateTime at 24:00:00 to a dateTime, as the start of the next day",
+                    type: "dateTime",
+                    from: literal("2020-12-31T24:00:00+02:00", NS.xsd + "dateTime"),
+                    value: "2021-01-01T00:00:00+02:00",
+                },
+                {
+                    name: "for a dateTime at 24:00:00 before year 1 to a date, as the next day",
+                    type: "date",
+                    from: literal("-0044-03-15T24:00:00Z", NS.xsd + "dateTime"),
+                    value: "-0044-03-16Z",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runXsdCast(NS.xsd + testCase.type, testCase.from);
+
+                    expect(result).toEqual(literal(testCase.value, NS.xsd + testCase.type));
+                });
+            });
+        });
+
+        it("... should leave the term cast unchanged", () => {
+            const from = literal(" 2.5 ", NS.xsd + "double");
+
+            QueryFilters.runXsdCast(NS.xsd + "integer", from);
+
+            expect(from).toEqual(literal(" 2.5 ", NS.xsd + "double"));
+        });
+
+        describe("via a query", () => {
+            // data: the triples of the default graph; row: the expected values of ?x and ?y
+            describe("... should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", () => {
+                const data = ':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime';
                 [
                     {
-                        name: "a double to xsd:integer, truncating it",
-                        call: 'xsd:integer("2.7"^^xsd:double)',
-                        expected: { token: "literal", value: "2", type: xsd + "integer" },
+                        name: "for strings",
+                        query: 'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
+                        row: "x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date",
                     },
                     {
-                        name: "a negative decimal to xsd:integer, truncating it",
-                        call: 'xsd:integer("-2.7"^^xsd:decimal)',
-                        expected: { token: "literal", value: "-2", type: xsd + "integer" },
-                    },
-                    {
-                        name: "a string to xsd:double, keeping its fraction",
-                        call: 'xsd:double("2.7")',
-                        expected: { token: "literal", value: "2.7", type: xsd + "double" },
-                    },
-                    {
-                        name: "a string to xsd:decimal, keeping its fraction",
-                        call: 'xsd:decimal("2.7")',
-                        expected: { token: "literal", value: "2.7", type: xsd + "decimal" },
-                    },
-                    {
-                        name: "an integer to xsd:float",
-                        call: "xsd:float(3)",
-                        expected: { token: "literal", value: "3", type: xsd + "float" },
-                    },
-                    {
-                        name: "a long to xsd:float",
-                        call: 'xsd:float("3"^^xsd:long)',
-                        expected: { token: "literal", value: "3", type: xsd + "float" },
-                    },
-                    {
-                        name: "the string of a language-tagged literal to xsd:integer",
-                        call: 'xsd:integer(STR("3"@en))',
-                        expected: { token: "literal", value: "3", type: xsd + "integer" },
-                    },
-                    {
-                        name: "an xsd:string to xsd:boolean",
-                        call: 'xsd:boolean("true"^^xsd:string)',
-                        expected: { token: "literal", value: "true", type: xsd + "boolean" },
-                    },
-                    {
-                        name: "a non-zero number to xsd:boolean",
-                        call: "xsd:boolean(2)",
-                        expected: { token: "literal", value: "true", type: xsd + "boolean" },
-                    },
-                    {
-                        name: "a string beyond 2^53 to xsd:integer, keeping every digit",
-                        call: 'xsd:integer("12345678901234567890")',
-                        expected: { token: "literal", value: "12345678901234567890", type: xsd + "integer" },
-                    },
-                    {
-                        name: "a decimal beyond 2^53 to xsd:integer, keeping every digit",
-                        call: 'xsd:integer("123456789012345678901.9"^^xsd:decimal)',
-                        expected: { token: "literal", value: "123456789012345678901", type: xsd + "integer" },
-                    },
-                    {
-                        name: "the largest xsd:unsignedLong",
-                        call: 'xsd:unsignedLong("18446744073709551615")',
-                        expected: { token: "literal", value: "18446744073709551615", type: xsd + "unsignedLong" },
-                    },
-                    {
-                        name: "the smallest xsd:byte",
-                        call: 'xsd:byte("-128")',
-                        expected: { token: "literal", value: "-128", type: xsd + "byte" },
-                    },
-                    {
-                        name: "a string with whitespace and a sign to xsd:integer, in canonical form",
-                        call: 'xsd:integer(" +03 ")',
-                        expected: { token: "literal", value: "3", type: xsd + "integer" },
-                    },
-                    {
-                        name: "a string without leading digits to xsd:decimal",
-                        call: 'xsd:decimal(".5")',
-                        expected: { token: "literal", value: "0.5", type: xsd + "decimal" },
-                    },
-                    {
-                        name: "INF to xsd:double",
-                        call: 'xsd:double("-INF")',
-                        expected: { token: "literal", value: "-INF", type: xsd + "double" },
-                    },
-                    {
-                        name: "NaN to xsd:double",
-                        call: 'xsd:double("NaN")',
-                        expected: { token: "literal", value: "NaN", type: xsd + "double" },
-                    },
-                    {
-                        name: "INF to xsd:string, in its XSD form",
-                        call: 'xsd:string(xsd:double("INF"))',
-                        expected: { token: "literal", value: "INF", type: xsd + "string" },
-                    },
-                    {
-                        name: "the boolean 1 to xsd:string, in canonical form",
-                        call: 'xsd:string("1"^^xsd:boolean)',
-                        expected: { token: "literal", value: "true", type: xsd + "string" },
-                    },
-                    {
-                        name: "a string with whitespace to xsd:boolean",
-                        call: 'xsd:boolean(" true ")',
-                        expected: { token: "literal", value: "true", type: xsd + "boolean" },
-                    },
-                    {
-                        name: "a string with whitespace to xsd:date",
-                        call: 'xsd:date(" 2020-01-01 ")',
-                        expected: { token: "literal", value: "2020-01-01", type: xsd + "date" },
-                    },
-                    {
-                        name: "February 29 of a leap year to xsd:date",
-                        call: 'xsd:date("2020-02-29")',
-                        expected: { token: "literal", value: "2020-02-29", type: xsd + "date" },
-                    },
-                    {
-                        name: "an integer to xsd:string, in canonical form",
-                        call: 'xsd:string("+007"^^xsd:integer)',
-                        expected: { token: "literal", value: "7", type: xsd + "string" },
-                    },
-                    {
-                        name: "a decimal to xsd:string, in canonical form",
-                        call: 'xsd:string("1.50"^^xsd:decimal)',
-                        expected: { token: "literal", value: "1.5", type: xsd + "string" },
-                    },
-                    {
-                        name: "a decimal without a fraction to xsd:string, as an integer",
-                        call: 'xsd:string("1.0"^^xsd:decimal)',
-                        expected: { token: "literal", value: "1", type: xsd + "string" },
-                    },
-                    {
-                        name: "a dateTime at 24:00:00 to xsd:date, as the next day",
-                        call: 'xsd:date("2020-12-31T24:00:00+02:00"^^xsd:dateTime)',
-                        expected: { token: "literal", value: "2021-01-01+02:00", type: xsd + "date" },
-                    },
-                    {
-                        name: "zero to xsd:boolean",
-                        call: "xsd:boolean(0.0)",
-                        expected: { token: "literal", value: "false", type: xsd + "boolean" },
+                        name: "for a stored date and dateTime",
+                        query: "SELECT (xsd:dateTime(?d) AS ?x) (xsd:date(?t) AS ?y) { :a :d ?d ; :t ?t }",
+                        row: "x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await createEngine();
+                        const engine = await engineWith(data);
 
-                        const results = await execute(
-                            engine,
-                            "PREFIX xsd: <" + xsd + "> SELECT ?v { BIND(" + testCase.call + " AS ?v) }",
-                        );
-                        expect(results.length).toBe(1);
-                        expect(results[0].v).toEqual(testCase.expected);
+                        const rows = await queryRows(engine, testCase.query, ["x", "y"]);
+                        expect(rows).toEqual([testCase.row]);
                     });
                 });
             });
 
-            describe("should give an error for a cast with an invalid lexical form or a value out of range", () => {
+            // call: the cast; row: the expected value of ?v
+            describe("... should cast with the XSD constructor functions", () => {
                 [
-                    { name: "a string with trailing characters to xsd:integer", call: 'xsd:integer("3abc")' },
-                    { name: "a hexadecimal string to xsd:integer", call: 'xsd:integer("0x10")' },
-                    { name: "a string with a fraction to xsd:long", call: 'xsd:long("1.5")' },
-                    { name: "a string with an exponent to xsd:short", call: 'xsd:short("1e2")' },
-                    { name: "an xsd:integer with an invalid lexical form", call: 'xsd:integer("abc"^^xsd:integer)' },
-                    { name: "a string with trailing characters to xsd:decimal", call: 'xsd:decimal("2.5x")' },
-                    { name: "a string with an exponent to xsd:decimal", call: 'xsd:decimal("1e3")' },
-                    { name: "a string with trailing characters to xsd:double", call: 'xsd:double("2.5abc")' },
-                    { name: "INF to xsd:decimal", call: 'xsd:decimal("INF"^^xsd:double)' },
-                    { name: "a number above the range of xsd:byte", call: "xsd:byte(300)" },
-                    { name: "a string below the range of xsd:byte", call: 'xsd:byte("-129")' },
-                    { name: "a string above the range of xsd:int", call: 'xsd:int("2147483648")' },
-                    { name: "a string above the range of xsd:long", call: 'xsd:long("9223372036854775808")' },
-                    { name: "a negative number to xsd:unsignedInt", call: "xsd:unsignedInt(-1)" },
-                    { name: "zero to xsd:positiveInteger", call: "xsd:positiveInteger(0)" },
-                    { name: "zero to xsd:negativeInteger", call: "xsd:negativeInteger(0)" },
-                    { name: "a positive number to xsd:nonPositiveInteger", call: "xsd:nonPositiveInteger(1)" },
-                    { name: "a negative string to xsd:nonNegativeInteger", call: 'xsd:nonNegativeInteger("-1")' },
-                    { name: "an invalid boolean to xsd:integer", call: 'xsd:integer("yes"^^xsd:boolean)' },
-                    { name: "an invalid integer to xsd:boolean", call: 'xsd:boolean("abc"^^xsd:integer)' },
-                    { name: "an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
-                    { name: "an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
                     {
-                        name: "a time zone beyond 14 hours to xsd:dateTime",
+                        name: "for a double to xsd:integer, truncating it",
+                        call: 'xsd:integer("2.7"^^xsd:double)',
+                        row: "v=2^^integer",
+                    },
+                    {
+                        name: "for a negative decimal to xsd:integer, truncating it",
+                        call: 'xsd:integer("-2.7"^^xsd:decimal)',
+                        row: "v=-2^^integer",
+                    },
+                    {
+                        name: "for a string to xsd:double, keeping its fraction",
+                        call: 'xsd:double("2.7")',
+                        row: "v=2.7^^double",
+                    },
+                    {
+                        name: "for a string to xsd:decimal, keeping its fraction",
+                        call: 'xsd:decimal("2.7")',
+                        row: "v=2.7^^decimal",
+                    },
+                    { name: "for an integer to xsd:float", call: "xsd:float(3)", row: "v=3^^float" },
+                    { name: "for a long to xsd:float", call: 'xsd:float("3"^^xsd:long)', row: "v=3^^float" },
+                    {
+                        name: "for the string of a language-tagged literal to xsd:integer",
+                        call: 'xsd:integer(STR("3"@en))',
+                        row: "v=3^^integer",
+                    },
+                    {
+                        name: "for an xsd:string to xsd:boolean",
+                        call: 'xsd:boolean("true"^^xsd:string)',
+                        row: "v=true^^boolean",
+                    },
+                    { name: "for a non-zero number to xsd:boolean", call: "xsd:boolean(2)", row: "v=true^^boolean" },
+                    {
+                        name: "for a string beyond 2^53 to xsd:integer, keeping every digit",
+                        call: 'xsd:integer("12345678901234567890")',
+                        row: "v=12345678901234567890^^integer",
+                    },
+                    {
+                        name: "for a decimal beyond 2^53 to xsd:integer, keeping every digit",
+                        call: 'xsd:integer("123456789012345678901.9"^^xsd:decimal)',
+                        row: "v=123456789012345678901^^integer",
+                    },
+                    {
+                        name: "for the largest xsd:unsignedLong",
+                        call: 'xsd:unsignedLong("18446744073709551615")',
+                        row: "v=18446744073709551615^^unsignedLong",
+                    },
+                    { name: "for the smallest xsd:byte", call: 'xsd:byte("-128")', row: "v=-128^^byte" },
+                    {
+                        name: "for a string with whitespace and a sign to xsd:integer, in canonical form",
+                        call: 'xsd:integer(" +03 ")',
+                        row: "v=3^^integer",
+                    },
+                    {
+                        name: "for a string without leading digits to xsd:decimal",
+                        call: 'xsd:decimal(".5")',
+                        row: "v=0.5^^decimal",
+                    },
+                    { name: "for INF to xsd:double", call: 'xsd:double("-INF")', row: "v=-INF^^double" },
+                    { name: "for NaN to xsd:double", call: 'xsd:double("NaN")', row: "v=NaN^^double" },
+                    {
+                        name: "for INF to xsd:string, in its XSD form",
+                        call: 'xsd:string(xsd:double("INF"))',
+                        row: "v=INF^^string",
+                    },
+                    {
+                        name: "for the boolean 1 to xsd:string, in canonical form",
+                        call: 'xsd:string("1"^^xsd:boolean)',
+                        row: "v=true^^string",
+                    },
+                    {
+                        name: "for a string with whitespace to xsd:boolean",
+                        call: 'xsd:boolean(" true ")',
+                        row: "v=true^^boolean",
+                    },
+                    {
+                        name: "for a string with whitespace to xsd:date",
+                        call: 'xsd:date(" 2020-01-01 ")',
+                        row: "v=2020-01-01^^date",
+                    },
+                    {
+                        name: "for February 29 of a leap year to xsd:date",
+                        call: 'xsd:date("2020-02-29")',
+                        row: "v=2020-02-29^^date",
+                    },
+                    {
+                        name: "for an integer to xsd:string, in canonical form",
+                        call: 'xsd:string("+007"^^xsd:integer)',
+                        row: "v=7^^string",
+                    },
+                    {
+                        name: "for a decimal to xsd:string, in canonical form",
+                        call: 'xsd:string("1.50"^^xsd:decimal)',
+                        row: "v=1.5^^string",
+                    },
+                    {
+                        name: "for a decimal without a fraction to xsd:string, as an integer",
+                        call: 'xsd:string("1.0"^^xsd:decimal)',
+                        row: "v=1^^string",
+                    },
+                    {
+                        name: "for a dateTime at 24:00:00 to xsd:date, as the next day",
+                        call: 'xsd:date("2020-12-31T24:00:00+02:00"^^xsd:dateTime)',
+                        row: "v=2021-01-01+02:00^^date",
+                    },
+                    { name: "for zero to xsd:boolean", call: "xsd:boolean(0.0)", row: "v=false^^boolean" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+                        expect(rows).toEqual([testCase.row]);
+                    });
+                });
+            });
+
+            // call: the cast
+            describe("... should give an error for a cast with an invalid lexical form or a value out of range", () => {
+                [
+                    { name: "for a string with trailing characters to xsd:integer", call: 'xsd:integer("3abc")' },
+                    { name: "for a hexadecimal string to xsd:integer", call: 'xsd:integer("0x10")' },
+                    { name: "for a string with a fraction to xsd:long", call: 'xsd:long("1.5")' },
+                    { name: "for a string with an exponent to xsd:short", call: 'xsd:short("1e2")' },
+                    {
+                        name: "for an xsd:integer with an invalid lexical form",
+                        call: 'xsd:integer("abc"^^xsd:integer)',
+                    },
+                    { name: "for a string with trailing characters to xsd:decimal", call: 'xsd:decimal("2.5x")' },
+                    { name: "for a string with an exponent to xsd:decimal", call: 'xsd:decimal("1e3")' },
+                    { name: "for a string with trailing characters to xsd:double", call: 'xsd:double("2.5abc")' },
+                    { name: "for INF to xsd:decimal", call: 'xsd:decimal("INF"^^xsd:double)' },
+                    { name: "for a number above the range of xsd:byte", call: "xsd:byte(300)" },
+                    { name: "for a string below the range of xsd:byte", call: 'xsd:byte("-129")' },
+                    { name: "for a string above the range of xsd:int", call: 'xsd:int("2147483648")' },
+                    { name: "for a string above the range of xsd:long", call: 'xsd:long("9223372036854775808")' },
+                    { name: "for a negative number to xsd:unsignedInt", call: "xsd:unsignedInt(-1)" },
+                    { name: "for zero to xsd:positiveInteger", call: "xsd:positiveInteger(0)" },
+                    { name: "for zero to xsd:negativeInteger", call: "xsd:negativeInteger(0)" },
+                    { name: "for a positive number to xsd:nonPositiveInteger", call: "xsd:nonPositiveInteger(1)" },
+                    { name: "for a negative string to xsd:nonNegativeInteger", call: 'xsd:nonNegativeInteger("-1")' },
+                    { name: "for an invalid boolean to xsd:integer", call: 'xsd:integer("yes"^^xsd:boolean)' },
+                    { name: "for an invalid integer to xsd:boolean", call: 'xsd:boolean("abc"^^xsd:integer)' },
+                    { name: "for an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
+                    { name: "for an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
+                    { name: "for an impossible month to xsd:dateTime", call: 'xsd:dateTime("2020-13-01T00:00:00")' },
+                    { name: "for a date string to xsd:dateTime", call: 'xsd:dateTime("2020-01-01")' },
+                    { name: "for a dateTime string to xsd:date", call: 'xsd:date("2020-01-01T10:00:00")' },
+                    {
+                        name: "for a time zone beyond 14 hours to xsd:dateTime",
                         call: 'xsd:dateTime("2020-01-01T10:00:00+14:30")',
                     },
-                    { name: "an xsd:date with a time to xsd:date", call: 'xsd:date("2020-01-01T10:00:00"^^xsd:date)' },
-                    { name: "an impossible xsd:date to xsd:string", call: 'xsd:string("2021-02-29"^^xsd:date)' },
-                    { name: "an invalid xsd:dateTime to xsd:string", call: 'xsd:string("abc"^^xsd:dateTime)' },
+                    {
+                        name: "for an xsd:date with a time to xsd:date",
+                        call: 'xsd:date("2020-01-01T10:00:00"^^xsd:date)',
+                    },
+                    { name: "for an impossible xsd:date to xsd:string", call: 'xsd:string("2021-02-29"^^xsd:date)' },
+                    { name: "for an invalid xsd:dateTime to xsd:string", call: 'xsd:string("abc"^^xsd:dateTime)' },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
 
-                        const results = await execute(
-                            engine,
-                            "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?v { BIND(" +
-                                testCase.call +
-                                " AS ?v) }",
-                        );
-                        expect(results.length).toBe(1);
-                        expect(results[0].v).toBeNull();
+                        const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+                        expect(rows).toEqual(["v=-"]);
                     });
                 });
             });
 
-            describe("should give an error for a cast of a language-tagged literal", () => {
+            // call: the cast
+            describe("... should give an error for a cast of a language-tagged literal", () => {
                 [
                     { name: "to xsd:string", call: 'xsd:string("y"@en)' },
                     { name: "to xsd:integer", call: 'xsd:integer("3"@en)' },
@@ -466,14 +898,8 @@ describe("QueryFiltersFunctions", () => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
 
-                        const results = await execute(
-                            engine,
-                            "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT ?v { BIND(" +
-                                testCase.call +
-                                " AS ?v) }",
-                        );
-                        expect(results.length).toBe(1);
-                        expect(results[0].v).toBeNull();
+                        const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+                        expect(rows).toEqual(["v=-"]);
                     });
                 });
             });
