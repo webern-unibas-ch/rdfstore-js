@@ -72,6 +72,7 @@ describe("QueryFilters", () => {
     describe("mixin modules", () => {
         it("... should define each function name in one module only", () => {
             const duplicates = duplicateNames([{ file: "query_filters.js", names: coreNames }, ...mixins]);
+
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
             expect(duplicates).toEqual([]);
@@ -80,11 +81,13 @@ describe("QueryFilters", () => {
         // a module that assigns to QueryFilters itself bypasses the other checks
         it("... should assign no function to QueryFilters directly", () => {
             const assigned = mixins.flatMap((mixin) => assignedNames(mixin.file, "QueryFilters"));
+
             expect(assigned).toEqual([]);
         });
 
         it("... should put every module function on QueryFilters unchanged", () => {
             const missing = missingNames(QueryFilters, mixins);
+
             expect(missing).toEqual([]);
         });
     });
