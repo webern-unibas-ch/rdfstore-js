@@ -713,6 +713,17 @@ describe("QueryFiltersFunctions", () => {
                 });
             });
 
+            it("... should cast years before 1 and after 9999, and give an error for a year with a leading zero", async () => {
+                const engine = await engineWith(':f :d "2020-01-01"^^xsd:date');
+
+                const rows = await queryRows(
+                    engine,
+                    'SELECT (xsd:date("-0044-03-15") AS ?x) (xsd:dateTime("12345-01-01T00:00:00Z") AS ?y) (xsd:date("012345-01-01") AS ?z) { :f :d ?d }',
+                    ["x", "y", "z"],
+                );
+                expect(rows).toEqual(["x=-0044-03-15^^date y=12345-01-01T00:00:00Z^^dateTime z=-"]);
+            });
+
             // call: the cast; expected: the value of ?v
             describe("... should cast with the XSD constructor functions", () => {
                 [
