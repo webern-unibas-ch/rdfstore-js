@@ -177,7 +177,6 @@ describe("QueryFiltersFunctions", () => {
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(custom:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
-
                 expect(received).toEqual([
                     literal("x"),
                     literal("k"),
@@ -356,7 +355,6 @@ describe("QueryFiltersFunctions", () => {
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
-
                 expect(received).toEqual([
                     literal("x"),
                     literal("k"),
@@ -475,7 +473,7 @@ describe("QueryFiltersFunctions", () => {
             });
         });
 
-        // type: the XSD type cast to; from: the term cast; value: the value of the result, of that type
+        // from: the term cast; value: the value of the xsd:string
         describe("... should cast to xsd:string", () => {
             [
                 { name: "for an IRI", from: iri(NS.ex + "a"), value: NS.ex + "a" },
@@ -543,7 +541,7 @@ describe("QueryFiltersFunctions", () => {
             });
         });
 
-        // an integer type gives the canonical lexical form, the other numeric types a number
+        // type: the XSD type cast to; value: the canonical lexical form for an integer type, a number for the others
         describe("... should cast to a number", () => {
             [
                 {
@@ -634,7 +632,7 @@ describe("QueryFiltersFunctions", () => {
             });
         });
 
-        // a date keeps its time zone
+        // type: the XSD type cast to; value: the lexical form of the result, with the time zone of the term cast
         describe("... should cast to xsd:date and xsd:dateTime", () => {
             [
                 {
@@ -715,122 +713,151 @@ describe("QueryFiltersFunctions", () => {
                 });
             });
 
-            // call: the cast; row: the expected value of ?v
+            // call: the cast; expected: the value of ?v
             describe("... should cast with the XSD constructor functions", () => {
                 [
                     {
                         name: "for a double to xsd:integer, truncating it",
                         call: 'xsd:integer("2.7"^^xsd:double)',
-                        row: "v=2^^integer",
+                        expected: literal("2", NS.xsd + "integer"),
                     },
                     {
                         name: "for a negative decimal to xsd:integer, truncating it",
                         call: 'xsd:integer("-2.7"^^xsd:decimal)',
-                        row: "v=-2^^integer",
+                        expected: literal("-2", NS.xsd + "integer"),
                     },
                     {
                         name: "for a string to xsd:double, keeping its fraction",
                         call: 'xsd:double("2.7")',
-                        row: "v=2.7^^double",
+                        expected: literal("2.7", NS.xsd + "double"),
                     },
                     {
                         name: "for a string to xsd:decimal, keeping its fraction",
                         call: 'xsd:decimal("2.7")',
-                        row: "v=2.7^^decimal",
+                        expected: literal("2.7", NS.xsd + "decimal"),
                     },
-                    { name: "for an integer to xsd:float", call: "xsd:float(3)", row: "v=3^^float" },
-                    { name: "for a long to xsd:float", call: 'xsd:float("3"^^xsd:long)', row: "v=3^^float" },
+                    {
+                        name: "for an integer to xsd:float",
+                        call: "xsd:float(3)",
+                        expected: literal("3", NS.xsd + "float"),
+                    },
+                    {
+                        name: "for a long to xsd:float",
+                        call: 'xsd:float("3"^^xsd:long)',
+                        expected: literal("3", NS.xsd + "float"),
+                    },
                     {
                         name: "for the string of a language-tagged literal to xsd:integer",
                         call: 'xsd:integer(STR("3"@en))',
-                        row: "v=3^^integer",
+                        expected: literal("3", NS.xsd + "integer"),
                     },
                     {
                         name: "for an xsd:string to xsd:boolean",
                         call: 'xsd:boolean("true"^^xsd:string)',
-                        row: "v=true^^boolean",
+                        expected: literal("true", NS.xsd + "boolean"),
                     },
-                    { name: "for a non-zero number to xsd:boolean", call: "xsd:boolean(2)", row: "v=true^^boolean" },
+                    {
+                        name: "for a non-zero number to xsd:boolean",
+                        call: "xsd:boolean(2)",
+                        expected: literal("true", NS.xsd + "boolean"),
+                    },
                     {
                         name: "for a string beyond 2^53 to xsd:integer, keeping every digit",
                         call: 'xsd:integer("12345678901234567890")',
-                        row: "v=12345678901234567890^^integer",
+                        expected: literal("12345678901234567890", NS.xsd + "integer"),
                     },
                     {
                         name: "for a decimal beyond 2^53 to xsd:integer, keeping every digit",
                         call: 'xsd:integer("123456789012345678901.9"^^xsd:decimal)',
-                        row: "v=123456789012345678901^^integer",
+                        expected: literal("123456789012345678901", NS.xsd + "integer"),
                     },
                     {
                         name: "for the largest xsd:unsignedLong",
                         call: 'xsd:unsignedLong("18446744073709551615")',
-                        row: "v=18446744073709551615^^unsignedLong",
+                        expected: literal("18446744073709551615", NS.xsd + "unsignedLong"),
                     },
-                    { name: "for the smallest xsd:byte", call: 'xsd:byte("-128")', row: "v=-128^^byte" },
+                    {
+                        name: "for the smallest xsd:byte",
+                        call: 'xsd:byte("-128")',
+                        expected: literal("-128", NS.xsd + "byte"),
+                    },
                     {
                         name: "for a string with whitespace and a sign to xsd:integer, in canonical form",
                         call: 'xsd:integer(" +03 ")',
-                        row: "v=3^^integer",
+                        expected: literal("3", NS.xsd + "integer"),
                     },
                     {
                         name: "for a string without leading digits to xsd:decimal",
                         call: 'xsd:decimal(".5")',
-                        row: "v=0.5^^decimal",
+                        expected: literal("0.5", NS.xsd + "decimal"),
                     },
-                    { name: "for INF to xsd:double", call: 'xsd:double("-INF")', row: "v=-INF^^double" },
-                    { name: "for NaN to xsd:double", call: 'xsd:double("NaN")', row: "v=NaN^^double" },
+                    {
+                        name: "for INF to xsd:double",
+                        call: 'xsd:double("-INF")',
+                        expected: literal("-INF", NS.xsd + "double"),
+                    },
+                    {
+                        name: "for NaN to xsd:double",
+                        call: 'xsd:double("NaN")',
+                        expected: literal("NaN", NS.xsd + "double"),
+                    },
                     {
                         name: "for INF to xsd:string, in its XSD form",
                         call: 'xsd:string(xsd:double("INF"))',
-                        row: "v=INF^^string",
+                        expected: literal("INF", NS.xsd + "string"),
                     },
                     {
                         name: "for the boolean 1 to xsd:string, in canonical form",
                         call: 'xsd:string("1"^^xsd:boolean)',
-                        row: "v=true^^string",
+                        expected: literal("true", NS.xsd + "string"),
                     },
                     {
                         name: "for a string with whitespace to xsd:boolean",
                         call: 'xsd:boolean(" true ")',
-                        row: "v=true^^boolean",
+                        expected: literal("true", NS.xsd + "boolean"),
                     },
                     {
                         name: "for a string with whitespace to xsd:date",
                         call: 'xsd:date(" 2020-01-01 ")',
-                        row: "v=2020-01-01^^date",
+                        expected: literal("2020-01-01", NS.xsd + "date"),
                     },
                     {
                         name: "for February 29 of a leap year to xsd:date",
                         call: 'xsd:date("2020-02-29")',
-                        row: "v=2020-02-29^^date",
+                        expected: literal("2020-02-29", NS.xsd + "date"),
                     },
                     {
                         name: "for an integer to xsd:string, in canonical form",
                         call: 'xsd:string("+007"^^xsd:integer)',
-                        row: "v=7^^string",
+                        expected: literal("7", NS.xsd + "string"),
                     },
                     {
                         name: "for a decimal to xsd:string, in canonical form",
                         call: 'xsd:string("1.50"^^xsd:decimal)',
-                        row: "v=1.5^^string",
+                        expected: literal("1.5", NS.xsd + "string"),
                     },
                     {
                         name: "for a decimal without a fraction to xsd:string, as an integer",
                         call: 'xsd:string("1.0"^^xsd:decimal)',
-                        row: "v=1^^string",
+                        expected: literal("1", NS.xsd + "string"),
                     },
                     {
                         name: "for a dateTime at 24:00:00 to xsd:date, as the next day",
                         call: 'xsd:date("2020-12-31T24:00:00+02:00"^^xsd:dateTime)',
-                        row: "v=2021-01-01+02:00^^date",
+                        expected: literal("2021-01-01+02:00", NS.xsd + "date"),
                     },
-                    { name: "for zero to xsd:boolean", call: "xsd:boolean(0.0)", row: "v=false^^boolean" },
+                    {
+                        name: "for zero to xsd:boolean",
+                        call: "xsd:boolean(0.0)",
+                        expected: literal("false", NS.xsd + "boolean"),
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
 
-                        const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
-                        expect(rows).toEqual([testCase.row]);
+                        const results = await queryResults(engine, bindQuery(testCase.call));
+                        const values = results.map((result) => result.v);
+                        expect(values).toEqual([testCase.expected]);
                     });
                 });
             });
