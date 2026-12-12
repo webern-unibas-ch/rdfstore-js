@@ -269,13 +269,13 @@ describe("QueryFiltersValues", () => {
     });
 
     describe("#ebvBoolean()", () => {
-        it("... should give the literal true for true", () => {
+        it("... should give the boolean literal true for true", () => {
             const result = QueryFilters.ebvBoolean(true);
 
             expect(result).toEqual(literal(true, NS.xsd + "boolean"));
         });
 
-        describe("... should give the literal false", () => {
+        describe("... should give the boolean literal false", () => {
             [
                 { name: "for false", value: false },
                 { name: "for any other value", value: 1 },

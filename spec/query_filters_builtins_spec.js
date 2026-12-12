@@ -59,7 +59,7 @@ describe("QueryFiltersBuiltins", () => {
                 },
                 // SPARQL makes it an error (#516)
                 {
-                    name: "for STR of a blank node, false",
+                    name: "for STR of a blank node, the boolean literal false",
                     call: builtInCall("STR(?x)"),
                     bindings: { x: blank("_:b") },
                     expected: literal(false, NS.xsd + "boolean"),
@@ -151,7 +151,7 @@ describe("QueryFiltersBuiltins", () => {
                 },
                 // RDFTermEquality gives an error for them: they might be the same value
                 {
-                    name: "for sameTerm of different literals of an unknown type, false",
+                    name: "for sameTerm of different literals of an unknown type, the boolean literal false",
                     call: builtInCall("sameTerm(?x, ?y)"),
                     bindings: { x: literal("a", NS.ex + "t"), y: literal("b", NS.ex + "t") },
                     expected: literal(false, NS.xsd + "boolean"),
@@ -546,45 +546,33 @@ describe("QueryFiltersBuiltins", () => {
             return QueryFilters.runRegex(call.text, call.pattern, call.flags, bindings, null, null, queryEnv());
         };
 
-        describe("... should match the text against the pattern", () => {
+        describe("... should give the boolean literal true", () => {
             [
-                {
-                    name: "for a match",
-                    call: 'REGEX(?x, "^12")',
-                    bindings: { x: literal("123") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for no match",
-                    call: 'REGEX(?x, "^2")',
-                    bindings: { x: literal("123") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
+                { name: "for a match", call: 'REGEX(?x, "^12")', bindings: { x: literal("123") } },
                 {
                     name: "for an xsd:string",
                     call: 'REGEX(?x, "^12")',
                     bindings: { x: literal("123", NS.xsd + "string") },
-                    expected: literal(true, NS.xsd + "boolean"),
                 },
-                {
-                    name: "for flags in upper case",
-                    call: 'REGEX(?x, "A", "I")',
-                    bindings: { x: literal("a") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
+                { name: "for flags in upper case", call: 'REGEX(?x, "A", "I")', bindings: { x: literal("a") } },
                 {
                     name: "for flags from a variable",
                     call: 'REGEX(?x, "A", ?f)',
                     bindings: { x: literal("a"), f: literal("i") },
-                    expected: literal(true, NS.xsd + "boolean"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = regex(testCase.call, testCase.bindings);
 
-                    expect(result).toEqual(testCase.expected);
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
                 });
             });
+        });
+
+        it("... should give the boolean literal false for no match", () => {
+            const result = regex('REGEX(?x, "^2")', { x: literal("123") });
+
+            expect(result).toEqual(literal(false, NS.xsd + "boolean"));
         });
 
         describe("... should give an error", () => {

@@ -25,49 +25,23 @@ const PROMOTIONS = [
     ["float", "double", "double"],
 ];
 
-// the relational functions: the results for a smaller, an equal and a greater first value
-const relationalSpecs = (name, [smaller, equal, greater]) => {
-    describe("... should compare the values", () => {
-        [
-            {
-                name: "for a smaller value",
-                op1: literal("1", NS.xsd + "integer"),
-                op2: literal("2", NS.xsd + "integer"),
-                expected: smaller,
-            },
-            {
-                name: "for an equal value",
-                op1: literal("2", NS.xsd + "integer"),
-                op2: literal("2.0", NS.xsd + "decimal"),
-                expected: equal,
-            },
-            {
-                name: "for a greater value",
-                op1: literal("2", NS.xsd + "integer"),
-                op2: literal("1", NS.xsd + "integer"),
-                expected: greater,
-            },
-            {
-                name: "for NaN, false",
-                op1: literal("NaN", NS.xsd + "double"),
-                op2: literal("1", NS.xsd + "integer"),
-                expected: false,
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const result = QueryFilters[name](testCase.op1, testCase.op2);
-
-                expect(result).toEqual(literal(testCase.expected, NS.xsd + "boolean"));
-            });
-        });
-    });
-
-    it("... should give an error for values that can't be compared", () => {
-        const result = QueryFilters[name](literal("a"), literal("1", NS.xsd + "integer"));
-
-        expect(result).toEqual(errorTerm());
-    });
+// the operands of the relational functions: a first value smaller than, equal to and greater than the second, and NaN
+const SMALLER = {
+    name: "for a smaller value",
+    op1: literal("1", NS.xsd + "integer"),
+    op2: literal("2", NS.xsd + "integer"),
 };
+const EQUAL = {
+    name: "for an equal value",
+    op1: literal("2", NS.xsd + "integer"),
+    op2: literal("2.0", NS.xsd + "decimal"),
+};
+const GREATER = {
+    name: "for a greater value",
+    op1: literal("2", NS.xsd + "integer"),
+    op2: literal("1", NS.xsd + "integer"),
+};
+const NAN = { name: "for NaN", op1: literal("NaN", NS.xsd + "double"), op2: literal("1", NS.xsd + "integer") };
 
 describe("QueryFiltersOperators", () => {
     it("... should provide its functions", () => {
@@ -164,29 +138,32 @@ describe("QueryFiltersOperators", () => {
     });
 
     describe("#isKnownLiteral()", () => {
-        describe("... should tell whether the value of a term is known", () => {
+        describe("... should accept a literal of a known value", () => {
             [
-                { name: "for a language-tagged literal", term: literal("x", null, "en"), expected: true },
-                { name: "for a simple literal", term: literal("x"), expected: true },
-                { name: "for a valid number", term: literal("1", NS.xsd + "integer"), expected: true },
-                { name: "for NaN", term: literal("NaN", NS.xsd + "double"), expected: true },
-                {
-                    name: "for a number of an invalid lexical form",
-                    term: literal("abc", NS.xsd + "integer"),
-                    expected: false,
-                },
-                {
-                    name: "for a boolean of an invalid lexical form",
-                    term: literal("yes", NS.xsd + "boolean"),
-                    expected: false,
-                },
-                { name: "for a literal of an unknown type", term: literal("z", NS.ex + "c"), expected: false },
-                { name: "for an IRI", term: iri(NS.ex + "a"), expected: false },
+                { name: "for a language-tagged literal", term: literal("x", null, "en") },
+                { name: "for a simple literal", term: literal("x") },
+                { name: "for a valid number", term: literal("1", NS.xsd + "integer") },
+                { name: "for NaN", term: literal("NaN", NS.xsd + "double") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const known = QueryFilters.isKnownLiteral(testCase.term);
 
-                    expect(known).toBe(testCase.expected);
+                    expect(known).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject other terms", () => {
+            [
+                { name: "for a number of an invalid lexical form", term: literal("abc", NS.xsd + "integer") },
+                { name: "for a boolean of an invalid lexical form", term: literal("yes", NS.xsd + "boolean") },
+                { name: "for a literal of an unknown type", term: literal("z", NS.ex + "c") },
+                { name: "for an IRI", term: iri(NS.ex + "a") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const known = QueryFilters.isKnownLiteral(testCase.term);
+
+                    expect(known).toBe(false);
                 });
             });
         });
@@ -262,42 +239,38 @@ describe("QueryFiltersOperators", () => {
     });
 
     describe("#runAndFunction()", () => {
+        it("... should give the boolean literal true for true && true", () => {
+            const result = QueryFilters.runAndFunction(expression("true && true"), {}, null, null, queryEnv());
+
+            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+        });
+
         // (1 / 0) is an error
-        describe("... should combine the effective boolean values as a logical-and", () => {
+        describe("... should give the boolean literal false", () => {
             [
-                { name: "for true && true", call: "true && true", expected: literal(true, NS.xsd + "boolean") },
-                { name: "for true && false", call: "true && false", expected: literal(false, NS.xsd + "boolean") },
-                { name: "for true && an error, an error", call: "true && (1 / 0)", expected: errorTerm() },
-                { name: "for false && true", call: "false && true", expected: literal(false, NS.xsd + "boolean") },
-                { name: "for false && false", call: "false && false", expected: literal(false, NS.xsd + "boolean") },
-                {
-                    name: "for false && an error, false",
-                    call: "false && (1 / 0)",
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                { name: "for an error && true, an error", call: "(1 / 0) && true", expected: errorTerm() },
-                {
-                    name: "for an error && false, false",
-                    call: "(1 / 0) && false",
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                { name: "for an error && an error, an error", call: "(1 / 0) && (1 / 0)", expected: errorTerm() },
-                {
-                    name: "for an error && true && false, false",
-                    call: "(1 / 0) && true && false",
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for true && an error && true, an error",
-                    call: "true && (1 / 0) && true",
-                    expected: errorTerm(),
-                },
-                {
-                    name: 'for "a" && 0, by effective boolean values',
-                    call: '"a" && 0',
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                { name: "for an IRI && true, an error", call: "?x && true", expected: errorTerm() },
+                { name: "for true && false", call: "true && false" },
+                { name: "for false && true", call: "false && true" },
+                { name: "for false && false", call: "false && false" },
+                { name: "for false && an error", call: "false && (1 / 0)" },
+                { name: "for an error && false", call: "(1 / 0) && false" },
+                { name: "for an error && true && false", call: "(1 / 0) && true && false" },
+                { name: 'for "a" && 0, by effective boolean values', call: '"a" && 0' },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAndFunction(expression(testCase.call), {}, null, null, queryEnv());
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give an error", () => {
+            [
+                { name: "for true && an error", call: "true && (1 / 0)" },
+                { name: "for an error && true", call: "(1 / 0) && true" },
+                { name: "for an error && an error", call: "(1 / 0) && (1 / 0)" },
+                { name: "for true && an error && true", call: "true && (1 / 0) && true" },
+                { name: "for an IRI && true", call: "?x && true" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const bindings = { x: iri(NS.ex + "a") };
@@ -310,7 +283,7 @@ describe("QueryFiltersOperators", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(testCase.expected);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
@@ -627,60 +600,24 @@ describe("QueryFiltersOperators", () => {
     });
 
     describe("#runEqualityFunction()", () => {
-        describe("... should tell whether the values are equal", () => {
+        describe("... should give the boolean literal true", () => {
             [
                 {
                     name: "for equal numbers of different types",
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("1.0", NS.xsd + "decimal"),
-                    expected: true,
                 },
-                {
-                    name: "for different numbers",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
-                    expected: false,
-                },
-                { name: "for different simple literals", op1: literal("123"), op2: literal("1234"), expected: false },
-                {
-                    name: "for NaN, false",
-                    op1: literal("NaN", NS.xsd + "double"),
-                    op2: literal("NaN", NS.xsd + "double"),
-                    expected: false,
-                },
-                // different known types are different values
-                {
-                    name: "for a number and a string",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("1"),
-                    expected: false,
-                },
-                {
-                    name: "for a boolean and a number",
-                    op1: literal("true", NS.xsd + "boolean"),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: false,
-                },
-                { name: "for the same IRI", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "a"), expected: true },
-                { name: "for different IRIs", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "b"), expected: false },
-                {
-                    name: "for an IRI and a number",
-                    op1: iri(NS.ex + "a"),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: false,
-                },
-                { name: "for the same blank node", op1: blank("_:b"), op2: blank("_:b"), expected: true },
+                { name: "for the same IRI", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "a") },
+                { name: "for the same blank node", op1: blank("_:b"), op2: blank("_:b") },
                 {
                     name: "for the same language-tagged literal",
                     op1: literal("x", null, "en"),
                     op2: literal("x", null, "en"),
-                    expected: true,
                 },
                 {
                     name: "for the same literal of an unknown type",
                     op1: literal("z", NS.ex + "c"),
                     op2: literal("z", NS.ex + "c"),
-                    expected: true,
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -693,7 +630,41 @@ describe("QueryFiltersOperators", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(literal(testCase.expected, NS.xsd + "boolean"));
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [
+                {
+                    name: "for different numbers",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                },
+                { name: "for different simple literals", op1: literal("123"), op2: literal("1234") },
+                { name: "for NaN", op1: literal("NaN", NS.xsd + "double"), op2: literal("NaN", NS.xsd + "double") },
+                // different known types are different values
+                { name: "for a number and a string", op1: literal("1", NS.xsd + "integer"), op2: literal("1") },
+                {
+                    name: "for a boolean and a number",
+                    op1: literal("true", NS.xsd + "boolean"),
+                    op2: literal("1", NS.xsd + "integer"),
+                },
+                { name: "for different IRIs", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "b") },
+                { name: "for an IRI and a number", op1: iri(NS.ex + "a"), op2: literal("1", NS.xsd + "integer") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runEqualityFunction(
+                        testCase.op1,
+                        testCase.op2,
+                        {},
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
                 });
             });
         });
@@ -792,19 +763,107 @@ describe("QueryFiltersOperators", () => {
     });
 
     describe("#runGtEqFunction()", () => {
-        relationalSpecs("runGtEqFunction", [false, true, true]);
+        describe("... should give the boolean literal true", () => {
+            [EQUAL, GREATER].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runGtEqFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [SMALLER, NAN].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runGtEqFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        it("... should give an error for values that can't be compared", () => {
+            const result = QueryFilters.runGtEqFunction(literal("a"), literal("1", NS.xsd + "integer"));
+
+            expect(result).toEqual(errorTerm());
+        });
     });
 
     describe("#runGtFunction()", () => {
-        relationalSpecs("runGtFunction", [false, false, true]);
+        it("... should give the boolean literal true for a greater value", () => {
+            const result = QueryFilters.runGtFunction(GREATER.op1, GREATER.op2);
+
+            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [SMALLER, EQUAL, NAN].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runGtFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        it("... should give an error for values that can't be compared", () => {
+            const result = QueryFilters.runGtFunction(literal("a"), literal("1", NS.xsd + "integer"));
+
+            expect(result).toEqual(errorTerm());
+        });
     });
 
     describe("#runLtEqFunction()", () => {
-        relationalSpecs("runLtEqFunction", [true, true, false]);
+        describe("... should give the boolean literal true", () => {
+            [SMALLER, EQUAL].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runLtEqFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [GREATER, NAN].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runLtEqFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        it("... should give an error for values that can't be compared", () => {
+            const result = QueryFilters.runLtEqFunction(literal("a"), literal("1", NS.xsd + "integer"));
+
+            expect(result).toEqual(errorTerm());
+        });
     });
 
     describe("#runLtFunction()", () => {
-        relationalSpecs("runLtFunction", [true, false, false]);
+        it("... should give the boolean literal true for a smaller value", () => {
+            const result = QueryFilters.runLtFunction(SMALLER.op1, SMALLER.op2);
+
+            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [EQUAL, GREATER, NAN].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runLtFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        it("... should give an error for values that can't be compared", () => {
+            const result = QueryFilters.runLtFunction(literal("a"), literal("1", NS.xsd + "integer"));
+
+            expect(result).toEqual(errorTerm());
+        });
     });
 
     describe("#runMulFunction()", () => {
@@ -902,41 +961,37 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runOrFunction()", () => {
         // (1 / 0) is an error
-        describe("... should combine the effective boolean values as a logical-or", () => {
+        describe("... should give the boolean literal true", () => {
             [
-                { name: "for true || true", call: "true || true", expected: literal(true, NS.xsd + "boolean") },
-                { name: "for true || false", call: "true || false", expected: literal(true, NS.xsd + "boolean") },
-                {
-                    name: "for true || an error, true",
-                    call: "true || (1 / 0)",
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                { name: "for false || true", call: "false || true", expected: literal(true, NS.xsd + "boolean") },
-                { name: "for false || false", call: "false || false", expected: literal(false, NS.xsd + "boolean") },
-                { name: "for false || an error, an error", call: "false || (1 / 0)", expected: errorTerm() },
-                {
-                    name: "for an error || true, true",
-                    call: "(1 / 0) || true",
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                { name: "for an error || false, an error", call: "(1 / 0) || false", expected: errorTerm() },
-                { name: "for an error || an error, an error", call: "(1 / 0) || (1 / 0)", expected: errorTerm() },
-                {
-                    name: "for an error || false || true, true",
-                    call: "(1 / 0) || false || true",
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for false || an error || false, an error",
-                    call: "false || (1 / 0) || false",
-                    expected: errorTerm(),
-                },
-                {
-                    name: 'for "" || 1, by effective boolean values',
-                    call: '"" || 1',
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                { name: "for an IRI || false, an error", call: "?x || false", expected: errorTerm() },
+                { name: "for true || true", call: "true || true" },
+                { name: "for true || false", call: "true || false" },
+                { name: "for true || an error", call: "true || (1 / 0)" },
+                { name: "for false || true", call: "false || true" },
+                { name: "for an error || true", call: "(1 / 0) || true" },
+                { name: "for an error || false || true", call: "(1 / 0) || false || true" },
+                { name: 'for "" || 1, by effective boolean values', call: '"" || 1' },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runOrFunction(expression(testCase.call), {}, null, null, queryEnv());
+
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        it("... should give the boolean literal false for false || false", () => {
+            const result = QueryFilters.runOrFunction(expression("false || false"), {}, null, null, queryEnv());
+
+            expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+        });
+
+        describe("... should give an error", () => {
+            [
+                { name: "for false || an error", call: "false || (1 / 0)" },
+                { name: "for an error || false", call: "(1 / 0) || false" },
+                { name: "for an error || an error", call: "(1 / 0) || (1 / 0)" },
+                { name: "for false || an error || false", call: "false || (1 / 0) || false" },
+                { name: "for an IRI || false", call: "?x || false" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const bindings = { x: iri(NS.ex + "a") };
@@ -949,7 +1004,7 @@ describe("QueryFiltersOperators", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(testCase.expected);
+                    expect(result).toEqual(errorTerm());
                 });
             });
         });
@@ -971,85 +1026,86 @@ describe("QueryFiltersOperators", () => {
         const relational = (text, op1, op2) =>
             QueryFilters.runRelationalFilter(expression(text), op1, op2, {}, null, null, queryEnv());
 
-        describe("... should apply the operator", () => {
+        describe("... should give the boolean literal true", () => {
             [
                 {
                     name: "for = of equal values",
                     call: "?x = ?y",
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("1", NS.xsd + "integer"),
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for = of different values",
-                    call: "?x = ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(false, NS.xsd + "boolean"),
                 },
                 {
                     name: "for != of different values",
                     call: "?x != ?y",
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for != of equal values",
-                    call: "?x != ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: literal(false, NS.xsd + "boolean"),
                 },
                 {
                     name: "for != of NaN",
                     call: "?x != ?y",
                     op1: literal("NaN", NS.xsd + "double"),
                     op2: literal("1", NS.xsd + "integer"),
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for != of an error, an error",
-                    call: "?x != ?y",
-                    op1: errorTerm(),
-                    op2: literal("1", NS.xsd + "integer"),
-                    expected: errorTerm(),
                 },
                 {
                     name: "for <",
                     call: "?x < ?y",
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for >",
-                    call: "?x > ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(false, NS.xsd + "boolean"),
                 },
                 {
                     name: "for <=",
                     call: "?x <= ?y",
                     op1: literal("2", NS.xsd + "integer"),
                     op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(true, NS.xsd + "boolean"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = relational(testCase.call, testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [
+                {
+                    name: "for = of different values",
+                    call: "?x = ?y",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                },
+                {
+                    name: "for != of equal values",
+                    call: "?x != ?y",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for >",
+                    call: "?x > ?y",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
                 },
                 {
                     name: "for >=",
                     call: "?x >= ?y",
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("2", NS.xsd + "integer"),
-                    expected: literal(false, NS.xsd + "boolean"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = relational(testCase.call, testCase.op1, testCase.op2);
 
-                    expect(result).toEqual(testCase.expected);
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
                 });
             });
+        });
+
+        it("... should give an error for an operand that is an error", () => {
+            const result = relational("?x != ?y", errorTerm(), literal("1", NS.xsd + "integer"));
+
+            expect(result).toEqual(errorTerm());
         });
 
         // the parser gives only the six operators
@@ -1207,62 +1263,63 @@ describe("QueryFiltersOperators", () => {
 
     // ORDER BY ranks the kinds of terms before it calls runTotalGtFunction (#compareFilteredBindings in the modifiers)
     describe("#runTotalGtFunction()", () => {
-        describe("... should tell whether the first term sorts after the second", () => {
+        // true: the first term sorts after the second
+        describe("... should give the boolean literal true", () => {
             [
                 {
                     name: "for a greater number",
                     op1: literal("2", NS.xsd + "integer"),
                     op2: literal("1", NS.xsd + "integer"),
-                    expected: true,
-                },
-                {
-                    name: "for a smaller number",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
-                    expected: false,
                 },
                 {
                     name: "for a greater number with more digits, by value",
                     op1: literal("10", NS.xsd + "integer"),
                     op2: literal("9", NS.xsd + "integer"),
-                    expected: true,
                 },
-                { name: "for a greater IRI", op1: iri(NS.ex + "b"), op2: iri(NS.ex + "a"), expected: true },
-                { name: "for the same IRI", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "a"), expected: false },
+                { name: "for a greater IRI", op1: iri(NS.ex + "b"), op2: iri(NS.ex + "a") },
                 {
                     name: "for a literal and a language-tagged literal, by value",
                     op1: literal("b"),
                     op2: literal("a", null, "en"),
-                    expected: true,
                 },
                 // value, type and tag are compared as one string, "undefined" for a missing one
                 {
                     name: "for a literal and an equal one with a language tag, after it",
                     op1: literal("a"),
                     op2: literal("a", null, "en"),
-                    expected: true,
                 },
                 {
                     name: "for literals of an unknown type",
                     op1: literal("z", NS.ex + "c"),
                     op2: literal("y", NS.ex + "c"),
-                    expected: true,
                 },
-                { name: "for a greater blank node", op1: blank("_:c"), op2: blank("_:b"), expected: true },
-                { name: "for the same blank node", op1: blank("_:b"), op2: blank("_:b"), expected: false },
-                { name: "for an IRI and a literal, by value", op1: iri("b"), op2: literal("a"), expected: true },
-                { name: "for a literal and an IRI, by value", op1: literal("a"), op2: iri("b"), expected: false },
-                {
-                    name: "for terms without values, true",
-                    op1: { token: "uri" },
-                    op2: { token: "literal" },
-                    expected: true,
-                },
+                { name: "for a greater blank node", op1: blank("_:c"), op2: blank("_:b") },
+                { name: "for an IRI and a literal, by value", op1: iri("b"), op2: literal("a") },
+                { name: "for terms without values", op1: { token: "uri" }, op2: { token: "literal" } },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runTotalGtFunction(testCase.op1, testCase.op2);
 
-                    expect(result).toEqual(literal(testCase.expected, NS.xsd + "boolean"));
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [
+                {
+                    name: "for a smaller number",
+                    op1: literal("1", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                },
+                { name: "for the same IRI", op1: iri(NS.ex + "a"), op2: iri(NS.ex + "a") },
+                { name: "for the same blank node", op1: blank("_:b"), op2: blank("_:b") },
+                { name: "for a literal and an IRI, by value", op1: literal("a"), op2: iri("b") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runTotalGtFunction(testCase.op1, testCase.op2);
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
                 });
             });
         });

@@ -116,55 +116,59 @@ describe("QueryEngineTerms", () => {
         // the store holds the graphs :g1 and :g2
         const engineWithGraphs = () => engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
 
-        // graph: the graph asked for; dataset: the dataset (named: the local names of its named graphs, resolved as
-        // normalizeDatasets does; registeredGraphs: the graphs of the store kept on it)
-        describe("... should tell whether a graph is a graph of the dataset", () => {
+        // the dataset with its named graphs resolved to OIDs, as normalizeDatasets does
+        const resolvedDataset = async (engine, dataset) => {
+            const resolved = { ...dataset };
+            if (resolved.named != null) {
+                resolved.named = await Promise.all(
+                    resolved.named.map(async (name) => ({ oid: await resolveUri(engine.lexicon, NS.ex + name) })),
+                );
+            }
+            return resolved;
+        };
+
+        // graph: the graph asked for; dataset: the dataset (named: the local names of its named graphs;
+        // registeredGraphs: the graphs of the store kept on it)
+        describe("... should accept a graph of the dataset", () => {
+            [
+                { name: "for a graph of the store", graph: iri(NS.ex + "g1"), dataset: {} },
+                { name: "for one of the named graphs", graph: iri(NS.ex + "g1"), dataset: { named: ["g1"] } },
+                {
+                    name: "for a graph of the store with the named graphs of a union",
+                    graph: iri(NS.ex + "g1"),
+                    dataset: { named: ["g2"], union: true },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWithGraphs();
+                    const dataset = await resolvedDataset(engine, testCase.dataset);
+
+                    const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
+                    expect(result).toBeTrue();
+                });
+            });
+        });
+
+        describe("... should reject other graphs", () => {
             [
                 {
                     name: "for a named graph the store doesn't hold",
                     graph: iri(NS.ex + "h"),
                     dataset: { named: ["h"] },
-                    result: false,
                 },
-                {
-                    name: "for a term of no known kind",
-                    graph: unknownTerm(),
-                    dataset: { registeredGraphs: [null] },
-                    result: false,
-                },
-                { name: "for a graph of the store", graph: iri(NS.ex + "g1"), dataset: {}, result: true },
-                {
-                    name: "for one of the named graphs",
-                    graph: iri(NS.ex + "g1"),
-                    dataset: { named: ["g1"] },
-                    result: true,
-                },
+                { name: "for a term of no known kind", graph: unknownTerm(), dataset: { registeredGraphs: [null] } },
                 {
                     name: "for a graph of the store that isn't one of the named graphs",
                     graph: iri(NS.ex + "g1"),
                     dataset: { named: ["g2"] },
-                    result: false,
-                },
-                {
-                    name: "for a graph of the store with the named graphs of a union",
-                    graph: iri(NS.ex + "g1"),
-                    dataset: { named: ["g2"], union: true },
-                    result: true,
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWithGraphs();
-                    const dataset = { ...testCase.dataset };
-                    if (dataset.named != null) {
-                        dataset.named = await Promise.all(
-                            dataset.named.map(async (name) => ({
-                                oid: await resolveUri(engine.lexicon, NS.ex + name),
-                            })),
-                        );
-                    }
+                    const dataset = await resolvedDataset(engine, testCase.dataset);
 
                     const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
-                    expect(result).toBe(testCase.result);
+                    expect(result).toBeFalse();
                 });
             });
         });

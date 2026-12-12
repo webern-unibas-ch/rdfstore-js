@@ -147,18 +147,18 @@ describe("QueryEngineQuery", () => {
                 });
             });
 
-            describe("... should answer an ASK with whether the pattern has a solution", () => {
-                [
-                    { name: "for a match", query: 'ASK { :a :p "d" }', expected: true },
-                    { name: "for no match", query: 'ASK { :a :p "x" }', expected: false },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(':a :p "d"');
+            it("... should answer true for an ASK whose pattern has a solution", async () => {
+                const engine = await engineWith(':a :p "d"');
 
-                        const result = await queryResults(engine, testCase.query);
-                        expect(result).toBe(testCase.expected);
-                    });
-                });
+                const result = await queryResults(engine, 'ASK { :a :p "d" }');
+                expect(result).toBe(true);
+            });
+
+            it("... should answer false for an ASK whose pattern has none", async () => {
+                const engine = await engineWith(':a :p "d"');
+
+                const result = await queryResults(engine, 'ASK { :a :p "x" }');
+                expect(result).toBe(false);
             });
 
             // triples: the triples of the resulting graph, in order
