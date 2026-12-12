@@ -1,7 +1,6 @@
-const QueryEngineAggregates = require("../src/query_engine_aggregates");
+const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit } = require("./helpers/engine_helper");
-const { rejection } = require("./helpers/promises_helper");
 const { iri, literal, NS } = require("./helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
@@ -10,7 +9,7 @@ const groupOf = (group) => selectUnit("SELECT * {} GROUP BY " + group).group;
 // the plan of a grouped SELECT, as the engine makes it before grouping
 const planOf = (query) => {
     const unit = selectUnit(query);
-    return QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+    return QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 };
 
 // the callback method as a promise; its callback takes no error argument
@@ -23,84 +22,7 @@ describe("QueryEngineGrouping", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(QueryEngineGrouping).sort();
 
-        expect(names).toEqual(["checkGroupSemantics", "groupScope", "groupSolution"]);
-    });
-
-    describe("#checkGroupSemantics()", () => {
-        // query: a SELECT with GROUP BY, or with aggregates only, which the engine groups as the single group
-        describe("... should accept a projection", () => {
-            [
-                { name: "for a grouped variable", query: "SELECT ?c {} GROUP BY ?c" },
-                { name: "for the alias of a grouped expression", query: "SELECT ?k {} GROUP BY (STR(?s) AS ?k)" },
-                { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
-                { name: "for an aggregate", query: "SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c" },
-                { name: "for an aggregate without GROUP BY", query: "SELECT (COUNT(?s) AS ?n) {}" },
-                // an expression is checked by the plan of the groups (see planGroups)
-                { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {} GROUP BY ?c" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
-
-                    const result = QueryEngineGrouping.checkGroupSemantics(
-                        unit.group ?? "singleGroup",
-                        unit.projection,
-                    );
-
-                    expect(result).toBe(true);
-                });
-            });
-        });
-
-        describe("... should reject a projection", () => {
-            [
-                { name: "for all variables (SELECT *)", query: "SELECT * {} GROUP BY ?c" },
-                { name: "for a variable that is not grouped", query: "SELECT ?s {} GROUP BY ?c" },
-                { name: "for an alias of a variable that is not grouped", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
-                { name: "for a variable without GROUP BY", query: "SELECT ?s (COUNT(?s) AS ?n) {}" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
-
-                    const result = QueryEngineGrouping.checkGroupSemantics(
-                        unit.group ?? "singleGroup",
-                        unit.projection,
-                    );
-
-                    expect(result).toBe(false);
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            it("... should reject a projected variable that is neither grouped nor aggregated (AggregateWithUngroupedVariable)", async () => {
-                const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
-
-                // ?s is neither grouped nor aggregated, so the query is invalid
-                const err = await rejection(queryRows(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }", []));
-
-                expect(err && err.message).toBe("Incompatible Group and Projection variables");
-            });
-
-            describe("... should reject a projection that can't be grouped (GroupByInvalidQueries)", () => {
-                [
-                    // SELECT * can't be grouped
-                    { name: "for SELECT *", query: "SELECT * { ?s a ?class } GROUP BY ?class" },
-                    // an aggregate in ORDER BY groups the solutions, so ?class must be grouped
-                    {
-                        name: "for an aggregate in ORDER BY without GROUP BY",
-                        query: "SELECT ?class { ?s a ?class } ORDER BY DESC(COUNT(?s))",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
-
-                        const err = await rejection(queryRows(engine, testCase.query, []));
-
-                        expect(err && err.message).toBe("Incompatible Group and Projection variables");
-                    });
-                });
-            });
-        });
+        expect(names).toEqual(["groupScope", "groupSolution"]);
     });
 
     describe("#groupScope()", () => {

@@ -56,7 +56,7 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
    - [query_engine_grouping.js](src/query_engine_grouping.js): GROUP BY and per-group aggregates.
    - [query_engine_terms.js](src/query_engine_terms.js): terms, quads and datasets to OIDs and back.
    - [query_engine_update.js](src/query_engine_update.js): update operations and `batchLoad`.
-   - [query_engine_aggregates.js](src/query_engine_aggregates.js) is not a mixin: plain functions for aggregate planning (`QueryEngineAggregates.planGroups`, …).
+   - [query_engine_group_plan.js](src/query_engine_group_plan.js) is not a mixin: plain functions that plan grouping on the syntax tree (`QueryEngineGroupPlan.planGroups`, `checkGroupSemantics`, …).
 
    A new engine method goes into the module of its concern (`QueryEngineModifiers.name = function …`). A mixin never requires `query_engine.js` (cycle). `Object.assign` silently overwrites duplicates: keep method names unique across modules.
 3. **[src/abstract_query_tree.js](src/abstract_query_tree.js)**: wraps the PEG parser, rewrites the syntax tree into SPARQL algebra, and raises `NonSupportedSparqlFeatureError` for unsupported features.

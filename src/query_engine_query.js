@@ -1,7 +1,7 @@
 "use strict";
 
 const NonSupportedSparqlFeatureError = require("./abstract_query_tree").NonSupportedSparqlFeatureError;
-const QueryEngineAggregates = require("./query_engine_aggregates");
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
 const QueryFilters = require("./query_filters").QueryFilters;
 const RDFModel = require("./rdf_model");
 const Utils = require("./utils");
@@ -156,13 +156,13 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                         if (unit.group == null || unit.group === "") {
                             let foundUniqueGroup = unit.having != null;
                             for (const projected of unit.projection) {
-                                if (QueryEngineAggregates.containsAggregate(projected.expression)) {
+                                if (QueryEngineGroupPlan.containsAggregate(projected.expression)) {
                                     foundUniqueGroup = true;
                                 }
                             }
                             if (order != null) {
                                 for (const orderCondition of order) {
-                                    if (QueryEngineAggregates.containsAggregate(orderCondition.expression)) {
+                                    if (QueryEngineGroupPlan.containsAggregate(orderCondition.expression)) {
                                         foundUniqueGroup = true;
                                     }
                                 }
@@ -172,8 +172,8 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                             }
                         }
                         if (unit.group && unit.group != "") {
-                            if (this.checkGroupSemantics(unit.group, projection)) {
-                                const plan = QueryEngineAggregates.planGroups(
+                            if (QueryEngineGroupPlan.checkGroupSemantics(unit.group, projection)) {
+                                const plan = QueryEngineGroupPlan.planGroups(
                                     unit.group,
                                     projection,
                                     unit.having,

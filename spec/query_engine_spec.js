@@ -12,9 +12,9 @@ const { assignedNames, duplicateNames, missingNames, mixinModules } = require(".
 const { rejection } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
-// the mixin modules that query_engine.js copies onto its prototype; query_engine_aggregates.js holds plain functions,
+// the mixin modules that query_engine.js copies onto its prototype; query_engine_group_plan.js holds plain functions,
 // not methods
-const mixins = mixinModules("query_engine_", ["query_engine_aggregates.js"]);
+const mixins = mixinModules("query_engine_", ["query_engine_group_plan.js"]);
 // the methods query_engine.js defines itself, after the Object.assign
 const coreNames = assignedNames("query_engine.js", "QueryEngine.prototype");
 

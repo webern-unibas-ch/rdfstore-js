@@ -1,6 +1,5 @@
 "use strict";
 
-const QueryEngineAggregates = require("./query_engine_aggregates");
 const QueryFilters = require("./query_filters").QueryFilters;
 const Utils = require("./utils");
 
@@ -183,32 +182,6 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
         }
     }
     return scope;
-};
-
-QueryEngineGrouping.checkGroupSemantics = function (groupVars, projectionVars) {
-    if (projectionVars[0].kind === "*") {
-        return false;
-    }
-    // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
-    const projection = {};
-    const names = QueryEngineAggregates.groupVariables(groupVars);
-    for (const name of names) {
-        projection[name] = true;
-    }
-
-    for (const projectionVar of projectionVars) {
-        if (projectionVar.kind === "var") {
-            if (projection[projectionVar.value.value] == null) {
-                return false;
-            }
-        } else if (projectionVar.kind === "aliased" && projectionVar.expression?.primaryexpression === "var") {
-            if (projection[projectionVar.expression.value.value] == null) {
-                return false;
-            }
-        }
-    }
-
-    return true;
 };
 
 module.exports = QueryEngineGrouping;

@@ -1,6 +1,6 @@
 "use strict";
 
-const QueryEngineAggregates = require("./query_engine_aggregates");
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
 const QueryFilters = require("./query_filters").QueryFilters;
 const Utils = require("./utils");
 
@@ -158,7 +158,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
         if (projection[j].kind === "aliased") {
             aliased.push(projection[j]);
-            QueryEngineAggregates.expressionVariables(projection[j].expression, used);
+            QueryEngineGroupPlan.expressionVariables(projection[j].expression, used);
         }
     }
     if (aliased.length === 0) {

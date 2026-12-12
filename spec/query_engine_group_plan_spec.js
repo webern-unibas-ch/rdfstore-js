@@ -1,4 +1,4 @@
-const QueryEngineAggregates = require("../src/query_engine_aggregates");
+const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { variable } = require("./helpers/term_helper");
@@ -14,17 +14,95 @@ const varExpression = (name) => ({
     value: variable(name),
 });
 
-describe("QueryEngineAggregates", () => {
+describe("QueryEngineGroupPlan", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineAggregates).sort();
+        const names = Object.keys(QueryEngineGroupPlan).sort();
 
         expect(names).toEqual([
+            "checkGroupSemantics",
             "containsAggregate",
             "expressionVariables",
             "extractAggregates",
             "groupVariables",
             "planGroups",
         ]);
+    });
+
+    describe("#checkGroupSemantics()", () => {
+        // query: a SELECT with GROUP BY, or with aggregates only, which the engine groups as the single group
+        describe("... should accept a projection", () => {
+            [
+                { name: "for a grouped variable", query: "SELECT ?c {} GROUP BY ?c" },
+                { name: "for the alias of a grouped expression", query: "SELECT ?k {} GROUP BY (STR(?s) AS ?k)" },
+                { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
+                { name: "for an aggregate", query: "SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c" },
+                { name: "for an aggregate without GROUP BY", query: "SELECT (COUNT(?s) AS ?n) {}" },
+                // an expression is checked by the plan of the groups (see planGroups)
+                { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {} GROUP BY ?c" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = QueryEngineGroupPlan.checkGroupSemantics(
+                        unit.group ?? "singleGroup",
+                        unit.projection,
+                    );
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject a projection", () => {
+            [
+                { name: "for all variables (SELECT *)", query: "SELECT * {} GROUP BY ?c" },
+                { name: "for a variable that is not grouped", query: "SELECT ?s {} GROUP BY ?c" },
+                { name: "for an alias of a variable that is not grouped", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
+                { name: "for a variable without GROUP BY", query: "SELECT ?s (COUNT(?s) AS ?n) {}" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = QueryEngineGroupPlan.checkGroupSemantics(
+                        unit.group ?? "singleGroup",
+                        unit.projection,
+                    );
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should reject a projected variable that is neither grouped nor aggregated (AggregateWithUngroupedVariable)", async () => {
+                const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
+
+                // ?s is neither grouped nor aggregated, so the query is invalid
+                const err = await rejection(queryRows(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }", []));
+
+                expect(err && err.message).toBe("Incompatible Group and Projection variables");
+            });
+
+            describe("... should reject a projection that can't be grouped (GroupByInvalidQueries)", () => {
+                [
+                    // SELECT * can't be grouped
+                    { name: "for SELECT *", query: "SELECT * { ?s a ?class } GROUP BY ?class" },
+                    // an aggregate in ORDER BY groups the solutions, so ?class must be grouped
+                    {
+                        name: "for an aggregate in ORDER BY without GROUP BY",
+                        query: "SELECT ?class { ?s a ?class } ORDER BY DESC(COUNT(?s))",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                        const err = await rejection(queryRows(engine, testCase.query, []));
+
+                        expect(err && err.message).toBe("Incompatible Group and Projection variables");
+                    });
+                });
+            });
+        });
     });
 
     describe("#containsAggregate()", () => {
@@ -35,7 +113,7 @@ describe("QueryEngineAggregates", () => {
                 { name: "for an aggregate deep inside an expression", expression: expressionOf("(1 + SUM(?v)) * 2") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = QueryEngineAggregates.containsAggregate(testCase.expression);
+                    const result = QueryEngineGroupPlan.containsAggregate(testCase.expression);
 
                     expect(result).toBe(true);
                 });
@@ -49,7 +127,7 @@ describe("QueryEngineAggregates", () => {
                 { name: "for an expression without an aggregate", expression: expressionOf("STR(?v) + 1") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = QueryEngineAggregates.containsAggregate(testCase.expression);
+                    const result = QueryEngineGroupPlan.containsAggregate(testCase.expression);
 
                     expect(result).toBe(false);
                 });
@@ -77,7 +155,7 @@ describe("QueryEngineAggregates", () => {
         it("... should collect the variables of an expression in order, with repeats", () => {
             const expression = expressionOf("?a + STR(?b) + ?a");
 
-            const result = QueryEngineAggregates.expressionVariables(expression, []);
+            const result = QueryEngineGroupPlan.expressionVariables(expression, []);
 
             expect(result).toEqual(["a", "b", "a"]);
         });
@@ -88,7 +166,7 @@ describe("QueryEngineAggregates", () => {
                 { name: "for NOT EXISTS", expression: expressionOf("?a && NOT EXISTS { ?s ?p ?o }") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = QueryEngineAggregates.expressionVariables(testCase.expression, []);
+                    const result = QueryEngineGroupPlan.expressionVariables(testCase.expression, []);
 
                     expect(result).toEqual(["a"]);
                 });
@@ -98,7 +176,7 @@ describe("QueryEngineAggregates", () => {
         it("... should add the variables to the list passed in and return it", () => {
             const vars = ["x"];
 
-            const result = QueryEngineAggregates.expressionVariables(expressionOf("?a"), vars);
+            const result = QueryEngineGroupPlan.expressionVariables(expressionOf("?a"), vars);
 
             expect(result).toBe(vars);
             expect(vars).toEqual(["x", "a"]);
@@ -107,7 +185,7 @@ describe("QueryEngineAggregates", () => {
         it("... should return the list unchanged for a value that is no object", () => {
             const vars = ["x"];
 
-            const result = QueryEngineAggregates.expressionVariables("*", vars);
+            const result = QueryEngineGroupPlan.expressionVariables("*", vars);
 
             expect(result).toBe(vars);
             expect(vars).toEqual(["x"]);
@@ -123,7 +201,7 @@ describe("QueryEngineAggregates", () => {
                 it(testCase.name, () => {
                     const aggregates = [];
 
-                    const result = QueryEngineAggregates.extractAggregates(testCase.value, aggregates);
+                    const result = QueryEngineGroupPlan.extractAggregates(testCase.value, aggregates);
 
                     expect(result).toBe(testCase.value);
                     expect(aggregates).toEqual([]);
@@ -135,7 +213,7 @@ describe("QueryEngineAggregates", () => {
             const expression = expressionOf("COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
 
             expect(result).toEqual(varExpression("#aggregate0"));
             expect(aggregates).toEqual([
@@ -147,7 +225,7 @@ describe("QueryEngineAggregates", () => {
             const expression = expressionOf("SUM(?v) * COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
@@ -160,7 +238,7 @@ describe("QueryEngineAggregates", () => {
             const expression = expressionOf("COUNT(?s) * COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
 
             expect(result.factor).toEqual(varExpression("#aggregate0"));
             expect(result.factors[0].expression).toEqual(varExpression("#aggregate0"));
@@ -172,7 +250,7 @@ describe("QueryEngineAggregates", () => {
             const aggregates = [{ name: "#aggregate0", key: JSON.stringify(listed), expression: listed }];
             const expression = expressionOf("SUM(?v) * COUNT(?s)");
 
-            const result = QueryEngineAggregates.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
@@ -185,7 +263,7 @@ describe("QueryEngineAggregates", () => {
             const expression = expressionOf("STR(?v) * SUM(?v)");
             const original = structuredClone(expression);
 
-            const result = QueryEngineAggregates.extractAggregates(expression, []);
+            const result = QueryEngineGroupPlan.extractAggregates(expression, []);
 
             expect(result).not.toBe(expression);
             expect(result.factors).not.toBe(expression.factors);
@@ -211,7 +289,7 @@ describe("QueryEngineAggregates", () => {
                 it(testCase.name, () => {
                     const group = selectUnit("SELECT * {} GROUP BY " + testCase.group).group;
 
-                    const result = QueryEngineAggregates.groupVariables(group);
+                    const result = QueryEngineGroupPlan.groupVariables(group);
 
                     expect(result).toEqual(testCase.variables);
                 });
@@ -219,7 +297,7 @@ describe("QueryEngineAggregates", () => {
         });
 
         it("... should return no variables for the single group of aggregates without GROUP BY", () => {
-            const result = QueryEngineAggregates.groupVariables("singleGroup");
+            const result = QueryEngineGroupPlan.groupVariables("singleGroup");
 
             expect(result).toEqual([]);
         });
@@ -229,7 +307,7 @@ describe("QueryEngineAggregates", () => {
         it("... should take the group variables from GROUP BY", () => {
             const unit = selectUnit("SELECT ?c ?k { ?s a ?c } GROUP BY ?c (STR(?s) AS ?k)");
 
-            const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             expect(plan.groupVars).toEqual(["c", "k"]);
         });
@@ -237,7 +315,7 @@ describe("QueryEngineAggregates", () => {
         it("... should name the projected items and evaluate neither a variable nor a single aggregate", () => {
             const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) { ?s a ?c } GROUP BY ?c");
 
-            const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             expect(plan.projection).toEqual([
                 { name: "c", item: unit.projection[0], expression: null },
@@ -249,7 +327,7 @@ describe("QueryEngineAggregates", () => {
         it("... should evaluate a SELECT expression with its aggregates replaced", () => {
             const unit = selectUnit("SELECT ?c ((COUNT(?s) * 2) AS ?d) { ?s a ?c } GROUP BY ?c");
 
-            const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             const names = plan.aggregates.map((aggregate) => aggregate.name);
 
@@ -263,7 +341,7 @@ describe("QueryEngineAggregates", () => {
                 "SELECT ?c ((COUNT(?s) * 2) AS ?d) { ?s a ?c } GROUP BY ?c HAVING (COUNT(?s) > 1) ORDER BY DESC(COUNT(?s))",
             );
 
-            const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             const names = plan.aggregates.map((aggregate) => aggregate.name);
 
@@ -276,7 +354,7 @@ describe("QueryEngineAggregates", () => {
         it("... should plan no HAVING and ORDER BY without them", () => {
             const unit = selectUnit("SELECT ?c { ?s a ?c } GROUP BY ?c");
 
-            const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
             expect(plan.having).toEqual([]);
             expect(plan.order).toEqual([]);
@@ -309,7 +387,7 @@ describe("QueryEngineAggregates", () => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
 
-                    const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+                    const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
                     expect(plan.ungroupedVariable).toBe(testCase.variable);
                 });
@@ -335,7 +413,7 @@ describe("QueryEngineAggregates", () => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
 
-                    const plan = QueryEngineAggregates.planGroups(unit.group, unit.projection, unit.having, unit.order);
+                    const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
                     expect(plan.ungroupedVariable).toBeUndefined();
                 });
