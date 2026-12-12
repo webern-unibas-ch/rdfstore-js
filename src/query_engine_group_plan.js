@@ -82,6 +82,8 @@ QueryEngineGroupPlan.groupVariables = function (group) {
     return vars;
 };
 
+// false for SELECT * and for a projected variable, plain or aliased, that GROUP BY doesn't bind; expressions
+// are checked by planGroups
 QueryEngineGroupPlan.checkGroupSemantics = function (groupVars, projectionVars) {
     if (projectionVars[0].kind === "*") {
         return false;
@@ -109,9 +111,9 @@ QueryEngineGroupPlan.checkGroupSemantics = function (groupVars, projectionVars) 
 };
 
 // How a grouped query evaluates its expressions. Aggregates inside SELECT expressions, HAVING and ORDER BY
-// become variables of each group's scope (see groupScope). Outside aggregates, these expressions may use
-// the group variables and, more leniently than SPARQL, the SELECT aliases; `ungroupedVariable` names the
-// first other variable.
+// become variables of each group's scope (see QueryEngineGrouping.groupScope). Outside aggregates, these
+// expressions may use the group variables and, more leniently than SPARQL, the SELECT aliases;
+// `ungroupedVariable` names the first other variable.
 QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
     const plan = {
         groupVars: QueryEngineGroupPlan.groupVariables(group),
