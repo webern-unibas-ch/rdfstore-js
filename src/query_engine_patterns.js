@@ -70,7 +70,7 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         });
     } else if (pattern.kind === "EMPTY_PATTERN") {
         // the empty group has one solution without variables (its filters are a FILTER node around it, see
-        // DAWG algebra/filter-nested-2). Under GRAPH, like for triple patterns (QueryPlanDPSize.executeBGPDatasets),
+        // DAWG algebra/filter-nested-2). Under GRAPH, like for triple patterns (QueryPlan.executeBGPDatasets),
         // a graph variable takes each named graph of the dataset, and an IRI must be a graph of the dataset.
         if (pattern.graph == null) {
             callback(null, [{}]);

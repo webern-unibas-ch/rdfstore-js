@@ -1,40 +1,15 @@
 "use strict";
 
+const { QueryPlan } = require("./query_plan_base");
 const Utils = require("./utils");
 
 /**
  * Functions to build and execute query plans for a particular query
  * using a dynamic programming join algorithm.
  */
-const QueryPlanDPSize = {};
 
-/**
- * Finds variable in a BGP. Variables can be actual variables or blank nodes.
- * The variables are returned as an array and assigned as a property of the BGP object.
- * @param bgp
- * @returns Array with the found variables.
- */
-QueryPlanDPSize.variablesInBGP = function (bgp) {
-    // may be cached in the pattern
-    let variables = bgp.variables;
-    if (variables) {
-        return variables;
-    }
-
-    const components = bgp.value || bgp;
-    variables = [];
-    for (const comp in components) {
-        if (components[comp]?.token === "var") {
-            variables.push(components[comp].value);
-        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
-            // a blank node with an OID is a bound blank node of the store (EXISTS), so a constant
-            variables.push("blank:" + components[comp].value);
-        }
-    }
-    bgp.variables = variables;
-
-    return variables;
-};
+// the functions of each concern live in their own module; a name may be defined only once across them
+Object.assign(QueryPlan, require("./query_plan_bgp"), require("./query_plan_bindings"));
 
 /**
  * Checks if two plans are connected due to at least on common variable.
@@ -42,7 +17,7 @@ QueryPlanDPSize.variablesInBGP = function (bgp) {
  * @param rightPlan
  * @returns {boolean}
  */
-QueryPlanDPSize.connected = function (leftPlan, rightPlan) {
+QueryPlan.connected = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
     for (const variable of rightPlan.vars) {
         if (varsLeft.includes("/" + variable + "/")) {
@@ -56,7 +31,7 @@ QueryPlanDPSize.connected = function (leftPlan, rightPlan) {
 /**
  * All BGPs sharing variables are grouped together.
  */
-QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
+QueryPlan.executeAndBGPsGroups = function (bgps) {
     let groups = {};
     let groupVars = {};
     let groupId = 0;
@@ -97,7 +72,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
         const newGroups = {};
         const newGroupVars = {};
 
-        vars = QueryPlanDPSize.variablesInBGP(bgp);
+        vars = QueryPlan.variablesInBGP(bgp);
         const toJoin = {};
 
         for (const nextGroupId in groupVars) {
@@ -135,7 +110,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
  * @param rightPlan
  * @returns 0 or 1 if there's an intersection
  */
-QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
+QueryPlan.intersectionSize = function (leftPlan, rightPlan) {
     const idsRight = rightPlan.i.split("_");
     for (const id of idsRight) {
         if (id == "") continue;
@@ -152,7 +127,7 @@ QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
  * @param right plan object
  * @returns a new query plan object
  */
-QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
+QueryPlan.createJoinTree = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
     const accumVars = [...leftPlan.vars];
 
@@ -204,17 +179,17 @@ QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
  * @param env
  * @returns {*}
  */
-QueryPlanDPSize.executeBushyTree = function (queryPlan, dataset, queryEngine, env, callback) {
+QueryPlan.executeBushyTree = function (queryPlan, dataset, queryEngine, env, callback) {
     if (queryPlan.left == null) {
-        QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.right, dataset, queryEngine, env, callback);
+        QueryPlan.executeEmptyJoinBGP(queryPlan.right, dataset, queryEngine, env, callback);
     } else if (queryPlan.right == null) {
-        QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
+        QueryPlan.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
     } else {
-        QueryPlanDPSize.executeBushyTree(queryPlan.left, dataset, queryEngine, env, (resultsLeft) => {
+        QueryPlan.executeBushyTree(queryPlan.left, dataset, queryEngine, env, (resultsLeft) => {
             if (resultsLeft != null) {
-                QueryPlanDPSize.executeBushyTree(queryPlan.right, dataset, queryEngine, env, (resultsRight) => {
+                QueryPlan.executeBushyTree(queryPlan.right, dataset, queryEngine, env, (resultsRight) => {
                     if (resultsRight != null) {
-                        callback(QueryPlanDPSize.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
+                        callback(QueryPlan.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
                     } else {
                         callback(null);
                     }
@@ -226,8 +201,8 @@ QueryPlanDPSize.executeBushyTree = function (queryPlan, dataset, queryEngine, en
     }
 };
 
-QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, env, callback) {
-    const groups = QueryPlanDPSize.executeAndBGPsGroups(allBgps);
+QueryPlan.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, env, callback) {
+    const groups = QueryPlan.executeAndBGPsGroups(allBgps);
     const groupResults = [];
 
     Utils.eachSeries(
@@ -297,15 +272,15 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
                                 const rightPlan = plans[rightId];
 
                                 // condition (1)
-                                if (QueryPlanDPSize.intersectionSize(leftPlan, rightPlan) == 0) {
+                                if (QueryPlan.intersectionSize(leftPlan, rightPlan) == 0) {
                                     // condition (2)
 
-                                    if (QueryPlanDPSize.connected(leftPlan, rightPlan)) {
+                                    if (QueryPlan.connected(leftPlan, rightPlan)) {
                                         maxSize = s;
                                         const p1 = bestPlans[leftPlan.i]; //QueryPlanAsync.bestPlan(leftPlan, bestPlans);
                                         const p2 = bestPlans[rightPlan.i]; //QueryPlanAsync.bestPlan(rightPlan, bestPlans);
 
-                                        const currPlan = QueryPlanDPSize.createJoinTree(p1, p2);
+                                        const currPlan = QueryPlan.createJoinTree(p1, p2);
                                         if (!cache[currPlan.i]) {
                                             cache[currPlan.i] = true;
 
@@ -344,13 +319,13 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
             Utils.eachSeries(
                 groupResults,
                 (tree, k) => {
-                    QueryPlanDPSize.executeBushyTree(tree, dataset, queryEngine, env, (result) => {
+                    QueryPlan.executeBushyTree(tree, dataset, queryEngine, env, (result) => {
                         if (result) {
                             if (acum == null) {
                                 acum = result;
                                 k();
                             } else {
-                                acum = QueryPlanDPSize.crossProductBindings(acum, result);
+                                acum = QueryPlan.crossProductBindings(acum, result);
                                 k();
                             }
                         } else {
@@ -370,387 +345,6 @@ QueryPlanDPSize.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, 
     );
 };
 
-QueryPlanDPSize.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv, callback) {
-    return QueryPlanDPSize.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
-};
-
-QueryPlanDPSize.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv, callback) {
-    // avoid duplicate queries in the same graph
-    // merge of graphs is not guaranteed here.
-    const duplicates = {};
-
-    if (bgp.graph == null) {
-        //union through all default graph(s)
-        const acum = [];
-        Utils.eachSeries(
-            dataset.implicit,
-            (implicitGraph, k) => {
-                if (duplicates[implicitGraph.oid] == null) {
-                    duplicates[implicitGraph.oid] = true;
-                    bgp.graph = implicitGraph; //.oid
-                    queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                        results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                        acum.push(results);
-                        k();
-                    });
-                } else {
-                    k();
-                }
-            },
-            () => {
-                // the default graph is the RDF merge of these graphs: a triple in several of them counts once
-                callback(
-                    acum.length > 1
-                        ? QueryPlanDPSize.distinctUnionBindings(acum)
-                        : QueryPlanDPSize.unionManyBindings(acum),
-                );
-            },
-        );
-    } else if (bgp.graph.token === "var") {
-        // union through all named datasets
-        const graphVar = bgp.graph.value;
-        let acum = [];
-
-        Utils.eachSeries(
-            dataset.named,
-            (graph, k) => {
-                if (duplicates[graph.oid] == null) {
-                    duplicates[graph.oid] = true;
-                    bgp.graph = graph; //.oid
-                    if (acum != null) {
-                        queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                            if (results != null) {
-                                results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                                // add the graph bound variable to the result
-                                for (const result of results) {
-                                    result[graphVar] = graph.oid;
-                                }
-                                acum.push(results);
-                            } else {
-                                acum = null;
-                            }
-                            k();
-                        });
-                    } else {
-                        k();
-                    }
-                } else {
-                    k();
-                }
-            },
-            () => {
-                if (acum == null) {
-                    callback(null);
-                } else {
-                    const acumBindings = QueryPlanDPSize.unionManyBindings(acum);
-                    callback(acumBindings);
-                }
-            },
-        );
-    } else {
-        // a graph IRI: match it, if the query names named graphs only one of them
-        const match = function () {
-            queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                if (results != null) {
-                    results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                    callback(results);
-                } else {
-                    callback(null);
-                }
-            });
-        };
-        if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
-            match();
-        } else {
-            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, (inDataset) => {
-                if (inDataset) {
-                    match();
-                } else {
-                    callback([]);
-                }
-            });
-        }
-    }
-};
-
-QueryPlanDPSize.buildBindingsFromRange = function (results, bgp) {
-    QueryPlanDPSize.variablesInBGP(bgp);
-
-    const components = bgp.value || bgp;
-    const bindings = {};
-    for (const comp in components) {
-        if (components[comp]?.token === "var") {
-            bindings[comp] = components[comp].value;
-        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
-            bindings[comp] = "blank:" + components[comp].value;
-        }
-    }
-
-    const resultsBindings = [];
-
-    if (results != null) {
-        for (const result of results) {
-            const binding = {};
-            let duplicated = false;
-            for (const comp in bindings) {
-                const value = result[comp];
-                if (binding[bindings[comp]] == null || binding[bindings[comp]] === value) {
-                    binding[bindings[comp]] = value;
-                } else {
-                    duplicated = true;
-                    break;
-                }
-            }
-            if (!duplicated) resultsBindings.push(binding);
-        }
-    }
-
-    return resultsBindings;
-};
-
-// Two term objects (no OIDs) for the same RDF term
-const sameTerm = function (a, b) {
-    return (
-        typeof a === "object" &&
-        typeof b === "object" &&
-        a.token === b.token &&
-        a.value == b.value &&
-        (a.type || null) === (b.type || null) &&
-        (a.lang || null) === (b.lang || null)
-    );
-};
-
-// Two solutions are compatible if every variable bound in both has the same value: the same OID, or the
-// same RDF term for values that are no OIDs (e.g. BIND results). An unbound (null) variable matches anything.
-QueryPlanDPSize.areCompatibleBindings = function (bindingsA, bindingsB) {
-    for (const variable in bindingsA) {
-        const a = bindingsA[variable];
-        const b = bindingsB[variable];
-        if (a != null && b != null && a !== b && !sameTerm(a, b)) {
-            return false;
-        }
-    }
-
-    return true;
-};
-
-QueryPlanDPSize.mergeBindings = function (bindingsA, bindingsB) {
-    const merged = {};
-    for (const variable in bindingsA) {
-        merged[variable] = bindingsA[variable];
-    }
-
-    // an unbound value on the right doesn't replace a bound one on the left
-    for (const variable in bindingsB) {
-        if (bindingsB[variable] != null || !(variable in merged)) {
-            merged[variable] = bindingsB[variable];
-        }
-    }
-
-    return merged;
-};
-
-QueryPlanDPSize.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
-    const acum = {};
-    let variable, variableValue, values, tmp;
-    const joined = [];
-
-    for (const bindings of bindingsA) {
-        tmp = acum;
-        for (let j = 0; j < bindingVars.length; j++) {
-            variable = bindingVars[j];
-            variableValue = bindings[variable];
-            if (j == bindingVars.length - 1) {
-                values = tmp[variableValue] || [];
-                values.push(bindings);
-                tmp[variableValue] = values;
-            } else {
-                values = tmp[variableValue] || {};
-                tmp[variableValue] = values;
-                tmp = values;
-            }
-        }
-    }
-
-    for (const bindings of bindingsB) {
-        tmp = acum;
-        for (let j = 0; j < bindingVars.length; j++) {
-            variable = bindingVars[j];
-            variableValue = bindings[variable];
-
-            if (tmp[variableValue] != null) {
-                if (j == bindingVars.length - 1) {
-                    for (const matched of tmp[variableValue]) {
-                        joined.push(QueryPlanDPSize.mergeBindings(matched, bindings));
-                    }
-                } else {
-                    tmp = tmp[variableValue];
-                }
-            }
-        }
-    }
-
-    return joined;
-};
-
-// Key of a solution over the given variables, or null unless all of them are bound to OIDs.
-const oidKey = function (vars, bindings) {
-    let key = "";
-    for (const variable of vars) {
-        const value = bindings[variable];
-        if (typeof value !== "number") {
-            return null;
-        }
-        key += value + "_";
-    }
-    return key;
-};
-
-// Same rows in the same order as a nested loop over areCompatibleBindings, but each left
-// solution is only compared with the right solutions that can match it: those with the same
-// OIDs on the shared variables, plus those with a shared variable unbound or bound to a
-// non-OID value (e.g. a BIND result). A left solution without an OID key is compared with all.
-// An optional leftSolutions Map receives each merged solution -> the left solution it came from.
-QueryPlanDPSize.hashJoinBindings = function (bindingsA, bindingsB, leftOuter, leftSolutions) {
-    const varsA = {};
-    const varsB = {};
-    const sharedVars = [];
-    let i, p, key;
-    for (i = 0; i < bindingsA.length; i++) {
-        for (p in bindingsA[i]) {
-            varsA[p] = true;
-        }
-    }
-    for (i = 0; i < bindingsB.length; i++) {
-        for (p in bindingsB[i]) {
-            varsB[p] = true;
-        }
-    }
-    for (p in varsB) {
-        if (varsA[p] === true) {
-            sharedVars.push(p);
-        }
-    }
-
-    const buckets = {};
-    const wildcards = [];
-    for (i = 0; i < bindingsB.length; i++) {
-        key = oidKey(sharedVars, bindingsB[i]);
-        if (key === null) {
-            wildcards.push(i);
-        } else {
-            buckets[key] ??= [];
-            buckets[key].push(i);
-        }
-    }
-
-    const result = [];
-    let bindingA, matched;
-    const tryJoin = function (j) {
-        if (QueryPlanDPSize.areCompatibleBindings(bindingA, bindingsB[j])) {
-            matched = true;
-            const merged = QueryPlanDPSize.mergeBindings(bindingA, bindingsB[j]);
-            if (leftSolutions != null) {
-                leftSolutions.set(merged, bindingA);
-            }
-            result.push(merged);
-        }
-    };
-    for (i = 0; i < bindingsA.length; i++) {
-        bindingA = bindingsA[i];
-        matched = false;
-        key = oidKey(sharedVars, bindingA);
-        if (key === null) {
-            for (let j = 0; j < bindingsB.length; j++) {
-                tryJoin(j);
-            }
-        } else {
-            // both index lists are ascending: merge them to keep the nested loop's order
-            const bucket = buckets[key] || [];
-            let b = 0,
-                w = 0;
-            while (b < bucket.length || w < wildcards.length) {
-                if (w === wildcards.length || (b < bucket.length && bucket[b] < wildcards[w])) {
-                    tryJoin(bucket[b++]);
-                } else {
-                    tryJoin(wildcards[w++]);
-                }
-            }
-        }
-        if (leftOuter && matched === false) {
-            // the right side's variables must be present (as null) for further
-            // processing, e.g. filtering by not present value (DAWG test bev-6)
-            QueryPlanDPSize.augmentMissingBindings(bindingA, varsB);
-            result.push(bindingA);
-        }
-    }
-    return result;
-};
-
-QueryPlanDPSize.joinBindings = function (bindingsA, bindingsB) {
-    return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, false);
-};
-
-QueryPlanDPSize.augmentMissingBindings = function (bindingA, bindingB) {
-    for (const pb in bindingB) {
-        if (bindingA[pb] == null) {
-            bindingA[pb] = null;
-        }
-    }
-    return bindingA;
-};
-
-QueryPlanDPSize.leftOuterJoinBindings = function (bindingsA, bindingsB, leftSolutions) {
-    return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, true, leftSolutions);
-};
-
-QueryPlanDPSize.crossProductBindings = function (bindingsA, bindingsB) {
-    const result = [];
-
-    for (const bindingA of bindingsA) {
-        for (const bindingB of bindingsB) {
-            result.push(QueryPlanDPSize.mergeBindings(bindingA, bindingB));
-        }
-    }
-
-    return result;
-};
-
-QueryPlanDPSize.unionBindings = function (bindingsA, bindingsB) {
-    return bindingsA.concat(bindingsB);
-};
-
-QueryPlanDPSize.unionManyBindings = function (bindingLists) {
-    let acum = [];
-    for (const bindings of bindingLists) {
-        acum = QueryPlanDPSize.unionBindings(acum, bindings);
-    }
-
-    return acum;
-};
-
-/**
- * The bindings of one triple pattern over several graphs without duplicates. The pattern's constants and the
- * values of its variables (OIDs) fix the matched triple, so equal bindings mean the same triple.
- */
-QueryPlanDPSize.distinctUnionBindings = function (bindingLists) {
-    const seen = new Set();
-    const acum = [];
-    for (const bindingList of bindingLists) {
-        for (const bindings of bindingList) {
-            const key = Object.keys(bindings)
-                .sort()
-                .map((name) => name + "=" + bindings[name])
-                .join(" ");
-            if (!seen.has(key)) {
-                seen.add(key);
-                acum.push(bindings);
-            }
-        }
-    }
-    return acum;
-};
-
 module.exports = {
-    QueryPlan: QueryPlanDPSize,
+    QueryPlan: QueryPlan,
 };

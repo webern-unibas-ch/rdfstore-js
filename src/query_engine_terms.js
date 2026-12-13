@@ -27,7 +27,7 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
             // a blank node of the store bound into an EXISTS pattern
             callback(term.oid);
         } else if (!shouldIndex) {
-            // in a query pattern a blank node matches like a variable (see QueryPlanDPSize.variablesInBGP, withoutInternalVariables),
+            // in a query pattern a blank node matches like a variable (see QueryPlan.variablesInBGP, withoutInternalVariables),
             // never a data blank node with the same label in env.blanks
             callback("blank:" + label);
         } else if (env.blanks[label] != null) {
