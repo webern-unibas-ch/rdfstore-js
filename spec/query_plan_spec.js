@@ -1,6 +1,6 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const { engineWith, patternInput, queryRows, solutionRows } = require("./helpers/engine_helper");
-const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
+const { assignedNames, mixinChecks, mixinModules } = require("./helpers/mixin_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -59,27 +59,21 @@ describe("QueryPlan", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice, and query_plan.js defines its own functions after it
     describe("mixin modules", () => {
-        it("... should define each function name in one module only", () => {
-            const duplicates = duplicateNames([{ file: "query_plan.js", names: coreNames }, ...mixins]);
+        const checks = mixinChecks(QueryPlan, "QueryPlan", "query_plan.js", mixins);
 
+        it("... should define each function name in one module only", () => {
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
-            expect(duplicates).toEqual([]);
+            expect(checks.duplicates).toEqual([]);
         });
 
-        // a module that assigns to QueryPlan itself bypasses the other checks
         it("... should assign no function to QueryPlan directly", () => {
-            const assigned = mixins.flatMap((mixin) => assignedNames(mixin.file, "QueryPlan"));
-
-            expect(assigned).toEqual([]);
+            expect(checks.assigned).toEqual([]);
         });
 
         it("... should put every module function on QueryPlan unchanged", () => {
-            const missing = missingNames(QueryPlan, mixins);
-
-            expect(missing).toEqual([]);
+            expect(checks.missing).toEqual([]);
         });
     });
 

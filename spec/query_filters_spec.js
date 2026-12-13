@@ -9,7 +9,7 @@ const {
     queryRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
+const { assignedNames, mixinChecks, mixinModules } = require("./helpers/mixin_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
@@ -72,27 +72,21 @@ describe("QueryFilters", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice, and query_filters.js defines its own functions after it
     describe("mixin modules", () => {
-        it("... should define each function name in one module only", () => {
-            const duplicates = duplicateNames([{ file: "query_filters.js", names: coreNames }, ...mixins]);
+        const checks = mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", mixins);
 
+        it("... should define each function name in one module only", () => {
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
-            expect(duplicates).toEqual([]);
+            expect(checks.duplicates).toEqual([]);
         });
 
-        // a module that assigns to QueryFilters itself bypasses the other checks
         it("... should assign no function to QueryFilters directly", () => {
-            const assigned = mixins.flatMap((mixin) => assignedNames(mixin.file, "QueryFilters"));
-
-            expect(assigned).toEqual([]);
+            expect(checks.assigned).toEqual([]);
         });
 
         it("... should put every module function on QueryFilters unchanged", () => {
-            const missing = missingNames(QueryFilters, mixins);
-
-            expect(missing).toEqual([]);
+            expect(checks.missing).toEqual([]);
         });
     });
 

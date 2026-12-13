@@ -44,6 +44,23 @@ function missingNames(target, mixins) {
 }
 
 /**
+ * The results of the checks of the mixin modules that src/<coreFile> copies onto the target (`owner` is its name in
+ * the source, e.g. "QueryEngine.prototype"), each a list that is empty when the check passes: `assigned`, each name a
+ * module assigns to the owner itself, which bypasses the other checks; `duplicates`, each name that more than one
+ * module or the core file defines (Object.assign silently overwrites it, and the core file defines its own after it);
+ * `missing`, each module function the target doesn't hold unchanged; all as "name (file)" or "name (file, file)".
+ */
+function mixinChecks(target, owner, coreFile, mixins) {
+    return {
+        assigned: mixins.flatMap((mixin) =>
+            assignedNames(mixin.file, owner).map((name) => name + " (" + mixin.file + ")"),
+        ),
+        duplicates: duplicateNames([{ file: coreFile, names: assignedNames(coreFile, owner) }, ...mixins]),
+        missing: missingNames(target, mixins),
+    };
+}
+
+/**
  * The mixin modules src/<prefix>*.js but the excluded files, as `{ file, functions, names }`: the module's exports
  * and their names. Requires each module on its own: to call a function, require the module that assembles them first.
  */
@@ -57,4 +74,4 @@ function mixinModules(prefix, excluded) {
         });
 }
 
-module.exports = { assignedNames, duplicateNames, missingNames, mixinModules };
+module.exports = { assignedNames, duplicateNames, missingNames, mixinChecks, mixinModules };

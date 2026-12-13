@@ -5,7 +5,7 @@ describe("MixinHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(MixinHelper).sort();
 
-        expect(names).toEqual(["assignedNames", "duplicateNames", "missingNames", "mixinModules"]);
+        expect(names).toEqual(["assignedNames", "duplicateNames", "missingNames", "mixinChecks", "mixinModules"]);
     });
 
     describe("#assignedNames()", () => {
@@ -97,6 +97,46 @@ describe("MixinHelper", () => {
 
                 expect(missing).toEqual(testCase.missing);
             });
+        });
+    });
+
+    describe("#mixinChecks()", () => {
+        // a mixin module with one function of query_filters_values.js
+        const values = { file: "query_filters_values.js", functions: { ebv: QueryFilters.ebv }, names: ["ebv"] };
+
+        it("... should give empty results for mixins that pass the checks", () => {
+            const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [values]);
+
+            expect(checks).toEqual({ assigned: [], duplicates: [], missing: [] });
+        });
+
+        it("... should name each function a module assigns to the owner itself", () => {
+            const core = { file: "query_filters.js", functions: {}, names: [] };
+
+            const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters_base.js", [core]);
+
+            expect(checks.assigned).toEqual([
+                "checkFilters (query_filters.js)",
+                "preprocessExistentialFilters (query_filters.js)",
+                "run (query_filters.js)",
+                "collect (query_filters.js)",
+                "runFilter (query_filters.js)",
+                "runExpression (query_filters.js)",
+            ]);
+        });
+
+        it("... should name a module function that the core file defines too", () => {
+            const run = { file: "query_filters_values.js", functions: { run: QueryFilters.run }, names: ["run"] };
+
+            const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [run]);
+
+            expect(checks.duplicates).toEqual(["run (query_filters.js, query_filters_values.js)"]);
+        });
+
+        it("... should name a module function that the target doesn't hold", () => {
+            const checks = MixinHelper.mixinChecks({}, "QueryFilters", "query_filters.js", [values]);
+
+            expect(checks.missing).toEqual(["ebv (query_filters_values.js)"]);
         });
     });
 

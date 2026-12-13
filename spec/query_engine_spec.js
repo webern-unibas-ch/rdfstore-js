@@ -8,7 +8,7 @@ const {
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
+const { assignedNames, mixinChecks, mixinModules } = require("./helpers/mixin_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
@@ -39,20 +39,21 @@ describe("QueryEngine", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice, and query_engine.js defines its own methods after it
     describe("mixin modules", () => {
-        it("... should define each method name in one module only", () => {
-            const duplicates = duplicateNames([{ file: "query_engine.js", names: coreNames }, ...mixins]);
+        const checks = mixinChecks(QueryEngine.prototype, "QueryEngine.prototype", "query_engine.js", mixins);
 
+        it("... should define each method name in one module only", () => {
             expect(coreNames.length).toBeGreaterThan(0);
             expect(mixins.length).toBeGreaterThan(0);
-            expect(duplicates).toEqual([]);
+            expect(checks.duplicates).toEqual([]);
+        });
+
+        it("... should assign no method to QueryEngine.prototype directly", () => {
+            expect(checks.assigned).toEqual([]);
         });
 
         it("... should put every module method on the prototype unchanged", () => {
-            const missing = missingNames(QueryEngine.prototype, mixins);
-
-            expect(missing).toEqual([]);
+            expect(checks.missing).toEqual([]);
         });
     });
 
