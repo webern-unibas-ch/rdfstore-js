@@ -393,7 +393,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should give the OID a blank node of the store carries", async () => {
             const engine = await createEngine();
-            const term = { token: "blank", value: "_:b", oid: 7 };
+            const term = { ...blank("_:b"), oid: 7 };
 
             const oid = await normalizeTermPromise(engine, term, queryEnv(), true);
 

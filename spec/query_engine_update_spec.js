@@ -141,7 +141,7 @@ describe("QueryEngineUpdate", () => {
     };
 
     // inserts the two name triples of a president into the given graph (":addresses"), or into the default graph
-    const insertPresident = async function (engine, number, graph) {
+    const insertPresident = async (engine, number, graph) => {
         const president = ":president" + number;
         const name = presidents[number];
         const triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
@@ -757,16 +757,19 @@ describe("QueryEngineUpdate", () => {
                     name: "... should clear one named graph with CLEAR GRAPH (ClearGraph1)",
                     update: "CLEAR GRAPH :president27",
                     left: { default: president22, named: president25 },
+                    graphs: ["http://example/president25"],
                 },
                 {
                     name: "... should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
                     update: "CLEAR DEFAULT",
                     left: { default: [], named: [...president25, ...president27] },
+                    graphs: ["http://example/president25", "http://example/president27"],
                 },
                 {
                     name: "... should clear all named graphs with CLEAR NAMED (ClearGraph3)",
                     update: "CLEAR NAMED",
                     left: { default: president22, named: [] },
+                    graphs: [],
                 },
                 {
                     name: "... should clear all graphs with CLEAR ALL (ClearGraph4)",
@@ -778,16 +781,19 @@ describe("QueryEngineUpdate", () => {
                     name: "... should drop one named graph with DROP GRAPH (Drop1)",
                     update: "DROP GRAPH :president27",
                     left: { default: president22, named: president25 },
+                    graphs: ["http://example/president25"],
                 },
                 {
                     name: "... should drop the default graph with DROP DEFAULT (Drop2)",
                     update: "DROP DEFAULT",
                     left: { default: [], named: [...president25, ...president27] },
+                    graphs: ["http://example/president25", "http://example/president27"],
                 },
                 {
                     name: "... should drop all named graphs with DROP NAMED (Drop3)",
                     update: "DROP NAMED",
                     left: { default: president22, named: [] },
+                    graphs: [],
                 },
                 {
                     name: "... should drop all graphs with DROP ALL (Drop4)",
@@ -805,14 +811,10 @@ describe("QueryEngineUpdate", () => {
                     await queryResults(engine, testCase.update);
 
                     const left = await presidentGraphs(engine);
+                    const graphs = await registeredGraphs(engine.lexicon);
 
                     expect(left).toEqual(testCase.left);
-
-                    if (testCase.graphs !== undefined) {
-                        const graphs = await registeredGraphs(engine.lexicon);
-
-                        expect(graphs).toEqual(testCase.graphs);
-                    }
+                    expect(graphs).toEqual(testCase.graphs);
                 });
             });
         });
@@ -1302,8 +1304,7 @@ describe("QueryEngineUpdate", () => {
             });
 
             it("... should insert data in two requests (InsertDataTrivialRecovery3)", async () => {
-                const engine = await createEngine();
-                await queryResults(engine, "INSERT DATA { :book3 :title :example ; :pages 95 }");
+                const engine = await engineWith(":book3 :title :example ; :pages 95");
 
                 await queryResults(engine, "INSERT DATA { :book4 :title :example ; :pages 96 }");
 

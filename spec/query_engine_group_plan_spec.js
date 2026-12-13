@@ -75,7 +75,7 @@ describe("QueryEngineGroupPlan", () => {
                 const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
 
                 // ?s is neither grouped nor aggregated, so the query is invalid
-                const err = await rejection(queryRows(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }", []));
+                const err = await rejection(queryResults(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }"));
 
                 expect(err && err.message).toBe("Incompatible Group and Projection variables");
             });
@@ -93,7 +93,7 @@ describe("QueryEngineGroupPlan", () => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
 
-                        const err = await rejection(queryRows(engine, testCase.query, []));
+                        const err = await rejection(queryResults(engine, testCase.query));
 
                         expect(err && err.message).toBe("Incompatible Group and Projection variables");
                     });
@@ -418,16 +418,9 @@ describe("QueryEngineGroupPlan", () => {
         describe("via a query", () => {
             // Classes with 3, 1, 2, 10 and 9 instances: the groups don't come out in count order, and 10 vs. 9
             // checks that counts compare as numbers.
-            const groupCountData = function () {
-                const counts = { C2: 3, C1: 1, C3: 2, C4: 10, C5: 9 };
-                const triples = [];
-                for (const c in counts) {
-                    for (let i = 0; i < counts[c]; i++) {
-                        triples.push(":" + c + "_" + i + " a :" + c + " .");
-                    }
-                }
-                return triples.join(" ");
-            };
+            const groupCountData = Object.entries({ C2: 3, C1: 1, C3: 2, C4: 10, C5: 9 })
+                .flatMap(([c, count]) => Array.from({ length: count }, (_, i) => ":" + c + "_" + i + " a :" + c + " ."))
+                .join(" ");
 
             // the classes with their instance counts, for ORDER BY or HAVING to follow
             const classCounts = "SELECT ?class (COUNT(?s) AS ?count) { ?s a ?class } GROUP BY ?class ";
@@ -485,7 +478,7 @@ describe("QueryEngineGroupPlan", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await engineWith(groupCountData());
+                        const engine = await engineWith(groupCountData);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
 
@@ -529,7 +522,7 @@ describe("QueryEngineGroupPlan", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await engineWith(groupCountData());
+                        const engine = await engineWith(groupCountData);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
 
@@ -548,9 +541,9 @@ describe("QueryEngineGroupPlan", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const engine = await engineWith(groupCountData());
+                        const engine = await engineWith(groupCountData);
 
-                        const err = await rejection(queryRows(engine, testCase.query, []));
+                        const err = await rejection(queryResults(engine, testCase.query));
 
                         expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
                     });
@@ -558,7 +551,7 @@ describe("QueryEngineGroupPlan", () => {
             });
 
             it("... should evaluate aggregates inside the expressions of a grouped query (GroupByAggregatesInsideExpressions)", async () => {
-                const engine = await engineWith(groupCountData());
+                const engine = await engineWith(groupCountData);
                 const query =
                     "SELECT ?class ((COUNT(?s) * 2) AS ?double) { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) * 2 > 5) ORDER BY ?double";
 
@@ -572,7 +565,7 @@ describe("QueryEngineGroupPlan", () => {
             });
 
             it("... should keep a user variable named like an internal aggregate (GroupByAggregateNamesDoNotCollide)", async () => {
-                const engine = await engineWith(groupCountData());
+                const engine = await engineWith(groupCountData);
                 // a user variable named like an internal one keeps its own value
                 const query =
                     'SELECT ?class (COUNT(?s) AS ?__aggregate0) { ?s a ?class } GROUP BY ?class HAVING (MAX(STR(?s)) != "") ORDER BY ?__aggregate0 LIMIT 2';

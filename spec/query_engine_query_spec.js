@@ -7,8 +7,8 @@ const {
     queryEnv,
     queryResults,
     queryRows,
+    solutionRows,
     syntaxTree,
-    termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
@@ -18,12 +18,9 @@ const { iri, NS } = require("./helpers/term_helper");
 // a template (#508)
 const prefixed = withPrefixes("ex");
 
-// the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
-const resultRows = async (engine, result, variables) => {
-    const bindingsList =
-        result.denorm === true ? result.bindings : await denormalizeBindingsListPromise(engine, result);
-    return termRows(bindingsList, variables);
-};
+// the rows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
+const resultRows = (engine, result, variables) =>
+    solutionRows(engine, result.denorm === true ? result.bindings : result, variables);
 
 // one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
 const tripleRows = (graph) =>
@@ -41,10 +38,6 @@ const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
 const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
         engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
-    });
-const denormalizeBindingsListPromise = (engine, bindingsList) =>
-    new Promise((resolve) => {
-        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
     });
 
 describe("QueryEngineQuery", () => {
@@ -256,7 +249,7 @@ describe("QueryEngineQuery", () => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
 
-                        const err = await rejection(queryRows(engine, testCase.query, []));
+                        const err = await rejection(queryResults(engine, testCase.query));
 
                         expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                         expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");

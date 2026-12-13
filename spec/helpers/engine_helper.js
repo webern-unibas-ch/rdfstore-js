@@ -84,7 +84,7 @@ function selectUnit(query) {
  */
 async function solutionRows(engine, solutions, vars) {
     const terms = await new Promise((resolve) => {
-        engine.copyDenormalizedBindings(solutions, queryEnv(), resolve);
+        engine.copyDenormalizedBindings(solutions, {}, resolve);
     });
     return termRows(terms, vars);
 }
