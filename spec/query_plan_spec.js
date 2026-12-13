@@ -274,10 +274,9 @@ describe("QueryPlan", () => {
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const bgps = testCase.patterns.map((n) => ({ ...PATTERNS[n] }));
+                    const expected = testCase.groups.map((group) => group.map((position) => bgps[position]));
 
                     const groups = QueryPlan.executeAndBGPsGroups(bgps);
-
-                    const expected = testCase.groups.map((group) => group.map((position) => bgps[position]));
 
                     expect(groups).toEqual(expected);
                 });

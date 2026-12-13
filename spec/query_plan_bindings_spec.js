@@ -255,17 +255,32 @@ describe("QueryPlanBindings", () => {
     describe("#hashJoinBindings()", () => {
         const pairs = randomPairs(4711, 3000);
 
+        // a property spec: one call per random pair, the failing pair named in the message
         [
-            { name: "join", leftOuter: false, reference: nestedLoopJoin },
-            { name: "left outer join", leftOuter: true, reference: nestedLoopLeftOuterJoin },
-        ].forEach(({ name, leftOuter, reference }) => {
-            it(`... should give the rows of a nested-loop ${name}, in its order`, () => {
-                for (const pair of pairs) {
-                    const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), leftOuter);
-                    const expected = reference(copyRows(pair.rowsA), copyRows(pair.rowsB));
+            {
+                name: "... should give the rows of a nested-loop join, in its order",
+                leftOuter: false,
+                reference: nestedLoopJoin,
+            },
+            {
+                name: "... should give the rows of a nested-loop left outer join, in its order",
+                leftOuter: true,
+                reference: nestedLoopLeftOuterJoin,
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                pairs.forEach((pair, index) => {
+                    const result = QueryPlan.hashJoinBindings(
+                        copyRows(pair.rowsA),
+                        copyRows(pair.rowsB),
+                        testCase.leftOuter,
+                    );
+                    const expected = testCase.reference(copyRows(pair.rowsA), copyRows(pair.rowsB));
 
-                    expect(result).toEqual(expected);
-                }
+                    expect(result)
+                        .withContext("pair " + index)
+                        .toEqual(expected);
+                });
             });
         });
 

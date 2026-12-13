@@ -44,11 +44,11 @@ function missingNames(target, mixins) {
 }
 
 /**
- * The results of the checks of the mixin modules that src/<coreFile> copies onto the target (`owner` is its name in
- * the source, e.g. "QueryEngine.prototype"), each a list that is empty when the check passes: `assigned`, each name a
- * module assigns to the owner itself, which bypasses the other checks; `duplicates`, each name that more than one
- * module or the core file defines (Object.assign silently overwrites it, and the core file defines its own after it);
- * `missing`, each module function the target doesn't hold unchanged; all as "name (file)" or "name (file, file)".
+ * The checks of the mixin modules that src/<coreFile> copies onto the target (`owner`: its name in the source, e.g.
+ * "QueryEngine.prototype"), each a list that is empty when it passes: `assigned`, each name a module assigns to the
+ * owner itself, which bypasses the other checks; `duplicates`, each name defined in more than one module or the core
+ * file (Object.assign silently overwrites it, and the core file defines its own after it); `missing`, each module
+ * function the target doesn't hold unchanged. Entries read "name (file)", duplicates "name (file, file)".
  */
 function mixinChecks(target, owner, coreFile, mixins) {
     return {
@@ -74,4 +74,4 @@ function mixinModules(prefix, excluded) {
         });
 }
 
-module.exports = { assignedNames, duplicateNames, missingNames, mixinChecks, mixinModules };
+module.exports = { assignedNames, mixinChecks, mixinModules };
