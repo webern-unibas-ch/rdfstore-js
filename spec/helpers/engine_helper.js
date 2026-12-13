@@ -133,6 +133,16 @@ function selectUnit(query) {
 }
 
 /**
+ * Resolves with the termRows of solutions as the engine passes them on (OIDs or terms) for the variables.
+ */
+async function solutionRows(engine, solutions, vars) {
+    const terms = await new Promise((resolve) => {
+        engine.copyDenormalizedBindings(solutions, {}, resolve);
+    });
+    return termRows(terms, vars);
+}
+
+/**
  * The parsed query as executeQuery and executeUpdate take it: its units and prologue, and for an update the prologue
  * of each operation (prologues).
  */
@@ -212,6 +222,7 @@ module.exports = {
     queryResults,
     queryRows,
     selectUnit,
+    solutionRows,
     syntaxTree,
     termRows,
     withPrefixes,

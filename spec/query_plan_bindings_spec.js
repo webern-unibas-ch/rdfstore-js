@@ -442,7 +442,7 @@ describe("QueryPlanBindings", () => {
 
         describe("... should give no solutions for an unmatched variable", () => {
             // the second value of an unmatched first variable is no first-level key: if it were, the call
-            // throws (issue to be filed)
+            // throws (#535)
             [
                 { name: "for an unmatched first variable", left: [{ x: 1, y: 2 }], right: [{ x: 3, y: 2 }] },
                 { name: "for an unmatched last variable", left: [{ x: 1, y: 2 }], right: [{ x: 1, y: 3 }] },

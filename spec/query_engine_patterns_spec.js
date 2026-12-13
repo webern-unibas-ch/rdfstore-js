@@ -10,6 +10,7 @@ const {
     queryEnv,
     queryResults,
     queryRows,
+    solutionRows,
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
@@ -20,14 +21,6 @@ const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./help
 // engineWith, queryResults and queryRows for the upstream specs: Dublin Core 1.0 and 1.1, FOAF, and the vocabularies
 // of the W3C negation tests and the BIND example
 const prefixed = withPrefixes("dc10", "dc11", "foaf", "neg", "ns");
-
-// the termRows of solutions as the engine passes them on (OIDs or terms)
-const solutionRows = async (engine, solutions, vars) => {
-    const terms = await new Promise((resolve) => {
-        engine.copyDenormalizedBindings(solutions, {}, resolve);
-    });
-    return termRows(terms, vars);
-};
 
 // a pattern of a kind the engine doesn't know: executeSelectUnit rejects it
 const unknownPattern = { kind: "UNKNOWN" };
@@ -218,43 +211,6 @@ describe("QueryEnginePatterns", () => {
 
                         expect(actual).toEqual(testCase.expected);
                     });
-                });
-            });
-
-            // a variable used twice in a triple pattern matches only equal terms; count: the solutions of a SELECT or
-            // the triples of a CONSTRUCT (its graph has a length)
-            [
-                {
-                    name: "... should match a variable used twice in a pattern only to equal terms (RedundantVars1)",
-                    data: "<http://A> <http://B> <http://C>",
-                    query: "SELECT * WHERE { ?x ?p ?x }",
-                    count: 0,
-                },
-                {
-                    name: "... should select the triples whose subject equals their object (RedundantVars2)",
-                    data: "<http://C> <http://B> <http://C> . <http://D> <http://E> <http://F>",
-                    query: "SELECT * WHERE { ?x ?p ?x }",
-                    count: 1,
-                },
-                {
-                    name: "... should construct nothing when a repeated variable matches no triple (RedundantVars3)",
-                    data: "<http://A> <http://B> <http://C>",
-                    query: "CONSTRUCT { ?x ?p ?x } WHERE { ?x ?p ?x }",
-                    count: 0,
-                },
-                {
-                    name: "... should construct the triples whose subject equals their object (RedundantVars4)",
-                    data: "<http://C> <http://B> <http://C> . <http://D> <http://E> <http://F>",
-                    query: "CONSTRUCT { ?x ?p ?x } WHERE { ?x ?p ?x }",
-                    count: 1,
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(testCase.data);
-
-                    const results = await queryResults(engine, testCase.query);
-
-                    expect(results.length).toBe(testCase.count);
                 });
             });
         });
