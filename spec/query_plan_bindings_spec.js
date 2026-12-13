@@ -2,92 +2,6 @@ const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBindings = require("../src/query_plan_bindings");
 const { iri, literal, NS } = require("./helpers/term_helper");
 
-// Reference implementations: nested loops over areCompatibleBindings. The hash join must return the
-// same rows in the same order. An unmatched left solution gets every variable of the right side as null.
-const nestedLoopJoin = function (bindingsA, bindingsB) {
-    const result = [];
-    for (let i = 0; i < bindingsA.length; i++) {
-        for (let j = 0; j < bindingsB.length; j++) {
-            if (QueryPlan.areCompatibleBindings(bindingsA[i], bindingsB[j])) {
-                result.push(QueryPlan.mergeBindings(bindingsA[i], bindingsB[j]));
-            }
-        }
-    }
-    return result;
-};
-
-const nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
-    const result = [];
-    for (let i = 0; i < bindingsA.length; i++) {
-        const bindingA = bindingsA[i];
-        let matched = false;
-        for (let j = 0; j < bindingsB.length; j++) {
-            const bindingB = bindingsB[j];
-            if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
-                matched = true;
-                result.push(QueryPlan.mergeBindings(bindingA, bindingB));
-            }
-        }
-        if (matched === false) {
-            for (let j = 0; j < bindingsB.length; j++) {
-                QueryPlan.augmentMissingBindings(bindingA, bindingsB[j]);
-            }
-            result.push(bindingA);
-        }
-    }
-    return result;
-};
-
-// Deterministic PRNG (mulberry32), so a failing case can be reproduced.
-const makeRandom = function (seed) {
-    return function () {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-};
-
-// Two separate objects stand in for BIND results: the same RDF term.
-const oddValues = [null, literal("a"), literal("a"), false, "1"];
-
-const randomRows = function (random, vars, count) {
-    const rows = [];
-    for (let i = 0; i < count; i++) {
-        const row = {};
-        for (let j = 0; j < vars.length; j++) {
-            const r = random();
-            if (r < 0.1) {
-                continue; // variable absent
-            } else if (r < 0.25) {
-                row[vars[j]] = oddValues[Math.floor(random() * oddValues.length)];
-            } else {
-                row[vars[j]] = Math.floor(random() * 4); // small OID range, includes 0
-            }
-        }
-        rows.push(row);
-    }
-    return rows;
-};
-
-// augmentMissingBindings mutates the left rows, so each implementation gets its own copies.
-const copyRows = (rows) => rows.map((row) => ({ ...row }));
-
-// pairs of random solution lists over variable sets that share all, some or no variables
-const randomPairs = function (seed, count) {
-    const random = makeRandom(seed);
-    const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
-    const pairs = [];
-    for (let n = 0; n < count; n++) {
-        const varsA = varSets[Math.floor(random() * varSets.length)];
-        const varsB = varSets[Math.floor(random() * varSets.length)];
-        const rowsA = randomRows(random, varsA, Math.floor(random() * 8));
-        const rowsB = randomRows(random, varsB, Math.floor(random() * 8));
-        pairs.push({ rowsA, rowsB });
-    }
-    return pairs;
-};
-
 describe("QueryPlanBindings", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(QueryPlanBindings).sort();
@@ -253,6 +167,95 @@ describe("QueryPlanBindings", () => {
     });
 
     describe("#hashJoinBindings()", () => {
+        // Reference implementations: nested loops over areCompatibleBindings. The hash join must return the
+        // same rows in the same order. An unmatched left solution gets every variable of the right side as null.
+        // Note: they keep the nested-loop join that hashJoinBindings replaced (7fe3894), which src/ no longer
+        // has. When this spec/src file is refactored, the random comparison may give way to a table of the edge cases
+        // (absent, null, 0, false, equal terms, shared and disjoint variables) or an exhaustive small domain.
+        const nestedLoopJoin = function (bindingsA, bindingsB) {
+            const result = [];
+            for (let i = 0; i < bindingsA.length; i++) {
+                for (let j = 0; j < bindingsB.length; j++) {
+                    if (QueryPlan.areCompatibleBindings(bindingsA[i], bindingsB[j])) {
+                        result.push(QueryPlan.mergeBindings(bindingsA[i], bindingsB[j]));
+                    }
+                }
+            }
+            return result;
+        };
+
+        const nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
+            const result = [];
+            for (let i = 0; i < bindingsA.length; i++) {
+                const bindingA = bindingsA[i];
+                let matched = false;
+                for (let j = 0; j < bindingsB.length; j++) {
+                    const bindingB = bindingsB[j];
+                    if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
+                        matched = true;
+                        result.push(QueryPlan.mergeBindings(bindingA, bindingB));
+                    }
+                }
+                if (matched === false) {
+                    for (let j = 0; j < bindingsB.length; j++) {
+                        QueryPlan.augmentMissingBindings(bindingA, bindingsB[j]);
+                    }
+                    result.push(bindingA);
+                }
+            }
+            return result;
+        };
+
+        // Deterministic PRNG (mulberry32), so a failing case can be reproduced.
+        const makeRandom = function (seed) {
+            return function () {
+                seed = (seed + 0x6d2b79f5) | 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        };
+
+        // Two separate objects stand in for BIND results: the same RDF term.
+        const oddValues = [null, literal("a"), literal("a"), false, "1"];
+
+        const randomRows = function (random, vars, count) {
+            const rows = [];
+            for (let i = 0; i < count; i++) {
+                const row = {};
+                for (let j = 0; j < vars.length; j++) {
+                    const r = random();
+                    if (r < 0.1) {
+                        continue; // variable absent
+                    } else if (r < 0.25) {
+                        row[vars[j]] = oddValues[Math.floor(random() * oddValues.length)];
+                    } else {
+                        row[vars[j]] = Math.floor(random() * 4); // small OID range, includes 0
+                    }
+                }
+                rows.push(row);
+            }
+            return rows;
+        };
+
+        // augmentMissingBindings mutates the left rows, so each implementation gets its own copies.
+        const copyRows = (rows) => rows.map((row) => ({ ...row }));
+
+        // pairs of random solution lists over variable sets that share all, some or no variables
+        const randomPairs = function (seed, count) {
+            const random = makeRandom(seed);
+            const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
+            const pairs = [];
+            for (let n = 0; n < count; n++) {
+                const varsA = varSets[Math.floor(random() * varSets.length)];
+                const varsB = varSets[Math.floor(random() * varSets.length)];
+                const rowsA = randomRows(random, varsA, Math.floor(random() * 8));
+                const rowsB = randomRows(random, varsB, Math.floor(random() * 8));
+                pairs.push({ rowsA, rowsB });
+            }
+            return pairs;
+        };
+
         const pairs = randomPairs(4711, 3000);
 
         // a property spec: one call per random pair, the failing pair named in the message
