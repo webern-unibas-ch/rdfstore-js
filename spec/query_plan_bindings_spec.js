@@ -1,5 +1,6 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBindings = require("../src/query_plan_bindings");
+const { iri, literal, NS } = require("./helpers/term_helper");
 
 // Reference implementations: nested loops over areCompatibleBindings. The hash join must return the
 // same rows in the same order. An unmatched left solution gets every variable of the right side as
@@ -48,10 +49,8 @@ const makeRandom = function (seed) {
     };
 };
 
-// Two shared objects stand in for BIND results: the same RDF term.
-const objA = { token: "literal", value: "a" };
-const objB = { token: "literal", value: "a" };
-const oddValues = [null, objA, objB, false, "1"];
+// Two separate objects stand in for BIND results: the same RDF term.
+const oddValues = [null, literal("a"), literal("a"), false, "1"];
 
 const randomRows = function (random, vars, count) {
     const rows = [];
@@ -85,6 +84,21 @@ const copyRows = function (rows) {
     return copies;
 };
 
+// pairs of random solution lists over variable sets that share all, some or no variables
+const randomPairs = function (seed, count) {
+    const random = makeRandom(seed);
+    const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
+    const pairs = [];
+    for (let n = 0; n < count; n++) {
+        const varsA = varSets[Math.floor(random() * varSets.length)];
+        const varsB = varSets[Math.floor(random() * varSets.length)];
+        const rowsA = randomRows(random, varsA, Math.floor(random() * 8));
+        const rowsB = randomRows(random, varsB, Math.floor(random() * 8));
+        pairs.push({ rowsA, rowsB });
+    }
+    return pairs;
+};
+
 describe("QueryPlanBindings", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(QueryPlanBindings).sort();
@@ -104,26 +118,171 @@ describe("QueryPlanBindings", () => {
         ]);
     });
 
-    describe("#hashJoinBindings()", () => {
-        it("should return the same rows in the same order as the nested loop", () => {
-            const random = makeRandom(4711);
-            const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
-            for (let n = 0; n < 3000; n++) {
-                const varsA = varSets[Math.floor(random() * varSets.length)];
-                const varsB = varSets[Math.floor(random() * varSets.length)];
-                const rowsA = randomRows(random, varsA, Math.floor(random() * 8));
-                const rowsB = randomRows(random, varsB, Math.floor(random() * 8));
+    describe("#areCompatibleBindings()", () => {
+        // numbers are OIDs, term objects values that are no OIDs (e.g. BIND results)
+        describe("... should give true", () => {
+            [
+                { name: "for the same OID", left: { x: 1 }, right: { x: 1 } },
+                { name: "for an unbound left value", left: { x: null }, right: { x: 1 } },
+                { name: "for an unbound right value", left: { x: 1 }, right: { x: null } },
+                { name: "for a variable absent on the right", left: { x: 1 }, right: { y: 2 } },
+                {
+                    name: "for two objects of the same IRI",
+                    left: { x: iri(NS.ex + "a") },
+                    right: { x: iri(NS.ex + "a") },
+                },
+                { name: "for two objects of the same literal", left: { x: literal("a") }, right: { x: literal("a") } },
+                {
+                    name: "for two objects of the same typed literal",
+                    left: { x: literal("1", NS.xsd + "integer") },
+                    right: { x: literal("1", NS.xsd + "integer") },
+                },
+                {
+                    name: "for two objects of the same literal with a language tag",
+                    left: { x: literal("a", null, "en") },
+                    right: { x: literal("a", null, "en") },
+                },
+                {
+                    name: "for a literal without type and language tag and its parser form with null for both",
+                    left: { x: literal("a") },
+                    right: { x: { token: "literal", value: "a", type: null, lang: null } },
+                },
+                {
+                    name: "for the same value as a number and as a string",
+                    left: { x: literal(1, NS.xsd + "integer") },
+                    right: { x: literal("1", NS.xsd + "integer") },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.areCompatibleBindings(testCase.left, testCase.right);
 
-                expect(QueryPlan.joinBindings(copyRows(rowsA), copyRows(rowsB))).toEqual(
-                    nestedLoopJoin(copyRows(rowsA), copyRows(rowsB)),
-                );
-                expect(QueryPlan.leftOuterJoinBindings(copyRows(rowsA), copyRows(rowsB))).toEqual(
-                    nestedLoopLeftOuterJoin(copyRows(rowsA), copyRows(rowsB)),
-                );
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should give false", () => {
+            [
+                { name: "for different OIDs", left: { x: 1 }, right: { x: 2 } },
+                { name: "for an OID and a term", left: { x: 1 }, right: { x: literal("1") } },
+                { name: "for a term and an OID", left: { x: literal("1") }, right: { x: 1 } },
+                {
+                    name: "for an IRI and a literal of the same value",
+                    left: { x: iri(NS.ex + "a") },
+                    right: { x: literal(NS.ex + "a") },
+                },
+                { name: "for literals of different values", left: { x: literal("a") }, right: { x: literal("b") } },
+                {
+                    name: "for literals of different types",
+                    left: { x: literal("1", NS.xsd + "integer") },
+                    right: { x: literal("1", NS.xsd + "decimal") },
+                },
+                {
+                    name: "for literals of different language tags",
+                    left: { x: literal("a", null, "en") },
+                    right: { x: literal("a", null, "de") },
+                },
+                {
+                    name: "for a literal with a language tag and one without",
+                    left: { x: literal("a", null, "en") },
+                    right: { x: literal("a") },
+                },
+                { name: "for one variable of several that differs", left: { x: 1, y: 2 }, right: { x: 1, y: 3 } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.areCompatibleBindings(testCase.left, testCase.right);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#augmentMissingBindings()", () => {
+        it("... should add the variables of the right solution as null", () => {
+            const result = QueryPlan.augmentMissingBindings({ x: 1 }, { y: 2, z: 3 });
+
+            expect(result).toEqual({ x: 1, y: null, z: null });
+        });
+
+        it("... should keep the bound values of the left solution", () => {
+            const result = QueryPlan.augmentMissingBindings({ x: 1 }, { x: 2 });
+
+            expect(result).toEqual({ x: 1 });
+        });
+
+        it("... should change the left solution and return it", () => {
+            const left = { x: 1 };
+
+            const result = QueryPlan.augmentMissingBindings(left, { y: 2 });
+
+            expect(result).toBe(left);
+            expect(left).toEqual({ x: 1, y: null });
+        });
+    });
+
+    describe("#crossProductBindings()", () => {
+        it("... should merge each left solution with each right solution, in the left order", () => {
+            const result = QueryPlan.crossProductBindings([{ x: 1 }, { x: 2 }], [{ y: 3 }, { y: 4 }]);
+
+            expect(result).toEqual([
+                { x: 1, y: 3 },
+                { x: 1, y: 4 },
+                { x: 2, y: 3 },
+                { x: 2, y: 4 },
+            ]);
+        });
+
+        it("... should give no solutions for an empty side", () => {
+            const result = QueryPlan.crossProductBindings([{ x: 1 }], []);
+
+            expect(result).toEqual([]);
+        });
+    });
+
+    describe("#distinctUnionBindings()", () => {
+        it("... should give a solution of several lists once, in the order of first appearance", () => {
+            const result = QueryPlan.distinctUnionBindings([
+                [{ x: 1 }, { x: 2 }],
+                [{ x: 2 }, { x: 3 }],
+            ]);
+
+            expect(result).toEqual([{ x: 1 }, { x: 2 }, { x: 3 }]);
+        });
+
+        it("... should take solutions with their variables in another order as the same", () => {
+            const result = QueryPlan.distinctUnionBindings([[{ x: 1, y: 2 }], [{ y: 2, x: 1 }]]);
+
+            expect(result).toEqual([{ x: 1, y: 2 }]);
+        });
+
+        it("... should keep solutions with the same values for different variables", () => {
+            const result = QueryPlan.distinctUnionBindings([[{ x: 1 }], [{ y: 1 }]]);
+
+            expect(result).toEqual([{ x: 1 }, { y: 1 }]);
+        });
+    });
+
+    describe("#hashJoinBindings()", () => {
+        it("... should give the rows of a nested-loop join, in its order", () => {
+            for (const pair of randomPairs(4711, 3000)) {
+                const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), false);
+                const expected = nestedLoopJoin(copyRows(pair.rowsA), copyRows(pair.rowsB));
+
+                expect(result).toEqual(expected);
             }
         });
 
-        it("should compare bound rows only with the rows sharing their key", () => {
+        it("... should give the rows of a nested-loop left outer join, in its order", () => {
+            for (const pair of randomPairs(4711, 3000)) {
+                const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), true);
+                const expected = nestedLoopLeftOuterJoin(copyRows(pair.rowsA), copyRows(pair.rowsB));
+
+                expect(result).toEqual(expected);
+            }
+        });
+
+        it("... should compare bound rows only with the rows sharing their key", () => {
             const left = [];
             const right = [];
             for (let i = 0; i < 2000; i++) {
@@ -134,41 +293,187 @@ describe("QueryPlanBindings", () => {
             }
             spyOn(QueryPlan, "areCompatibleBindings").and.callThrough();
 
-            const result = QueryPlan.leftOuterJoinBindings(left, right);
+            const result = QueryPlan.hashJoinBindings(left, right, true);
+            const comparisons = QueryPlan.areCompatibleBindings.calls.count();
 
             expect(result.length).toBe(2000);
             expect(result[0]).toEqual({ s: 0, o: 100000, x: 200000 });
             expect(result[1]).toEqual({ s: 1, o: 100001, x: null });
             // one candidate per matched left row; a nested loop makes 2000 * 1000 comparisons
-            expect(QueryPlan.areCompatibleBindings.calls.count()).toBe(1000);
+            expect(comparisons).toBe(1000);
+        });
+
+        it("... should join the right rows of the key and those without an OID key in the right order", () => {
+            const right = [
+                { x: null, y: 10 },
+                { x: 1, y: 11 },
+                { y: 12 },
+                { x: 1, y: 13 },
+                { x: 2, y: 14 },
+                { x: literal("a"), y: 15 },
+            ];
+
+            const result = QueryPlan.hashJoinBindings([{ x: 1 }], right, false);
+
+            expect(result).toEqual([
+                { x: 1, y: 10 },
+                { x: 1, y: 11 },
+                { x: 1, y: 12 },
+                { x: 1, y: 13 },
+            ]);
+        });
+
+        it("... should compare a left row without an OID key with every right row", () => {
+            const result = QueryPlan.hashJoinBindings(
+                [{ x: null }],
+                [
+                    { x: 1, y: 10 },
+                    { x: 2, y: 11 },
+                ],
+                false,
+            );
+
+            expect(result).toEqual([
+                { x: 1, y: 10 },
+                { x: 2, y: 11 },
+            ]);
+        });
+
+        it("... should give the cross product for sides without shared variables", () => {
+            const result = QueryPlan.hashJoinBindings([{ x: 1 }, { x: 2 }], [{ y: 3 }], false);
+
+            expect(result).toEqual([
+                { x: 1, y: 3 },
+                { x: 2, y: 3 },
+            ]);
+        });
+
+        it("... should map each merged solution to the left solution it came from", () => {
+            const left = [{ x: 1 }, { x: 2 }];
+            const leftSolutions = new Map();
+
+            const result = QueryPlan.hashJoinBindings(left, [{ x: 2, y: 3 }], false, leftSolutions);
+            const source = leftSolutions.get(result[0]);
+
+            expect(result).toEqual([{ x: 2, y: 3 }]);
+            expect(leftSolutions.size).toBe(1);
+            expect(source).toBe(left[1]);
         });
     });
 
     describe("#joinBindings()", () => {
-        it("should treat an unbound variable as compatible on either side", () => {
-            expect(QueryPlan.joinBindings([{ x: null }], [{ x: 5 }])).toEqual([{ x: 5 }]);
-            // a bound value is not overwritten by an unbound one
-            expect(QueryPlan.joinBindings([{ x: 5 }], [{ x: null, y: 1 }])).toEqual([{ x: 5, y: 1 }]);
-            expect(QueryPlan.leftOuterJoinBindings([{ s: 1, x: null }], [{ s: 1, x: 7 }])).toEqual([{ s: 1, x: 7 }]);
+        it("... should leave out the unmatched left solutions", () => {
+            const result = QueryPlan.joinBindings([{ x: 1 }, { x: 2 }], [{ x: 1, y: 3 }]);
+
+            expect(result).toEqual([{ x: 1, y: 3 }]);
         });
 
-        it("should compare values that are no OIDs as RDF terms", () => {
-            expect(QueryPlan.joinBindings([{ k: objA }], [{ k: objB, s: 1 }])).toEqual([{ k: objB, s: 1 }]);
-            expect(
-                QueryPlan.joinBindings([{ k: objA }], [{ k: { token: "literal", value: "a", lang: "en" } }]),
-            ).toEqual([]);
-            expect(QueryPlan.joinBindings([{ k: objA }], [{ k: 1 }])).toEqual([]);
-            expect(
-                QueryPlan.joinBindings(
-                    [{ k: { token: "literal", value: "chat", lang: "fr" } }],
-                    [{ k: { token: "literal", value: "chatfr" } }],
-                ),
-            ).toEqual([]);
+        describe("... should treat an unbound variable as compatible", () => {
+            [
+                { name: "for an unbound left value", left: [{ x: null }], right: [{ x: 5 }], rows: [{ x: 5 }] },
+                // a bound value is not overwritten by an unbound one
+                {
+                    name: "for an unbound right value",
+                    left: [{ x: 5 }],
+                    right: [{ x: null, y: 1 }],
+                    rows: [{ x: 5, y: 1 }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.joinBindings(testCase.left, testCase.right);
+
+                    expect(result).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        it("... should join values that are no OIDs as the same RDF term", () => {
+            const result = QueryPlan.joinBindings([{ k: literal("a") }], [{ k: literal("a"), s: 1 }]);
+
+            expect(result).toEqual([{ k: literal("a"), s: 1 }]);
+        });
+
+        describe("... should not join a value that is no OID with a different one", () => {
+            [
+                { name: "for a literal with a language tag", left: literal("a"), right: literal("a", null, "en") },
+                { name: "for an OID", left: literal("a"), right: 1 },
+                // a key of value and language tag as one string would take them as the same
+                {
+                    name: "for a literal whose value is the other's value and language tag",
+                    left: literal("chat", null, "fr"),
+                    right: literal("chatfr"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.joinBindings([{ k: testCase.left }], [{ k: testCase.right }]);
+
+                    expect(result).toEqual([]);
+                });
+            });
+        });
+    });
+
+    describe("#joinBindings2()", () => {
+        it("... should join on one variable", () => {
+            const result = QueryPlan.joinBindings2(
+                ["x"],
+                [
+                    { x: 1, a: 10 },
+                    { x: 2, a: 11 },
+                ],
+                [{ x: 1, b: 12 }],
+            );
+
+            expect(result).toEqual([{ x: 1, a: 10, b: 12 }]);
+        });
+
+        it("... should join on two variables", () => {
+            const result = QueryPlan.joinBindings2(
+                ["x", "y"],
+                [
+                    { x: 1, y: 2, a: 10 },
+                    { x: 1, y: 3, a: 11 },
+                ],
+                [{ x: 1, y: 3, b: 12 }],
+            );
+
+            expect(result).toEqual([{ x: 1, y: 3, a: 11, b: 12 }]);
+        });
+
+        describe("... should give no solutions for an unmatched variable", () => {
+            // the second value of an unmatched first variable is no first-level key: if it were, the call
+            // throws (issue to be filed)
+            [
+                { name: "for an unmatched first variable", left: [{ x: 1, y: 2 }], right: [{ x: 3, y: 2 }] },
+                { name: "for an unmatched last variable", left: [{ x: 1, y: 2 }], right: [{ x: 1, y: 3 }] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.joinBindings2(["x", "y"], testCase.left, testCase.right);
+
+                    expect(result).toEqual([]);
+                });
+            });
+        });
+
+        it("... should join a right solution with every left solution of its key, in the left order", () => {
+            const result = QueryPlan.joinBindings2(
+                ["x"],
+                [
+                    { x: 1, a: 10 },
+                    { x: 1, a: 11 },
+                ],
+                [{ x: 1, b: 12 }],
+            );
+
+            expect(result).toEqual([
+                { x: 1, a: 10, b: 12 },
+                { x: 1, a: 11, b: 12 },
+            ]);
         });
     });
 
     describe("#leftOuterJoinBindings()", () => {
-        it("should add every variable of the right side to an unmatched left solution", () => {
+        it("... should add every variable of the right side to an unmatched left solution", () => {
             const result = QueryPlan.leftOuterJoinBindings(
                 [{ s: 1 }],
                 [
@@ -176,7 +481,74 @@ describe("QueryPlanBindings", () => {
                     { s: 2, y: 6 },
                 ],
             );
+
             expect(result).toEqual([{ s: 1, x: null, y: null }]);
+        });
+
+        it("... should join a left solution with an unbound variable", () => {
+            const result = QueryPlan.leftOuterJoinBindings([{ s: 1, x: null }], [{ s: 1, x: 7 }]);
+
+            expect(result).toEqual([{ s: 1, x: 7 }]);
+        });
+
+        it("... should map each merged solution to the left solution it came from", () => {
+            const left = [{ x: 1 }];
+            const leftSolutions = new Map();
+
+            const result = QueryPlan.leftOuterJoinBindings(left, [{ x: 1, y: 2 }], leftSolutions);
+            const source = leftSolutions.get(result[0]);
+
+            expect(source).toBe(left[0]);
+        });
+    });
+
+    describe("#mergeBindings()", () => {
+        it("... should take the right value of a variable bound on both sides", () => {
+            const result = QueryPlan.mergeBindings({ x: 1 }, { x: 2 });
+
+            expect(result).toEqual({ x: 2 });
+        });
+
+        it("... should keep a bound left value over an unbound right one", () => {
+            const result = QueryPlan.mergeBindings({ x: 1 }, { x: null });
+
+            expect(result).toEqual({ x: 1 });
+        });
+
+        it("... should add a variable unbound on the right only as null", () => {
+            const result = QueryPlan.mergeBindings({ x: 1 }, { y: null });
+
+            expect(result).toEqual({ x: 1, y: null });
+        });
+
+        it("... should leave the left solution unchanged", () => {
+            const left = { x: 1 };
+
+            QueryPlan.mergeBindings(left, { y: 2 });
+
+            expect(left).toEqual({ x: 1 });
+        });
+    });
+
+    describe("#unionBindings()", () => {
+        it("... should append the right solutions to the left ones", () => {
+            const result = QueryPlan.unionBindings([{ x: 1 }], [{ x: 1 }, { y: 2 }]);
+
+            expect(result).toEqual([{ x: 1 }, { x: 1 }, { y: 2 }]);
+        });
+    });
+
+    describe("#unionManyBindings()", () => {
+        it("... should append the lists in their order", () => {
+            const result = QueryPlan.unionManyBindings([[{ x: 1 }], [], [{ x: 2 }, { x: 1 }]]);
+
+            expect(result).toEqual([{ x: 1 }, { x: 2 }, { x: 1 }]);
+        });
+
+        it("... should give no solutions for no lists", () => {
+            const result = QueryPlan.unionManyBindings([]);
+
+            expect(result).toEqual([]);
         });
     });
 });
