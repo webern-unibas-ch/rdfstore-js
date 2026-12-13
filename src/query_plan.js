@@ -3,12 +3,8 @@
 const { QueryPlan } = require("./query_plan_base");
 const Utils = require("./utils");
 
-/**
- * Functions to build and execute query plans for a particular query
- * using a dynamic programming join algorithm.
- */
-
-// the functions of each concern live in their own module; a name may be defined only once across them
+// This file holds the dynamic programming join planner; the functions of each other concern live in their own module,
+// and a name may be defined only once across them.
 Object.assign(QueryPlan, require("./query_plan_bgp"), require("./query_plan_bindings"));
 
 /**

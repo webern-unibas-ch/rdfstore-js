@@ -13,15 +13,13 @@ const DATA = `
 // the triple pattern ?s :p ?o, in the default graph or in the given graph (term)
 const triplePattern = (graph) => quad(variable("s"), iri(NS.ex + "p"), variable("o"), graph);
 
-// the callback functions as promises
-const executeBGPDatasetsPromise = (engine, bgp, input) =>
+// the callback functions as promises (they call back with the result only)
+const promised = (name) => (engine, bgp, input) =>
     new Promise((resolve) => {
-        QueryPlan.executeBGPDatasets(bgp, input.dataset, engine, input.env, resolve);
+        QueryPlan[name](bgp, input.dataset, engine, input.env, resolve);
     });
-const executeEmptyJoinBGPPromise = (engine, bgp, input) =>
-    new Promise((resolve) => {
-        QueryPlan.executeEmptyJoinBGP(bgp, input.dataset, engine, input.env, resolve);
-    });
+const executeBGPDatasetsPromise = promised("executeBGPDatasets");
+const executeEmptyJoinBGPPromise = promised("executeEmptyJoinBGP");
 
 describe("QueryPlanBgp", () => {
     it("... should provide its functions", () => {
@@ -140,79 +138,49 @@ describe("QueryPlanBgp", () => {
     });
 
     describe("#executeBGPDatasets()", () => {
-        it("... should match the pattern in the default graph", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * {}");
+        // from: the FROM clauses of the dataset; graph: the graph of the pattern (none: the default graph)
+        describe("... should match the pattern", () => {
+            const G1 = "FROM NAMED <http://example/g1>";
+            const G2 = "FROM NAMED <http://example/g2>";
+            [
+                { name: "in the default graph", from: "", vars: ["s", "o"], rows: ["s=a o=b"] },
+                {
+                    name: "in the merge of the FROM graphs, each triple once",
+                    from: "FROM <http://example/g1> FROM <http://example/g2>",
+                    vars: ["o"],
+                    rows: ["o=c", "o=d", "o=e"],
+                },
+                {
+                    name: "in a FROM graph given twice once",
+                    from: "FROM <http://example/g1> FROM <http://example/g1>",
+                    vars: ["o"],
+                    rows: ["o=c", "o=d"],
+                },
+                {
+                    name: "in each FROM NAMED graph and bind the graph variable to it",
+                    from: G1 + " " + G2,
+                    graph: variable("g"),
+                    vars: ["o", "g"],
+                    rows: ["o=c g=g1", "o=d g=g1", "o=d g=g2", "o=e g=g2"],
+                },
+                {
+                    name: "in a FROM NAMED graph given twice once",
+                    from: G1 + " " + G1,
+                    graph: variable("g"),
+                    vars: ["o", "g"],
+                    rows: ["o=c g=g1", "o=d g=g1"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(DATA);
+                    const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
 
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(), input);
-            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+                    const solutions = await executeBGPDatasetsPromise(engine, triplePattern(testCase.graph), input);
+                    const rows = await solutionRows(engine, solutions, testCase.vars);
 
-            expect(rows).toEqual(["s=a o=b"]);
-        });
-
-        it("... should match the pattern in the merge of the FROM graphs, each triple once", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * FROM <http://example/g1> FROM <http://example/g2> {}");
-
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(), input);
-            const rows = await solutionRows(engine, solutions, ["o"]);
-
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d", "o=e"]));
-        });
-
-        it("... should match a FROM graph given twice once", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * FROM <http://example/g1> FROM <http://example/g1> {}");
-
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(), input);
-            const rows = await solutionRows(engine, solutions, ["o"]);
-
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d"]));
-        });
-
-        it("... should give no solutions in the default graph for a term it can't normalize", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * {}");
-            const bgp = quad(variable("s"), unknownTerm(), variable("o"));
-
-            const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
-
-            expect(solutions).toEqual([]);
-        });
-
-        it("... should match the pattern in each FROM NAMED graph and bind the graph variable to it", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(
-                engine,
-                "SELECT * FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> {}",
-            );
-
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(variable("g")), input);
-            const rows = await solutionRows(engine, solutions, ["o", "g"]);
-
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c g=g1", "o=d g=g1", "o=d g=g2", "o=e g=g2"]));
-        });
-
-        it("... should match a FROM NAMED graph given twice once", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(
-                engine,
-                "SELECT * FROM NAMED <http://example/g1> FROM NAMED <http://example/g1> {}",
-            );
-
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(variable("g")), input);
-            const rows = await solutionRows(engine, solutions, ["o", "g"]);
-
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c g=g1", "o=d g=g1"]));
-        });
-
-        it("... should give no solutions for a graph variable without FROM NAMED graphs", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * {}");
-
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(variable("g")), input);
-
-            expect(solutions).toEqual([]);
+                    expect(rows).toEqual(jasmine.arrayWithExactContents(testCase.rows));
+                });
+            });
         });
 
         // the FROM clauses of the dataset; union: the dataset of a store with the union default graph
@@ -243,13 +211,33 @@ describe("QueryPlanBgp", () => {
             });
         });
 
-        it("... should give no solutions for a graph IRI outside the FROM NAMED graphs", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * FROM NAMED <http://example/g2> {}");
+        describe("... should give no solutions", () => {
+            [
+                {
+                    name: "in the default graph for a term it can't normalize",
+                    from: "",
+                    bgp: quad(variable("s"), unknownTerm(), variable("o")),
+                },
+                {
+                    name: "for a graph variable without FROM NAMED graphs",
+                    from: "",
+                    bgp: triplePattern(variable("g")),
+                },
+                {
+                    name: "for a graph IRI outside the FROM NAMED graphs",
+                    from: "FROM NAMED <http://example/g2>",
+                    bgp: triplePattern(iri(NS.ex + "g1")),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(DATA);
+                    const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
 
-            const solutions = await executeBGPDatasetsPromise(engine, triplePattern(iri(NS.ex + "g1")), input);
+                    const solutions = await executeBGPDatasetsPromise(engine, testCase.bgp, input);
 
-            expect(solutions).toEqual([]);
+                    expect(solutions).toEqual([]);
+                });
+            });
         });
 
         // no query reaches these: the parser gives no term that the engine can't normalize

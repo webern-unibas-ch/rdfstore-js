@@ -3,8 +3,7 @@ const QueryPlanBindings = require("../src/query_plan_bindings");
 const { iri, literal, NS } = require("./helpers/term_helper");
 
 // Reference implementations: nested loops over areCompatibleBindings. The hash join must return the
-// same rows in the same order. An unmatched left solution gets every variable of the right side as
-// null (the nested loop before the hash join used only the last right solution's variables).
+// same rows in the same order. An unmatched left solution gets every variable of the right side as null.
 const nestedLoopJoin = function (bindingsA, bindingsB) {
     const result = [];
     for (let i = 0; i < bindingsA.length; i++) {
@@ -72,17 +71,7 @@ const randomRows = function (random, vars, count) {
 };
 
 // augmentMissingBindings mutates the left rows, so each implementation gets its own copies.
-const copyRows = function (rows) {
-    const copies = [];
-    for (let i = 0; i < rows.length; i++) {
-        const copy = {};
-        for (const p in rows[i]) {
-            copy[p] = rows[i][p];
-        }
-        copies.push(copy);
-    }
-    return copies;
-};
+const copyRows = (rows) => rows.map((row) => ({ ...row }));
 
 // pairs of random solution lists over variable sets that share all, some or no variables
 const randomPairs = function (seed, count) {
@@ -264,22 +253,20 @@ describe("QueryPlanBindings", () => {
     });
 
     describe("#hashJoinBindings()", () => {
-        it("... should give the rows of a nested-loop join, in its order", () => {
-            for (const pair of randomPairs(4711, 3000)) {
-                const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), false);
-                const expected = nestedLoopJoin(copyRows(pair.rowsA), copyRows(pair.rowsB));
+        const pairs = randomPairs(4711, 3000);
 
-                expect(result).toEqual(expected);
-            }
-        });
+        [
+            { name: "join", leftOuter: false, reference: nestedLoopJoin },
+            { name: "left outer join", leftOuter: true, reference: nestedLoopLeftOuterJoin },
+        ].forEach(({ name, leftOuter, reference }) => {
+            it(`... should give the rows of a nested-loop ${name}, in its order`, () => {
+                for (const pair of pairs) {
+                    const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), leftOuter);
+                    const expected = reference(copyRows(pair.rowsA), copyRows(pair.rowsB));
 
-        it("... should give the rows of a nested-loop left outer join, in its order", () => {
-            for (const pair of randomPairs(4711, 3000)) {
-                const result = QueryPlan.hashJoinBindings(copyRows(pair.rowsA), copyRows(pair.rowsB), true);
-                const expected = nestedLoopLeftOuterJoin(copyRows(pair.rowsA), copyRows(pair.rowsB));
-
-                expect(result).toEqual(expected);
-            }
+                    expect(result).toEqual(expected);
+                }
+            });
         });
 
         it("... should compare bound rows only with the rows sharing their key", () => {

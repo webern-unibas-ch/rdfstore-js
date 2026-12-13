@@ -1,16 +1,13 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
+const { iri, NS, variable } = require("./helpers/term_helper");
 
 // the modules that query_plan.js copies onto QueryPlan; query_plan_base.js holds the object itself
 const mixins = mixinModules("query_plan_", ["query_plan_base.js"]);
 // the functions query_plan.js defines itself, after the Object.assign
 const coreNames = assignedNames("query_plan.js", "QueryPlan");
 
-const makeVar = function (n) {
-    return { token: "var", value: n };
-};
-
-const pred = { token: "uri", prefix: null, suffix: null, value: "http://test.com/named" };
+const pred = iri(NS.ex + "p");
 
 describe("QueryPlan", () => {
     it("... should provide its functions", () => {
@@ -53,9 +50,9 @@ describe("QueryPlan", () => {
     describe("#executeAndBGPsGroups()", () => {
         it("should group BGPs sharing variables", () => {
             let dataIn = [
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
+                { subject: variable("s"), predicate: pred, object: variable("o") },
 
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o2") },
+                { subject: variable("s"), predicate: pred, object: variable("o2") },
             ];
 
             let solution = QueryPlan.executeAndBGPsGroups(dataIn);
@@ -64,11 +61,11 @@ describe("QueryPlan", () => {
             expect(solution[0].length).toBe(2);
 
             dataIn = [
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
+                { subject: variable("s"), predicate: pred, object: variable("o") },
 
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o2") },
+                { subject: variable("s"), predicate: pred, object: variable("o2") },
 
-                { subject: makeVar("p"), predicate: pred, object: makeVar("p2") },
+                { subject: variable("p"), predicate: pred, object: variable("p2") },
             ];
 
             solution = QueryPlan.executeAndBGPsGroups(dataIn);
@@ -77,13 +74,13 @@ describe("QueryPlan", () => {
             expect(solution[1].length).toBe(1);
 
             dataIn = [
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
+                { subject: variable("s"), predicate: pred, object: variable("o") },
 
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o2") },
+                { subject: variable("s"), predicate: pred, object: variable("o2") },
 
-                { subject: makeVar("p"), predicate: pred, object: makeVar("p2") },
+                { subject: variable("p"), predicate: pred, object: variable("p2") },
 
-                { subject: makeVar("m"), predicate: pred, object: makeVar("n2") },
+                { subject: variable("m"), predicate: pred, object: variable("n2") },
             ];
 
             solution = QueryPlan.executeAndBGPsGroups(dataIn);
@@ -93,15 +90,15 @@ describe("QueryPlan", () => {
             expect(solution[2].length).toBe(1);
 
             dataIn = [
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
+                { subject: variable("s"), predicate: pred, object: variable("o") },
 
-                { subject: makeVar("s"), predicate: pred, object: makeVar("o2") },
+                { subject: variable("s"), predicate: pred, object: variable("o2") },
 
-                { subject: makeVar("p"), predicate: pred, object: makeVar("p2") },
+                { subject: variable("p"), predicate: pred, object: variable("p2") },
 
-                { subject: makeVar("m"), predicate: pred, object: makeVar("n2") },
+                { subject: variable("m"), predicate: pred, object: variable("n2") },
 
-                { subject: makeVar("p"), predicate: pred, object: makeVar("n2") },
+                { subject: variable("p"), predicate: pred, object: variable("n2") },
             ];
 
             solution = QueryPlan.executeAndBGPsGroups(dataIn);
