@@ -59,13 +59,8 @@ describe("QueryFiltersFunctions", () => {
 
     describe("#runCustomFunction()", () => {
         it("... should call the function with QueryFilters and the values of the arguments", () => {
-            const calls = [];
-            const engine = engineStub({
-                f: (filters, args) => {
-                    calls.push({ filters: filters, args: args });
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             const result = QueryFilters.runCustomFunction(
                 "f",
@@ -77,23 +72,16 @@ describe("QueryFiltersFunctions", () => {
             );
 
             expect(result).toEqual(literal("ok"));
-            expect(calls.length).toBe(1);
-            expect(calls[0].filters).toBe(QueryFilters);
-            expect(calls[0].args).toEqual([literal("a"), null]);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("a"), null]);
         });
 
         it("... should pass the values without null fields", () => {
-            let received = null;
-            const engine = engineStub({
-                f: (filters, args) => {
-                    received = args;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             QueryFilters.runCustomFunction("f", expression("custom:f(1)").args, {}, engine, null, queryEnv());
 
-            expect(received).toEqual([literal("1", NS.xsd + "integer")]);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("1", NS.xsd + "integer")]);
         });
 
         it("... should pass copies of the values, so that the function can't change the solution", () => {
@@ -119,13 +107,8 @@ describe("QueryFiltersFunctions", () => {
         });
 
         it("... should give the error of an argument without calling the function", () => {
-            let calls = 0;
-            const engine = engineStub({
-                f: () => {
-                    calls++;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             const result = QueryFilters.runCustomFunction(
                 "f",
@@ -137,7 +120,7 @@ describe("QueryFiltersFunctions", () => {
             );
 
             expect(result).toEqual(errorTerm());
-            expect(calls).toBe(0);
+            expect(f).not.toHaveBeenCalled();
         });
 
         describe("... should give an error for a function that isn't registered", () => {
@@ -165,20 +148,15 @@ describe("QueryFiltersFunctions", () => {
         describe("via a query", () => {
             it("... should pass the arguments to the function without null fields", async () => {
                 const engine = await engineWith(':a :p "x"');
-                let received = null;
-                engine.setCustomFunctions({
-                    record: (filters, args) => {
-                        received = args;
-                        return args[0];
-                    },
-                });
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ record });
 
                 await queryResults(
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(custom:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
 
-                expect(received).toEqual([
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [
                     literal("x"),
                     literal("k"),
                     literal("1", NS.xsd + "integer"),
@@ -272,40 +250,31 @@ describe("QueryFiltersFunctions", () => {
         });
 
         it("... should call a custom function registered under the IRI, with copies of the values", () => {
-            const calls = [];
             const bindings = { x: literal("a") };
-            const engine = engineStub({
-                [NS.ex + "f"]: (filters, args) => {
-                    calls.push({ filters: filters, args: args });
-                    args[0].value = "changed";
-                    return literal("ok");
-                },
+            const f = jasmine.createSpy("f").and.callFake((filters, args) => {
+                args[0].value = "changed";
+                return literal("ok");
             });
+            const engine = engineStub({ [NS.ex + "f"]: f });
             const [iriref, args] = iriCall("ex:f(?x)");
 
             const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engine, null, iriEnv());
 
             expect(result).toEqual(literal("ok"));
-            expect(calls.length).toBe(1);
-            expect(calls[0].filters).toBe(QueryFilters);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, jasmine.any(Array));
             expect(bindings.x).toEqual(literal("a"));
         });
 
         // runCustomFunction gives the error instead (#477)
         it("... should pass the error of an argument on to a custom function", () => {
-            let received = null;
-            const engine = engineStub({
-                [NS.ex + "f"]: (filters, args) => {
-                    received = args;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ [NS.ex + "f"]: f });
             const [iriref, args] = iriCall("ex:f(-?x)");
 
             const result = QueryFilters.runIriRefOrFunction(iriref, args, { x: literal("a") }, engine, null, iriEnv());
 
             expect(result).toEqual(literal("ok"));
-            expect(received).toEqual([errorTerm()]);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [errorTerm()]);
         });
 
         describe("via a query", () => {
@@ -333,20 +302,15 @@ describe("QueryFiltersFunctions", () => {
 
             it("... should pass the arguments to a custom function without null fields", async () => {
                 const engine = await engineWith(':a :p "x"');
-                let received = null;
-                engine.setCustomFunctions({
-                    [NS.ex + "record"]: (filters, args) => {
-                        received = args;
-                        return args[0];
-                    },
-                });
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ [NS.ex + "record"]: record });
 
                 await queryResults(
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
 
-                expect(received).toEqual([
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [
                     literal("x"),
                     literal("k"),
                     literal("1", NS.xsd + "integer"),
