@@ -196,33 +196,27 @@ describe("QueryFilters", () => {
             [solutionKey(SOLUTION_B)]: literal(resultB, NS.xsd + "boolean"),
         });
 
-        // filter: the expression of the FILTER; call: the EXISTS call inside the preprocessed expression
+        // results: the result for SOLUTION_A and for SOLUTION_B
         describe("... should give the result of EXISTS for each solution", () => {
-            it("for EXISTS", async () => {
-                const engine = await engineWith(data);
-                const { input, filters } = await filtersOf(engine, "EXISTS { ?s <http://example/q> ?o }");
+            [
+                { name: "for EXISTS", filter: "EXISTS { ?s <http://example/q> ?o }", results: [true, false] },
+                { name: "for NOT EXISTS", filter: "NOT EXISTS { ?s <http://example/q> ?o }", results: [false, true] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    const { input, filters } = await filtersOf(engine, testCase.filter);
 
-                const result = await preprocessExistentialFiltersPromise(engine, input, filters, [
-                    SOLUTION_A,
-                    SOLUTION_B,
-                ]);
+                    const result = await preprocessExistentialFiltersPromise(engine, input, filters, [
+                        SOLUTION_A,
+                        SOLUTION_B,
+                    ]);
 
-                expect(result[0].value.args).toEqual(resultsBySolution(true, false));
-            });
-
-            it("for NOT EXISTS", async () => {
-                const engine = await engineWith(data);
-                const { input, filters } = await filtersOf(engine, "NOT EXISTS { ?s <http://example/q> ?o }");
-
-                const result = await preprocessExistentialFiltersPromise(engine, input, filters, [
-                    SOLUTION_A,
-                    SOLUTION_B,
-                ]);
-
-                expect(result[0].value.args).toEqual(resultsBySolution(false, true));
+                    expect(result[0].value.args).toEqual(resultsBySolution(...testCase.results));
+                });
             });
         });
 
+        // filter: the expression of the FILTER; call: the EXISTS call inside the preprocessed expression
         describe("... should give the result of an EXISTS inside another expression", () => {
             [
                 {
