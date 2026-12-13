@@ -1,5 +1,5 @@
 const QueryEngineTerms = require("../src/query_engine_terms");
-const { createEngine, engineWith, queryEnv, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { registerUri, resolveUri, retrieve } = require("./helpers/lexicon_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -472,6 +472,19 @@ describe("QueryEngineTerms", () => {
             const result = QueryEngineTerms.resultBindingsList(bindingsList);
 
             expect(result).toEqual([{ x: null, y: 3 }]);
+        });
+
+        describe("via a query", () => {
+            it("... should return blank nodes as blank node terms", async () => {
+                const engine = await engineWith("_:a :p 1 . _:b :q 2");
+                const query = "SELECT ?book WHERE { ?book ?p ?o }";
+
+                const results = await queryResults(engine, query);
+                const terms = results.map((result) => result.book);
+                const blankTerm = blank(jasmine.any(String));
+
+                expect(terms).toEqual([blankTerm, blankTerm]);
+            });
         });
     });
 });

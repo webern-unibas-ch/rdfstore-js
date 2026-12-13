@@ -1469,17 +1469,6 @@ describe("QueryEnginePatterns", () => {
                 ]);
             });
 
-            it("... should return blank nodes as blank node terms (UnionBasic4)", async () => {
-                const engine = await prefixed.engineWith(books);
-                const query = "SELECT ?book WHERE { ?book ?p ?o }";
-
-                const results = await prefixed.queryResults(engine, query);
-                const terms = results.map((result) => result.book);
-                const blankTerm = blank(jasmine.any(String));
-
-                expect(terms).toEqual([blankTerm, blankTerm, blankTerm, blankTerm, blankTerm, blankTerm]);
-            });
-
             it("... should leave the variables of the other alternative unbound (DisjointUnion)", async () => {
                 const engine = await prefixed.engineWith("neg:a neg:p neg:o . neg:d neg:q neg:o2", { treeOrder: 15 });
                 const query = "SELECT ?a ?b { { ?a neg:p ?o1 } UNION { ?b neg:q ?o2 } }";

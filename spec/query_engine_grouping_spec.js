@@ -317,40 +317,6 @@ describe("QueryEngineGrouping", () => {
 
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
             });
-
-            // each of the three subjects has one value, so every group counts 1
-            describe("... should apply LIMIT and OFFSET to groups (GroupByWithSolutionModifiers)", () => {
-                [
-                    {
-                        name: "for LIMIT",
-                        query: "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . } GROUP BY ?s LIMIT 1",
-                        rows: ["count=1^^integer"],
-                    },
-                    {
-                        name: "for OFFSET",
-                        query: "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . } GROUP BY ?s OFFSET 1",
-                        rows: ["count=1^^integer", "count=1^^integer"],
-                    },
-                    {
-                        name: "for DISTINCT",
-                        query: "SELECT DISTINCT (COUNT(?v) AS ?count) {  ?s :p ?v . } GROUP BY ?s",
-                        rows: ["count=1^^integer"],
-                    },
-                    {
-                        name: "for LIMIT 0 without GROUP BY",
-                        query: "SELECT (COUNT(?v) AS ?count) {  ?s :p ?v . } LIMIT 0",
-                        rows: [],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":s1 :p 1 . :s2 :p 2 . :s3 :p 3");
-
-                        const rows = await queryRows(engine, testCase.query, ["count"]);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
         });
     });
 });

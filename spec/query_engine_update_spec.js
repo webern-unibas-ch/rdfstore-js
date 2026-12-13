@@ -942,104 +942,69 @@ describe("QueryEngineUpdate", () => {
         });
 
         describe("via a query", () => {
-            it("... should modify a named graph with WITH, DELETE and INSERT (Modify1)", async () => {
-                const engine = await createEngine();
-                await insertPresident(engine, 25, ":addresses");
-                await insertPresident(engine, 27, ":addresses");
-                await insertPresident(engine, 42, ":addresses");
+            // runs on the names of presidents 25, 27 and 42 in graph (the default graph if not given); rows: the
+            // triples query reads after the update
+            [
+                {
+                    name: "... should modify a named graph with WITH, DELETE and INSERT (Modify1)",
+                    graph: ":addresses",
+                    update: "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
+                    query: "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s ?p",
+                    rows: [
+                        "s=president25 o=McKinley",
+                        "s=president25 o=William",
+                        "s=president27 o=Taft",
+                        "s=president27 o=William",
+                        "s=president42 o=Clinton",
+                        "s=president42 o=William",
+                    ],
+                },
+                {
+                    name: "... should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)",
+                    update: "DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
+                    query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s ?p",
+                    rows: [
+                        "s=president25 o=McKinley",
+                        "s=president25 o=William",
+                        "s=president27 o=Taft",
+                        "s=president27 o=William",
+                        "s=president42 o=Clinton",
+                        "s=president42 o=William",
+                    ],
+                },
+                {
+                    name: "... should insert into another graph with WITH and USING (ModifyOnlyInsert)",
+                    graph: ":addresses",
+                    update: "WITH :addresses_bis INSERT { ?person foaf:givenName 'William' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
+                    query: "SELECT ?s ?o { GRAPH :addresses_bis { ?s ?p ?o } } ORDER BY ?s",
+                    rows: ["s=president25 o=William", "s=president27 o=William", "s=president42 o=William"],
+                },
+                {
+                    name: "... should delete with WITH and USING (ModifyOnlyDelete)",
+                    graph: ":addresses",
+                    update: "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
+                    query: "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s",
+                    rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
+                },
+                {
+                    name: "... should delete the matching triples with DELETE WHERE (DeleteWhere1)",
+                    update: "DELETE WHERE { ?person foaf:givenName 'Bill' }",
+                    query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s",
+                    rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    await insertPresident(engine, 25, testCase.graph);
+                    await insertPresident(engine, 27, testCase.graph);
+                    await insertPresident(engine, 42, testCase.graph);
 
-                await prefixed.queryResults(
-                    engine,
-                    "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
-                );
+                    await prefixed.queryResults(engine, testCase.update);
 
-                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s ?p", [
-                    "s",
-                    "o",
-                ]);
+                    const rows = await queryRows(engine, testCase.query, ["s", "o"]);
 
-                expect(rows).toEqual([
-                    "s=president25 o=McKinley",
-                    "s=president25 o=William",
-                    "s=president27 o=Taft",
-                    "s=president27 o=William",
-                    "s=president42 o=Clinton",
-                    "s=president42 o=William",
-                ]);
-            });
-
-            it("... should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async () => {
-                const engine = await createEngine();
-                await insertPresident(engine, 25);
-                await insertPresident(engine, 27);
-                await insertPresident(engine, 42);
-
-                await prefixed.queryResults(
-                    engine,
-                    "DELETE { ?person foaf:givenName 'Bill' } INSERT { ?person foaf:givenName 'William' } WHERE { ?person foaf:givenName 'Bill' }",
-                );
-
-                const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s ?p", ["s", "o"]);
-
-                expect(rows).toEqual([
-                    "s=president25 o=McKinley",
-                    "s=president25 o=William",
-                    "s=president27 o=Taft",
-                    "s=president27 o=William",
-                    "s=president42 o=Clinton",
-                    "s=president42 o=William",
-                ]);
-            });
-
-            it("... should insert into another graph with WITH and USING (ModifyOnlyInsert)", async () => {
-                const engine = await createEngine();
-                await insertPresident(engine, 25, ":addresses");
-                await insertPresident(engine, 27, ":addresses");
-                await insertPresident(engine, 42, ":addresses");
-
-                await prefixed.queryResults(
-                    engine,
-                    "WITH :addresses_bis INSERT { ?person foaf:givenName 'William' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
-                );
-
-                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses_bis { ?s ?p ?o } } ORDER BY ?s", [
-                    "s",
-                    "o",
-                ]);
-
-                expect(rows).toEqual(["s=president25 o=William", "s=president27 o=William", "s=president42 o=William"]);
-            });
-
-            it("... should delete with WITH and USING (ModifyOnlyDelete)", async () => {
-                const engine = await createEngine();
-                await insertPresident(engine, 25, ":addresses");
-                await insertPresident(engine, 27, ":addresses");
-                await insertPresident(engine, 42, ":addresses");
-
-                await prefixed.queryResults(
-                    engine,
-                    "WITH :addresses DELETE { ?person foaf:givenName 'Bill' } USING :addresses WHERE { ?person foaf:givenName 'Bill' }",
-                );
-
-                const rows = await queryRows(engine, "SELECT ?s ?o { GRAPH :addresses { ?s ?p ?o } } ORDER BY ?s", [
-                    "s",
-                    "o",
-                ]);
-
-                expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
-            });
-
-            it("... should delete the matching triples with DELETE WHERE (DeleteWhere1)", async () => {
-                const engine = await createEngine();
-                await insertPresident(engine, 25);
-                await insertPresident(engine, 27);
-                await insertPresident(engine, 42);
-
-                await prefixed.queryResults(engine, "DELETE WHERE { ?person foaf:givenName 'Bill' }");
-
-                const rows = await queryRows(engine, "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s", ["s", "o"]);
-
-                expect(rows).toEqual(["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"]);
+                    expect(rows).toEqual(testCase.rows);
+                });
             });
         });
     });
