@@ -1,13 +1,12 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const { engineWith, patternInput, queryRows, solutionRows } = require("./helpers/engine_helper");
-const { assignedNames, mixinChecks, mixinModules } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/mixin_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
-// the modules that query_plan.js copies onto QueryPlan; query_plan_base.js holds the object itself
-const mixins = mixinModules("query_plan_", ["query_plan_base.js"]);
-// the functions query_plan.js defines itself, after the Object.assign
-const coreNames = assignedNames("query_plan.js", "QueryPlan");
+// the mixin modules query_plan_*.js that query_plan.js copies onto QueryPlan, with their checks and the functions
+// query_plan.js defines itself (core); query_plan_base.js holds the object itself
+const mixins = mixinSetup(QueryPlan, "QueryPlan", "query_plan.js", ["query_plan_base.js"]);
 
 // a chain :a :p :b :p :c :q :d, and :e :r :f, which no pattern of the chain reaches
 const DATA = ":a :p :b . :b :p :c . :c :q :d . :e :r :f";
@@ -47,7 +46,7 @@ const executeBushyTreePromise = (engine, tree, input) =>
 
 describe("QueryPlan", () => {
     it("... should provide its functions", () => {
-        const names = [...coreNames].sort();
+        const names = [...mixins.core].sort();
 
         expect(names).toEqual([
             "connected",
@@ -60,20 +59,18 @@ describe("QueryPlan", () => {
     });
 
     describe("mixin modules", () => {
-        const checks = mixinChecks(QueryPlan, "QueryPlan", "query_plan.js", mixins);
-
         it("... should define each function name in one module only", () => {
-            expect(coreNames.length).toBeGreaterThan(0);
-            expect(mixins.length).toBeGreaterThan(0);
-            expect(checks.duplicates).toEqual([]);
+            expect(mixins.core.length).toBeGreaterThan(0);
+            expect(mixins.modules.length).toBeGreaterThan(0);
+            expect(mixins.duplicates).toEqual([]);
         });
 
         it("... should assign no function to QueryPlan directly", () => {
-            expect(checks.assigned).toEqual([]);
+            expect(mixins.assigned).toEqual([]);
         });
 
         it("... should put every module function on QueryPlan unchanged", () => {
-            expect(checks.missing).toEqual([]);
+            expect(mixins.missing).toEqual([]);
         });
     });
 

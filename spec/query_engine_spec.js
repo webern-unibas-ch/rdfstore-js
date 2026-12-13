@@ -8,15 +8,15 @@ const {
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { assignedNames, mixinChecks, mixinModules } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/mixin_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
-// the mixin modules that query_engine.js copies onto its prototype; query_engine_group_plan.js holds plain functions,
-// not methods
-const mixins = mixinModules("query_engine_", ["query_engine_group_plan.js"]);
-// the methods query_engine.js defines itself, after the Object.assign
-const coreNames = assignedNames("query_engine.js", "QueryEngine.prototype");
+// the mixin modules query_engine_*.js that query_engine.js copies onto its prototype, with their checks and the
+// methods query_engine.js defines itself (core); query_engine_group_plan.js holds plain functions, not methods
+const mixins = mixinSetup(QueryEngine.prototype, "QueryEngine.prototype", "query_engine.js", [
+    "query_engine_group_plan.js",
+]);
 
 // a prologue as the parser gives it, with its BASE and PREFIX declarations
 const prologue = (...declarations) => ({ token: "prologue", declarations: declarations });
@@ -25,7 +25,7 @@ const prefix = (name, local) => ({ token: "prefix", prefix: name, local: local }
 
 describe("QueryEngine", () => {
     it("... should provide its functions", () => {
-        const mixinNames = new Set(mixins.flatMap((mixin) => mixin.names));
+        const mixinNames = new Set(mixins.modules.flatMap((mixin) => mixin.names));
         const names = Object.keys(QueryEngine.prototype)
             .filter((name) => !mixinNames.has(name))
             .sort();
@@ -40,20 +40,18 @@ describe("QueryEngine", () => {
     });
 
     describe("mixin modules", () => {
-        const checks = mixinChecks(QueryEngine.prototype, "QueryEngine.prototype", "query_engine.js", mixins);
-
         it("... should define each method name in one module only", () => {
-            expect(coreNames.length).toBeGreaterThan(0);
-            expect(mixins.length).toBeGreaterThan(0);
-            expect(checks.duplicates).toEqual([]);
+            expect(mixins.core.length).toBeGreaterThan(0);
+            expect(mixins.modules.length).toBeGreaterThan(0);
+            expect(mixins.duplicates).toEqual([]);
         });
 
         it("... should assign no method to QueryEngine.prototype directly", () => {
-            expect(checks.assigned).toEqual([]);
+            expect(mixins.assigned).toEqual([]);
         });
 
         it("... should put every module method on the prototype unchanged", () => {
-            expect(checks.missing).toEqual([]);
+            expect(mixins.missing).toEqual([]);
         });
     });
 

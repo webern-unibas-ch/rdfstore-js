@@ -1,3 +1,4 @@
+const QueryEngine = require("../../src/query_engine").QueryEngine;
 const QueryFilters = require("../../src/query_filters").QueryFilters;
 const MixinHelper = require("./mixin_helper");
 
@@ -5,27 +6,7 @@ describe("MixinHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(MixinHelper).sort();
 
-        expect(names).toEqual(["assignedNames", "mixinChecks", "mixinModules"]);
-    });
-
-    describe("#assignedNames()", () => {
-        it("... should give the names the file assigns to the owner, in source order", () => {
-            const names = MixinHelper.assignedNames("query_engine.js", "QueryEngine.prototype");
-
-            expect(names).toEqual([
-                "setCustomFunctions",
-                "registerNsInEnvironment",
-                "resolveNsInEnvironment",
-                "registerDefaultNamespace",
-                "execute",
-            ]);
-        });
-
-        it("... should give no names for an owner the file doesn't assign to", () => {
-            const names = MixinHelper.assignedNames("query_engine.js", "QueryFilters");
-
-            expect(names).toEqual([]);
-        });
+        expect(names).toEqual(["mixinChecks", "mixinSetup"]);
     });
 
     describe("#mixinChecks()", () => {
@@ -33,10 +14,15 @@ describe("MixinHelper", () => {
         const mixin = (file, functions) => ({ file: file, functions: functions, names: Object.keys(functions) });
         const values = mixin("query_filters_values.js", { ebv: QueryFilters.ebv });
 
-        it("... should give empty results for mixins that pass the checks", () => {
+        it("... should give the core names and empty lists for mixins that pass the checks", () => {
             const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [values]);
 
-            expect(checks).toEqual({ assigned: [], duplicates: [], missing: [] });
+            expect(checks).toEqual({
+                assigned: [],
+                core: ["checkFilters", "preprocessExistentialFilters", "run", "collect", "runFilter", "runExpression"],
+                duplicates: [],
+                missing: [],
+            });
         });
 
         describe("assigned", () => {
@@ -53,6 +39,31 @@ describe("MixinHelper", () => {
                     "runFilter (query_filters.js)",
                     "runExpression (query_filters.js)",
                 ]);
+            });
+        });
+
+        describe("core", () => {
+            it("... should give the names the core file assigns to the owner, in source order", () => {
+                const checks = MixinHelper.mixinChecks(
+                    QueryEngine.prototype,
+                    "QueryEngine.prototype",
+                    "query_engine.js",
+                    [],
+                );
+
+                expect(checks.core).toEqual([
+                    "setCustomFunctions",
+                    "registerNsInEnvironment",
+                    "resolveNsInEnvironment",
+                    "registerDefaultNamespace",
+                    "execute",
+                ]);
+            });
+
+            it("... should give no names for an owner the core file doesn't assign to", () => {
+                const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_engine.js", []);
+
+                expect(checks.core).toEqual([]);
             });
         });
 
@@ -141,12 +152,14 @@ describe("MixinHelper", () => {
         });
     });
 
-    describe("#mixinModules()", () => {
-        it("... should give the modules with the prefix but the excluded ones, with their exports and names", () => {
-            const modules = MixinHelper.mixinModules("query_filters_", ["query_filters_base.js"]);
+    describe("#mixinSetup()", () => {
+        const setup = MixinHelper.mixinSetup(QueryFilters, "QueryFilters", "query_filters.js", [
+            "query_filters_base.js",
+        ]);
 
-            const files = modules.map((mixin) => mixin.file);
-            const values = modules.find((mixin) => mixin.file === "query_filters_values.js");
+        it("... should give the modules with the core file's prefix but the excluded ones, with their exports and names", () => {
+            const files = setup.modules.map((mixin) => mixin.file);
+            const values = setup.modules.find((mixin) => mixin.file === "query_filters_values.js");
 
             expect(files).toEqual([
                 "query_filters_aggregates.js",
@@ -157,6 +170,12 @@ describe("MixinHelper", () => {
             ]);
             expect(values.functions.ebv).toBe(QueryFilters.ebv);
             expect(values.names).toContain("ebv");
+        });
+
+        it("... should give the checks of the modules, empty for those of QueryFilters", () => {
+            expect(setup.assigned).toEqual([]);
+            expect(setup.duplicates).toEqual([]);
+            expect(setup.missing).toEqual([]);
         });
     });
 });

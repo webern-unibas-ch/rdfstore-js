@@ -44,18 +44,21 @@ function missingNames(target, mixins) {
 }
 
 /**
- * The checks of the mixin modules that src/<coreFile> copies onto the target (`owner`: its name in the source, e.g.
- * "QueryEngine.prototype"), each a list that is empty when it passes: `assigned`, each name a module assigns to the
- * owner itself, which bypasses the other checks; `duplicates`, each name defined in more than one module or the core
- * file (Object.assign silently overwrites it, and the core file defines its own after it); `missing`, each module
- * function the target doesn't hold unchanged. Entries read "name (file)", duplicates "name (file, file)".
+ * The checks of the mixin modules (`{ file, functions, names }`) that src/<coreFile> copies onto the target (`owner`:
+ * its name in the source, e.g. "QueryEngine.prototype"). `core`: the names the core file assigns to the owner. Three
+ * lists, empty when their check passes: `assigned`, names a module assigns to the owner itself (bypassing the other
+ * checks); `duplicates`, names defined more than once across the modules and the core file (Object.assign and the
+ * core file overwrite them silently); `missing`, module functions the target doesn't hold unchanged. Entries read
+ * "name (file)", duplicates "name (file, file)". Exported for the helper's spec; spec files use `mixinSetup`.
  */
 function mixinChecks(target, owner, coreFile, mixins) {
+    const core = assignedNames(coreFile, owner);
     return {
         assigned: mixins.flatMap((mixin) =>
             assignedNames(mixin.file, owner).map((name) => name + " (" + mixin.file + ")"),
         ),
-        duplicates: duplicateNames([{ file: coreFile, names: assignedNames(coreFile, owner) }, ...mixins]),
+        core: core,
+        duplicates: duplicateNames([{ file: coreFile, names: core }, ...mixins]),
         missing: missingNames(target, mixins),
     };
 }
@@ -74,4 +77,13 @@ function mixinModules(prefix, excluded) {
         });
 }
 
-module.exports = { assignedNames, mixinChecks, mixinModules };
+/**
+ * The `mixinChecks` of the modules src/<core>_*.js but the excluded ones (for "query_plan.js": query_plan_*.js), with
+ * the modules themselves as `modules`.
+ */
+function mixinSetup(target, owner, coreFile, excluded) {
+    const modules = mixinModules(coreFile.replace(/\.js$/, "_"), excluded);
+    return { ...mixinChecks(target, owner, coreFile, modules), modules: modules };
+}
+
+module.exports = { mixinChecks, mixinSetup };
