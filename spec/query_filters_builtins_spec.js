@@ -20,12 +20,22 @@ describe("QueryFiltersBuiltins", () => {
     describe("#runBuiltInCall()", () => {
         // EXISTS and NOT EXISTS get the results checkFilters computed, by solution
         describe("... should return the result computed for the solution", () => {
-            ["exists", "notexists"].forEach((name) => {
-                it("for " + name, () => {
+            [
+                { name: "for exists", builtincall: "exists" },
+                { name: "for notexists", builtincall: "notexists" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
                     const bindings = { s: iri(NS.ex + "a") };
                     const args = { [solutionKey(bindings)]: literal(false, NS.xsd + "boolean") };
 
-                    const result = QueryFilters.runBuiltInCall(name, args, bindings, null, null, queryEnv());
+                    const result = QueryFilters.runBuiltInCall(
+                        testCase.builtincall,
+                        args,
+                        bindings,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
 
                     expect(result).toEqual(literal(false, NS.xsd + "boolean"));
                 });

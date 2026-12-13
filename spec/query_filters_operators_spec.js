@@ -14,34 +14,11 @@ const mixedTypes = `
     :a :d "2020-01-01"^^xsd:date ; :t "2020-01-01T00:00:00Z"^^xsd:dateTime
 `;
 
-// the types of two numbers and the type of the result of an arithmetic operator on them, wider types first
-const PROMOTIONS = [
-    ["integer", "integer", "integer"],
-    ["decimal", "integer", "decimal"],
-    ["integer", "decimal", "decimal"],
-    ["float", "decimal", "float"],
-    ["decimal", "float", "float"],
-    ["double", "float", "double"],
-    ["float", "double", "double"],
-];
-
 // the operands of the relational functions: a first value smaller than, equal to and greater than the second, and NaN
-const SMALLER = {
-    name: "for a smaller value",
-    op1: literal("1", NS.xsd + "integer"),
-    op2: literal("2", NS.xsd + "integer"),
-};
-const EQUAL = {
-    name: "for an equal value",
-    op1: literal("2", NS.xsd + "integer"),
-    op2: literal("2.0", NS.xsd + "decimal"),
-};
-const GREATER = {
-    name: "for a greater value",
-    op1: literal("2", NS.xsd + "integer"),
-    op2: literal("1", NS.xsd + "integer"),
-};
-const NAN = { name: "for NaN", op1: literal("NaN", NS.xsd + "double"), op2: literal("1", NS.xsd + "integer") };
+const SMALLER = { op1: literal("1", NS.xsd + "integer"), op2: literal("2", NS.xsd + "integer") };
+const EQUAL = { op1: literal("2", NS.xsd + "integer"), op2: literal("2.0", NS.xsd + "decimal") };
+const GREATER = { op1: literal("2", NS.xsd + "integer"), op2: literal("1", NS.xsd + "integer") };
+const NAN = { op1: literal("NaN", NS.xsd + "double"), op2: literal("1", NS.xsd + "integer") };
 
 describe("QueryFiltersOperators", () => {
     it("... should provide its functions", () => {
@@ -770,7 +747,10 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runGtEqFunction()", () => {
         describe("... should give the boolean literal true", () => {
-            [EQUAL, GREATER].forEach((testCase) => {
+            [
+                { name: "for an equal value", op1: EQUAL.op1, op2: EQUAL.op2 },
+                { name: "for a greater value", op1: GREATER.op1, op2: GREATER.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runGtEqFunction(testCase.op1, testCase.op2);
 
@@ -780,7 +760,10 @@ describe("QueryFiltersOperators", () => {
         });
 
         describe("... should give the boolean literal false", () => {
-            [SMALLER, NAN].forEach((testCase) => {
+            [
+                { name: "for a smaller value", op1: SMALLER.op1, op2: SMALLER.op2 },
+                { name: "for NaN", op1: NAN.op1, op2: NAN.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runGtEqFunction(testCase.op1, testCase.op2);
 
@@ -804,7 +787,11 @@ describe("QueryFiltersOperators", () => {
         });
 
         describe("... should give the boolean literal false", () => {
-            [SMALLER, EQUAL, NAN].forEach((testCase) => {
+            [
+                { name: "for a smaller value", op1: SMALLER.op1, op2: SMALLER.op2 },
+                { name: "for an equal value", op1: EQUAL.op1, op2: EQUAL.op2 },
+                { name: "for NaN", op1: NAN.op1, op2: NAN.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runGtFunction(testCase.op1, testCase.op2);
 
@@ -822,7 +809,10 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runLtEqFunction()", () => {
         describe("... should give the boolean literal true", () => {
-            [SMALLER, EQUAL].forEach((testCase) => {
+            [
+                { name: "for a smaller value", op1: SMALLER.op1, op2: SMALLER.op2 },
+                { name: "for an equal value", op1: EQUAL.op1, op2: EQUAL.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runLtEqFunction(testCase.op1, testCase.op2);
 
@@ -832,7 +822,10 @@ describe("QueryFiltersOperators", () => {
         });
 
         describe("... should give the boolean literal false", () => {
-            [GREATER, NAN].forEach((testCase) => {
+            [
+                { name: "for a greater value", op1: GREATER.op1, op2: GREATER.op2 },
+                { name: "for NaN", op1: NAN.op1, op2: NAN.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runLtEqFunction(testCase.op1, testCase.op2);
 
@@ -856,7 +849,11 @@ describe("QueryFiltersOperators", () => {
         });
 
         describe("... should give the boolean literal false", () => {
-            [EQUAL, GREATER, NAN].forEach((testCase) => {
+            [
+                { name: "for an equal value", op1: EQUAL.op1, op2: EQUAL.op2 },
+                { name: "for a greater value", op1: GREATER.op1, op2: GREATER.op2 },
+                { name: "for NaN", op1: NAN.op1, op2: NAN.op2 },
+            ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runLtFunction(testCase.op1, testCase.op2);
 
@@ -874,14 +871,54 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runMulFunction()", () => {
         describe("... should multiply the numbers in the wider type", () => {
-            PROMOTIONS.forEach(([type1, type2, type]) => {
-                it("for " + type1 + " and " + type2 + ", " + type, () => {
-                    const result = QueryFilters.runMulFunction(
-                        literal("3", NS.xsd + type1),
-                        literal("2", NS.xsd + type2),
-                    );
+            [
+                {
+                    name: "for integer and integer, integer",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(6, NS.xsd + "integer"),
+                },
+                {
+                    name: "for decimal and integer, decimal",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(6, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for integer and decimal, decimal",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(6, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for float and decimal, float",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(6, NS.xsd + "float"),
+                },
+                {
+                    name: "for decimal and float, float",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(6, NS.xsd + "float"),
+                },
+                {
+                    name: "for double and float, double",
+                    op1: literal("3", NS.xsd + "double"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(6, NS.xsd + "double"),
+                },
+                {
+                    name: "for float and double, double",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "double"),
+                    expected: literal(6, NS.xsd + "double"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runMulFunction(testCase.op1, testCase.op2);
 
-                    expect(result).toEqual(literal(6, NS.xsd + type));
+                    expect(result).toEqual(testCase.expected);
                 });
             });
         });
@@ -1211,14 +1248,54 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runSubFunction()", () => {
         describe("... should subtract the numbers in the wider type", () => {
-            PROMOTIONS.forEach(([type1, type2, type]) => {
-                it("for " + type1 + " and " + type2 + ", " + type, () => {
-                    const result = QueryFilters.runSubFunction(
-                        literal("3", NS.xsd + type1),
-                        literal("2", NS.xsd + type2),
-                    );
+            [
+                {
+                    name: "for integer and integer, integer",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(1, NS.xsd + "integer"),
+                },
+                {
+                    name: "for decimal and integer, decimal",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(1, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for integer and decimal, decimal",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(1, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for float and decimal, float",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(1, NS.xsd + "float"),
+                },
+                {
+                    name: "for decimal and float, float",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(1, NS.xsd + "float"),
+                },
+                {
+                    name: "for double and float, double",
+                    op1: literal("3", NS.xsd + "double"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(1, NS.xsd + "double"),
+                },
+                {
+                    name: "for float and double, double",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "double"),
+                    expected: literal(1, NS.xsd + "double"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runSubFunction(testCase.op1, testCase.op2);
 
-                    expect(result).toEqual(literal(1, NS.xsd + type));
+                    expect(result).toEqual(testCase.expected);
                 });
             });
         });
@@ -1243,14 +1320,54 @@ describe("QueryFiltersOperators", () => {
 
     describe("#runSumFunction()", () => {
         describe("... should add the numbers in the wider type", () => {
-            PROMOTIONS.forEach(([type1, type2, type]) => {
-                it("for " + type1 + " and " + type2 + ", " + type, () => {
-                    const result = QueryFilters.runSumFunction(
-                        literal("3", NS.xsd + type1),
-                        literal("2", NS.xsd + type2),
-                    );
+            [
+                {
+                    name: "for integer and integer, integer",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(5, NS.xsd + "integer"),
+                },
+                {
+                    name: "for decimal and integer, decimal",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "integer"),
+                    expected: literal(5, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for integer and decimal, decimal",
+                    op1: literal("3", NS.xsd + "integer"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(5, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for float and decimal, float",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "decimal"),
+                    expected: literal(5, NS.xsd + "float"),
+                },
+                {
+                    name: "for decimal and float, float",
+                    op1: literal("3", NS.xsd + "decimal"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(5, NS.xsd + "float"),
+                },
+                {
+                    name: "for double and float, double",
+                    op1: literal("3", NS.xsd + "double"),
+                    op2: literal("2", NS.xsd + "float"),
+                    expected: literal(5, NS.xsd + "double"),
+                },
+                {
+                    name: "for float and double, double",
+                    op1: literal("3", NS.xsd + "float"),
+                    op2: literal("2", NS.xsd + "double"),
+                    expected: literal(5, NS.xsd + "double"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runSumFunction(testCase.op1, testCase.op2);
 
-                    expect(result).toEqual(literal(5, NS.xsd + type));
+                    expect(result).toEqual(testCase.expected);
                 });
             });
         });

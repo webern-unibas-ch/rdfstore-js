@@ -107,6 +107,20 @@ describe("QueryEngineGrouping", () => {
                 });
             });
         });
+
+        describe("via a query", () => {
+            it("... should evaluate a projected expression without an aggregate in each group (IriConstantsAndGroupedExpressions)", async () => {
+                const engine = await engineWith(":a :p 1 , 2 . :b :p 3");
+
+                const rows = await queryRows(
+                    engine,
+                    'SELECT (STR(?s) AS ?x) ("k" AS ?y) { ?s :p ?o } GROUP BY ?s ORDER BY ?x',
+                    ["x", "y"],
+                );
+
+                expect(rows).toEqual(["x=a y=k", "x=b y=k"]);
+            });
+        });
     });
 
     describe("#groupSolution()", () => {

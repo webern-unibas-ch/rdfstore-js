@@ -5,8 +5,8 @@ const QueryEnginePatterns = require("../src/query_engine_patterns");
 const {
     createEngine,
     engineWith,
-    executableUnit,
     execute,
+    patternInput,
     queryEnv,
     queryResults,
     queryRows,
@@ -20,21 +20,6 @@ const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./help
 // engineWith, queryResults and queryRows for the upstream specs: Dublin Core 1.0 and 1.1, FOAF, and the vocabularies
 // of the W3C negation tests and the BIND example
 const prefixed = withPrefixes("dc10", "dc11", "foaf", "neg", "ns");
-
-// the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
-// executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs
-const patternInput = async (engine, query) => {
-    const unit = executableUnit(query);
-    const env = queryEnv();
-    const dataset = unit.dataset;
-    if (dataset.implicit.length === 0 && dataset.named.length === 0) {
-        dataset.implicit.push(engine.lexicon.defaultGraphUriTerm);
-    }
-    await new Promise((resolve) => {
-        engine.normalizeDatasets(dataset.implicit.concat(dataset.named), env, resolve);
-    });
-    return { pattern: unit.pattern, dataset: dataset, env: env };
-};
 
 // the termRows of solutions as the engine passes them on (OIDs or terms)
 const solutionRows = async (engine, solutions, vars) => {

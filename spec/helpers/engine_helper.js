@@ -85,6 +85,23 @@ function expression(text) {
 }
 
 /**
+ * Resolves with the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
+ * executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs.
+ */
+async function patternInput(engine, query) {
+    const unit = executableUnit(query);
+    const env = queryEnv();
+    const dataset = unit.dataset;
+    if (dataset.implicit.length === 0 && dataset.named.length === 0) {
+        dataset.implicit.push(engine.lexicon.defaultGraphUriTerm);
+    }
+    await new Promise((resolve) => {
+        engine.normalizeDatasets(dataset.implicit.concat(dataset.named), env, resolve);
+    });
+    return { pattern: unit.pattern, dataset: dataset, env: env };
+}
+
+/**
  * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
  * which the engine uses without the lexicon.
  */
@@ -190,6 +207,7 @@ module.exports = {
     executableUnit,
     execute,
     expression,
+    patternInput,
     queryEnv,
     queryResults,
     queryRows,

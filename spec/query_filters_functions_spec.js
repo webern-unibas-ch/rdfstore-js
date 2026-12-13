@@ -1,15 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersFunctions = require("../src/query_filters_functions");
-const {
-    checkQueries,
-    createEngine,
-    engineWith,
-    execute,
-    expression,
-    queryEnv,
-    queryResults,
-    queryRows,
-} = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // a query environment with the prefixes ex: and xsd: and a base IRI, for IRIs of the query
@@ -393,39 +384,72 @@ describe("QueryFiltersFunctions", () => {
                 expect(rows).toEqual(["o=x r=ok"]);
             });
 
-            it("should resolve prefixed IRIs in expressions, also when grouped (IriConstantsAndGroupedExpressions)", async () => {
-                await checkQueries(":a :p 1 , 2 . :b :p 3", [
-                    // prefixed IRIs in expressions are resolved, also when grouped, aggregated or sorted
-                    ["SELECT (:c AS ?x) (STR(:c) AS ?y) {}", ["x", "y"], ["x=c y=c"]],
-                    ["SELECT ?s (:c AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s", ["s", "x"], ["s=a x=c", "s=b x=c"]],
-                    ["SELECT ?k (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (:c AS ?k)", ["k", "n"], ["k=c n=3^^integer"]],
-                    ["SELECT (MAX(:c) AS ?x) { ?s :p ?o }", ["x"], ["x=c"]],
-                    [
-                        "SELECT ?o { ?s :p ?o } ORDER BY (:c) ?o",
-                        ["o"],
-                        ["o=1^^integer", "o=2^^integer", "o=3^^integer"],
-                    ],
-                    ["SELECT DISTINCT ?s { ?s :p ?o FILTER(STR(?s) = STR(:b)) }", ["s"], ["s=b"]],
-                    ["SELECT DISTINCT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?x FILTER(?s = :b) } }", ["s"], ["s=b"]],
-                    // a grouped expression without an aggregate is evaluated (it was missing from the result)
-                    [
-                        'SELECT (STR(?s) AS ?x) ("k" AS ?y) { ?s :p ?o } GROUP BY ?s ORDER BY ?x',
-                        ["x", "y"],
-                        ["x=a y=k", "x=b y=k"],
-                    ],
-                ]);
-                const engine = await createEngine();
-                await execute(engine, "INSERT DATA { <r> <http://example/p> 1 }");
-                // BASE resolves relative IRIs of the query, not the stored IRI <r>
-                const results = await execute(
+            // a prefixed IRI as a constant is resolved wherever an expression stands; rows show it without http://example/
+            describe("... should resolve a prefixed IRI in an expression (IriConstantsAndGroupedExpressions)", () => {
+                // rows: the expected results, in order
+                [
+                    {
+                        name: "for a projection",
+                        query: "SELECT (:c AS ?x) (STR(:c) AS ?y) {}",
+                        variables: ["x", "y"],
+                        rows: ["x=c y=c"],
+                    },
+                    {
+                        name: "for a projection of a grouped query",
+                        query: "SELECT ?s (:c AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "x"],
+                        rows: ["s=a x=c", "s=b x=c"],
+                    },
+                    {
+                        name: "for GROUP BY",
+                        query: "SELECT ?k (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (:c AS ?k)",
+                        variables: ["k", "n"],
+                        rows: ["k=c n=3^^integer"],
+                    },
+                    {
+                        name: "for an aggregate",
+                        query: "SELECT (MAX(:c) AS ?x) { ?s :p ?o }",
+                        variables: ["x"],
+                        rows: ["x=c"],
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT ?o { ?s :p ?o } ORDER BY (:c) ?o",
+                        variables: ["o"],
+                        rows: ["o=1^^integer", "o=2^^integer", "o=3^^integer"],
+                    },
+                    {
+                        name: "for FILTER",
+                        query: "SELECT DISTINCT ?s { ?s :p ?o FILTER(STR(?s) = STR(:b)) }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for FILTER inside EXISTS",
+                        query: "SELECT DISTINCT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?x FILTER(?s = :b) } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 , 2 . :b :p 3");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            it("... should resolve a relative IRI of the query against BASE, but not a stored one (IriConstantsAndGroupedExpressions)", async () => {
+                const engine = await engineWith("<r> :p 1");
+
+                const results = await queryResults(
                     engine,
                     "BASE <http://example/> SELECT (<d> AS ?x) (?s AS ?y) ?z { ?s <p> ?o BIND(?s AS ?z) }",
                 );
-                expect([results[0].x.value, results[0].y.value, results[0].z.value]).toEqual([
-                    "http://example/d",
-                    "r",
-                    "r",
-                ]);
+
+                expect(results).toEqual([{ x: iri(NS.ex + "d"), y: iri("r"), z: iri("r") }]);
             });
         });
     });

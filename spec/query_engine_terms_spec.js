@@ -458,14 +458,12 @@ describe("QueryEngineTerms", () => {
 
     describe("#resultBindingsList()", () => {
         it("... should drop the null fields of the terms, but keep a null value", () => {
-            const bindingsList = [
-                { x: { token: "literal", value: "a", type: null, lang: null }, y: { token: "literal", value: null } },
-            ];
+            const bindingsList = [{ x: { token: "literal", value: "a", type: null, lang: null }, y: literal(null) }];
 
             const result = QueryEngineTerms.resultBindingsList(bindingsList);
 
             expect(result).toBe(bindingsList);
-            expect(result).toEqual([{ x: literal("a"), y: { token: "literal", value: null } }]);
+            expect(result).toEqual([{ x: literal("a"), y: literal(null) }]);
         });
 
         it("... should keep values that are no terms", () => {

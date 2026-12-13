@@ -1,14 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersValues = require("../src/query_filters_values");
-const {
-    createEngine,
-    engineWith,
-    execute,
-    expression,
-    queryEnv,
-    queryResults,
-    queryRows,
-} = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the XSD integer types, which isInteger and isNumeric accept
@@ -903,31 +895,30 @@ describe("QueryFiltersValues", () => {
                 expect(results[0].v).toEqual(literal("4", NS.xsd + "integer"));
             });
 
-            describe("should return a computed term without null fields, like a stored one", () => {
-                const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
+            describe("... should bind a computed term without null fields, like a stored one", () => {
                 [
                     {
-                        name: "for a simple literal in BIND",
+                        name: "for a simple literal",
                         query: 'SELECT ?v { BIND("lit" AS ?v) }',
-                        expected: { token: "literal", value: "lit" },
+                        expected: literal("lit"),
                     },
                     {
-                        name: "for a language-tagged literal in BIND",
+                        name: "for a language-tagged literal",
                         query: 'SELECT ?v { BIND("lit"@de AS ?v) }',
-                        expected: { token: "literal", value: "lit", lang: "de" },
+                        expected: literal("lit", null, "de"),
                     },
                     {
-                        name: "for a number in BIND",
+                        name: "for a number",
                         query: "SELECT ?v { BIND(1 AS ?v) }",
-                        expected: { token: "literal", value: "1", type: xsdInteger },
+                        expected: literal("1", NS.xsd + "integer"),
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
 
-                        const results = await execute(engine, testCase.query);
-                        expect(results.length).toBe(1);
-                        expect(results[0].v).toEqual(testCase.expected);
+                        const results = await queryResults(engine, testCase.query);
+
+                        expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
             });
