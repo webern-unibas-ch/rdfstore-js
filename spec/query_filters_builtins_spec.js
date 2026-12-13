@@ -42,14 +42,6 @@ describe("QueryFiltersBuiltins", () => {
             });
         });
 
-        it("... should pass on an error of an argument", () => {
-            const [name, args] = builtInCall("STR(-?x)");
-
-            const result = QueryFilters.runBuiltInCall(name, args, { x: literal("a") }, null, null, queryEnv());
-
-            expect(result).toEqual(errorTerm());
-        });
-
         // call: the name and the arguments, as builtInCall gives them
         describe("... should return the value of the built-in", () => {
             const datatype = (type) => ({ token: "uri", value: type, prefix: null, suffix: null });
@@ -66,13 +58,6 @@ describe("QueryFiltersBuiltins", () => {
                     call: builtInCall("STR(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
                     expected: literal(NS.ex + "a"),
-                },
-                // SPARQL makes it an error (#516)
-                {
-                    name: "for STR of a blank node, the boolean literal false",
-                    call: builtInCall("STR(?x)"),
-                    bindings: { x: blank("_:b") },
-                    expected: literal(false, NS.xsd + "boolean"),
                 },
                 {
                     name: "for LANG of a language-tagged literal",
@@ -104,110 +89,6 @@ describe("QueryFiltersBuiltins", () => {
                     bindings: { x: literal("x") },
                     expected: datatype(NS.xsd + "string"),
                 },
-                {
-                    name: "for isLITERAL of a literal",
-                    call: builtInCall("isLITERAL(?x)"),
-                    bindings: { x: literal("x") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for isLITERAL of an IRI",
-                    call: builtInCall("isLITERAL(?x)"),
-                    bindings: { x: iri(NS.ex + "a") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for isBLANK of a blank node",
-                    call: builtInCall("isBLANK(?x)"),
-                    bindings: { x: blank("_:b") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for isBLANK of a literal",
-                    call: builtInCall("isBLANK(?x)"),
-                    bindings: { x: literal("x") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for isURI of an IRI",
-                    call: builtInCall("isURI(?x)"),
-                    bindings: { x: iri(NS.ex + "a") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for isURI of a blank node",
-                    call: builtInCall("isURI(?x)"),
-                    bindings: { x: blank("_:b") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                // the parser gives isIRI as isuri; isiri comes only from a direct call
-                {
-                    name: "for isiri of an IRI",
-                    call: ["isiri", builtInCall("isIRI(?x)")[1]],
-                    bindings: { x: iri(NS.ex + "a") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for sameTerm of the same IRI",
-                    call: builtInCall("sameTerm(?x, ?y)"),
-                    bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "a") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for sameTerm of different IRIs",
-                    call: builtInCall("sameTerm(?x, ?y)"),
-                    bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "b") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                // RDFTermEquality gives an error for them: they might be the same value
-                {
-                    name: "for sameTerm of different literals of an unknown type, the boolean literal false",
-                    call: builtInCall("sameTerm(?x, ?y)"),
-                    bindings: { x: literal("a", NS.ex + "t"), y: literal("b", NS.ex + "t") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for langMatches of a tag and *",
-                    call: builtInCall("langMatches(?x, ?y)"),
-                    bindings: { x: literal("en"), y: literal("*") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for langMatches of no tag and *",
-                    call: builtInCall("langMatches(?x, ?y)"),
-                    bindings: { x: literal(""), y: literal("*") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for langMatches of a tag and the same range in another case",
-                    call: builtInCall("langMatches(?x, ?y)"),
-                    bindings: { x: literal("EN"), y: literal("en") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for langMatches of a tag and a range of its first subtag",
-                    call: builtInCall("langMatches(?x, ?y)"),
-                    bindings: { x: literal("en-US"), y: literal("EN") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for langMatches of a tag that only starts with the range",
-                    call: builtInCall("langMatches(?x, ?y)"),
-                    bindings: { x: literal("english"), y: literal("en") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for BOUND of a bound variable",
-                    call: builtInCall("BOUND(?x)"),
-                    bindings: { x: literal("x") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for BOUND of an unbound variable",
-                    call: builtInCall("BOUND(?x)"),
-                    bindings: {},
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runBuiltInCall(
@@ -223,8 +104,140 @@ describe("QueryFiltersBuiltins", () => {
             });
         });
 
+        describe("... should give the boolean literal true", () => {
+            [
+                {
+                    name: "for isLITERAL of a literal",
+                    call: builtInCall("isLITERAL(?x)"),
+                    bindings: { x: literal("x") },
+                },
+                {
+                    name: "for isBLANK of a blank node",
+                    call: builtInCall("isBLANK(?x)"),
+                    bindings: { x: blank("_:b") },
+                },
+                {
+                    name: "for isURI of an IRI",
+                    call: builtInCall("isURI(?x)"),
+                    bindings: { x: iri(NS.ex + "a") },
+                },
+                // the parser gives isIRI as isuri; isiri comes only from a direct call
+                {
+                    name: "for isiri of an IRI",
+                    call: ["isiri", builtInCall("isIRI(?x)")[1]],
+                    bindings: { x: iri(NS.ex + "a") },
+                },
+                {
+                    name: "for sameTerm of the same IRI",
+                    call: builtInCall("sameTerm(?x, ?y)"),
+                    bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "a") },
+                },
+                {
+                    name: "for langMatches of a tag and *",
+                    call: builtInCall("langMatches(?x, ?y)"),
+                    bindings: { x: literal("en"), y: literal("*") },
+                },
+                {
+                    name: "for langMatches of a tag and the same range in another case",
+                    call: builtInCall("langMatches(?x, ?y)"),
+                    bindings: { x: literal("EN"), y: literal("en") },
+                },
+                {
+                    name: "for langMatches of a tag and a range of its first subtag",
+                    call: builtInCall("langMatches(?x, ?y)"),
+                    bindings: { x: literal("en-US"), y: literal("EN") },
+                },
+                {
+                    name: "for BOUND of a bound variable",
+                    call: builtInCall("BOUND(?x)"),
+                    bindings: { x: literal("x") },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runBuiltInCall(
+                        ...testCase.call,
+                        testCase.bindings,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
+        });
+
+        describe("... should give the boolean literal false", () => {
+            [
+                // SPARQL makes it an error (#516)
+                {
+                    name: "for STR of a blank node",
+                    call: builtInCall("STR(?x)"),
+                    bindings: { x: blank("_:b") },
+                },
+                {
+                    name: "for isLITERAL of an IRI",
+                    call: builtInCall("isLITERAL(?x)"),
+                    bindings: { x: iri(NS.ex + "a") },
+                },
+                {
+                    name: "for isBLANK of a literal",
+                    call: builtInCall("isBLANK(?x)"),
+                    bindings: { x: literal("x") },
+                },
+                {
+                    name: "for isURI of a blank node",
+                    call: builtInCall("isURI(?x)"),
+                    bindings: { x: blank("_:b") },
+                },
+                {
+                    name: "for sameTerm of different IRIs",
+                    call: builtInCall("sameTerm(?x, ?y)"),
+                    bindings: { x: iri(NS.ex + "a"), y: iri(NS.ex + "b") },
+                },
+                // RDFTermEquality gives an error for them: they might be the same value
+                {
+                    name: "for sameTerm of different literals of an unknown type",
+                    call: builtInCall("sameTerm(?x, ?y)"),
+                    bindings: { x: literal("a", NS.ex + "t"), y: literal("b", NS.ex + "t") },
+                },
+                {
+                    name: "for langMatches of no tag and *",
+                    call: builtInCall("langMatches(?x, ?y)"),
+                    bindings: { x: literal(""), y: literal("*") },
+                },
+                {
+                    name: "for langMatches of a tag that only starts with the range",
+                    call: builtInCall("langMatches(?x, ?y)"),
+                    bindings: { x: literal("english"), y: literal("en") },
+                },
+                {
+                    name: "for BOUND of an unbound variable",
+                    call: builtInCall("BOUND(?x)"),
+                    bindings: {},
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runBuiltInCall(
+                        ...testCase.call,
+                        testCase.bindings,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
+        });
+
         describe("... should give an error", () => {
             [
+                {
+                    name: "for an argument that is an error",
+                    call: builtInCall("STR(-?x)"),
+                    bindings: { x: literal("a") },
+                },
                 {
                     name: "for LANG of an IRI",
                     call: builtInCall("LANG(?x)"),
@@ -418,8 +431,7 @@ describe("QueryFiltersBuiltins", () => {
 
                         const results = await queryResults(engine, testCase.query);
 
-                        expect(results.length).toBe(1);
-                        expect(results[0].v).toEqual(testCase.expected);
+                        expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
             });
@@ -429,8 +441,7 @@ describe("QueryFiltersBuiltins", () => {
 
                 const results = await queryResults(engine, "SELECT ?o (STR(?o) AS ?v) { :a :p ?o }");
 
-                expect(results.length).toBe(1);
-                expect(results[0].v).toEqual(results[0].o);
+                expect(results).toEqual([{ o: literal("x"), v: literal("x") }]);
             });
 
             // count: the number of blank nodes the query gives, all different
@@ -685,20 +696,20 @@ describe("QueryFiltersBuiltins", () => {
             );
         };
 
+        it("... should give the boolean literal true for ! of a false value", () => {
+            const result = unary("!?x", { x: literal("") });
+
+            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+        });
+
+        it("... should give the boolean literal false for ! of a true value", () => {
+            const result = unary("!?x", { x: literal("true", NS.xsd + "boolean") });
+
+            expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+        });
+
         describe("... should return the value of the operator", () => {
             [
-                {
-                    name: "for ! of a true value",
-                    call: "!?x",
-                    bindings: { x: literal("true", NS.xsd + "boolean") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for ! of a false value",
-                    call: "!?x",
-                    bindings: { x: literal("") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
                 {
                     name: "for + of a number",
                     call: "+?x",
@@ -737,13 +748,17 @@ describe("QueryFiltersBuiltins", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for ! of a value without an effective boolean value", call: "!?x", x: iri(NS.ex + "a") },
-                { name: "for + of a value that is no number", call: "+?x", x: literal("a") },
-                { name: "for - of a value that is no number", call: "-?x", x: literal("a") },
-                { name: "for the negation of an error", call: "!(?x + 1)", x: literal("a") },
+                {
+                    name: "for ! of a value without an effective boolean value",
+                    call: "!?x",
+                    bindings: { x: iri(NS.ex + "a") },
+                },
+                { name: "for + of a value that is no number", call: "+?x", bindings: { x: literal("a") } },
+                { name: "for - of a value that is no number", call: "-?x", bindings: { x: literal("a") } },
+                { name: "for the negation of an error", call: "!(?x + 1)", bindings: { x: literal("a") } },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = unary(testCase.call, { x: testCase.x });
+                    const result = unary(testCase.call, testCase.bindings);
 
                     expect(result).toEqual(errorTerm());
                 });

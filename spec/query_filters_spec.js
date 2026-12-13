@@ -11,16 +11,17 @@ const {
 } = require("./helpers/engine_helper");
 const { mixinSetup } = require("./helpers/mixin_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
+const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // the mixin modules query_filters_*.js that query_filters.js copies onto QueryFilters, with their checks and the
 // functions query_filters.js defines itself (core); query_filters_base.js holds the object itself and the helpers
 // they share
 const mixins = mixinSetup(QueryFilters, "QueryFilters", "query_filters.js", ["query_filters_base.js"]);
 
-// two solutions of ?s :p ?o, as terms: :a with 1, :b with 2
+// three solutions of ?s :p ?o, as terms: :a with 1, :b with 2, :c with an IRI (an expression on it gives an error)
 const SOLUTION_A = { s: iri(NS.ex + "a"), o: literal("1", NS.xsd + "integer") };
 const SOLUTION_B = { s: iri(NS.ex + "b"), o: literal("2", NS.xsd + "integer") };
+const SOLUTION_C = { s: iri(NS.ex + "c"), o: iri(NS.ex + "u") };
 
 // the callback methods as promises; collect's callback takes no error argument
 const checkFiltersPromise = (engine, input, pattern, bindings, nullifyErrors) =>
@@ -49,6 +50,10 @@ const preprocessExistentialFiltersPromise = (engine, input, filters, bindings) =
             input.env,
             settle(resolve, reject),
         );
+    });
+const executeSelectUnitPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelectUnit([{ kind: "*" }], input.dataset, pattern, input.env, settle(resolve, reject));
     });
 const runPromise = (engine, filterExpr, bindings, nullifyFilters) =>
     new Promise((resolve, reject) => {
@@ -159,14 +164,14 @@ describe("QueryFilters", () => {
     describe("#collect()", () => {
         it("... should give each solution with the value of the expression", async () => {
             const engine = await createEngine();
-            const solutions = [SOLUTION_A, SOLUTION_B, { s: iri(NS.ex + "c"), o: iri(NS.ex + "u") }];
+            const solutions = [SOLUTION_A, SOLUTION_B, SOLUTION_C];
 
             const result = await collectPromise(engine, expression("?o + 1"), solutions);
 
             expect(result).toEqual([
                 { binding: SOLUTION_A, value: literal(2, NS.xsd + "integer") },
                 { binding: SOLUTION_B, value: literal(3, NS.xsd + "integer") },
-                { binding: solutions[2], value: errorTerm() },
+                { binding: SOLUTION_C, value: errorTerm() },
             ]);
         });
     });
@@ -336,15 +341,7 @@ describe("QueryFilters", () => {
                 "SELECT * { ?s <http://example/p> ?o FILTER EXISTS { ?s <http://example/q> ?o } }",
             );
             // the solutions of ?s :p ?o, with OIDs as the engine passes them on
-            const solutions = await new Promise((resolve, reject) => {
-                engine.executeSelectUnit(
-                    [{ kind: "*" }],
-                    input.dataset,
-                    input.pattern.value,
-                    input.env,
-                    settle(resolve, reject),
-                );
-            });
+            const solutions = await executeSelectUnitPromise(engine, input, input.pattern.value);
 
             const result = await preprocessExistentialFiltersPromise(engine, input, input.pattern.filter, solutions);
 
@@ -535,7 +532,7 @@ describe("QueryFilters", () => {
 
     describe("#run()", () => {
         // ?o > 1 is false for SOLUTION_A, true for SOLUTION_B and an error for an IRI
-        const solutions = [SOLUTION_A, SOLUTION_B, { s: iri(NS.ex + "c"), o: iri(NS.ex + "u") }];
+        const solutions = [SOLUTION_A, SOLUTION_B, SOLUTION_C];
 
         it("... should keep only the solutions the expression accepts", async () => {
             const engine = await createEngine();
@@ -553,7 +550,7 @@ describe("QueryFilters", () => {
             expect(result).toEqual([
                 { __nullify__: true, bindings: SOLUTION_A },
                 SOLUTION_B,
-                { __nullify__: true, bindings: solutions[2] },
+                { __nullify__: true, bindings: SOLUTION_C },
             ]);
         });
     });
@@ -625,14 +622,15 @@ describe("QueryFilters", () => {
                 },
                 {
                     name: "for an object without an expression type",
-                    filterExpr: { token: "var", value: "x" },
+                    filterExpr: variable("x"),
                     message: "Cannot find bound expressions in a no expression token",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const run = () => QueryFilters.runExpression(testCase.filterExpr, bindings, null, null, queryEnv());
+                    const call = () =>
+                        QueryFilters.runExpression(testCase.filterExpr, bindings, null, null, queryEnv());
 
-                    expect(run).toThrowError(testCase.message);
+                    expect(call).toThrowError(testCase.message);
                 });
             });
         });

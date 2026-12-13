@@ -14,13 +14,16 @@ describe("QueryFiltersAggregates", () => {
     });
 
     describe("#runAggregator()", () => {
-        // aggregate: the projection item; group: an empty group (or null), as SPARQL 1.1 defines the aggregates over it
-        describe("... should give the integer 0 for an empty group", () => {
+        // aggregate: the projection item; group: an empty group (or null), or one without values, as SPARQL 1.1 defines
+        // the aggregates over it
+        describe("... should give the integer 0", () => {
             [
-                { name: "for COUNT", aggregate: "(COUNT(?v) AS ?x)", group: [] },
-                { name: "for SUM", aggregate: "(SUM(?v) AS ?x)", group: [] },
-                { name: "for AVG", aggregate: "(AVG(?v) AS ?x)", group: [] },
-                { name: "for a group that is null", aggregate: "(COUNT(?v) AS ?x)", group: null },
+                { name: "for COUNT of an empty group", aggregate: "(COUNT(?v) AS ?x)", group: [] },
+                { name: "for SUM of an empty group", aggregate: "(SUM(?v) AS ?x)", group: [] },
+                { name: "for AVG of an empty group", aggregate: "(AVG(?v) AS ?x)", group: [] },
+                { name: "for COUNT of a group that is null", aggregate: "(COUNT(?v) AS ?x)", group: null },
+                { name: "for SUM of a group without values", aggregate: "(SUM(?v) AS ?x)", group: [{}, {}] },
+                { name: "for AVG of a group without values", aggregate: "(AVG(?v) AS ?x)", group: [{}, {}] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runAggregator(
@@ -175,25 +178,6 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        describe("... should give an error for a group without values", () => {
-            [
-                { name: "for MIN", aggregate: "(MIN(?v) AS ?x)" },
-                { name: "for MAX", aggregate: "(MAX(?v) AS ?x)" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.runAggregator(
-                        aggregator(testCase.aggregate),
-                        [{}, {}],
-                        null,
-                        null,
-                        queryEnv(),
-                    );
-
-                    expect(result).toEqual(errorTerm());
-                });
-            });
-        });
-
         // aggregate: the projection item; group: the solutions
         describe("... should count with COUNT", () => {
             [
@@ -325,29 +309,11 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // as for an empty group
-        describe("... should give the integer 0 for a group without values", () => {
+        // aggregate: the projection item; group: the solutions
+        describe("... should give an error", () => {
             [
-                { name: "for SUM", aggregate: "(SUM(?v) AS ?x)" },
-                { name: "for AVG", aggregate: "(AVG(?v) AS ?x)" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.runAggregator(
-                        aggregator(testCase.aggregate),
-                        [{}, {}],
-                        null,
-                        null,
-                        queryEnv(),
-                    );
-
-                    expect(result).toEqual(literal("0", NS.xsd + "integer"));
-                });
-            });
-        });
-
-        // aggregate: the projection item; group: a number and a value that is no number
-        describe("... should give an error for a value that is no number", () => {
-            [
+                { name: "for MIN of a group without values", aggregate: "(MIN(?v) AS ?x)", group: [{}, {}] },
+                { name: "for MAX of a group without values", aggregate: "(MAX(?v) AS ?x)", group: [{}, {}] },
                 {
                     name: "for a literal in SUM",
                     aggregate: "(SUM(?v) AS ?x)",
@@ -464,63 +430,63 @@ describe("QueryFiltersAggregates", () => {
                     name: "... should compute MAX per group (GroupMax1)",
                     data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
                     query: "SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "maxv",
+                    variables: ["maxv"],
                     rows: ["maxv=9^^integer", "maxv=2^^integer"],
                 },
                 {
                     name: "... should compute MIN per group (GroupMin1)",
                     data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
                     query: "SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "minv",
+                    variables: ["minv"],
                     rows: ["minv=1^^integer", "minv=0^^integer"],
                 },
                 {
                     name: "... should compute COUNT per group (GroupCount1)",
                     data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
                     query: "SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "count",
+                    variables: ["count"],
                     rows: ["count=3^^integer", "count=2^^integer"],
                 },
                 {
                     name: "... should compute COUNT(DISTINCT) per group (GroupCountDistinct1)",
                     data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
                     query: "SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "count",
+                    variables: ["count"],
                     rows: ["count=2^^integer", "count=2^^integer"],
                 },
                 {
                     name: "... should compute AVG(DISTINCT) per group (GroupAvg1)",
                     data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
                     query: "SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "avg",
+                    variables: ["avg"],
                     rows: ["avg=2^^decimal", "avg=6^^decimal"],
                 },
                 {
                     name: "... should compute AVG per group (GroupAvg2)",
                     data: ":s1 :p 2 . :s1 :q 3 . :s2 :p 1 . :s2 :p 11",
                     query: "SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "avg",
+                    variables: ["avg"],
                     rows: ["avg=2.5^^decimal", "avg=6^^decimal"],
                 },
                 {
                     name: "... should compute SUM(DISTINCT) per group (GroupSum1)",
                     data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
                     query: "SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "sum",
+                    variables: ["sum"],
                     rows: ["sum=4^^integer", "sum=12^^integer"],
                 },
                 {
                     name: "... should compute SUM per group (GroupSum2)",
                     data: ":s1 :p 2 . :s1 :q 3.5 . :s2 :p 1 . :s2 :p 11",
                     query: "SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
-                    variable: "sum",
+                    variables: ["sum"],
                     rows: ["sum=5.5^^decimal", "sum=12^^integer"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(testCase.data);
 
-                    const rows = await queryRows(engine, testCase.query, [testCase.variable]);
+                    const rows = await queryRows(engine, testCase.query, testCase.variables);
 
                     expect(rows).toEqual(testCase.rows);
                 });
@@ -561,10 +527,9 @@ describe("QueryFiltersAggregates", () => {
                         const engine = await engineWith(':s1 :p "1" . :s1 :p "22" . :s1 :p "333"');
 
                         const results = await queryResults(engine, testCase.query);
-                        const values = results[0].concat.value.split(testCase.separator).sort();
+                        const values = results.map((result) => result.concat.value.split(testCase.separator).sort());
 
-                        expect(results.length).toBe(1);
-                        expect(values).toEqual(["1", "22", "333"]);
+                        expect(values).toEqual([["1", "22", "333"]]);
                     });
                 });
             });
@@ -576,12 +541,12 @@ describe("QueryFiltersAggregates", () => {
                     engine,
                     "SELECT (GROUP_CONCAT(?o) AS ?all) (GROUP_CONCAT(DISTINCT ?o) AS ?distinct) {  ?s ?p ?o . } GROUP BY ?s",
                 );
-                const all = results[0].all.value.split(" ").sort();
-                const distinct = results[0].distinct.value.split(" ").sort();
+                const values = results.map((result) => ({
+                    all: result.all.value.split(" ").sort(),
+                    distinct: result.distinct.value.split(" ").sort(),
+                }));
 
-                expect(results.length).toBe(1);
-                expect(all).toEqual(["a", "a", "b"]);
-                expect(distinct).toEqual(["a", "b"]);
+                expect(values).toEqual([{ all: ["a", "a", "b"], distinct: ["a", "b"] }]);
             });
 
             // variables: those the rows show; rows: the expected results, in order
@@ -661,7 +626,6 @@ describe("QueryFiltersAggregates", () => {
             });
 
             it("... should skip unbound values in GROUP_CONCAT (GroupConcatUnbound)", async () => {
-                // an unbound value is skipped (it crashed the process)
                 const engine = await engineWith(':c :k 1 ; :n "x" . :e :k 1');
                 const query = "SELECT (GROUP_CONCAT(?o) AS ?g) { ?s :k ?k OPTIONAL { ?s :n ?o } }";
 

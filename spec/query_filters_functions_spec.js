@@ -248,10 +248,11 @@ describe("QueryFiltersFunctions", () => {
             expect(bindings.x).toEqual(literal("3", NS.xsd + "integer"));
         });
 
-        describe("... should give an error for a cast without exactly one argument", () => {
+        describe("... should give an error", () => {
             [
-                { name: "for no argument", text: "xsd:integer()" },
-                { name: "for two arguments", text: "xsd:integer(?x, ?x)" },
+                { name: "for a cast without an argument", text: "xsd:integer()" },
+                { name: "for a cast with two arguments", text: "xsd:integer(?x, ?x)" },
+                { name: "for an unknown function", text: "ex:unknown(?x)" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const [iriref, args] = iriCall(testCase.text);
@@ -305,21 +306,6 @@ describe("QueryFiltersFunctions", () => {
 
             expect(result).toEqual(literal("ok"));
             expect(received).toEqual([errorTerm()]);
-        });
-
-        it("... should give an error for an unknown function", () => {
-            const [iriref, args] = iriCall("ex:unknown(?x)");
-
-            const result = QueryFilters.runIriRefOrFunction(
-                iriref,
-                args,
-                { x: literal("a") },
-                engineStub({}),
-                null,
-                iriEnv(),
-            );
-
-            expect(result).toEqual(errorTerm());
         });
 
         describe("via a query", () => {
@@ -763,19 +749,19 @@ describe("QueryFiltersFunctions", () => {
         });
 
         describe("via a query", () => {
-            // data: the triples of the default graph; row: the expected values of ?x and ?y
+            // data: the triples of the default graph; rows: the expected values of ?x and ?y
             describe("... should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", () => {
                 const data = ':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime';
                 [
                     {
                         name: "for strings",
                         query: 'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
-                        row: "x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date",
+                        rows: ["x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date"],
                     },
                     {
                         name: "for a stored date and dateTime",
                         query: "SELECT (xsd:dateTime(?d) AS ?x) (xsd:date(?t) AS ?y) { :a :d ?d ; :t ?t }",
-                        row: "x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date",
+                        rows: ["x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -783,23 +769,23 @@ describe("QueryFiltersFunctions", () => {
 
                         const rows = await queryRows(engine, testCase.query, ["x", "y"]);
 
-                        expect(rows).toEqual([testCase.row]);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
             });
 
-            // call: the cast; row: the value of ?v
+            // call: the cast; rows: the value of ?v
             describe("... should cast years before 1 and after 9999", () => {
                 [
                     {
                         name: "for a date before year 1",
                         call: 'xsd:date("-0044-03-15")',
-                        row: "v=-0044-03-15^^date",
+                        rows: ["v=-0044-03-15^^date"],
                     },
                     {
                         name: "for a dateTime after year 9999",
                         call: 'xsd:dateTime("12345-01-01T00:00:00Z")',
-                        row: "v=12345-01-01T00:00:00Z^^dateTime",
+                        rows: ["v=12345-01-01T00:00:00Z^^dateTime"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -807,17 +793,9 @@ describe("QueryFiltersFunctions", () => {
 
                         const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
 
-                        expect(rows).toEqual([testCase.row]);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
-            });
-
-            it("... should give an error for a year of more than four digits with a leading zero", async () => {
-                const engine = await createEngine();
-
-                const rows = await queryRows(engine, bindQuery('xsd:date("012345-01-01")'), ["v"]);
-
-                expect(rows).toEqual(["v=-"]);
             });
 
             // call: the cast; expected: the value of ?v
@@ -963,9 +941,8 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await createEngine();
 
                         const results = await queryResults(engine, bindQuery(testCase.call));
-                        const values = results.map((result) => result.v);
 
-                        expect(values).toEqual([testCase.expected]);
+                        expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
             });
@@ -998,6 +975,10 @@ describe("QueryFiltersFunctions", () => {
                     { name: "for an invalid integer to xsd:boolean", call: 'xsd:boolean("abc"^^xsd:integer)' },
                     { name: "for an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
                     { name: "for an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
+                    {
+                        name: "for a year of more than four digits with a leading zero to xsd:date",
+                        call: 'xsd:date("012345-01-01")',
+                    },
                     { name: "for an impossible month to xsd:dateTime", call: 'xsd:dateTime("2020-13-01T00:00:00")' },
                     { name: "for a date string to xsd:dateTime", call: 'xsd:dateTime("2020-01-01")' },
                     { name: "for a dateTime string to xsd:date", call: 'xsd:date("2020-01-01T10:00:00")' },

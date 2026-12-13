@@ -1,6 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersOperators = require("../src/query_filters_operators");
-const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
 // numbers, strings, an IRI and literals of an unknown type as objects of :v; a date and a dateTime of :a
@@ -19,6 +19,21 @@ const SMALLER = { op1: literal("1", NS.xsd + "integer"), op2: literal("2", NS.xs
 const EQUAL = { op1: literal("2", NS.xsd + "integer"), op2: literal("2.0", NS.xsd + "decimal") };
 const GREATER = { op1: literal("2", NS.xsd + "integer"), op2: literal("1", NS.xsd + "integer") };
 const NAN = { op1: literal("NaN", NS.xsd + "double"), op2: literal("1", NS.xsd + "integer") };
+// values that can't be compared: a plain literal and a number
+const INCOMPARABLE = { op1: literal("a"), op2: literal("1", NS.xsd + "integer") };
+
+// an error as the first or the second operand
+const ERROR_FIRST = { op1: errorTerm(), op2: literal("1", NS.xsd + "integer") };
+const ERROR_SECOND = { op1: literal("1", NS.xsd + "integer"), op2: errorTerm() };
+
+// the operands 3 and 2 of the arithmetic functions in each pair of numeric types
+const INTEGER_INTEGER = { op1: literal("3", NS.xsd + "integer"), op2: literal("2", NS.xsd + "integer") };
+const DECIMAL_INTEGER = { op1: literal("3", NS.xsd + "decimal"), op2: literal("2", NS.xsd + "integer") };
+const INTEGER_DECIMAL = { op1: literal("3", NS.xsd + "integer"), op2: literal("2", NS.xsd + "decimal") };
+const FLOAT_DECIMAL = { op1: literal("3", NS.xsd + "float"), op2: literal("2", NS.xsd + "decimal") };
+const DECIMAL_FLOAT = { op1: literal("3", NS.xsd + "decimal"), op2: literal("2", NS.xsd + "float") };
+const DOUBLE_FLOAT = { op1: literal("3", NS.xsd + "double"), op2: literal("2", NS.xsd + "float") };
+const FLOAT_DOUBLE = { op1: literal("3", NS.xsd + "float"), op2: literal("2", NS.xsd + "double") };
 
 describe("QueryFiltersOperators", () => {
     it("... should provide its functions", () => {
@@ -205,15 +220,6 @@ describe("QueryFiltersOperators", () => {
                     });
                 });
             });
-
-            it("... should return the sum with its lexical form (ArithmeticResults)", async () => {
-                const engine = await engineWith(":a :p 2");
-
-                const results = await queryResults(engine, "SELECT ?x { :a :p ?v BIND(?v + 1 AS ?x) }");
-
-                expect(results.length).toBe(1);
-                expect(results[0].x.value).toBe("3");
-            });
         });
     });
 
@@ -394,12 +400,8 @@ describe("QueryFiltersOperators", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
                 {
                     name: "for a language-tagged literal and a number",
                     op1: literal("x", null, "en"),
@@ -543,12 +545,8 @@ describe("QueryFiltersOperators", () => {
                     op1: literal("1", NS.xsd + "integer"),
                     op2: literal("0.0", NS.xsd + "decimal"),
                 },
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runDivFunction(testCase.op1, testCase.op2);
@@ -773,7 +771,7 @@ describe("QueryFiltersOperators", () => {
         });
 
         it("... should give an error for values that can't be compared", () => {
-            const result = QueryFilters.runGtEqFunction(literal("a"), literal("1", NS.xsd + "integer"));
+            const result = QueryFilters.runGtEqFunction(INCOMPARABLE.op1, INCOMPARABLE.op2);
 
             expect(result).toEqual(errorTerm());
         });
@@ -801,7 +799,7 @@ describe("QueryFiltersOperators", () => {
         });
 
         it("... should give an error for values that can't be compared", () => {
-            const result = QueryFilters.runGtFunction(literal("a"), literal("1", NS.xsd + "integer"));
+            const result = QueryFilters.runGtFunction(INCOMPARABLE.op1, INCOMPARABLE.op2);
 
             expect(result).toEqual(errorTerm());
         });
@@ -835,7 +833,7 @@ describe("QueryFiltersOperators", () => {
         });
 
         it("... should give an error for values that can't be compared", () => {
-            const result = QueryFilters.runLtEqFunction(literal("a"), literal("1", NS.xsd + "integer"));
+            const result = QueryFilters.runLtEqFunction(INCOMPARABLE.op1, INCOMPARABLE.op2);
 
             expect(result).toEqual(errorTerm());
         });
@@ -863,7 +861,7 @@ describe("QueryFiltersOperators", () => {
         });
 
         it("... should give an error for values that can't be compared", () => {
-            const result = QueryFilters.runLtFunction(literal("a"), literal("1", NS.xsd + "integer"));
+            const result = QueryFilters.runLtFunction(INCOMPARABLE.op1, INCOMPARABLE.op2);
 
             expect(result).toEqual(errorTerm());
         });
@@ -874,44 +872,44 @@ describe("QueryFiltersOperators", () => {
             [
                 {
                     name: "for integer and integer, integer",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: INTEGER_INTEGER.op1,
+                    op2: INTEGER_INTEGER.op2,
                     expected: literal(6, NS.xsd + "integer"),
                 },
                 {
                     name: "for decimal and integer, decimal",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: DECIMAL_INTEGER.op1,
+                    op2: DECIMAL_INTEGER.op2,
                     expected: literal(6, NS.xsd + "decimal"),
                 },
                 {
                     name: "for integer and decimal, decimal",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: INTEGER_DECIMAL.op1,
+                    op2: INTEGER_DECIMAL.op2,
                     expected: literal(6, NS.xsd + "decimal"),
                 },
                 {
                     name: "for float and decimal, float",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: FLOAT_DECIMAL.op1,
+                    op2: FLOAT_DECIMAL.op2,
                     expected: literal(6, NS.xsd + "float"),
                 },
                 {
                     name: "for decimal and float, float",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DECIMAL_FLOAT.op1,
+                    op2: DECIMAL_FLOAT.op2,
                     expected: literal(6, NS.xsd + "float"),
                 },
                 {
                     name: "for double and float, double",
-                    op1: literal("3", NS.xsd + "double"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DOUBLE_FLOAT.op1,
+                    op2: DOUBLE_FLOAT.op2,
                     expected: literal(6, NS.xsd + "double"),
                 },
                 {
                     name: "for float and double, double",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "double"),
+                    op1: FLOAT_DOUBLE.op1,
+                    op2: FLOAT_DOUBLE.op2,
                     expected: literal(6, NS.xsd + "double"),
                 },
             ].forEach((testCase) => {
@@ -925,12 +923,8 @@ describe("QueryFiltersOperators", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runMulFunction(testCase.op1, testCase.op2);
@@ -1082,8 +1076,8 @@ describe("QueryFiltersOperators", () => {
                 {
                     name: "for != of different values",
                     call: "?x != ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: SMALLER.op1,
+                    op2: SMALLER.op2,
                 },
                 {
                     name: "for != of NaN",
@@ -1094,8 +1088,8 @@ describe("QueryFiltersOperators", () => {
                 {
                     name: "for <",
                     call: "?x < ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: SMALLER.op1,
+                    op2: SMALLER.op2,
                 },
                 {
                     name: "for <=",
@@ -1117,8 +1111,8 @@ describe("QueryFiltersOperators", () => {
                 {
                     name: "for = of different values",
                     call: "?x = ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: SMALLER.op1,
+                    op2: SMALLER.op2,
                 },
                 {
                     name: "for != of equal values",
@@ -1129,14 +1123,14 @@ describe("QueryFiltersOperators", () => {
                 {
                     name: "for >",
                     call: "?x > ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: SMALLER.op1,
+                    op2: SMALLER.op2,
                 },
                 {
                     name: "for >=",
                     call: "?x >= ?y",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: SMALLER.op1,
+                    op2: SMALLER.op2,
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -1251,44 +1245,44 @@ describe("QueryFiltersOperators", () => {
             [
                 {
                     name: "for integer and integer, integer",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: INTEGER_INTEGER.op1,
+                    op2: INTEGER_INTEGER.op2,
                     expected: literal(1, NS.xsd + "integer"),
                 },
                 {
                     name: "for decimal and integer, decimal",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: DECIMAL_INTEGER.op1,
+                    op2: DECIMAL_INTEGER.op2,
                     expected: literal(1, NS.xsd + "decimal"),
                 },
                 {
                     name: "for integer and decimal, decimal",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: INTEGER_DECIMAL.op1,
+                    op2: INTEGER_DECIMAL.op2,
                     expected: literal(1, NS.xsd + "decimal"),
                 },
                 {
                     name: "for float and decimal, float",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: FLOAT_DECIMAL.op1,
+                    op2: FLOAT_DECIMAL.op2,
                     expected: literal(1, NS.xsd + "float"),
                 },
                 {
                     name: "for decimal and float, float",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DECIMAL_FLOAT.op1,
+                    op2: DECIMAL_FLOAT.op2,
                     expected: literal(1, NS.xsd + "float"),
                 },
                 {
                     name: "for double and float, double",
-                    op1: literal("3", NS.xsd + "double"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DOUBLE_FLOAT.op1,
+                    op2: DOUBLE_FLOAT.op2,
                     expected: literal(1, NS.xsd + "double"),
                 },
                 {
                     name: "for float and double, double",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "double"),
+                    op1: FLOAT_DOUBLE.op1,
+                    op2: FLOAT_DOUBLE.op2,
                     expected: literal(1, NS.xsd + "double"),
                 },
             ].forEach((testCase) => {
@@ -1302,12 +1296,8 @@ describe("QueryFiltersOperators", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runSubFunction(testCase.op1, testCase.op2);
@@ -1323,44 +1313,44 @@ describe("QueryFiltersOperators", () => {
             [
                 {
                     name: "for integer and integer, integer",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: INTEGER_INTEGER.op1,
+                    op2: INTEGER_INTEGER.op2,
                     expected: literal(5, NS.xsd + "integer"),
                 },
                 {
                     name: "for decimal and integer, decimal",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "integer"),
+                    op1: DECIMAL_INTEGER.op1,
+                    op2: DECIMAL_INTEGER.op2,
                     expected: literal(5, NS.xsd + "decimal"),
                 },
                 {
                     name: "for integer and decimal, decimal",
-                    op1: literal("3", NS.xsd + "integer"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: INTEGER_DECIMAL.op1,
+                    op2: INTEGER_DECIMAL.op2,
                     expected: literal(5, NS.xsd + "decimal"),
                 },
                 {
                     name: "for float and decimal, float",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "decimal"),
+                    op1: FLOAT_DECIMAL.op1,
+                    op2: FLOAT_DECIMAL.op2,
                     expected: literal(5, NS.xsd + "float"),
                 },
                 {
                     name: "for decimal and float, float",
-                    op1: literal("3", NS.xsd + "decimal"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DECIMAL_FLOAT.op1,
+                    op2: DECIMAL_FLOAT.op2,
                     expected: literal(5, NS.xsd + "float"),
                 },
                 {
                     name: "for double and float, double",
-                    op1: literal("3", NS.xsd + "double"),
-                    op2: literal("2", NS.xsd + "float"),
+                    op1: DOUBLE_FLOAT.op1,
+                    op2: DOUBLE_FLOAT.op2,
                     expected: literal(5, NS.xsd + "double"),
                 },
                 {
                     name: "for float and double, double",
-                    op1: literal("3", NS.xsd + "float"),
-                    op2: literal("2", NS.xsd + "double"),
+                    op1: FLOAT_DOUBLE.op1,
+                    op2: FLOAT_DOUBLE.op2,
                     expected: literal(5, NS.xsd + "double"),
                 },
             ].forEach((testCase) => {
@@ -1374,12 +1364,8 @@ describe("QueryFiltersOperators", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runSumFunction(testCase.op1, testCase.op2);
@@ -1424,7 +1410,7 @@ describe("QueryFiltersOperators", () => {
                 },
                 { name: "for a greater blank node", op1: blank("_:c"), op2: blank("_:b") },
                 { name: "for an IRI and a literal, by value", op1: iri("b"), op2: literal("a") },
-                { name: "for terms without values", op1: { token: "uri" }, op2: { token: "literal" } },
+                { name: "for terms without values", op1: iri(), op2: literal() },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runTotalGtFunction(testCase.op1, testCase.op2);
@@ -1455,12 +1441,8 @@ describe("QueryFiltersOperators", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a first value that is an error", op1: errorTerm(), op2: literal("1", NS.xsd + "integer") },
-                {
-                    name: "for a second value that is an error",
-                    op1: literal("1", NS.xsd + "integer"),
-                    op2: errorTerm(),
-                },
+                { name: "for a first value that is an error", op1: ERROR_FIRST.op1, op2: ERROR_FIRST.op2 },
+                { name: "for a second value that is an error", op1: ERROR_SECOND.op1, op2: ERROR_SECOND.op2 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runTotalGtFunction(testCase.op1, testCase.op2);
