@@ -12,7 +12,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
   3. Inside it, the direct specs first: they call the function itself and cover its branches. Then `describe("via a query")` with the specs that reach it through a whole SPARQL query; upstream specs usually go here.
 - [query_engine_spec.js](query_engine_spec.js), [query_filters_spec.js](query_filters_spec.js) and [query_plan_spec.js](query_plan_spec.js) also check the mixin modules of their object (`describe("mixin modules")`: unique names, none assigned to the object or prototype directly, all on it unchanged), through one `mixinSetup` call at the top of the file.
 - Spec names read `... should <verb> …`, also the shared sentence of a table's `describe`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
-- Files move to these rules one module at a time. Until then a file keeps its layout and its `should …` names, and a new spec in it follows them: per topic (outer describe `<Module> <topic>`). Such files also keep their own term objects, their existing `checkQueries` specs and, in the low-level specs (btree, lexicon, quad index/backend), short promise wrappers (`insert(tree, key, data)`) awaited in plain `for` loops.
+- Files move to these rules one module at a time. Until then a file keeps its layout and its `should …` names, and a new spec in it follows them: per topic (outer describe `<Module> <topic>`). Such files also keep their own term objects and, in the low-level specs (btree, lexicon, quad index/backend), short promise wrappers (`insert(tree, key, data)`) awaited in plain `for` loops.
 
 ## Async style
 
@@ -29,7 +29,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 
   expect(rows).toEqual(["v=y", "v=2^^integer"]);
   ```
-  For more prefixes, `const prefixed = withPrefixes("foaf");` above the specs gives the helpers with them (`prefixed.engineWith(data)`, `prefixed.queryRows(…)`), so the prefixes stand before the data, as in SPARQL. What rows don't show (language tags, whether two results share a blank node) is checked on the raw results of `queryResults`. No `checkQueries` in new specs: its `expect`s sit in the helper, where SonarCloud can't see them and reports the spec as having no assertion.
+  For more prefixes, `const prefixed = withPrefixes("foaf");` above the specs gives the helpers with them (`prefixed.engineWith(data)`, `prefixed.queryRows(…)`), so the prefixes stand before the data, as in SPARQL. What rows don't show (language tags, whether two results share a blank node) is checked on the raw results of `queryResults`. The `expect`s stay in the `it`: in a helper, SonarCloud can't see them and reports the spec as having no assertion.
 - A spec that expects an error gets it via `rejection()` and checks it so that an unexpected success fails with a message, not a `TypeError`: `expect(err).toEqual(jasmine.any(Error))`, or fields as `expect(err && err.message)`.
 
 ## Tables and fixtures
@@ -66,7 +66,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 `spec/helpers/` holds one file per topic; each function is documented in its JSDoc. Jasmine loads the files before the specs, so they only export. A helper's spec sits next to it as `<helper>_spec.js`, its outer describe named after the helper (`MixinHelper`); [support/jasmine.json](support/jasmine.json) keeps those out of the helpers. Keep functions, exports and imports in alphabetical order, with one import line per helper file.
 
 - [engine_helper.js](helpers/engine_helper.js): the query helpers put the prefixes `:` (`http://example/`) and `xsd:` before data and query; only `execute` runs a query unchanged, as `engine.execute` does.
-  - Engines and queries: `createEngine`, `engineWith(data)`, `queryRows` (the default: `termRows`, one `var=value^^type` string per result, `var=-` unbound, `var=_:` a blank node), `queryResults` (raw results: term objects, expected errors, ASK, CONSTRUCT), `withPrefixes`, `termRows`, `execute`, and `checkQueries` (existing specs only).
+  - Engines and queries: `createEngine`, `engineWith(data)`, `queryRows` (the default: `termRows`, one `var=value^^type` string per result, `var=-` unbound, `var=_:` a blank node), `queryResults` (raw results: term objects, expected errors, ASK, CONSTRUCT), `withPrefixes`, `termRows`, `execute`.
   - Inputs of direct calls: `expression(text)` (for `QueryFilters` functions), `selectUnit`, `executableUnit`, `syntaxTree`, `patternInput` (pattern, dataset and env for `executeSelectUnit`), `queryEnv`; `solutionRows` gives the rows of the solutions such a call passes on.
 - [lexicon_helper.js](helpers/lexicon_helper.js): `lexiconTermCount`, `walkTree`, and the lexicon's callback methods as promises (`registerBlank`, `registeredGraphs`, `registerUri`, `resolveUri`, `retrieve`).
 - [mixin_helper.js](helpers/mixin_helper.js): `mixinSetup` for the mixin checks of a spec file; `mixinChecks` only for the helper's own spec.

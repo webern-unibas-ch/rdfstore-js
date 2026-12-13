@@ -45,11 +45,9 @@ function missingNames(target, mixins) {
 
 /**
  * The checks of the mixin modules (`{ file, functions, names }`) that src/<coreFile> copies onto the target (`owner`:
- * its name in the source, e.g. "QueryEngine.prototype"). `core`: the names the core file assigns to the owner. Three
- * lists, empty when their check passes: `assigned`, names a module assigns to the owner itself (bypassing the other
- * checks); `duplicates`, names defined more than once across the modules and the core file (Object.assign and the
- * core file overwrite them silently); `missing`, module functions the target doesn't hold unchanged. Entries read
- * "name (file)", duplicates "name (file, file)". Exported for the helper's spec; spec files use `mixinSetup`.
+ * its name in the source, e.g. "QueryEngine.prototype"): `core`, the names the core file assigns to the owner, and
+ * three lists, empty when their check passes: `assigned` (a module assigns to the owner itself), `duplicates` and
+ * `missing`. Exported for the helper's spec; spec files use `mixinSetup`.
  */
 function mixinChecks(target, owner, coreFile, mixins) {
     const core = assignedNames(coreFile, owner);

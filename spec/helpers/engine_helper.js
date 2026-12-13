@@ -7,39 +7,13 @@ const Lexicon = require("../../src/lexicon").Lexicon;
 const Utils = require("../../src/utils");
 const { NS } = require("./term_helper");
 
-// the prefixes ":" (NS.ex) and "xsd:" that checkQueries, engineWith, queryResults and queryRows put before the data
-// and the queries
+// the prefixes ":" (NS.ex) and "xsd:" that withPrefixes declares before the data and the queries
 const DEFAULT_PREFIXES = "PREFIX : <" + NS.ex + "> PREFIX xsd: <" + NS.xsd + "> ";
 
 /**
- * Inserts the data into a new engine, then runs each [query, variables, expected termRows] in order;
- * without variables (null) the raw result is compared, a function instead of variables checks the results,
- * a query alone is only run.
+ * Resolves with a new in-memory query engine (Lexicon + QuadBackend) whose B-trees have the order treeOrder.
  */
-async function checkQueries(data, cases) {
-    const engine = await createEngine();
-    await execute(engine, DEFAULT_PREFIXES + "INSERT DATA { " + data + " }");
-    for (const testCase of cases) {
-        const results = await execute(engine, DEFAULT_PREFIXES + testCase[0]).catch((err) => {
-            fail(testCase[0] + ": " + err);
-        });
-        if (typeof testCase[1] === "function") {
-            testCase[1](results || [], testCase[0]);
-        } else if (testCase.length > 1) {
-            expect(testCase[1] == null ? results : termRows(results || [], testCase[1]))
-                .withContext(testCase[0])
-                .toEqual(testCase[2]);
-        }
-    }
-}
-
-/**
- * Resolves with a new in-memory query engine (Lexicon + QuadBackend).
- *
- * createEngine([options]): options.treeOrder is the B-tree order (default 2).
- */
-function createEngine(options) {
-    const treeOrder = (options && options.treeOrder) || 2;
+function createEngine({ treeOrder = 2 } = {}) {
     return new Promise((resolve) => {
         new Lexicon((lexicon) => {
             new QuadBackend({ treeOrder: treeOrder }, (backend) => {
@@ -47,16 +21,6 @@ function createEngine(options) {
             });
         });
     });
-}
-
-/**
- * Resolves with a new in-memory query engine (as createEngine) that holds the data: triples for the default graph,
- * written with the prefixes ":" (http://example/) and "xsd:".
- *
- * engineWith(data[, options]): options as for createEngine.
- */
-function engineWith(data, options) {
-    return withPrefixes().engineWith(data, options);
 }
 
 /**
@@ -85,20 +49,19 @@ function expression(text) {
 }
 
 /**
- * Resolves with the pattern of the query's first unit, its dataset and an environment, as executeSelect passes them to
- * executeSelectUnit: without FROM the dataset is the default graph; its graphs carry their OIDs.
+ * Resolves with the pattern, dataset (the default graph without FROM, graphs with OIDs) and env of the query's first
+ * unit, as executeSelect passes them to executeSelectUnit.
  */
 async function patternInput(engine, query) {
-    const unit = executableUnit(query);
+    const { pattern, dataset } = executableUnit(query);
     const env = queryEnv();
-    const dataset = unit.dataset;
     if (dataset.implicit.length === 0 && dataset.named.length === 0) {
         dataset.implicit.push(engine.lexicon.defaultGraphUriTerm);
     }
     await new Promise((resolve) => {
         engine.normalizeDatasets(dataset.implicit.concat(dataset.named), env, resolve);
     });
-    return { pattern: unit.pattern, dataset: dataset, env: env };
+    return { pattern: pattern, dataset: dataset, env: env };
 }
 
 /**
@@ -107,22 +70,6 @@ async function patternInput(engine, query) {
  */
 function queryEnv() {
     return { outCache: {}, blanks: {}, namespaces: {}, base: null };
-}
-
-/**
- * Runs the query, with the prefixes ":" and "xsd:", and resolves with its raw results, or rejects with its error.
- * For term objects, expected errors and results that are no rows (ASK, CONSTRUCT); queryRows otherwise.
- */
-function queryResults(engine, query) {
-    return withPrefixes().queryResults(engine, query);
-}
-
-/**
- * Runs the query, with the prefixes ":" and "xsd:", and resolves with the termRows of its results for the variables,
- * or rejects with its error.
- */
-function queryRows(engine, query, vars) {
-    return withPrefixes().queryRows(engine, query, vars);
 }
 
 /**
@@ -137,7 +84,7 @@ function selectUnit(query) {
  */
 async function solutionRows(engine, solutions, vars) {
     const terms = await new Promise((resolve) => {
-        engine.copyDenormalizedBindings(solutions, {}, resolve);
+        engine.copyDenormalizedBindings(solutions, queryEnv(), resolve);
     });
     return termRows(terms, vars);
 }
@@ -210,8 +157,14 @@ function withPrefixes(...prefixes) {
     };
 }
 
+/**
+ * engineWith(data[, options]) resolves with a new engine (options as for createEngine) holding the data in the default
+ * graph; queryResults(engine, query) runs the query and resolves with its raw results (for term objects, expected
+ * errors, ASK and CONSTRUCT), queryRows(engine, query, vars) with their termRows. All declare ":" and "xsd:".
+ */
+const { engineWith, queryResults, queryRows } = withPrefixes();
+
 module.exports = {
-    checkQueries,
     createEngine,
     engineWith,
     executableUnit,

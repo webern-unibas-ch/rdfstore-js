@@ -171,11 +171,5 @@ describe("MixinHelper", () => {
             expect(values.functions.ebv).toBe(QueryFilters.ebv);
             expect(values.names).toContain("ebv");
         });
-
-        it("... should give the checks of the modules, empty for those of QueryFilters", () => {
-            expect(setup.assigned).toEqual([]);
-            expect(setup.duplicates).toEqual([]);
-            expect(setup.missing).toEqual([]);
-        });
     });
 });

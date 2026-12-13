@@ -83,9 +83,9 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
 
 Spec conventions are in [spec/test-conventions.md](spec/test-conventions.md): read it in full before writing or restructuring specs. The essentials:
 
-- [spec/support/jasmine.json](spec/support/jasmine.json) sets its run options under `env` (Jasmine ignores them at the top level): specs run in file order (`random: false`; `--random=true` shuffles, `--seed=<n>` repeats an order), and a spec that runs no expectation fails (`failSpecWithNoExpectations`), also when its `expect`s sit in a helper such as `checkQueries`.
+- [spec/support/jasmine.json](spec/support/jasmine.json) sets its run options under `env` (Jasmine ignores them at the top level): specs run in file order (`random: false`; `--random=true` shuffles, `--seed=<n>` repeats an order), and a spec that runs no expectation fails (`failSpecWithNoExpectations`), also when its `expect`s sit in a helper.
 - One spec file per `src/` module (outer describe = module name, unique across files), laid out as `it("... should provide its functions")`, then `describe("#name()")` per function with direct specs first and `describe("via a query")` last.
-- `async`/`await` (callback style only where the callback is under test), one call or query per spec, several cases from a table, no call inside an `expect`; query results via `engineWith`/`queryRows`, no `checkQueries` in new specs; expected errors via `rejection()`.
+- `async`/`await` (callback style only where the callback is under test), one call or query per spec, several cases from a table, no call inside an `expect`; query results via `engineWith`/`queryRows`, the `expect`s in the `it`; expected errors via `rejection()`.
 - W3C syntax suites ([spec/w3c_spec.js](spec/w3c_spec.js)): failing tests are listed in `KNOWN_EXCEPTIONS` and run as pending; a listed test that passes fails.
 
 ## Repo conventions
