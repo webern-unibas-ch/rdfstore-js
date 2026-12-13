@@ -246,6 +246,7 @@ describe("QueryPlan", () => {
             pattern(blank("b"), "p", variable("y")),
             pattern(blank("b"), "q", variable("z")),
             pattern(iri(NS.ex + "a"), "p", iri(NS.ex + "b")),
+            pattern(variable("x"), "p", variable("o2")),
         ];
 
         // patterns: the numbers of the input patterns in PATTERNS; groups: the positions of the input patterns in each
@@ -267,6 +268,11 @@ describe("QueryPlan", () => {
                 },
                 { name: "for two patterns sharing a blank node", patterns: [6, 7], groups: [[0, 1]] },
                 { name: "for patterns without variables", patterns: [8, 8], groups: [[0], [1]] },
+                {
+                    name: "for a variable whose name is the start of the other's",
+                    patterns: [9, 0],
+                    groups: [[0], [1]],
+                },
                 { name: "for no patterns", patterns: [], groups: [] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -279,37 +285,27 @@ describe("QueryPlan", () => {
                 });
             });
         });
-
-        it("... should not group patterns by a variable whose name is the start of the other's", () => {
-            const bgps = [pattern(variable("x"), "p", variable("o2")), pattern(variable("s"), "p", variable("o"))];
-
-            const groups = QueryPlan.executeAndBGPsGroups(bgps);
-
-            expect(groups).toEqual([[bgps[0]], [bgps[1]]]);
-        });
     });
 
     describe("#executeBushyTree()", () => {
-        it("... should match the pattern of a leaf", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * {}");
-            const tree = { left: pattern(variable("s"), "q", variable("o")), right: null };
+        describe("... should match the pattern of a leaf", () => {
+            [
+                { name: "on its left side", tree: { left: pattern(variable("s"), "q", variable("o")), right: null } },
+                {
+                    name: "on its right side (a form no caller builds)",
+                    tree: { left: null, right: pattern(variable("s"), "q", variable("o")) },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(DATA);
+                    const input = await patternInput(engine, "SELECT * {}");
 
-            const solutions = await executeBushyTreePromise(engine, tree, input);
-            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+                    const solutions = await executeBushyTreePromise(engine, testCase.tree, input);
+                    const rows = await solutionRows(engine, solutions, ["s", "o"]);
 
-            expect(rows).toEqual(["s=c o=d"]);
-        });
-
-        it("... should match the pattern of a leaf on its right side (a form no caller builds)", async () => {
-            const engine = await engineWith(DATA);
-            const input = await patternInput(engine, "SELECT * {}");
-            const tree = { left: null, right: pattern(variable("s"), "q", variable("o")) };
-
-            const solutions = await executeBushyTreePromise(engine, tree, input);
-            const rows = await solutionRows(engine, solutions, ["s", "o"]);
-
-            expect(rows).toEqual(["s=c o=d"]);
+                    expect(rows).toEqual(["s=c o=d"]);
+                });
+            });
         });
 
         it("... should join the solutions of its subtrees on the join variables", async () => {
@@ -329,22 +325,29 @@ describe("QueryPlan", () => {
 
         // no query reaches these: see nullPattern
         describe("... should call back with null for a subtree that gives null", () => {
-            // side: the subtree whose pattern gives null
             [
-                { name: "on the left", side: "left" },
-                { name: "on the right", side: "right" },
+                {
+                    name: "on the left",
+                    tree: {
+                        left: { left: nullPattern(), right: null },
+                        right: { left: pattern(variable("s"), "p", variable("o")), right: null },
+                        join: ["s", "o"],
+                    },
+                },
+                {
+                    name: "on the right",
+                    tree: {
+                        left: { left: pattern(variable("s"), "p", variable("o")), right: null },
+                        right: { left: nullPattern(), right: null },
+                        join: ["s", "o"],
+                    },
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
                     const input = await patternInput(engine, NULL_QUERY);
-                    const tree = {
-                        left: { left: pattern(variable("s"), "p", variable("o")), right: null },
-                        right: { left: pattern(variable("s"), "p", variable("o")), right: null },
-                        join: ["s", "o"],
-                    };
-                    tree[testCase.side] = { left: nullPattern(), right: null };
 
-                    const solutions = await executeBushyTreePromise(engine, tree, input);
+                    const solutions = await executeBushyTreePromise(engine, testCase.tree, input);
 
                     expect(solutions).toBeNull();
                 });

@@ -288,14 +288,8 @@ describe("QueryPlanBindings", () => {
         });
 
         it("... should compare bound rows only with the rows sharing their key", () => {
-            const left = [];
-            const right = [];
-            for (let i = 0; i < 2000; i++) {
-                left.push({ s: i, o: 100000 + i });
-            }
-            for (let i = 0; i < 1000; i++) {
-                right.push({ s: i * 2, x: 200000 + i });
-            }
+            const left = Array.from({ length: 2000 }, (_, i) => ({ s: i, o: 100000 + i }));
+            const right = Array.from({ length: 1000 }, (_, i) => ({ s: i * 2, x: 200000 + i }));
             spyOn(QueryPlan, "areCompatibleBindings").and.callThrough();
 
             const result = QueryPlan.hashJoinBindings(left, right, true);
