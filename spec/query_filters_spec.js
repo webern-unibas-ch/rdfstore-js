@@ -254,8 +254,9 @@ describe("QueryFilters", () => {
                         SOLUTION_A,
                         SOLUTION_B,
                     ]);
+                    const exists = testCase.call(result[0].value);
 
-                    expect(testCase.call(result[0].value).args).toEqual(resultsBySolution(true, false));
+                    expect(exists.args).toEqual(resultsBySolution(true, false));
                 });
             });
         });
@@ -283,10 +284,9 @@ describe("QueryFilters", () => {
                         SOLUTION_A,
                         SOLUTION_B,
                     ]);
+                    const exists = testCase.call(result[0].value);
 
-                    expect(testCase.call(result[0].value).args).toEqual([
-                        jasmine.objectContaining({ token: "groupgraphpattern" }),
-                    ]);
+                    expect(exists.args).toEqual([jasmine.objectContaining({ token: "groupgraphpattern" })]);
                 });
             });
         });
@@ -344,8 +344,9 @@ describe("QueryFilters", () => {
             const solutions = await executeSelectUnitPromise(engine, input, input.pattern.value);
 
             const result = await preprocessExistentialFiltersPromise(engine, input, input.pattern.filter, solutions);
+            const args = Object.values(result[0].value.args);
 
-            expect(Object.values(result[0].value.args)).toEqual([literal(true, NS.xsd + "boolean")]);
+            expect(args).toEqual([literal(true, NS.xsd + "boolean")]);
         });
 
         // a blank node bound as a term, e.g. one from BNODE(), has no OID

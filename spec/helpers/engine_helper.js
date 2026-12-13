@@ -1,9 +1,9 @@
 "use strict";
 
 const { AbstractQueryTree } = require("../../src/abstract_query_tree");
-const QueryEngine = require("../../src/query_engine").QueryEngine;
-const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const Lexicon = require("../../src/lexicon").Lexicon;
+const QuadBackend = require("../../src/quad_backend").QuadBackend;
+const QueryEngine = require("../../src/query_engine").QueryEngine;
 const Utils = require("../../src/utils");
 const { NS } = require("./term_helper");
 
@@ -11,7 +11,8 @@ const { NS } = require("./term_helper");
 const DEFAULT_PREFIXES = "PREFIX : <" + NS.ex + "> PREFIX xsd: <" + NS.xsd + "> ";
 
 /**
- * Resolves with a new in-memory query engine (Lexicon + QuadBackend) whose B-trees have the order treeOrder.
+ * Resolves with a new in-memory query engine (Lexicon + QuadBackend) whose B-trees have the order options.treeOrder
+ * (default 2).
  */
 function createEngine({ treeOrder = 2 } = {}) {
     return new Promise((resolve) => {

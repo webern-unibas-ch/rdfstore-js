@@ -178,8 +178,9 @@ describe("QueryPlanBgp", () => {
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
                     const rows = await solutionRows(engine, solutions, testCase.vars);
+                    const sorted = [...rows].sort();
 
-                    expect(rows).toEqual(jasmine.arrayWithExactContents(testCase.rows));
+                    expect(sorted).toEqual(testCase.rows);
                 });
             });
         });
@@ -199,8 +200,9 @@ describe("QueryPlanBgp", () => {
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
                     const rows = await solutionRows(engine, solutions, ["o"]);
+                    const sorted = [...rows].sort();
 
-                    expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d"]));
+                    expect(sorted).toEqual(["o=c", "o=d"]);
                 });
             });
         });
@@ -261,8 +263,9 @@ describe("QueryPlanBgp", () => {
 
             const solutions = await executeEmptyJoinBGPPromise(engine, bgp, input);
             const rows = await solutionRows(engine, solutions, ["o"]);
+            const sorted = [...rows].sort();
 
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d"]));
+            expect(sorted).toEqual(["o=c", "o=d"]);
         });
     });
 

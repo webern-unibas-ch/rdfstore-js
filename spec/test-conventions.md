@@ -30,6 +30,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
   expect(rows).toEqual(["v=y", "v=2^^integer"]);
   ```
   For more prefixes, `const prefixed = withPrefixes("foaf");` above the specs gives the helpers with them (`prefixed.engineWith(data)`, `prefixed.queryRows(…)`), so the prefixes stand before the data, as in SPARQL. What rows don't show (language tags, whether two results share a blank node) is checked on the raw results of `queryResults`. The `expect`s stay in the `it`: in a helper, SonarCloud can't see them and reports the spec as having no assertion.
+- Calls of a function the spec passes in or stubs are recorded with spies (`jasmine.createSpy`, `spyOn`), not with hand-written lists or counters, and checked with `toHaveBeenCalledOnceWith` or `not.toHaveBeenCalled`.
 - A spec that expects an error gets it via `rejection()` and checks it so that an unexpected success fails with a message, not a `TypeError`: `expect(err).toEqual(jasmine.any(Error))`, or fields as `expect(err && err.message)`.
 
 ## Tables and fixtures

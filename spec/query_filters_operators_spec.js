@@ -1,6 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersOperators = require("../src/query_filters_operators");
-const { createEngine, engineWith, expression, queryEnv, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
 // numbers, strings, an IRI and literals of an unknown type as objects of :v; a date and a dateTime of :a
@@ -219,6 +219,15 @@ describe("QueryFiltersOperators", () => {
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            // rows show a computed 3 and its lexical form "3" alike
+            it("... should return the sum with its lexical form (ArithmeticResults)", async () => {
+                const engine = await engineWith(":a :p 2");
+
+                const results = await queryResults(engine, "SELECT ?x { :a :p ?v BIND(?v + 1 AS ?x) }");
+
+                expect(results).toEqual([{ x: literal("3", NS.xsd + "integer") }]);
             });
         });
     });

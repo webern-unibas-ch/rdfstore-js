@@ -104,9 +104,10 @@ describe("QueryEnginePatterns", () => {
             ];
 
             const result = await computeCostsPromise(engine, quads);
+            const costs = result.map((q) => q._cost);
 
             expect(result).toBe(quads);
-            expect(result.map((q) => q._cost)).toEqual([1, 1]);
+            expect(costs).toEqual([1, 1]);
         });
     });
 

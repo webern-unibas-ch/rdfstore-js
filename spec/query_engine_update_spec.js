@@ -757,13 +757,13 @@ describe("QueryEngineUpdate", () => {
                     name: "... should clear one named graph with CLEAR GRAPH (ClearGraph1)",
                     update: "CLEAR GRAPH :president27",
                     left: { default: president22, named: president25 },
-                    graphs: ["http://example/president25"],
+                    graphs: [NS.ex + "president25"],
                 },
                 {
                     name: "... should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
                     update: "CLEAR DEFAULT",
                     left: { default: [], named: [...president25, ...president27] },
-                    graphs: ["http://example/president25", "http://example/president27"],
+                    graphs: [NS.ex + "president25", NS.ex + "president27"],
                 },
                 {
                     name: "... should clear all named graphs with CLEAR NAMED (ClearGraph3)",
@@ -781,13 +781,13 @@ describe("QueryEngineUpdate", () => {
                     name: "... should drop one named graph with DROP GRAPH (Drop1)",
                     update: "DROP GRAPH :president27",
                     left: { default: president22, named: president25 },
-                    graphs: ["http://example/president25"],
+                    graphs: [NS.ex + "president25"],
                 },
                 {
                     name: "... should drop the default graph with DROP DEFAULT (Drop2)",
                     update: "DROP DEFAULT",
                     left: { default: [], named: [...president25, ...president27] },
-                    graphs: ["http://example/president25", "http://example/president27"],
+                    graphs: [NS.ex + "president25", NS.ex + "president27"],
                 },
                 {
                     name: "... should drop all named graphs with DROP NAMED (Drop3)",

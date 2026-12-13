@@ -137,14 +137,9 @@ describe("QueryEngine", () => {
             const thrown = new Error("thrown by the callback");
             const callback = jasmine.createSpy("callback").and.throwError(thrown);
 
-            let caught = null;
-            try {
-                engine.execute("SELECT * {}", callback);
-            } catch (e) {
-                caught = e;
-            }
+            const call = () => engine.execute("SELECT * {}", callback);
 
-            expect(caught).toBe(thrown);
+            expect(call).toThrow(thrown);
             expect(callback).toHaveBeenCalledTimes(1);
         });
 
@@ -326,13 +321,9 @@ describe("QueryEngine", () => {
                     "BASE <http://example.org/x/> PREFIX : <> SELECT * WHERE { :x ?p ?v }",
                 );
                 const rows = termRows(results, ["p", "v"]);
+                const sorted = [...rows].sort();
 
-                expect(rows).toEqual(
-                    jasmine.arrayWithExactContents([
-                        "p=http://example.org/ns#p v=d:x ns:p",
-                        "p=http://example.org/x/p v=x:x x:p",
-                    ]),
-                );
+                expect(sorted).toEqual(["p=http://example.org/ns#p v=d:x ns:p", "p=http://example.org/x/p v=x:x x:p"]);
             });
 
             it("... should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {
@@ -340,14 +331,13 @@ describe("QueryEngine", () => {
 
                 const results = await execute(engine, "SELECT * { ?s ?p ?o }");
                 const rows = termRows(results, ["s", "p", "o"]);
+                const sorted = [...rows].sort();
 
-                expect(rows).toEqual(
-                    jasmine.arrayWithExactContents([
-                        "s=http://example.org/x/x p=http://example.org/ns#p o=d:x ns:p",
-                        "s=http://example.org/x/x p=http://example.org/x/p o=x:x x:p",
-                        "s=http://example.org/x/#x p=http://example.org/x/#p o=z:x z:p",
-                    ]),
-                );
+                expect(sorted).toEqual([
+                    "s=http://example.org/x/#x p=http://example.org/x/#p o=z:x z:p",
+                    "s=http://example.org/x/x p=http://example.org/ns#p o=d:x ns:p",
+                    "s=http://example.org/x/x p=http://example.org/x/p o=x:x x:p",
+                ]);
             });
 
             // the helpers put their PREFIX declarations before the query, so BASE comes after them

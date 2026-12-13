@@ -178,8 +178,9 @@ describe("QueryPlan", () => {
 
                     const solutions = await executeAndBGPsDPSizePromise(engine, testCase.patterns, input);
                     const rows = await solutionRows(engine, solutions, testCase.vars);
+                    const sorted = [...rows].sort();
 
-                    expect(rows).toEqual(jasmine.arrayWithExactContents(testCase.rows));
+                    expect(sorted).toEqual(testCase.rows);
                 });
             });
         });
@@ -251,7 +252,7 @@ describe("QueryPlan", () => {
 
         // patterns: the numbers of the input patterns in PATTERNS; groups: the positions of the input patterns in each
         // group, in order
-        describe("... should group the patterns that share variables", () => {
+        describe("... should group the patterns by their shared variables", () => {
             [
                 { name: "for two patterns sharing a variable", patterns: [0, 1], groups: [[0, 1]] },
                 { name: "for a pattern sharing no variable", patterns: [0, 1, 2], groups: [[0, 1], [2]] },

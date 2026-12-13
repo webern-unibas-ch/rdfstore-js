@@ -104,6 +104,7 @@ describe("QueryFiltersBuiltins", () => {
             });
         });
 
+        // call: the name and the arguments, as builtInCall gives them
         describe("... should give the boolean literal true", () => {
             [
                 {
@@ -167,6 +168,7 @@ describe("QueryFiltersBuiltins", () => {
             });
         });
 
+        // call: the name and the arguments, as builtInCall gives them
         describe("... should give the boolean literal false", () => {
             [
                 // SPARQL makes it an error (#516)
@@ -564,9 +566,10 @@ describe("QueryFiltersBuiltins", () => {
                 );
                 const subjects = graph.toArray().map((triple) => triple.subject);
                 const kinds = subjects.map((subject) => subject.interfaceName);
+                const labels = new Set(subjects.map(String));
 
                 expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
-                expect(new Set(subjects.map(String)).size).toBe(2);
+                expect(labels.size).toBe(2);
             });
         });
     });
