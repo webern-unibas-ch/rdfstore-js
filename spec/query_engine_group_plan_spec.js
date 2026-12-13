@@ -1,10 +1,7 @@
 const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
-const { engineWith, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
+const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { variable } = require("./helpers/term_helper");
-
-// the parsed expression of the SELECT expression `(<expression> AS ?x)`
-const expressionOf = (expression) => selectUnit("SELECT (" + expression + " AS ?x) {}").projection[0].expression;
 
 // the expression of a variable, as extractAggregates puts it in place of an aggregate
 const varExpression = (name) => ({
@@ -108,9 +105,9 @@ describe("QueryEngineGroupPlan", () => {
     describe("#containsAggregate()", () => {
         describe("... should find an aggregate", () => {
             [
-                { name: "for an aggregate", expression: expressionOf("COUNT(?s)") },
-                { name: "for an aggregate inside an expression", expression: expressionOf("STR(MAX(?v))") },
-                { name: "for an aggregate deep inside an expression", expression: expressionOf("(1 + SUM(?v)) * 2") },
+                { name: "for an aggregate", expression: expression("COUNT(?s)") },
+                { name: "for an aggregate inside an expression", expression: expression("STR(MAX(?v))") },
+                { name: "for an aggregate deep inside an expression", expression: expression("(1 + SUM(?v)) * 2") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineGroupPlan.containsAggregate(testCase.expression);
@@ -124,7 +121,7 @@ describe("QueryEngineGroupPlan", () => {
             [
                 { name: "for null", expression: null },
                 { name: "for a value that is no object, as the * of COUNT(*)", expression: "*" },
-                { name: "for an expression without an aggregate", expression: expressionOf("STR(?v) + 1") },
+                { name: "for an expression without an aggregate", expression: expression("STR(?v) + 1") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineGroupPlan.containsAggregate(testCase.expression);
@@ -153,17 +150,17 @@ describe("QueryEngineGroupPlan", () => {
 
     describe("#expressionVariables()", () => {
         it("... should collect the variables of an expression in order, with repeats", () => {
-            const expression = expressionOf("?a + STR(?b) + ?a");
+            const expr = expression("?a + STR(?b) + ?a");
 
-            const result = QueryEngineGroupPlan.expressionVariables(expression, []);
+            const result = QueryEngineGroupPlan.expressionVariables(expr, []);
 
             expect(result).toEqual(["a", "b", "a"]);
         });
 
         describe("... should skip the pattern", () => {
             [
-                { name: "for EXISTS", expression: expressionOf("?a && EXISTS { ?s ?p ?o }") },
-                { name: "for NOT EXISTS", expression: expressionOf("?a && NOT EXISTS { ?s ?p ?o }") },
+                { name: "for EXISTS", expression: expression("?a && EXISTS { ?s ?p ?o }") },
+                { name: "for NOT EXISTS", expression: expression("?a && NOT EXISTS { ?s ?p ?o }") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineGroupPlan.expressionVariables(testCase.expression, []);
@@ -176,7 +173,7 @@ describe("QueryEngineGroupPlan", () => {
         it("... should add the variables to the list passed in and return it", () => {
             const vars = ["x"];
 
-            const result = QueryEngineGroupPlan.expressionVariables(expressionOf("?a"), vars);
+            const result = QueryEngineGroupPlan.expressionVariables(expression("?a"), vars);
 
             expect(result).toBe(vars);
             expect(vars).toEqual(["x", "a"]);
@@ -210,22 +207,20 @@ describe("QueryEngineGroupPlan", () => {
         });
 
         it("... should replace an aggregate with an internal variable and list it", () => {
-            const expression = expressionOf("COUNT(?s)");
+            const expr = expression("COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
             expect(result).toEqual(varExpression("#aggregate0"));
-            expect(aggregates).toEqual([
-                { name: "#aggregate0", key: JSON.stringify(expression), expression: expression },
-            ]);
+            expect(aggregates).toEqual([{ name: "#aggregate0", key: JSON.stringify(expr), expression: expr }]);
         });
 
         it("... should number the aggregates inside an expression in order", () => {
-            const expression = expressionOf("SUM(?v) * COUNT(?s)");
+            const expr = expression("SUM(?v) * COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
@@ -235,10 +230,10 @@ describe("QueryEngineGroupPlan", () => {
         });
 
         it("... should give equal aggregates one name", () => {
-            const expression = expressionOf("COUNT(?s) * COUNT(?s)");
+            const expr = expression("COUNT(?s) * COUNT(?s)");
             const aggregates = [];
 
-            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
             expect(result.factor).toEqual(varExpression("#aggregate0"));
             expect(result.factors[0].expression).toEqual(varExpression("#aggregate0"));
@@ -246,11 +241,11 @@ describe("QueryEngineGroupPlan", () => {
         });
 
         it("... should reuse the name of a listed aggregate and number new ones after it", () => {
-            const listed = expressionOf("COUNT(?s)");
+            const listed = expression("COUNT(?s)");
             const aggregates = [{ name: "#aggregate0", key: JSON.stringify(listed), expression: listed }];
-            const expression = expressionOf("SUM(?v) * COUNT(?s)");
+            const expr = expression("SUM(?v) * COUNT(?s)");
 
-            const result = QueryEngineGroupPlan.extractAggregates(expression, aggregates);
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
@@ -260,16 +255,16 @@ describe("QueryEngineGroupPlan", () => {
         });
 
         it("... should copy the expression, arrays as arrays, and leave it unchanged", () => {
-            const expression = expressionOf("STR(?v) * SUM(?v)");
-            const original = structuredClone(expression);
+            const expr = expression("STR(?v) * SUM(?v)");
+            const original = structuredClone(expr);
 
-            const result = QueryEngineGroupPlan.extractAggregates(expression, []);
+            const result = QueryEngineGroupPlan.extractAggregates(expr, []);
 
-            expect(result).not.toBe(expression);
-            expect(result.factors).not.toBe(expression.factors);
+            expect(result).not.toBe(expr);
+            expect(result.factors).not.toBe(expr.factors);
             expect(result.factors).toEqual([jasmine.any(Object)]);
             expect(result.factor).toEqual(original.factor);
-            expect(expression).toEqual(original);
+            expect(expr).toEqual(original);
         });
     });
 

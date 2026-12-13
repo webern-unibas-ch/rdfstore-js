@@ -14,12 +14,14 @@ const DATA = `
 const triplePattern = (graph) => quad(variable("s"), iri(NS.ex + "p"), variable("o"), graph);
 
 // the callback functions as promises (they call back with the result only)
-const promised = (name) => (engine, bgp, input) =>
+const executeBGPDatasetsPromise = (engine, bgp, input) =>
     new Promise((resolve) => {
-        QueryPlan[name](bgp, input.dataset, engine, input.env, resolve);
+        QueryPlan.executeBGPDatasets(bgp, input.dataset, engine, input.env, resolve);
     });
-const executeBGPDatasetsPromise = promised("executeBGPDatasets");
-const executeEmptyJoinBGPPromise = promised("executeEmptyJoinBGP");
+const executeEmptyJoinBGPPromise = (engine, bgp, input) =>
+    new Promise((resolve) => {
+        QueryPlan.executeEmptyJoinBGP(bgp, input.dataset, engine, input.env, resolve);
+    });
 
 describe("QueryPlanBgp", () => {
     it("... should provide its functions", () => {

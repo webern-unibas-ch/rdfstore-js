@@ -500,12 +500,16 @@ describe("QueryEngineModifiers", () => {
 
     describe("#extendBindings()", () => {
         describe("... should return the solutions unchanged without aliases", () => {
-            ["SELECT * {}", "SELECT ?x {}"].forEach((query) => {
-                it("for " + query, async () => {
+            [
+                { name: "for SELECT * {}", query: "SELECT * {}" },
+                { name: "for SELECT ?x {}", query: "SELECT ?x {}" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
                     const engine = await createEngine();
+                    const projection = selectUnit(testCase.query).projection;
                     const solutions = [{ x: iri(NS.ex + "a") }];
 
-                    const result = await extendBindingsPromise(engine, selectUnit(query).projection, solutions);
+                    const result = await extendBindingsPromise(engine, projection, solutions);
 
                     expect(result).toBe(solutions);
                 });
