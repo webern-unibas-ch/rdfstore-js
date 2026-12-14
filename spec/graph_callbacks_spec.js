@@ -1,131 +1,90 @@
 const Store = require("../src/store");
 
-// Unsubscribing from the events API removes exactly the listener passed in. Listeners are told
-// apart by identity: closures with the same source text (from a factory, or the store's own
-// adapters and node observers) must not collide.
+const { rejection, settle } = require("./helpers/promises_helper");
 
-const withStore = function (cb) {
-    new Store.Store((err, store) => {
-        expect(err).toBe(null);
-        cb(store);
-    });
-};
+// the update that the via-a-query specs run to change the observed nodes, queries and patterns
+const INSERT_AB = "INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }";
+const QUERY_A = "SELECT ?o { <http://a> <http://p> ?o }";
+const QUERY_B = "SELECT ?o { <http://b> <http://p> ?o }";
 
-const insertAB = function (store, cb) {
-    store.execute("INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }", (err) => {
-        expect(err).toBe(null);
-        cb();
+// the ?o values of each result a query listener received, in the order of its calls
+const objectValues = (listener) =>
+    listener.calls.allArgs().map(([results]) => results.map((solution) => solution.o.value));
+
+// the callback methods as promises: observeNodePromise resolves once the listener has received the node, and
+// observeQueryPromise once it has received the query's first result; subscribePromise subscribes through the store
+const observeNodePromise = (backend, uri, listener) =>
+    new Promise((resolve) => {
+        backend.observeNode(uri, listener, resolve);
     });
-};
+const observeQueryPromise = (backend, query, listener) =>
+    new Promise((resolve, reject) => {
+        backend.observeQuery(query, listener, settle(resolve, reject));
+    });
+const subscribePromise = (store, subject, listener) =>
+    new Promise((resolve) => {
+        store.subscribe(subject, null, null, null, listener, resolve);
+    });
 
 describe("CallbacksBackend", () => {
     describe("#observeQuery()", () => {
         describe("via a query", () => {
-            it("should call the ready callback after the initial result", (done) => {
-                withStore((store) => {
-                    // more solutions than the iteration helpers handle without yielding
-                    const triples = [];
-                    for (let i = 0; i < 300; i++) {
-                        triples.push("<http://a> <http://p> <http://o" + i + "> .");
-                    }
-                    store.execute("INSERT DATA { " + triples.join(" ") + " }", (err) => {
-                        expect(err).toBe(null);
-                        const calls = [];
-                        store.startObservingQuery(
-                            "SELECT ?o { <http://a> <http://p> ?o }",
-                            (results) => {
-                                calls.push(results.length);
-                            },
-                            () => {
-                                expect(calls).toEqual([300]);
-                                done();
-                            },
-                        );
-                    });
-                });
+            it("... should call the ready callback after the initial result", async () => {
+                const store = await Store.promises.create();
+                // more solutions than the iteration helpers handle without yielding
+                const objects = Array.from({ length: 300 }, (_, i) => "<http://o" + i + ">").join(" , ");
+                await store.promises.execute("INSERT DATA { <http://a> <http://p> " + objects + " }");
+                const listener = jasmine.createSpy("listener");
+
+                await observeQueryPromise(store.engine.callbacksBackend, QUERY_A, listener);
+                const sizes = listener.calls.allArgs().map(([results]) => results.length);
+
+                expect(sizes).toEqual([300]);
             });
 
-            it("should call the ready callback when the listener throws on the initial result", async () => {
-                const store = await new Promise(withStore);
-                await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
-                    const sentinel = new Error("thrown by the listener");
-                    let ready = 0;
+            it("... should call the ready callback when the listener throws on the initial result", async () => {
+                const store = await Store.promises.create();
+                const error = new Error("thrown by the listener");
+                const listener = jasmine.createSpy("listener").and.throwError(error);
+                const ready = jasmine.createSpy("ready");
+
+                await jasmine.spyOnGlobalErrorsAsync(async () => {
                     try {
-                        store.startObservingQuery(
-                            "SELECT ?o { <http://a> <http://p> ?o }",
-                            () => {
-                                throw sentinel;
-                            },
-                            () => {
-                                ready++;
-                            },
-                        );
+                        store.engine.callbacksBackend.observeQuery(QUERY_A, listener, ready);
                     } catch (e) {
-                        expect(e).toBe(sentinel);
+                        expect(e).toBe(error);
                     }
                     await new Promise((resolve) => {
                         setTimeout(resolve, 50);
                     });
-                    expect(ready).toBe(1);
                 });
+
+                expect(ready).toHaveBeenCalledOnceWith(null);
             });
 
-            it("should pass the error of the initial query to the ready callback", (done) => {
-                withStore((store) => {
-                    insertAB(store, () => {
-                        let calls = 0;
-                        store.startObservingQuery(
-                            // parses, but fails when it runs: ?o is neither grouped nor aggregated
-                            "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
-                            () => {
-                                calls++;
-                            },
-                            (err) => {
-                                expect(err instanceof Error).toBe(true);
-                                expect(err.message).toBe("Incompatible Group and Projection variables");
-                                expect(calls).toBe(0);
-                                store.startObservingQuery(
-                                    "SELECT ?o { ?s ?p ?o }",
-                                    () => {
-                                        calls++;
-                                    },
-                                    (observeErr) => {
-                                        expect(observeErr).toBe(null);
-                                        expect(calls).toBe(1);
-                                        done();
-                                    },
-                                );
-                            },
-                        );
-                    });
-                });
+            it("... should pass the error of the initial query to the ready callback", async () => {
+                const store = await Store.promises.create();
+                await store.promises.execute(INSERT_AB);
+                const backend = store.engine.callbacksBackend;
+                const failing = jasmine.createSpy("failing listener");
+                const listener = jasmine.createSpy("listener");
+
+                // parses, but fails when it runs: ?o is neither grouped nor aggregated
+                const err = await rejection(
+                    observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", failing),
+                );
+
+                expect(err).toEqual(jasmine.any(Error));
+                expect(err && err.message).toBe("Incompatible Group and Projection variables");
+                expect(failing).not.toHaveBeenCalled();
+
+                await observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o }", listener);
+
+                expect(listener).toHaveBeenCalledTimes(1);
             });
 
-            describe("should pass the error to the ready callback and register nothing", () => {
-                const expectRejectedObservation = async function (query, errorName) {
-                    const store = await new Promise(withStore);
-                    const backend = store.engine.callbacksBackend;
-                    let calls = 0;
-                    const errors = [];
-                    store.startObservingQuery(
-                        query,
-                        () => {
-                            calls++;
-                        },
-                        (err) => {
-                            errors.push(err);
-                        },
-                    );
-                    await new Promise((resolve) => {
-                        insertAB(store, resolve);
-                    });
-                    expect(errors.length).toBe(1);
-                    expect(errors[0]).toEqual(jasmine.any(Error));
-                    expect(errors[0].name).toBe(errorName);
-                    expect(calls).toBe(0);
-                    expect(backend.queriesList).toEqual([]);
-                };
-
+            // errorName: the name of the error the ready callback receives
+            describe("... should pass the error to the ready callback and register nothing", () => {
                 [
                     {
                         name: "for a syntax error",
@@ -149,239 +108,154 @@ describe("CallbacksBackend", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        await expectRejectedObservation(testCase.query, testCase.errorName);
+                        const store = await Store.promises.create();
+                        const backend = store.engine.callbacksBackend;
+                        const listener = jasmine.createSpy("listener");
+                        const ready = jasmine.createSpy("ready");
+
+                        backend.observeQuery(testCase.query, listener, ready);
+
+                        await store.promises.execute(INSERT_AB);
+
+                        expect(ready).toHaveBeenCalledOnceWith(jasmine.objectContaining({ name: testCase.errorName }));
+                        expect(listener).not.toHaveBeenCalled();
+                        expect(backend.queriesList).toEqual([]);
                     });
                 });
             });
 
-            it("should throw the error without a ready callback and register nothing", async () => {
-                const store = await new Promise(withStore);
+            it("... should throw the error without a ready callback and register nothing", async () => {
+                const store = await Store.promises.create();
+                const backend = store.engine.callbacksBackend;
 
-                expect(() => {
-                    store.startObservingQuery("SELECT ?o { ?s ?p ?o", () => {});
-                }).toThrowMatching((e) => e.name === "SyntaxError");
-                expect(store.engine.callbacksBackend.queriesList).toEqual([]);
+                const observe = () => backend.observeQuery("SELECT ?o { ?s ?p ?o", () => {});
+
+                expect(observe).toThrowMatching((e) => e.name === "SyntaxError");
+                expect(backend.queriesList).toEqual([]);
             });
 
-            it("should notify a query with PREFIX and BASE declarations", (done) => {
-                withStore((store) => {
-                    const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
-                    const calls = [];
-                    store.startObservingQuery(query, (results) => {
-                        calls.push(results.map((solution) => solution.o.value));
-                        if (calls.length === 1) {
-                            // insert only after the first call, or the two calls may swap
-                            expect(calls[0]).toEqual([]);
-                            store.execute("INSERT DATA { <http://a/dir/s> <http://example/p> <http://o1> }", (err) => {
-                                expect(err).toBe(null);
-                            });
-                        } else {
-                            expect(calls[1]).toEqual(["http://o1"]);
-                            done();
-                        }
-                    });
-                });
-            });
-        });
-    });
+            it("... should notify a query with PREFIX and BASE declarations", async () => {
+                const store = await Store.promises.create();
+                const listener = jasmine.createSpy("listener");
+                const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
+                await observeQueryPromise(store.engine.callbacksBackend, query, listener);
 
-    describe("#sendNotification()", () => {
-        describe("via a query", () => {
-            it("should report only quads the store had", (done) => {
-                withStore((store) => {
-                    const events = [];
-                    insertAB(store, () => {
-                        store.subscribe(
-                            "http://a",
-                            null,
-                            null,
-                            null,
-                            (event, triples) => {
-                                events.push(event + " " + triples.length);
-                            },
-                            () => {
-                                store.execute("DELETE DATA { <http://a> <http://p> <http://none> }", (err) => {
-                                    expect(err).toBe(null);
-                                    store.execute(
-                                        "DELETE { ?s <http://p> <http://o1> . ?s <http://p> <http://none> } WHERE { ?s <http://p> ?o }",
-                                        (deleteWhereErr) => {
-                                            expect(deleteWhereErr).toBe(null);
-                                            expect(events).toEqual(["deleted 1"]);
-                                            done();
-                                        },
-                                    );
-                                });
-                            },
-                        );
-                    });
-                });
+                await store.promises.execute("INSERT DATA { <http://a/dir/s> <http://example/p> <http://o1> }");
+                const values = objectValues(listener);
+
+                expect(values).toEqual([[], ["http://o1"]]);
             });
         });
     });
 
     describe("#stopObservingNode()", () => {
         describe("via a query", () => {
-            it("should keep notifying the other nodes after stopObservingNode", (done) => {
-                withStore((store) => {
-                    let nodesA = [];
-                    const nodesB = [];
-                    let started = false;
-                    // each observer is first called with the current node, once it is registered
-                    const listenerA = function (node) {
-                        nodesA.push(node);
-                        if (!started) {
-                            started = true;
-                            store.startObservingNode("http://b", listenerB);
-                        }
-                    };
-                    const listenerB = function (node) {
-                        nodesB.push(node);
-                        if (nodesB.length === 1) {
-                            store.stopObservingNode(listenerA);
-                            nodesA = [];
-                            insertAB(store, () => {
-                                expect(nodesA.length).toBe(0);
-                                expect(nodesB.length).toBe(2);
-                                expect(nodesB[1].toArray().length).toBe(1);
-                                done();
-                            });
-                        }
-                    };
-                    store.startObservingNode("http://a", listenerA);
-                });
+            it("... should keep notifying the other nodes", async () => {
+                const store = await Store.promises.create();
+                const backend = store.engine.callbacksBackend;
+                const listenerA = jasmine.createSpy("listenerA");
+                const listenerB = jasmine.createSpy("listenerB");
+                await observeNodePromise(backend, "http://a", listenerA);
+                await observeNodePromise(backend, "http://b", listenerB);
+
+                backend.stopObservingNode(listenerA);
+
+                await store.promises.execute(INSERT_AB);
+                const nodeB = listenerB.calls.mostRecent().args[0].toArray();
+
+                // each listener first received its node when it was registered
+                expect(listenerA).toHaveBeenCalledTimes(1);
+                expect(listenerB).toHaveBeenCalledTimes(2);
+                expect(nodeB.length).toBe(1);
             });
 
-            it("should be removed from every node by stopObservingNode", (done) => {
-                withStore((store) => {
-                    let calls = 0;
-                    const listener = function () {
-                        calls++;
-                        if (calls === 1) {
-                            store.startObservingNode("http://b", listener);
-                        } else if (calls === 2) {
-                            store.stopObservingNode(listener);
-                            insertAB(store, () => {
-                                expect(calls).toBe(2);
-                                done();
-                            });
-                        }
-                    };
-                    store.startObservingNode("http://a", listener);
-                });
+            it("... should remove a listener of several nodes from all of them", async () => {
+                const store = await Store.promises.create();
+                const backend = store.engine.callbacksBackend;
+                const listener = jasmine.createSpy("listener");
+                await observeNodePromise(backend, "http://a", listener);
+                await observeNodePromise(backend, "http://b", listener);
+
+                backend.stopObservingNode(listener);
+
+                await store.promises.execute(INSERT_AB);
+
+                // only the two calls with the nodes when they were registered
+                expect(listener).toHaveBeenCalledTimes(2);
             });
         });
     });
 
     describe("#stopObservingQuery()", () => {
         describe("via a query", () => {
-            it("should keep notifying the other queries after stopObservingQuery", (done) => {
-                withStore((store) => {
-                    const queryA = "SELECT ?o { <http://a> <http://p> ?o }";
-                    const queryB = "SELECT ?o { <http://b> <http://p> ?o }";
-                    let resultsA = [];
-                    let resultsB = [];
-                    store.startObservingQuery(
-                        queryA,
-                        (results) => {
-                            resultsA.push(results);
-                        },
-                        () => {
-                            store.startObservingQuery(
-                                queryB,
-                                (results) => {
-                                    resultsB.push(results);
-                                },
-                                () => {
-                                    store.stopObservingQuery(queryA);
-                                    resultsA = [];
-                                    resultsB = [];
-                                    insertAB(store, () => {
-                                        expect(resultsA.length).toBe(0);
-                                        expect(resultsB.length).toBe(1);
-                                        expect(resultsB[0].length).toBe(1);
-                                        expect(resultsB[0][0].o.value).toBe("http://o2");
-                                        done();
-                                    });
-                                },
-                            );
-                        },
-                    );
-                });
+            it("... should keep notifying the other queries", async () => {
+                const store = await Store.promises.create();
+                const backend = store.engine.callbacksBackend;
+                const listenerA = jasmine.createSpy("listenerA");
+                const listenerB = jasmine.createSpy("listenerB");
+                await observeQueryPromise(backend, QUERY_A, listenerA);
+                await observeQueryPromise(backend, QUERY_B, listenerB);
+
+                backend.stopObservingQuery(QUERY_A);
+
+                await store.promises.execute(INSERT_AB);
+                const valuesA = objectValues(listenerA);
+                const valuesB = objectValues(listenerB);
+
+                expect(valuesA).toEqual([[]]);
+                expect(valuesB).toEqual([[], ["http://o2"]]);
             });
 
-            it("should be removed by stopObservingQuery, with every callback of the query", (done) => {
-                withStore((store) => {
-                    const query = "SELECT ?o { <http://a> <http://p> ?o }";
-                    let calls = [];
-                    store.startObservingQuery(
-                        query,
-                        () => {
-                            calls.push(1);
-                        },
-                        () => {
-                            store.startObservingQuery(
-                                query,
-                                () => {
-                                    calls.push(2);
-                                },
-                                () => {
-                                    store.stopObservingQuery(query);
-                                    calls = [];
-                                    insertAB(store, () => {
-                                        expect(calls).toEqual([]);
-                                        done();
-                                    });
-                                },
-                            );
-                        },
-                    );
-                });
+            it("... should stop every observation of a query observed more than once", async () => {
+                const store = await Store.promises.create();
+                const backend = store.engine.callbacksBackend;
+                const first = jasmine.createSpy("first listener");
+                const second = jasmine.createSpy("second listener");
+                await observeQueryPromise(backend, QUERY_A, first);
+                await observeQueryPromise(backend, QUERY_A, second);
+
+                backend.stopObservingQuery(QUERY_A);
+
+                await store.promises.execute(INSERT_AB);
+
+                // only the calls with the initial result
+                expect(first).toHaveBeenCalledTimes(1);
+                expect(second).toHaveBeenCalledTimes(1);
             });
         });
     });
 
     describe("#unsubscribe()", () => {
+        // through the store, which subscribes an adapter per call: unsubscribing removes exactly the listener passed
+        // in, told apart by identity, not by its source text
         describe("via a query", () => {
-            it("should remove only the given listener when listeners share their source text", (done) => {
-                withStore((store) => {
-                    const makeListener = function (log) {
-                        return function (event, triples) {
-                            log.push(event);
-                        };
-                    };
-                    const eventsA = [];
-                    const eventsB = [];
-                    const listenerA = makeListener(eventsA);
-                    const listenerB = makeListener(eventsB);
-                    store.subscribe("http://a", null, null, null, listenerA, () => {
-                        store.subscribe("http://b", null, null, null, listenerB, () => {
-                            store.unsubscribe(listenerA);
-                            insertAB(store, () => {
-                                expect(eventsA).toEqual([]);
-                                expect(eventsB).toEqual(["added"]);
-                                done();
-                            });
-                        });
-                    });
-                });
+            it("... should remove only the given listener when listeners share their source text", async () => {
+                const store = await Store.promises.create();
+                // spies are closures with the same source text
+                const listenerA = jasmine.createSpy("listenerA");
+                const listenerB = jasmine.createSpy("listenerB");
+                await subscribePromise(store, "http://a", listenerA);
+                await subscribePromise(store, "http://b", listenerB);
+
+                store.unsubscribe(listenerA);
+
+                await store.promises.execute(INSERT_AB);
+
+                expect(listenerA).not.toHaveBeenCalled();
+                expect(listenerB).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
             });
 
-            it("should be removed from every pattern by unsubscribe", (done) => {
-                withStore((store) => {
-                    const events = [];
-                    const listener = function (event) {
-                        events.push(event);
-                    };
-                    store.subscribe("http://a", null, null, null, listener, () => {
-                        store.subscribe("http://b", null, null, null, listener, () => {
-                            store.unsubscribe(listener);
-                            insertAB(store, () => {
-                                expect(events).toEqual([]);
-                                done();
-                            });
-                        });
-                    });
-                });
+            it("... should remove a listener of several patterns from all of them", async () => {
+                const store = await Store.promises.create();
+                const listener = jasmine.createSpy("listener");
+                await subscribePromise(store, "http://a", listener);
+                await subscribePromise(store, "http://b", listener);
+
+                store.unsubscribe(listener);
+
+                await store.promises.execute(INSERT_AB);
+
+                expect(listener).not.toHaveBeenCalled();
             });
         });
     });

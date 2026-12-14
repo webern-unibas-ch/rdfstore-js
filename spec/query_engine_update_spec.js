@@ -1170,6 +1170,19 @@ describe("QueryEngineUpdate", () => {
                 expect(count).toBe(8);
             });
 
+            it("... should announce only the quads the store had", async () => {
+                const engine = await engineWith(":a :p :o1 . :b :p :o2");
+                const events = await announcements(engine);
+
+                await queryResults(engine, "DELETE DATA { :a :p :none }");
+
+                expect(events).toEqual([]);
+
+                await queryResults(engine, "DELETE { ?s :p :o1 . ?s :p :none } WHERE { ?s :p ?o }");
+
+                expect(events).toEqual(["deleted 1"]);
+            });
+
             it("... should register no graph for a quad the store does not have (DeleteMissingQuadsLeaveNoTerms)", async () => {
                 const engine = await engineWith(":a :p 1 . :b :p 2");
 
