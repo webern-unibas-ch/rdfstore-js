@@ -14,10 +14,15 @@ const NS = Object.freeze({
 });
 
 /**
- * A blank node term, as the engine passes terms around without the lexicon.
+ * A blank node term, as the engine passes terms around without the lexicon, with the OID only when given (not null),
+ * as a blank node of the store carries it.
  */
-function blank(value) {
-    return { token: "blank", value: value };
+function blank(value, oid) {
+    const term = { token: "blank", value: value };
+    if (oid != null) {
+        term.oid = oid;
+    }
+    return term;
 }
 
 /**

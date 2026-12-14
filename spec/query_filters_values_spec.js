@@ -62,13 +62,13 @@ describe("QueryFiltersValues", () => {
                     name: "for a prefixed IRI and the IRI it stands for",
                     v1: expression("ex:a").iriref,
                     v2: iri(NS.ex + "a"),
-                    env: { ...queryEnv(), namespaces: { ex: NS.ex } },
+                    env: queryEnv({ namespaces: { ex: NS.ex } }),
                 },
                 {
                     name: "for a relative IRI and the IRI it resolves to against the base",
                     v1: iri("a"),
                     v2: iri(NS.ex + "a"),
-                    env: { ...queryEnv(), base: NS.ex },
+                    env: queryEnv({ base: NS.ex }),
                 },
                 { name: "for the same blank node", v1: blank("b1"), v2: blank("b1") },
             ].forEach((testCase) => {

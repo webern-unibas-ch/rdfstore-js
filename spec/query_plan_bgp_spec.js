@@ -62,7 +62,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should not bind a blank node of the store (EXISTS)", () => {
-            const bgp = quad({ ...blank("x"), oid: 1 }, iri(NS.ex + "p"), variable("o"));
+            const bgp = quad(blank("x", 1), iri(NS.ex + "p"), variable("o"));
 
             const bindings = QueryPlan.buildBindingsFromRange(RANGE, bgp);
 
@@ -287,7 +287,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should skip a blank node of the store (EXISTS)", () => {
-            const bgp = quad({ ...blank("x"), oid: 1 }, iri(NS.ex + "p"), variable("o"));
+            const bgp = quad(blank("x", 1), iri(NS.ex + "p"), variable("o"));
 
             const variables = QueryPlan.variablesInBGP(bgp);
 

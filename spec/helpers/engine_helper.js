@@ -67,10 +67,10 @@ async function patternInput(engine, query) {
 
 /**
  * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
- * which the engine uses without the lexicon.
+ * which the engine uses without the lexicon. The overrides replace its keys: queryEnv({ base: NS.ex }).
  */
-function queryEnv() {
-    return { outCache: {}, blanks: {}, namespaces: {}, base: null };
+function queryEnv(overrides = {}) {
+    return { outCache: {}, blanks: {}, namespaces: {}, base: null, ...overrides };
 }
 
 /**

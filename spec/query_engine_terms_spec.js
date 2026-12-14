@@ -316,7 +316,7 @@ describe("QueryEngineTerms", () => {
     });
 
     describe("#normalizeTerm()", () => {
-        // term: the term as the query gives it; env: changes to queryEnv()
+        // term: the term as the query gives it; env: the overrides of queryEnv()
         describe("... should resolve an IRI to the OID of the stored IRI", () => {
             [
                 { name: "for a full IRI", term: iri(NS.ex + "a"), env: {} },
@@ -329,7 +329,7 @@ describe("QueryEngineTerms", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(":a :p :b");
-                    const env = { ...queryEnv(), ...testCase.env };
+                    const env = queryEnv(testCase.env);
 
                     const oid = await normalizeTermPromise(engine, testCase.term, env, false);
                     const stored = await retrieve(engine.lexicon, oid);
@@ -393,7 +393,7 @@ describe("QueryEngineTerms", () => {
 
         it("... should give the OID a blank node of the store carries", async () => {
             const engine = await createEngine();
-            const term = { ...blank("_:b"), oid: 7 };
+            const term = blank("_:b", 7);
 
             const oid = await normalizeTermPromise(engine, term, queryEnv(), true);
 
