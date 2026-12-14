@@ -993,6 +993,12 @@ describe("QueryEngineUpdate", () => {
                     query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s",
                     rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
                 },
+                {
+                    name: "... should delete the matching triples of a nested group with DELETE WHERE",
+                    update: "DELETE WHERE { { ?person foaf:givenName 'Bill' } }",
+                    query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s",
+                    rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();

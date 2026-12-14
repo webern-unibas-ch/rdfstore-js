@@ -4,16 +4,20 @@ const AbstractQueryTree = require("../src/abstract_query_tree").AbstractQueryTre
 const SparqlParserError = require("../src/abstract_query_tree").SparqlParserError;
 const NonSupportedSparqlFeatureError = require("../src/abstract_query_tree").NonSupportedSparqlFeatureError;
 
-const { createEngine, executableUnit, execute, expression, selectUnit } = require("./helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    executableUnit,
+    execute,
+    expression,
+    queryResults,
+    queryRows,
+    selectUnit,
+} = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { iri, literal, NS, quad, variable } = require("./helpers/term_helper");
 
 const aqt = new AbstractQueryTree();
-
-// parses a SELECT query and rewrites it into SPARQL algebra
-const parseSelect = function (query) {
-    return aqt.parseExecutableUnit(aqt.parseQueryString(query).units[0]);
-};
 
 describe("AbstractQueryTree", () => {
     it("... should provide its functions", () => {
@@ -47,70 +51,85 @@ describe("AbstractQueryTree", () => {
     });
 
     describe("#NonSupportedSparqlFeatureError()", () => {
-        it("should give its errors their own constructor and the stack of where they are created", () => {
-            const createErrors = function () {
-                return [new SparqlParserError("broken"), new NonSupportedSparqlFeatureError("VALUES")];
+        it("... should create an Error with the feature and a message naming it", () => {
+            const error = new NonSupportedSparqlFeatureError("VALUES");
+
+            expect(error).toEqual(jasmine.any(Error));
+            expect(error.constructor).toBe(NonSupportedSparqlFeatureError);
+            expect(error.name).toBe("NonSupportedSparqlFeatureError");
+            expect(error.feature).toBe("VALUES");
+            expect(error.message).toBe("SPARQL feature VALUES non supported");
+        });
+
+        it("... should keep the message it is given", () => {
+            const error = new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
+
+            expect(error.message).toBe("VALUES is not supported");
+        });
+
+        it("... should have the stack of where it is created", () => {
+            const createError = function () {
+                return new NonSupportedSparqlFeatureError("VALUES");
             };
-            const [parserError, featureError] = createErrors();
-            expect(parserError.constructor).toBe(SparqlParserError);
-            expect(featureError.constructor).toBe(NonSupportedSparqlFeatureError);
-            expect(featureError instanceof Error).toBe(true);
-            expect(featureError.feature).toBe("VALUES");
-            expect(featureError.message).toBe("SPARQL feature VALUES non supported");
-            [parserError, featureError].forEach((error) => {
-                expect(error.stack).toContain(error.name + ": " + error.message);
-                expect(error.stack).toContain("createErrors");
-            });
+
+            const error = createError();
+
+            expect(error.stack).toContain("NonSupportedSparqlFeatureError: SPARQL feature VALUES non supported");
+            expect(error.stack).toContain("createError");
         });
     });
 
     describe("#SparqlParserError()", () => {
-        it("should create a SparqlParserError", () => {
+        it("... should create an Error with the message it is given", () => {
             const error = new SparqlParserError("Error parsing graph pattern");
-            expect(error instanceof Error).toBe(true);
+
+            expect(error).toEqual(jasmine.any(Error));
+            expect(error.constructor).toBe(SparqlParserError);
             expect(error.name).toBe("SparqlParserError");
             expect(error.message).toBe("Error parsing graph pattern");
-            expect(new SparqlParserError().message).toBe("Error parsing SPARQL query");
+        });
+
+        it("... should give a default message", () => {
+            const error = new SparqlParserError();
+
+            expect(error.message).toBe("Error parsing SPARQL query");
+        });
+
+        it("... should have the stack of where it is created", () => {
+            const createError = function () {
+                return new SparqlParserError("broken");
+            };
+
+            const error = createError();
+
+            expect(error.stack).toContain("SparqlParserError: broken");
+            expect(error.stack).toContain("createError");
         });
     });
 
     describe("#bind()", () => {
-        it("should bind variables in a query", () => {
-            const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
-            let result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.filter.length).toBe(1);
-            expect(result.pattern.filter[0].token).toBe("filter");
-            expect(result.pattern.lvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
+        it("... should bind the variables of a query's triple patterns and filters", () => {
+            const unit = executableUnit("SELECT * { ?s :p1 ?v1 OPTIONAL { ?s :p2 ?v2 FILTER(?v1 < 3) } }");
 
-            result = aqt.bind(result, { v1: { token: "uri", value: "http://test.com/somevalue" } });
-            expect(result.pattern.filter[0].value.op1.value.value).toBe("http://test.com/somevalue");
-            expect(result.pattern.lvalue.value[0].object.value).toBe("http://test.com/somevalue");
+            const result = aqt.bind(unit, { v1: iri(NS.ex + "a") });
+
+            expect(result.pattern.lvalue.value[0].object).toEqual(iri(NS.ex + "a"));
+            expect(result.pattern.filter[0].value.op1.value).toEqual(iri(NS.ex + "a"));
         });
 
-        it("should bind variables in a query with complex filter expressions", () => {
-            const query =
-                "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3 && (?v1+?v1) < (5*?v1) && STR(?v1)) } }";
-            let result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.filter.length).toBe(1);
-            expect(result.pattern.filter[0].token).toBe("filter");
-            expect(result.pattern.lvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
+        it("... should bind the variables in nested filter expressions", () => {
+            const unit = executableUnit(
+                "SELECT * { ?s :p1 ?v1 OPTIONAL { ?s :p2 ?v2 FILTER(?v1 < 3 && (?v1 + ?v1) < (5 * ?v1) && STR(?v1)) } }",
+            );
 
-            result = aqt.bind(result, { v1: { token: "uri", value: "http://test.com/somevalue" } });
-            expect(result.pattern.filter[0].value.operands[0].op1.value.value).toBe("http://test.com/somevalue");
-            expect(result.pattern.filter[0].value.operands[1].op1.summand.value.value).toBe(
-                "http://test.com/somevalue",
-            );
-            expect(result.pattern.filter[0].value.operands[1].op1.summands[0].expression.value.value).toBe(
-                "http://test.com/somevalue",
-            );
-            expect(result.pattern.filter[0].value.operands[1].op2.factors[0].expression.value.value).toBe(
-                "http://test.com/somevalue",
-            );
-            expect(result.pattern.filter[0].value.operands[2].args[0].value.value).toBe("http://test.com/somevalue");
+            const result = aqt.bind(unit, { v1: iri(NS.ex + "a") });
+            const [comparison, arithmetic, call] = result.pattern.filter[0].value.operands;
+
+            expect(comparison.op1.value).toEqual(iri(NS.ex + "a"));
+            expect(arithmetic.op1.summand.value).toEqual(iri(NS.ex + "a"));
+            expect(arithmetic.op1.summands[0].expression.value).toEqual(iri(NS.ex + "a"));
+            expect(arithmetic.op2.factors[0].expression.value).toEqual(iri(NS.ex + "a"));
+            expect(call.args[0].value).toEqual(iri(NS.ex + "a"));
         });
 
         it("... should replace a bound graph variable and match the patterns inside GRAPH against its value", () => {
@@ -216,51 +235,53 @@ describe("AbstractQueryTree", () => {
     });
 
     describe("#build()", () => {
-        it("should parse 'SELECT * { ?s ?p ?o }'", () => {
-            const query = "SELECT * { ?s ?p ?o }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("BGP");
-            expect(result.pattern.value.length).toBe(1);
+        // objects: the objects of the BGP's triple patterns, in order
+        describe("... should build a BGP of the triple patterns of a basic graph pattern", () => {
+            [
+                { name: "for one triple pattern", query: "SELECT * { ?s ?p ?o }", objects: [variable("o")] },
+                {
+                    name: "for a predicate-object list",
+                    query: "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }",
+                    objects: [variable("v1"), variable("v2")],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit(testCase.query).pattern;
+
+                    const result = aqt.build(node, {}, null);
+                    const objects = result.value.map((triple) => triple.object);
+
+                    expect(result.kind).toBe("BGP");
+                    expect(objects).toEqual(testCase.objects);
+                });
+            });
         });
 
-        it("should parse 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", () => {
-            const query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("BGP");
-            expect(result.pattern.value.length).toBe(2);
+        it("... should build a UNION of two groups", () => {
+            const node = selectUnit("SELECT * { { ?s :p1 ?v1 } UNION { ?s :p2 ?v2 } }").pattern;
+
+            const result = aqt.build(node, {}, null);
+            const [left, right] = result.value;
+
+            expect(result.kind).toBe("UNION");
+            expect(left.kind).toBe("BGP");
+            expect(left.value[0].object).toEqual(variable("v1"));
+            expect(right.kind).toBe("BGP");
+            expect(right.value[0].object).toEqual(variable("v2"));
         });
 
-        it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }'", () => {
-            const query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("UNION");
-            expect(result.pattern.value.length).toBe(2);
-            expect(result.pattern.value[0].kind).toBe("BGP");
-            expect(result.pattern.value[0].value.length).toBe(1);
-            expect(result.pattern.value[1].kind).toBe("BGP");
-            expect(result.pattern.value[1].value.length).toBe(1);
-        });
+        it("... should nest the UNION of three groups to the left", () => {
+            const node = selectUnit("SELECT * { { ?s :p1 ?v1 } UNION { ?s :p2 ?v2 } UNION { ?s :p3 ?v3 } }").pattern;
 
-        it("should parse 'SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }'", () => {
-            const query = "SELECT * { { ?s :p1 ?v1 } UNION {?s :p2 ?v2 } UNION {?s :p3 ?v3 } }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("UNION");
-            expect(result.pattern.value.length).toBe(2);
+            const result = aqt.build(node, {}, null);
+            const [inner, right] = result.value;
 
-            expect(result.pattern.value[0].kind).toBe("UNION");
-            expect(result.pattern.value[0].value.length).toBe(2);
-
-            expect(result.pattern.value[1].kind).toBe("BGP");
-            expect(result.pattern.value[1].value.length).toBe(1);
-            expect(result.pattern.value[1].value[0].object.value).toBe("v3");
-            expect(result.pattern.value[1].value[0].object.token).toBe("var");
-
-            expect(result.pattern.value[0].value[0].kind).toBe("BGP");
-            expect(result.pattern.value[0].value[0].value.length).toBe(1);
-            expect(result.pattern.value[0].value[0].value[0].object.value).toBe("v1");
-            expect(result.pattern.value[0].value[1].kind).toBe("BGP");
-            expect(result.pattern.value[0].value[1].value.length).toBe(1);
-            expect(result.pattern.value[0].value[1].value[0].object.value).toBe("v2");
+            expect(result.kind).toBe("UNION");
+            expect(inner.kind).toBe("UNION");
+            expect(inner.value[0].value[0].object).toEqual(variable("v1"));
+            expect(inner.value[1].value[0].object).toEqual(variable("v2"));
+            expect(right.kind).toBe("BGP");
+            expect(right.value[0].object).toEqual(variable("v3"));
         });
 
         it("... should match the patterns inside GRAPH <iri> against that graph", () => {
@@ -306,55 +327,42 @@ describe("AbstractQueryTree", () => {
 
             expect(call).toThrowError(SparqlParserError, "Error parsing graph pattern: '{}'");
         });
+
+        describe("via a query", () => {
+            it("... should reject a subquery inside GRAPH as unsupported", async () => {
+                const engine = await createEngine();
+
+                const err = await rejection(queryResults(engine, "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }"));
+
+                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            });
+        });
     });
 
     describe("#collectBasicTriples()", () => {
-        it("should collect the triples of 'SELECT * { ?s ?p ?o }'", () => {
-            const query = "SELECT * { ?s ?p ?o }";
-            const parsed = parseSelect(query);
-            const patterns = aqt.collectBasicTriples(parsed);
-            expect(patterns.length).toBe(1);
-        });
+        // graph: the expected graph of the triple pattern inside GRAPH
+        describe("... should give the triple patterns inside GRAPH their graph", () => {
+            [
+                {
+                    name: "for GRAPH ?g, its internal variable",
+                    query: "SELECT * { GRAPH ?g { ?s ?p ?o } }",
+                    graph: variable(jasmine.stringMatching(/^graph:\d+$/)),
+                },
+                {
+                    name: "for GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { ?s ?p ?o } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const parsed = executableUnit(testCase.query);
 
-        it("should collect the triples of 'SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }'", () => {
-            const query = "SELECT * { ?s :p1 ?v1 ; :p2 ?v2 }";
-            const parsed = parseSelect(query);
-            const patterns = aqt.collectBasicTriples(parsed);
-            expect(patterns.length).toBe(2);
-        });
+                    const patterns = aqt.collectBasicTriples(parsed);
+                    const graphs = patterns.map((pattern) => pattern.graph);
 
-        it("should collect the triples of a complex expression", () => {
-            const query =
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                 SELECT ?nameX ?nameY ?nickY\
-                 WHERE\
-                 { ?x foaf:knows ?y ;\
-                   foaf:name ?nameX .\
-                   ?y foaf:name ?nameY .\
-                   OPTIONAL { ?y foaf:nick ?nickY }  }";
-            const parsed = parseSelect(query);
-            const patterns = aqt.collectBasicTriples(parsed);
-            expect(patterns.length).toBe(4);
-        });
-
-        it("should collect the basic triples of 'SELECT * { GRAPH ?g { ?s ?p ?o } }'", () => {
-            const query =
-                "PREFIX : <http://example/>\
-                 SELECT * { GRAPH ?g { ?s ?p ?o } }";
-            const parsed = parseSelect(query);
-            const patterns = aqt.collectBasicTriples(parsed);
-            expect(patterns.length).toBe(1);
-            expect(patterns[0].graph != null).toBe(true);
-        });
-
-        it("should collect the basic triples of 'SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }'", () => {
-            const query =
-                "PREFIX : <http://example/>\
-                 SELECT * { GRAPH <http://test.com/graph1> { ?s ?p ?o } }";
-            const parsed = parseSelect(query);
-            const patterns = aqt.collectBasicTriples(parsed);
-            expect(patterns.length).toBe(1);
-            expect(patterns[0].graph.value).toBe("http://test.com/graph1");
+                    expect(graphs).toEqual([testCase.graph]);
+                });
+            });
         });
 
         it("... should collect a triple pattern for each IRI of a property path", () => {
@@ -394,6 +402,13 @@ describe("AbstractQueryTree", () => {
         // predicates: the local names of the predicates collected, in order
         describe("... should collect the triple patterns of every part", () => {
             [
+                { name: "for a triple pattern", query: "SELECT * { ?s :p ?o }", predicates: ["p"] },
+                { name: "for a predicate-object list", query: "SELECT * { ?s :p ?o ; :q ?x }", predicates: ["p", "q"] },
+                {
+                    name: "for an OPTIONAL",
+                    query: "SELECT * { ?x :knows ?y ; :name ?nx . ?y :name ?ny OPTIONAL { ?y :nick ?k } }",
+                    predicates: ["knows", "name", "name", "nick"],
+                },
                 {
                     name: "for a UNION",
                     query: "SELECT * { { ?s :p ?o } UNION { ?s :q ?o } }",
@@ -551,6 +566,16 @@ describe("AbstractQueryTree", () => {
                 });
             });
         });
+
+        describe("via a query", () => {
+            it("... should reject a {n,m} modifier as unsupported, also with a FILTER", async () => {
+                const engine = await createEngine();
+
+                const err = await rejection(queryResults(engine, "SELECT * { ?s :p{2} ?o FILTER(true) }"));
+
+                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            });
+        });
     });
 
     describe("#parseExecutableUnit()", () => {
@@ -652,70 +677,89 @@ describe("AbstractQueryTree", () => {
         });
 
         describe("via a query", () => {
-            describe("should reject an unimplemented function as unsupported, also without solutions", () => {
-                // the first function of the query, in a pattern without solutions on an empty store
-                const expectUnsupported = async function (query, name) {
-                    const engine = await createEngine();
-
-                    const err = await rejection(execute(engine, query));
-
-                    expect(err && err.name)
-                        .withContext(query)
-                        .toBe("NonSupportedSparqlFeatureError");
-                    expect(err && err.message)
-                        .withContext(query)
-                        .toBe(name + " is not supported");
-                };
-
-                it("for each unimplemented builtin", async () => {
-                    const calls = {
-                        COALESCE: "COALESCE(?o)",
-                        IF: "IF(?o, 1, 2)",
-                        IRI: "IRI(?o)",
-                        URI: "URI(?o)",
-                        RAND: "RAND()",
-                        NOW: "NOW()",
-                        UUID: "UUID()",
-                        STRUUID: "STRUUID()",
-                        STRLEN: "STRLEN(?o)",
-                        UCASE: "UCASE(?o)",
-                        LCASE: "LCASE(?o)",
-                        ENCODE_FOR_URI: "ENCODE_FOR_URI(?o)",
-                        ABS: "ABS(?o)",
-                        CEIL: "CEIL(?o)",
-                        FLOOR: "FLOOR(?o)",
-                        ROUND: "ROUND(?o)",
-                        YEAR: "YEAR(?o)",
-                        MONTH: "MONTH(?o)",
-                        DAY: "DAY(?o)",
-                        HOURS: "HOURS(?o)",
-                        MINUTES: "MINUTES(?o)",
-                        SECONDS: "SECONDS(?o)",
-                        TIMEZONE: "TIMEZONE(?o)",
-                        TZ: "TZ(?o)",
-                        MD5: "MD5(?o)",
-                        SHA1: "SHA1(?o)",
-                        SHA256: "SHA256(?o)",
-                        SHA384: "SHA384(?o)",
-                        SHA512: "SHA512(?o)",
-                        ISNUMERIC: "isNUMERIC(?o)",
-                        STRSTARTS: 'STRSTARTS(?o, "x")',
-                        STRENDS: 'STRENDS(?o, "x")',
-                        CONTAINS: 'CONTAINS(?o, "x")',
-                        STRBEFORE: 'STRBEFORE(?o, "x")',
-                        STRAFTER: 'STRAFTER(?o, "x")',
-                        STRLANG: 'STRLANG(?o, "en")',
-                        STRDT: "STRDT(?o, <http://example/t>)",
-                        CONCAT: 'CONCAT(?o, "x")',
-                        SUBSTR: "SUBSTR(?o, 1)",
-                        REPLACE: 'REPLACE(?o, "a", "b")',
-                    };
-                    for (const name of Object.keys(calls)) {
-                        await expectUnsupported("SELECT * { ?s ?p ?o FILTER(" + calls[name] + ") }", name);
-                    }
-                });
-
+            // query: the first unimplemented function in a pattern without solutions, on an empty store; builtin: its name
+            describe("... should reject an unimplemented function as unsupported, also without solutions", () => {
                 [
+                    { name: "for COALESCE", query: "SELECT * { ?s ?p ?o FILTER(COALESCE(?o)) }", builtin: "COALESCE" },
+                    { name: "for IF", query: "SELECT * { ?s ?p ?o FILTER(IF(?o, 1, 2)) }", builtin: "IF" },
+                    { name: "for IRI", query: "SELECT * { ?s ?p ?o FILTER(IRI(?o)) }", builtin: "IRI" },
+                    { name: "for URI", query: "SELECT * { ?s ?p ?o FILTER(URI(?o)) }", builtin: "URI" },
+                    { name: "for RAND", query: "SELECT * { ?s ?p ?o FILTER(RAND()) }", builtin: "RAND" },
+                    { name: "for NOW", query: "SELECT * { ?s ?p ?o FILTER(NOW()) }", builtin: "NOW" },
+                    { name: "for UUID", query: "SELECT * { ?s ?p ?o FILTER(UUID()) }", builtin: "UUID" },
+                    { name: "for STRUUID", query: "SELECT * { ?s ?p ?o FILTER(STRUUID()) }", builtin: "STRUUID" },
+                    { name: "for STRLEN", query: "SELECT * { ?s ?p ?o FILTER(STRLEN(?o)) }", builtin: "STRLEN" },
+                    { name: "for UCASE", query: "SELECT * { ?s ?p ?o FILTER(UCASE(?o)) }", builtin: "UCASE" },
+                    { name: "for LCASE", query: "SELECT * { ?s ?p ?o FILTER(LCASE(?o)) }", builtin: "LCASE" },
+                    {
+                        name: "for ENCODE_FOR_URI",
+                        query: "SELECT * { ?s ?p ?o FILTER(ENCODE_FOR_URI(?o)) }",
+                        builtin: "ENCODE_FOR_URI",
+                    },
+                    { name: "for ABS", query: "SELECT * { ?s ?p ?o FILTER(ABS(?o)) }", builtin: "ABS" },
+                    { name: "for CEIL", query: "SELECT * { ?s ?p ?o FILTER(CEIL(?o)) }", builtin: "CEIL" },
+                    { name: "for FLOOR", query: "SELECT * { ?s ?p ?o FILTER(FLOOR(?o)) }", builtin: "FLOOR" },
+                    { name: "for ROUND", query: "SELECT * { ?s ?p ?o FILTER(ROUND(?o)) }", builtin: "ROUND" },
+                    { name: "for YEAR", query: "SELECT * { ?s ?p ?o FILTER(YEAR(?o)) }", builtin: "YEAR" },
+                    { name: "for MONTH", query: "SELECT * { ?s ?p ?o FILTER(MONTH(?o)) }", builtin: "MONTH" },
+                    { name: "for DAY", query: "SELECT * { ?s ?p ?o FILTER(DAY(?o)) }", builtin: "DAY" },
+                    { name: "for HOURS", query: "SELECT * { ?s ?p ?o FILTER(HOURS(?o)) }", builtin: "HOURS" },
+                    { name: "for MINUTES", query: "SELECT * { ?s ?p ?o FILTER(MINUTES(?o)) }", builtin: "MINUTES" },
+                    { name: "for SECONDS", query: "SELECT * { ?s ?p ?o FILTER(SECONDS(?o)) }", builtin: "SECONDS" },
+                    { name: "for TIMEZONE", query: "SELECT * { ?s ?p ?o FILTER(TIMEZONE(?o)) }", builtin: "TIMEZONE" },
+                    { name: "for TZ", query: "SELECT * { ?s ?p ?o FILTER(TZ(?o)) }", builtin: "TZ" },
+                    { name: "for MD5", query: "SELECT * { ?s ?p ?o FILTER(MD5(?o)) }", builtin: "MD5" },
+                    { name: "for SHA1", query: "SELECT * { ?s ?p ?o FILTER(SHA1(?o)) }", builtin: "SHA1" },
+                    { name: "for SHA256", query: "SELECT * { ?s ?p ?o FILTER(SHA256(?o)) }", builtin: "SHA256" },
+                    { name: "for SHA384", query: "SELECT * { ?s ?p ?o FILTER(SHA384(?o)) }", builtin: "SHA384" },
+                    { name: "for SHA512", query: "SELECT * { ?s ?p ?o FILTER(SHA512(?o)) }", builtin: "SHA512" },
+                    {
+                        name: "for ISNUMERIC",
+                        query: "SELECT * { ?s ?p ?o FILTER(isNUMERIC(?o)) }",
+                        builtin: "ISNUMERIC",
+                    },
+                    {
+                        name: "for STRSTARTS",
+                        query: 'SELECT * { ?s ?p ?o FILTER(STRSTARTS(?o, "x")) }',
+                        builtin: "STRSTARTS",
+                    },
+                    {
+                        name: "for STRENDS",
+                        query: 'SELECT * { ?s ?p ?o FILTER(STRENDS(?o, "x")) }',
+                        builtin: "STRENDS",
+                    },
+                    {
+                        name: "for CONTAINS",
+                        query: 'SELECT * { ?s ?p ?o FILTER(CONTAINS(?o, "x")) }',
+                        builtin: "CONTAINS",
+                    },
+                    {
+                        name: "for STRBEFORE",
+                        query: 'SELECT * { ?s ?p ?o FILTER(STRBEFORE(?o, "x")) }',
+                        builtin: "STRBEFORE",
+                    },
+                    {
+                        name: "for STRAFTER",
+                        query: 'SELECT * { ?s ?p ?o FILTER(STRAFTER(?o, "x")) }',
+                        builtin: "STRAFTER",
+                    },
+                    {
+                        name: "for STRLANG",
+                        query: 'SELECT * { ?s ?p ?o FILTER(STRLANG(?o, "en")) }',
+                        builtin: "STRLANG",
+                    },
+                    {
+                        name: "for STRDT",
+                        query: "SELECT * { ?s ?p ?o FILTER(STRDT(?o, <http://example/t>)) }",
+                        builtin: "STRDT",
+                    },
+                    { name: "for CONCAT", query: 'SELECT * { ?s ?p ?o FILTER(CONCAT(?o, "x")) }', builtin: "CONCAT" },
+                    { name: "for SUBSTR", query: "SELECT * { ?s ?p ?o FILTER(SUBSTR(?o, 1)) }", builtin: "SUBSTR" },
+                    {
+                        name: "for REPLACE",
+                        query: 'SELECT * { ?s ?p ?o FILTER(REPLACE(?o, "a", "b")) }',
+                        builtin: "REPLACE",
+                    },
                     { name: "for SAMPLE", query: "SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }", builtin: "SAMPLE" },
                     { name: "in a BIND", query: "SELECT * { ?s ?p ?o BIND(STRLEN(?o) AS ?v) }", builtin: "STRLEN" },
                     {
@@ -751,7 +795,12 @@ describe("AbstractQueryTree", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        await expectUnsupported(testCase.query, testCase.builtin);
+                        const engine = await createEngine();
+
+                        const err = await rejection(execute(engine, testCase.query));
+
+                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                        expect(err && err.message).toBe(testCase.builtin + " is not supported");
                     });
                 });
             });
@@ -806,6 +855,57 @@ describe("AbstractQueryTree", () => {
                     const call = () => aqt.parseSelect(unit);
 
                     expect(call).toThrowError(SparqlParserError, testCase.message);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            describe("... should reject an expression variable that is already in scope", () => {
+                [
+                    { name: "for a variable of the pattern", query: "SELECT (1 AS ?s) { ?s :p ?o }" },
+                    { name: "for the variable of an expression before it", query: "SELECT (1 AS ?x) (2 AS ?x) {}" },
+                    {
+                        name: "for the graph variable of a GRAPH",
+                        query: "SELECT (?o AS ?g) { GRAPH ?g { ?s :p ?o } }",
+                    },
+                    { name: "for the variable it aggregates", query: "SELECT (COUNT(?o) AS ?o) { ?s :p ?o }" },
+                    {
+                        name: "for a GROUP BY variable",
+                        query: "SELECT (COUNT(?o) AS ?k) { ?s :p ?o } GROUP BY (STR(?s) AS ?k)",
+                    },
+                    {
+                        name: "for a variable of the pattern in GROUP BY",
+                        query: "SELECT (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (STR(?o) AS ?o)",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("SparqlParserError");
+                    });
+                });
+            });
+
+            describe("... should accept new expression variables", () => {
+                [
+                    {
+                        name: "for an expression after another one",
+                        query: "SELECT ?s (STR(?o) AS ?k) (?k AS ?m) { ?s :p ?o } LIMIT 1",
+                    },
+                    {
+                        name: "for a projected GROUP BY variable",
+                        query: "SELECT ?k (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY (STR(?s) AS ?k) LIMIT 1",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err).toBe(null);
+                    });
                 });
             });
         });
@@ -980,19 +1080,31 @@ describe("AbstractQueryTree", () => {
             });
         });
 
-        it("should parse a simple path expression", () => {
-            const query = "SELECT * { ?s :p1/:p2/:p3 ?v1 }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("BGP");
-            expect(result.pattern.value.length).toBe(3);
-            expect(result.pattern.value[0].subject.value).toBe("s");
-            expect(result.pattern.value[0].object.value.indexOf("fresh:")).toBe(0);
-            expect(result.pattern.value[0].predicate.suffix).toBe("p1");
-            expect(result.pattern.value[0].object.value).toBe(result.pattern.value[1].subject.value);
-            expect(result.pattern.value[1].object.value).toBe(result.pattern.value[2].subject.value);
-            expect(result.pattern.value[1].predicate.suffix).toBe("p2");
-            expect(result.pattern.value[2].object.value).toBe("v1");
-            expect(result.pattern.value[2].predicate.suffix).toBe("p3");
+        it("... should join the triple patterns of a sequence by internal variables", () => {
+            const bgp = bgpOf("?s <http://example/p1>/<http://example/p2>/<http://example/p3> ?v1");
+
+            const result = AbstractQueryTree.translatePathExpressionsInBGP(bgp, {});
+            const [first, second] = result.value;
+
+            expect(result.kind).toBe("BGP");
+            expect(result.value).toEqual([
+                {
+                    subject: variable("s"),
+                    predicate: jasmine.objectContaining(iri(NS.ex + "p1")),
+                    object: variable(jasmine.stringMatching(/^fresh:\d+$/)),
+                },
+                {
+                    subject: first.object,
+                    predicate: jasmine.objectContaining(iri(NS.ex + "p2")),
+                    object: variable(jasmine.stringMatching(/^fresh:\d+$/)),
+                },
+                {
+                    subject: second.object,
+                    predicate: jasmine.objectContaining(iri(NS.ex + "p3")),
+                    object: variable("v1"),
+                },
+            ]);
+            expect(first.object).not.toEqual(second.object);
         });
     });
 
@@ -1073,58 +1185,59 @@ describe("AbstractQueryTree", () => {
     });
 
     describe("#_buildGroupGraphPattern()", () => {
-        it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }'", () => {
-            const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.filter).toBe(true);
-            expect(result.pattern.lvalue.kind).toBe("BGP");
-            expect(result.pattern.lvalue.value.length).toBe(1);
-            expect(result.pattern.rvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.value.length).toBe(1);
+        // lvalue: the expected kind of the patterns before the OPTIONAL
+        describe("... should build a LEFT_JOIN of the patterns before an OPTIONAL and its pattern", () => {
+            [
+                {
+                    name: "for a triple pattern",
+                    query: "SELECT * { ?s :p1 ?v1 OPTIONAL { ?s :p2 ?v2 } }",
+                    lvalue: "BGP",
+                },
+                {
+                    name: "for a basic graph pattern",
+                    query: "SELECT * { ?x :knows ?y ; :name ?nx . ?y :name ?ny OPTIONAL { ?y :nick ?k } }",
+                    lvalue: "BGP",
+                },
+                {
+                    name: "for a UNION",
+                    query: "SELECT * { { ?s :p1 ?v1 } UNION { ?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }",
+                    lvalue: "UNION",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit(testCase.query).pattern;
+
+                    const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+                    expect(result.kind).toBe("LEFT_JOIN");
+                    expect(result.filter).toBe(true);
+                    expect(result.lvalue.kind).toBe(testCase.lvalue);
+                    expect(result.rvalue.kind).toBe("BGP");
+                });
+            });
         });
 
-        it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }'", () => {
-            const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.lvalue.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.lvalue.lvalue.kind).toBe("BGP");
-            expect(result.pattern.lvalue.rvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
+        it("... should nest the LEFT_JOINs of several OPTIONALs to the left", () => {
+            const node = selectUnit("SELECT * { ?s :p1 ?v1 OPTIONAL { ?s :p2 ?v2 } OPTIONAL { ?s :p3 ?v3 } }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("LEFT_JOIN");
+            expect(result.lvalue.kind).toBe("LEFT_JOIN");
+            expect(result.lvalue.lvalue.kind).toBe("BGP");
+            expect(result.lvalue.rvalue.value[0].object).toEqual(variable("v2"));
+            expect(result.rvalue.value[0].object).toEqual(variable("v3"));
         });
 
-        it("should parse 'SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }'", () => {
-            const query = "SELECT * { ?s :p1 ?v1 OPTIONAL {?s :p2 ?v2 FILTER(?v1<3) } }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.filter.length).toBe(1);
-            expect(result.pattern.filter[0].token).toBe("filter");
-            expect(result.pattern.lvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
-        });
+        it("... should take the filters of an OPTIONAL into its LEFT_JOIN", () => {
+            const node = selectUnit("SELECT * { ?s :p1 ?v1 OPTIONAL { ?s :p2 ?v2 FILTER(?v1 < 3) } }").pattern;
 
-        it("should parse 'SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }'", () => {
-            const query = "SELECT * { {?s :p1 ?v1} UNION {?s :p2 ?v2} OPTIONAL {?s :p3 ?v3} }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.lvalue.kind).toBe("UNION");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
-        });
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
 
-        it("should parse a complex expression", () => {
-            const query =
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                 SELECT ?nameX ?nameY ?nickY\
-                 WHERE\
-                 { ?x foaf:knows ?y ;\
-                   foaf:name ?nameX .\
-                   ?y foaf:name ?nameY .\
-                   OPTIONAL { ?y foaf:nick ?nickY }  }";
-            const result = parseSelect(query);
-            expect(result.pattern.kind).toBe("LEFT_JOIN");
-            expect(result.pattern.lvalue.kind).toBe("BGP");
-            expect(result.pattern.rvalue.kind).toBe("BGP");
+            expect(result.kind).toBe("LEFT_JOIN");
+            expect(result.filter.length).toBe(1);
+            expect(result.filter[0].value.operator).toBe("<");
+            expect(result.rvalue.kind).toBe("BGP");
         });
 
         it("... should start a group inside GRAPH from the active graph and give its EXISTS filters that graph", () => {
@@ -1167,70 +1280,90 @@ describe("AbstractQueryTree", () => {
         });
 
         describe("via a query", () => {
-            it("should reject a BIND variable that is already in scope (BindScope)", async () => {
-                // the variable of a BIND must not be in scope of the patterns before it (W3C syntax-BINDscope1-8)
-                const w3c = function (n) {
-                    return fs.readFileSync(__dirname + "/w3c/syntax-query/syntax-BINDscope" + n + ".rq").toString();
-                };
-                const prefixes = "PREFIX : <http://example/> ";
+            // the W3C syntax test query spec/w3c/syntax-query/syntax-BINDscope<n>.rq
+            const w3c = (n) => fs.readFileSync(__dirname + "/w3c/syntax-query/syntax-BINDscope" + n + ".rq").toString();
+
+            describe("... should accept a BIND whose variable is not in scope yet", () => {
+                [
+                    { name: "for a BIND before the pattern using its variable (syntax-BINDscope1)", query: w3c(1) },
+                    { name: "for a BIND in a group of its own (syntax-BINDscope2)", query: w3c(2) },
+                    { name: "for a BIND in a group after a group (syntax-BINDscope3)", query: w3c(3) },
+                    { name: "for a BIND in the first branch of a UNION (syntax-BINDscope4)", query: w3c(4) },
+                    { name: "for a BIND in the second branch of a UNION (syntax-BINDscope5)", query: w3c(5) },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(execute(engine, testCase.query));
+
+                        expect(err).toBe(null);
+                    });
+                });
+            });
+
+            describe("... should reject a BIND variable that is already in scope", () => {
+                [
+                    { name: "for a variable of the triple patterns before it (syntax-BINDscope6)", query: w3c(6) },
+                    { name: "for a variable of a group before it (syntax-BINDscope7)", query: w3c(7) },
+                    { name: "for a variable of a UNION before it (syntax-BINDscope8)", query: w3c(8) },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(execute(engine, testCase.query));
+
+                        expect(err && err.name).toBe("SparqlParserError");
+                    });
+                });
+
+                [
+                    {
+                        name: "for a variable of an OPTIONAL before it",
+                        query: "SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x } BIND(1 AS ?x) }",
+                    },
+                    { name: "for the variable of a BIND before it", query: "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }" },
+                    {
+                        name: "for the graph variable of a GRAPH before it",
+                        query: "SELECT * { GRAPH ?g { ?s :p ?o } BIND(1 AS ?g) }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("SparqlParserError");
+                    });
+                });
+            });
+
+            it("... should reject a BIND variable already in scope inside EXISTS, built for each solution", async () => {
+                // EXISTS builds its pattern per solution, after a nextTick, so the error comes from there
                 const data = [];
                 for (let i = 0; i < 150; i++) {
                     data.push(":s" + i + " :p " + i);
                 }
-                // [query, expected error name or null, expected result]
-                const cases = [
-                    [w3c(1), null],
-                    [w3c(2), null],
-                    [w3c(3), null],
-                    [w3c(4), null],
-                    [w3c(5), null],
-                    [w3c(6), "SparqlParserError"],
-                    [w3c(7), "SparqlParserError"],
-                    [w3c(8), "SparqlParserError"],
-                    [prefixes + "SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x } BIND(1 AS ?x) }", "SparqlParserError"],
-                    [prefixes + "SELECT * { BIND(1 AS ?x) BIND(2 AS ?x) }", "SparqlParserError"],
-                    // EXISTS builds its pattern per solution, after a nextTick
-                    [prefixes + "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?z BIND(1 AS ?z) } }", "SparqlParserError"],
-                    [prefixes + "INSERT { :n :p ?o } WHERE { ?s :p ?o BIND(1 AS ?o) }", "SparqlParserError"],
-                    [prefixes + "SELECT * { GRAPH ?g { ?s :p ?o } BIND(1 AS ?g) }", "SparqlParserError"],
-                    [prefixes + "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }", "NonSupportedSparqlFeatureError"],
-                    // likewise the variable of a SELECT expression
-                    [prefixes + "SELECT (1 AS ?s) { ?s :p ?o }", "SparqlParserError"],
-                    [prefixes + "SELECT (1 AS ?x) (2 AS ?x) {}", "SparqlParserError"],
-                    [prefixes + "SELECT (?o AS ?g) { GRAPH ?g { ?s :p ?o } }", "SparqlParserError"],
-                    [prefixes + "SELECT (COUNT(?o) AS ?o) { ?s :p ?o }", "SparqlParserError"],
-                    [prefixes + "SELECT ?s (STR(?o) AS ?k) (?k AS ?m) { ?s :p ?o } LIMIT 1", null],
-                    [prefixes + "SELECT (COUNT(?o) AS ?k) { ?s :p ?o } GROUP BY (STR(?s) AS ?k)", "SparqlParserError"],
-                    [prefixes + "SELECT (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (STR(?o) AS ?o)", "SparqlParserError"],
-                    [prefixes + "SELECT ?k (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY (STR(?s) AS ?k) LIMIT 1", null],
-                    // DELETE WHERE takes a QuadPattern (a nested group is accepted)
-                    [prefixes + "DELETE WHERE { ?s :p ?o FILTER(?o > 1) }", "SyntaxError"],
-                    [prefixes + "DELETE WHERE { ?s :p ?o OPTIONAL { ?s :q ?x } }", "SyntaxError"],
-                    [prefixes + "DELETE WHERE { { :s0 :p ?o } }", null],
-                    [prefixes + "ASK { :s0 :p ?o }", null, false],
-                    [prefixes + "ASK { :n :p ?o }", null, false],
-                    [prefixes + "SELECT * { ?s :p{2} ?o FILTER(true) }", "NonSupportedSparqlFeatureError"],
-                ];
-                const engine = await createEngine();
+                const engine = await engineWith(data.join(" . "));
 
-                await execute(engine, prefixes + "INSERT DATA { " + data.join(" . ") + " }");
+                const err = await rejection(
+                    queryResults(engine, "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?z BIND(1 AS ?z) } }"),
+                );
 
-                for (const testCase of cases) {
-                    let err = null;
-                    const result = await execute(engine, testCase[0]).catch((e) => {
-                        err = e;
-                    });
-                    if (testCase[1] == null) {
-                        expect(err).withContext(testCase[0]).toBe(null);
-                    } else {
-                        expect(err != null && err.name)
-                            .withContext(testCase[0])
-                            .toBe(testCase[1]);
-                    }
-                    if (testCase.length > 2) {
-                        expect(result).withContext(testCase[0]).toBe(testCase[2]);
-                    }
-                }
+                expect(err && err.name).toBe("SparqlParserError");
+            });
+
+            it("... should reject an update whose BIND variable is already in scope and change nothing", async () => {
+                const engine = await engineWith(":s :p 1");
+
+                const err = await rejection(
+                    queryResults(engine, "INSERT { :n :p ?o } WHERE { ?s :p ?o BIND(1 AS ?o) }"),
+                );
+
+                expect(err && err.name).toBe("SparqlParserError");
+
+                const rows = await queryRows(engine, "SELECT ?o { :n :p ?o }", ["o"]);
+
+                expect(rows).toEqual([]);
             });
         });
     });

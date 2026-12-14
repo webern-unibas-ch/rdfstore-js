@@ -1,5 +1,7 @@
 const SparqlParser = require("../src/parser");
 
+const { iri, NS, variable } = require("./helpers/term_helper");
+
 describe("SparqlParser", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(SparqlParser).sort();
@@ -159,8 +161,43 @@ describe("SparqlParser", () => {
             });
         });
 
+        // DELETE WHERE takes a QuadPattern
+        describe("... should reject a DELETE WHERE with more than triple patterns and GRAPH blocks", () => {
+            [
+                { name: "for a FILTER", query: "DELETE WHERE { ?s <http://example/p> ?o FILTER(?o > 1) }" },
+                {
+                    name: "for an OPTIONAL",
+                    query: "DELETE WHERE { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => SparqlParser.parse(testCase.query);
+
+                    expect(call).toThrowError(
+                        SparqlParser.SyntaxError,
+                        "DELETE WHERE takes only triple patterns and GRAPH blocks",
+                    );
+                });
+            });
+        });
+
+        it("... should take the triple patterns of a nested group in DELETE WHERE", () => {
+            const query = "DELETE WHERE { { <http://example/s> <http://example/p> ?o } }";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.delete).toEqual([
+                {
+                    subject: jasmine.objectContaining(iri(NS.ex + "s")),
+                    predicate: jasmine.objectContaining(iri(NS.ex + "p")),
+                    object: variable("o"),
+                    graph: null,
+                },
+            ]);
+        });
+
         describe("syntax errors", () => {
-            // the error parseQueryString throws, or null
+            // the error SparqlParser.parse throws, or null
             const syntaxError = function (query) {
                 try {
                     SparqlParser.parse(query);
