@@ -1,6 +1,6 @@
 const SparqlParser = require("../src/parser");
 
-const { iri, NS, variable } = require("./helpers/term_helper");
+const { iri, NS, quad, variable } = require("./helpers/term_helper");
 
 describe("SparqlParser", () => {
     it("... should provide its functions", () => {
@@ -187,12 +187,11 @@ describe("SparqlParser", () => {
             const result = SparqlParser.parse(query).units[0];
 
             expect(result.delete).toEqual([
-                {
-                    subject: jasmine.objectContaining(iri(NS.ex + "s")),
-                    predicate: jasmine.objectContaining(iri(NS.ex + "p")),
-                    object: variable("o"),
-                    graph: null,
-                },
+                quad(
+                    jasmine.objectContaining(iri(NS.ex + "s")),
+                    jasmine.objectContaining(iri(NS.ex + "p")),
+                    variable("o"),
+                ),
             ]);
         });
 
