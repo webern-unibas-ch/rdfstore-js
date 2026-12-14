@@ -148,7 +148,7 @@ describe("LexiconHelper", () => {
 
             const term = await LexiconHelper.retrieve(engine.lexicon, 9999);
 
-            expect(term).toBeNull();
+            expect(term).toBe(null);
         });
     });
 

@@ -249,7 +249,7 @@ describe("QueryPlanBgp", () => {
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
 
-                    expect(solutions).toBeNull();
+                    expect(solutions).toBe(null);
                 });
             });
         });

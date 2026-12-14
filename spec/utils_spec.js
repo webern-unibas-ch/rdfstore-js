@@ -27,7 +27,7 @@ describe("Utils", () => {
             expect(copy).toEqual(term);
             expect(copy.type).not.toBe(term.type);
             copy.type.value = "http://www.w3.org/2001/XMLSchema#integer";
-            expect(term.type.value).toBeNull();
+            expect(term.type.value).toBe(null);
         });
     });
 
@@ -52,7 +52,7 @@ describe("Utils", () => {
             node.token = "var";
             const copy = Utils.copyTree(node);
             expect(Object.keys(copy)).toEqual(["token"]);
-            expect(copy.inherited).toBeUndefined();
+            expect(copy.inherited).toBe(undefined);
         });
     });
 
@@ -91,7 +91,7 @@ describe("Utils", () => {
                     throw new Error("after callback");
                 });
             }).toThrowError("after callback");
-            expect(promise).toBeUndefined();
+            expect(promise).toBe(undefined);
         });
 
         it("should ignore later calls of the callback", async () => {
@@ -183,7 +183,7 @@ describe("Utils", () => {
             const error = QueryFilters.ebvError();
 
             expect(Utils.resultTerm(error)).toBe(error);
-            expect(error.value).toBeNull();
+            expect(error.value).toBe(null);
         });
 
         it("should return a copy and leave the given term unchanged", () => {
@@ -205,7 +205,7 @@ describe("Utils", () => {
             ].forEach((term) => {
                 expect(Utils.resultTerm(term)).toBe(term);
             });
-            expect(Utils.resultTerm(null)).toBeNull();
+            expect(Utils.resultTerm(null)).toBe(null);
         });
     });
 });

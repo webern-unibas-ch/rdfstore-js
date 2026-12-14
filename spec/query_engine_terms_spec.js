@@ -239,7 +239,7 @@ describe("QueryEngineTerms", () => {
 
             await normalizeDatasetsPromise(engine, [dataset]);
 
-            expect(dataset.oid).toBeUndefined();
+            expect(dataset.oid).toBe(undefined);
         });
 
         describe("via a query", () => {
@@ -309,7 +309,7 @@ describe("QueryEngineTerms", () => {
 
                     const result = await normalizeQuadPromise(engine, input, true);
 
-                    expect(result).toBeNull();
+                    expect(result).toBe(null);
                 });
             });
         });
@@ -442,7 +442,7 @@ describe("QueryEngineTerms", () => {
 
             const oid = await normalizeTermPromise(engine, unknownTerm(), queryEnv(), true);
 
-            expect(oid).toBeNull();
+            expect(oid).toBe(null);
         });
 
         describe("via a query", () => {

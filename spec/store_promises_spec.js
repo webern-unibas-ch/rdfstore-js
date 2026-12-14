@@ -223,7 +223,7 @@ describe("Promise API", () => {
         });
 
         it("should resolve close", async () => {
-            expect(await store.promises.close()).toBeUndefined();
+            expect(await store.promises.close()).toBe(undefined);
         });
     });
 

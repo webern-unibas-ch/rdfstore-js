@@ -140,7 +140,7 @@ describe("QueryEnginePatterns", () => {
 
             const solutions = await executeAndBGPPromise(engine, input);
 
-            expect(solutions).toBeNull();
+            expect(solutions).toBe(null);
         });
 
         it("... should pass on an error of the planner", async () => {
@@ -1524,7 +1524,7 @@ describe("QueryEnginePatterns", () => {
 
             const quads = await rangeQueryPromise(engine, quad(variable("s"), unknownTerm(), variable("o")));
 
-            expect(quads).toBeNull();
+            expect(quads).toBe(null);
         });
     });
 

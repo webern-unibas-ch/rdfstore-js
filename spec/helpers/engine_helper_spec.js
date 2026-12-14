@@ -1,3 +1,4 @@
+const Lexicon = require("../../src/lexicon").Lexicon;
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const EngineHelper = require("./engine_helper");
 const { registerUri, resolveUri } = require("./lexicon_helper");
@@ -31,7 +32,7 @@ describe("EngineHelper", () => {
             const engine = await EngineHelper.createEngine();
 
             expect(engine).toEqual(jasmine.any(QueryEngine));
-            expect(engine.lexicon).toBeDefined();
+            expect(engine.lexicon).toEqual(jasmine.any(Lexicon));
             expect(engine.backend.treeOrder).toBe(2);
         });
 

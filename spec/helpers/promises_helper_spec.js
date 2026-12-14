@@ -31,7 +31,7 @@ describe("PromisesHelper", () => {
                 it(testCase.name, async () => {
                     const err = await PromisesHelper.rejection(Promise.resolve(testCase.result));
 
-                    expect(err).toBeNull();
+                    expect(err).toBe(null);
                 });
             });
         });

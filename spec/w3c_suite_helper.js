@@ -97,7 +97,7 @@ const defineW3CSyntaxSpecs = function (manifestPath) {
                     fail(test.file + " fails with " + error + ", not as known: " + knownException);
                 else pending(knownException);
             } else if (test.isPositive) {
-                expect(error && error.toString()).toBeNull();
+                expect(error && error.toString()).toBe(null);
             } else {
                 expect(passes)
                     .withContext(

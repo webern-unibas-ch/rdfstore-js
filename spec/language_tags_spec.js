@@ -27,7 +27,7 @@ describe("Language tags", () => {
 
         // not a language tag: '-' at the end
         parsed = lexicon.parseLiteral('"y"@en-');
-        expect(parsed.lang).toBeUndefined();
+        expect(parsed.lang).toBe(undefined);
     });
 
     it("should return loaded literals with a tag that has digits", async () => {

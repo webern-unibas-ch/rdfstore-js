@@ -48,7 +48,7 @@ describe("QueryEngineGrouping", () => {
 
             const scope = engine.groupScope(plan, [], null, queryEnv());
 
-            expect(scope.c).toBeNull();
+            expect(scope.c).toBe(null);
         });
 
         it("... should compute a single aggregate over the group", async () => {

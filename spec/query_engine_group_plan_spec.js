@@ -410,7 +410,7 @@ describe("QueryEngineGroupPlan", () => {
 
                     const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
-                    expect(plan.ungroupedVariable).toBeUndefined();
+                    expect(plan.ungroupedVariable).toBe(undefined);
                 });
             });
         });

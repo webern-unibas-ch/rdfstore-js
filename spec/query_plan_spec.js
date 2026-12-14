@@ -212,7 +212,7 @@ describe("QueryPlan", () => {
 
             const solutions = await executeAndBGPsDPSizePromise(engine, [], input);
 
-            expect(solutions).toBeNull();
+            expect(solutions).toBe(null);
         });
 
         it("... should pass on an error for a group whose patterns give null", async () => {
@@ -350,7 +350,7 @@ describe("QueryPlan", () => {
 
                     const solutions = await executeBushyTreePromise(engine, testCase.tree, input);
 
-                    expect(solutions).toBeNull();
+                    expect(solutions).toBe(null);
                 });
             });
         });

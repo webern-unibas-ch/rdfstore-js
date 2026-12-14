@@ -867,7 +867,7 @@ describe("QueryFiltersValues", () => {
         it("... should return null for null", () => {
             const result = QueryFilters.resultTerm(null);
 
-            expect(result).toBeNull();
+            expect(result).toBe(null);
         });
 
         describe("... should give a copy of a computed literal with its lexical form", () => {

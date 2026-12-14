@@ -67,7 +67,7 @@ describe("QueryFiltersAggregates", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toBeNull();
+                    expect(result).toBe(null);
                 });
             });
         });

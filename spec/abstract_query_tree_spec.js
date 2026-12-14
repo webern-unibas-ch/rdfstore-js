@@ -628,7 +628,7 @@ describe("AbstractQueryTree", () => {
                     err = e;
                 });
                 if (testCase[1] == null) {
-                    expect(err).withContext(testCase[0]).toBeNull();
+                    expect(err).withContext(testCase[0]).toBe(null);
                 } else {
                     expect(err != null && err.name)
                         .withContext(testCase[0])

@@ -268,7 +268,7 @@ describe("Property paths", () => {
                         // the first call has the current results; insert only after it, or the two calls may swap
                         expect(calls[0]).toEqual(["b=x2", "b=x3", "b=x4"]);
                         store.execute(prefixes + "INSERT DATA { :x4 :p :x5 }", (err) => {
-                            expect(err).toBeNull();
+                            expect(err).toBe(null);
                         });
                     } else if (calls.length === 2) {
                         expect(calls[1]).toEqual(["b=x2", "b=x3", "b=x4", "b=x5"]);

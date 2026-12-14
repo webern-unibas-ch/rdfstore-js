@@ -123,7 +123,7 @@ describe("QueryFiltersOperators", () => {
                 it(testCase.name, () => {
                     const kind = QueryFilters.comparisonKind(testCase.op1, testCase.op2);
 
-                    expect(kind).toBeNull();
+                    expect(kind).toBe(null);
                 });
             });
         });
@@ -402,7 +402,7 @@ describe("QueryFiltersOperators", () => {
                 it(testCase.name, () => {
                     const comp = QueryFilters.runCompare(testCase.op1, testCase.op2);
 
-                    expect(comp).toBeNull();
+                    expect(comp).toBe(null);
                 });
             });
         });
