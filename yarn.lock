@@ -1169,7 +1169,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lint-staged@npm:^17.6.1":
+"lint-staged@npm:^17.7.0":
   version: 17.7.0
   resolution: "lint-staged@npm:17.7.0"
   dependencies:
@@ -1422,7 +1422,7 @@ __metadata:
     husky: "npm:^9.1.7"
     jasmine: "npm:^7.0.0"
     jsonld: "npm:^9.0.0"
-    lint-staged: "npm:^17.6.1"
+    lint-staged: "npm:^17.7.0"
     n3: "npm:^2.13.0"
     peggy: "npm:^5.1.0"
     prettier: "npm:^3.10.1"
