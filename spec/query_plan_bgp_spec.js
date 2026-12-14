@@ -1,5 +1,6 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBgp = require("../src/query_plan_bgp");
+
 const { engineWith, patternInput, queryResults, solutionRows } = require("./helpers/engine_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 

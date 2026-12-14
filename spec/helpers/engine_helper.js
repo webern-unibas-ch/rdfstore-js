@@ -5,6 +5,7 @@ const Lexicon = require("../../src/lexicon").Lexicon;
 const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const Utils = require("../../src/utils");
+
 const { NS } = require("./term_helper");
 
 // the prefixes ":" (NS.ex) and "xsd:" that withPrefixes declares before the data and the queries

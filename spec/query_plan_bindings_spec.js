@@ -1,5 +1,6 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBindings = require("../src/query_plan_bindings");
+
 const { iri, literal, NS } = require("./helpers/term_helper");
 
 describe("QueryPlanBindings", () => {

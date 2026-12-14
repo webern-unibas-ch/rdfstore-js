@@ -1,5 +1,6 @@
 const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
+
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit } = require("./helpers/engine_helper");
 const { iri, literal, NS } = require("./helpers/term_helper");
 

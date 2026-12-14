@@ -1,4 +1,5 @@
 const QueryFilters = require("../../src/query_filters").QueryFilters;
+
 const TermHelper = require("./term_helper");
 
 const { NS } = TermHelper;

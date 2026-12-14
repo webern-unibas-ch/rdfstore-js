@@ -1,5 +1,6 @@
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const QueryFilters = require("../../src/query_filters").QueryFilters;
+
 const MixinHelper = require("./mixin_helper");
 
 describe("MixinHelper", () => {

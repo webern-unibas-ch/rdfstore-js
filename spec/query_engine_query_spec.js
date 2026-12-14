@@ -1,5 +1,6 @@
 const QueryEngineQuery = require("../src/query_engine_query");
 const RDFModel = require("../src/rdf_model");
+
 const {
     createEngine,
     engineWith,

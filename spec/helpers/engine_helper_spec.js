@@ -1,5 +1,6 @@
 const Lexicon = require("../../src/lexicon").Lexicon;
 const QueryEngine = require("../../src/query_engine").QueryEngine;
+
 const EngineHelper = require("./engine_helper");
 const { registerUri, resolveUri } = require("./lexicon_helper");
 const { rejection } = require("./promises_helper");
