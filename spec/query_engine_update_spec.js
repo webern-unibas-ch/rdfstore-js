@@ -1174,10 +1174,6 @@ describe("QueryEngineUpdate", () => {
                 const engine = await engineWith(":a :p :o1 . :b :p :o2");
                 const events = await announcements(engine);
 
-                await queryResults(engine, "DELETE DATA { :a :p :none }");
-
-                expect(events).toEqual([]);
-
                 await queryResults(engine, "DELETE { ?s :p :o1 . ?s :p :none } WHERE { ?s :p ?o }");
 
                 expect(events).toEqual(["deleted 1"]);

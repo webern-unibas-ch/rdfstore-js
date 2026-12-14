@@ -321,8 +321,7 @@ describe("QueryEngineQuery", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const engine = await engineWith(data);
-                    engine.unionDefaultGraph = testCase.union;
+                    const engine = await engineWith(data, { unionDefaultGraph: testCase.union });
                     const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o } ORDER BY ?o");
                     unit.kind = testCase.kind;
 

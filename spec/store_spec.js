@@ -1,6 +1,12 @@
 const Store = require("../src/store");
 const { rejection } = require("./helpers/promises_helper");
 
+// the callback method as a promise
+const subscribePromise = (store, subject, listener) =>
+    new Promise((resolve) => {
+        store.subscribe(subject, null, null, null, listener, resolve);
+    });
+
 describe("Store", () => {
     // two people who know each other
     const people = {
@@ -669,6 +675,40 @@ describe("Store", () => {
             expect(counter).toBe(3);
 
             await store.promises.close();
+        });
+
+        // the store subscribes an adapter per call: unsubscribe removes exactly the listener passed in, told apart by
+        // identity, not by its source text
+        const insertAB =
+            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . <http://example/b> <http://example/p> <http://example/o2> }";
+
+        it("... should remove only the given listener when listeners share their source text", async () => {
+            const store = await Store.promises.create();
+            // spies are closures with the same source text
+            const listenerA = jasmine.createSpy("listenerA");
+            const listenerB = jasmine.createSpy("listenerB");
+            await subscribePromise(store, "http://example/a", listenerA);
+            await subscribePromise(store, "http://example/b", listenerB);
+
+            store.unsubscribe(listenerA);
+
+            await store.promises.execute(insertAB);
+
+            expect(listenerA).not.toHaveBeenCalled();
+            expect(listenerB).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
+        });
+
+        it("... should remove a listener of several patterns from all of them", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, "http://example/a", listener);
+            await subscribePromise(store, "http://example/b", listener);
+
+            store.unsubscribe(listener);
+
+            await store.promises.execute(insertAB);
+
+            expect(listener).not.toHaveBeenCalled();
         });
     });
 
