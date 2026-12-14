@@ -13,13 +13,13 @@ const DEFAULT_PREFIXES = "PREFIX : <" + NS.ex + "> PREFIX xsd: <" + NS.xsd + "> 
 
 /**
  * Resolves with a new in-memory query engine (Lexicon + QuadBackend) whose B-trees have the order options.treeOrder
- * (default 2).
+ * (default 2), with a union default graph if options.unionDefaultGraph is true (the store option of that name).
  */
-function createEngine({ treeOrder = 2 } = {}) {
+function createEngine({ treeOrder = 2, unionDefaultGraph = false } = {}) {
     return new Promise((resolve) => {
         new Lexicon((lexicon) => {
             new QuadBackend({ treeOrder: treeOrder }, (backend) => {
-                resolve(new QueryEngine({ backend: backend, lexicon: lexicon }));
+                resolve(new QueryEngine({ backend: backend, lexicon: lexicon, unionDefaultGraph: unionDefaultGraph }));
             });
         });
     });

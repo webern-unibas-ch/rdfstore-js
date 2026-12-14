@@ -35,12 +35,19 @@ describe("EngineHelper", () => {
             expect(engine).toEqual(jasmine.any(QueryEngine));
             expect(engine.lexicon).toEqual(jasmine.any(Lexicon));
             expect(engine.backend.treeOrder).toBe(2);
+            expect(engine.unionDefaultGraph).toBe(false);
         });
 
         it("... should give the B-trees the order of the options", async () => {
             const engine = await EngineHelper.createEngine({ treeOrder: 15 });
 
             expect(engine.backend.treeOrder).toBe(15);
+        });
+
+        it("... should give the engine a union default graph with the option", async () => {
+            const engine = await EngineHelper.createEngine({ unionDefaultGraph: true });
+
+            expect(engine.unionDefaultGraph).toBe(true);
         });
     });
 

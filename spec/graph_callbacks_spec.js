@@ -9,13 +9,18 @@ const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_
 
 const CallbacksBackend = Callbacks.CallbacksBackend;
 
-// the update that the via-a-query specs run to change the observed nodes, queries and patterns
-const INSERT_AB = "INSERT DATA { <http://a> <http://p> <http://o1> . <http://b> <http://p> <http://o2> }";
-const QUERY_A = "SELECT ?o { <http://a> <http://p> ?o }";
-const QUERY_B = "SELECT ?o { <http://b> <http://p> ?o }";
+// the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
+// it is written
+const OBSERVED_A = "SELECT ?o { <http://example/a> <http://example/p> ?o }";
+const OBSERVED_B = "SELECT ?o { <http://example/b> <http://example/p> ?o }";
 
-// the query the direct specs observe: the objects of :a :p in the namespace of the engine helpers
-const OBSERVED = "SELECT ?o { <http://example/a> <http://example/p> ?o }";
+// the update the via-a-query specs run to change the observed nodes, queries and patterns; INSERT_AB_IRIS writes it with
+// full IRIs, for the store and wherever a listener builds terms from the quads (the events of an update carry its
+// prefixed names unresolved, #545)
+const INSERT_AB = "INSERT DATA { :a :p :o1 . :b :p :o2 }";
+const INSERT_AB_IRIS =
+    "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . " +
+    "<http://example/b> <http://example/p> <http://example/o2> }";
 
 // a quad :a :p :o (or another object) of the default graph with its OIDs, as an update passes it on to
 // nextGraphModification; the engine must hold its terms
@@ -165,7 +170,7 @@ describe("CallbacksBackend", () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            await observeQueryPromise(backend, OBSERVED, listener);
+            await observeQueryPromise(backend, OBSERVED_A, listener);
             listener.calls.reset();
             backend.matchedQueries = [0, 0];
 
@@ -193,7 +198,7 @@ describe("CallbacksBackend", () => {
             const backend = engine.callbacksBackend;
             const throwing = jasmine.createSpy("throwing listener");
             const listener = jasmine.createSpy("listener");
-            await observeQueryPromise(backend, OBSERVED, throwing);
+            await observeQueryPromise(backend, OBSERVED_A, throwing);
             await observeQueryPromise(backend, "SELECT ?s { ?s <http://example/p> <http://example/o> }", listener);
             throwing.and.throwError(new Error("thrown by the listener"));
             listener.calls.reset();
@@ -226,7 +231,7 @@ describe("CallbacksBackend", () => {
             const log = jasmine.createSpy("log");
             await subscribePromise(backend, null, null, null, null, (event) => log(event));
             backend.subscribeEmpty("eventsFlushed", (event) => log(event));
-            await observeQueryPromise(backend, OBSERVED, () => log("query"));
+            await observeQueryPromise(backend, OBSERVED_A, () => log("query"));
             log.calls.reset();
             const pair = await quadPair(engine);
             backend.startGraphModification();
@@ -372,7 +377,7 @@ describe("CallbacksBackend", () => {
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
 
-            await observeQueryPromise(backend, OBSERVED, listener);
+            await observeQueryPromise(backend, OBSERVED_A, listener);
             const values = objectValues(listener);
 
             expect(values).toEqual([[NS.ex + "o"]]);
@@ -393,8 +398,8 @@ describe("CallbacksBackend", () => {
             it("... should release the terms of a query stopped meanwhile with the next release", async () => {
                 const engine = await createEngine();
                 const backend = engine.callbacksBackend;
-                const registered = observeQueryPromise(backend, OBSERVED, () => {});
-                backend.stopObservingQuery(OBSERVED);
+                const registered = observeQueryPromise(backend, OBSERVED_A, () => {});
+                backend.stopObservingQuery(OBSERVED_A);
                 await registered;
 
                 await releasePendingTermsPromise(backend);
@@ -406,27 +411,26 @@ describe("CallbacksBackend", () => {
 
         describe("via a query", () => {
             it("... should call the ready callback after the initial result", async () => {
-                const store = await Store.promises.create();
                 // more solutions than the iteration helpers handle without yielding
-                const objects = Array.from({ length: 300 }, (_, i) => "<http://o" + i + ">").join(" , ");
-                await store.promises.execute("INSERT DATA { <http://a> <http://p> " + objects + " }");
+                const objects = Array.from({ length: 300 }, (_, i) => ":o" + i).join(" , ");
+                const engine = await engineWith(":a :p " + objects);
                 const listener = jasmine.createSpy("listener");
 
-                await observeQueryPromise(store.engine.callbacksBackend, QUERY_A, listener);
+                await observeQueryPromise(engine.callbacksBackend, OBSERVED_A, listener);
                 const sizes = listener.calls.allArgs().map(([results]) => results.length);
 
                 expect(sizes).toEqual([300]);
             });
 
             it("... should call the ready callback when the listener throws on the initial result", async () => {
-                const store = await Store.promises.create();
+                const engine = await createEngine();
                 const error = new Error("thrown by the listener");
                 const listener = jasmine.createSpy("listener").and.throwError(error);
                 const ready = jasmine.createSpy("ready");
 
                 await jasmine.spyOnGlobalErrorsAsync(async () => {
                     try {
-                        store.engine.callbacksBackend.observeQuery(QUERY_A, listener, ready);
+                        engine.callbacksBackend.observeQuery(OBSERVED_A, listener, ready);
                     } catch (e) {
                         expect(e).toBe(error);
                     }
@@ -439,9 +443,8 @@ describe("CallbacksBackend", () => {
             });
 
             it("... should pass the error of the initial query to the ready callback", async () => {
-                const store = await Store.promises.create();
-                await store.promises.execute(INSERT_AB);
-                const backend = store.engine.callbacksBackend;
+                const engine = await engineWith(":a :p :o1 . :b :p :o2");
+                const backend = engine.callbacksBackend;
                 const failing = jasmine.createSpy("failing listener");
                 const listener = jasmine.createSpy("listener");
 
@@ -469,7 +472,7 @@ describe("CallbacksBackend", () => {
                     },
                     {
                         name: "for an unsupported feature",
-                        query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://o1> } }",
+                        query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://example/o1> } }",
                         errorName: "NonSupportedSparqlFeatureError",
                     },
                     {
@@ -479,19 +482,19 @@ describe("CallbacksBackend", () => {
                     },
                     {
                         name: "for an update",
-                        query: "INSERT DATA { <http://a> <http://p> <http://o3> }",
+                        query: "INSERT DATA { <http://example/a> <http://example/p> <http://example/o3> }",
                         errorName: "Error",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const store = await Store.promises.create();
-                        const backend = store.engine.callbacksBackend;
+                        const engine = await createEngine();
+                        const backend = engine.callbacksBackend;
                         const listener = jasmine.createSpy("listener");
                         const ready = jasmine.createSpy("ready");
 
                         backend.observeQuery(testCase.query, listener, ready);
 
-                        await store.promises.execute(INSERT_AB);
+                        await queryResults(engine, INSERT_AB);
 
                         expect(ready).toHaveBeenCalledOnceWith(jasmine.objectContaining({ name: testCase.errorName }));
                         expect(listener).not.toHaveBeenCalled();
@@ -501,8 +504,7 @@ describe("CallbacksBackend", () => {
             });
 
             it("... should throw the error without a ready callback and register nothing", async () => {
-                const store = await Store.promises.create();
-                const backend = store.engine.callbacksBackend;
+                const backend = (await createEngine()).callbacksBackend;
 
                 const observe = () => backend.observeQuery("SELECT ?o { ?s ?p ?o", () => {});
 
@@ -511,78 +513,76 @@ describe("CallbacksBackend", () => {
             });
 
             it("... should notify a query with PREFIX and BASE declarations", async () => {
-                const store = await Store.promises.create();
+                const engine = await createEngine();
                 const listener = jasmine.createSpy("listener");
-                const query = "BASE <http://a/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
-                await observeQueryPromise(store.engine.callbacksBackend, query, listener);
+                const query = "BASE <http://example/dir/> PREFIX ex: <http://example/> SELECT ?o { <s> ex:p ?o }";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
 
-                await store.promises.execute("INSERT DATA { <http://a/dir/s> <http://example/p> <http://o1> }");
+                await queryResults(engine, "INSERT DATA { <http://example/dir/s> :p :o1 }");
                 const values = objectValues(listener);
 
-                expect(values).toEqual([[], ["http://o1"]]);
+                expect(values).toEqual([[], [NS.ex + "o1"]]);
             });
 
-            // options: of the store; update: the change after the query's first result
+            // options: of createEngine; update: the change after the query's first result
             describe("... should notify the query of a change it matches", () => {
                 [
                     {
                         name: "for a pattern without variables",
                         options: {},
-                        query: "SELECT * { <http://a> <http://p> <http://o1> }",
+                        query: "SELECT * { <http://example/a> <http://example/p> <http://example/o1> }",
                         update: INSERT_AB,
                     },
                     {
                         name: "for a GRAPH pattern, of a change in its graph",
                         options: {},
-                        query: "SELECT ?o { GRAPH <http://g> { <http://a> <http://p> ?o } }",
-                        update: "INSERT DATA { GRAPH <http://g> { <http://a> <http://p> <http://o1> } }",
+                        query: "SELECT ?o { GRAPH <http://example/g> { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                     {
                         name: "for a query without a dataset and a union default graph, of a change in a named graph",
                         options: { unionDefaultGraph: true },
-                        query: QUERY_A,
-                        update: "INSERT DATA { GRAPH <http://g> { <http://a> <http://p> <http://o1> } }",
+                        query: OBSERVED_A,
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const store = await Store.promises.create(testCase.options);
+                        const engine = await createEngine(testCase.options);
                         const listener = jasmine.createSpy("listener");
-                        await observeQueryPromise(store.engine.callbacksBackend, testCase.query, listener);
+                        await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
 
-                        await store.promises.execute(testCase.update);
+                        await queryResults(engine, testCase.update);
 
                         expect(listener).toHaveBeenCalledTimes(2);
                     });
                 });
             });
 
-            // a change in a named graph; options: of the store
+            // a change in a named graph; options: of createEngine
             describe("... should not notify a query of the default graph of a change in a named graph", () => {
                 [
                     {
                         name: "for a query without a dataset",
                         options: {},
-                        query: QUERY_A,
+                        query: OBSERVED_A,
                     },
                     {
                         name: "for a query with FROM and a union default graph",
                         options: { unionDefaultGraph: true },
-                        query: "SELECT ?o FROM <http://h> { <http://a> <http://p> ?o }",
+                        query: "SELECT ?o FROM <http://example/h> { <http://example/a> <http://example/p> ?o }",
                     },
                     {
                         name: "for a query with FROM NAMED and a union default graph",
                         options: { unionDefaultGraph: true },
-                        query: "SELECT ?o FROM NAMED <http://g> { <http://a> <http://p> ?o }",
+                        query: "SELECT ?o FROM NAMED <http://example/g> { <http://example/a> <http://example/p> ?o }",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const store = await Store.promises.create(testCase.options);
+                        const engine = await createEngine(testCase.options);
                         const listener = jasmine.createSpy("listener");
-                        await observeQueryPromise(store.engine.callbacksBackend, testCase.query, listener);
+                        await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
 
-                        await store.promises.execute(
-                            "INSERT DATA { GRAPH <http://g> { <http://a> <http://p> <http://o1> } }",
-                        );
+                        await queryResults(engine, "INSERT DATA { GRAPH :g { :a :p :o1 } }");
 
                         expect(listener).toHaveBeenCalledTimes(1);
                     });
@@ -678,7 +678,7 @@ describe("CallbacksBackend", () => {
         it("... should move the pending queries the quad matches to the matched ones", async () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
-            await observeQueryPromise(backend, OBSERVED, () => {});
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
             await observeQueryPromise(backend, "SELECT ?o { <http://example/b> ?p ?o }", () => {});
             const pair = await quadPair(engine);
             backend.startGraphModification();
@@ -694,7 +694,7 @@ describe("CallbacksBackend", () => {
         it("... should start collecting changes and make every observed query pending", async () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
-            await observeQueryPromise(backend, OBSERVED, () => {});
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
             backend.matchedQueries = [0];
 
             backend.startGraphModification();
@@ -743,16 +743,16 @@ describe("CallbacksBackend", () => {
 
         describe("via a query", () => {
             it("... should keep notifying the other nodes", async () => {
-                const store = await Store.promises.create();
-                const backend = store.engine.callbacksBackend;
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
                 const listenerA = jasmine.createSpy("listenerA");
                 const listenerB = jasmine.createSpy("listenerB");
-                await observeNodePromise(backend, "http://a", listenerA);
-                await observeNodePromise(backend, "http://b", listenerB);
+                await observeNodePromise(backend, NS.ex + "a", listenerA);
+                await observeNodePromise(backend, NS.ex + "b", listenerB);
 
                 backend.stopObservingNode(listenerA);
 
-                await store.promises.execute(INSERT_AB);
+                await queryResults(engine, INSERT_AB_IRIS);
                 const nodeB = listenerB.calls.mostRecent().args[0].toArray();
 
                 // each listener first received its node when it was registered
@@ -762,15 +762,15 @@ describe("CallbacksBackend", () => {
             });
 
             it("... should remove a listener of several nodes from all of them", async () => {
-                const store = await Store.promises.create();
-                const backend = store.engine.callbacksBackend;
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
                 const listener = jasmine.createSpy("listener");
-                await observeNodePromise(backend, "http://a", listener);
-                await observeNodePromise(backend, "http://b", listener);
+                await observeNodePromise(backend, NS.ex + "a", listener);
+                await observeNodePromise(backend, NS.ex + "b", listener);
 
                 backend.stopObservingNode(listener);
 
-                await store.promises.execute(INSERT_AB);
+                await queryResults(engine, INSERT_AB_IRIS);
 
                 // only the two calls with the nodes when they were registered
                 expect(listener).toHaveBeenCalledTimes(2);
@@ -782,10 +782,10 @@ describe("CallbacksBackend", () => {
         it("... should remove every observation of the query and release its terms with the next release", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
-            await observeQueryPromise(backend, OBSERVED, () => {});
-            await observeQueryPromise(backend, OBSERVED, () => {});
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
 
-            backend.stopObservingQuery(OBSERVED);
+            backend.stopObservingQuery(OBSERVED_A);
 
             await releasePendingTermsPromise(backend);
             const count = await lexiconTermCount(engine.lexicon);
@@ -799,9 +799,9 @@ describe("CallbacksBackend", () => {
         it("... should leave the queries for a query it doesn't observe", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
-            await observeQueryPromise(backend, OBSERVED, () => {});
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
 
-            backend.stopObservingQuery(QUERY_A);
+            backend.stopObservingQuery(OBSERVED_B);
 
             expect(backend.queriesList).toEqual([0]);
             expect(backend.termsToRelease).toEqual([]);
@@ -809,34 +809,34 @@ describe("CallbacksBackend", () => {
 
         describe("via a query", () => {
             it("... should keep notifying the other queries", async () => {
-                const store = await Store.promises.create();
-                const backend = store.engine.callbacksBackend;
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
                 const listenerA = jasmine.createSpy("listenerA");
                 const listenerB = jasmine.createSpy("listenerB");
-                await observeQueryPromise(backend, QUERY_A, listenerA);
-                await observeQueryPromise(backend, QUERY_B, listenerB);
+                await observeQueryPromise(backend, OBSERVED_A, listenerA);
+                await observeQueryPromise(backend, OBSERVED_B, listenerB);
 
-                backend.stopObservingQuery(QUERY_A);
+                backend.stopObservingQuery(OBSERVED_A);
 
-                await store.promises.execute(INSERT_AB);
+                await queryResults(engine, INSERT_AB);
                 const valuesA = objectValues(listenerA);
                 const valuesB = objectValues(listenerB);
 
                 expect(valuesA).toEqual([[]]);
-                expect(valuesB).toEqual([[], ["http://o2"]]);
+                expect(valuesB).toEqual([[], [NS.ex + "o2"]]);
             });
 
             it("... should stop every observation of a query observed more than once", async () => {
-                const store = await Store.promises.create();
-                const backend = store.engine.callbacksBackend;
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
                 const first = jasmine.createSpy("first listener");
                 const second = jasmine.createSpy("second listener");
-                await observeQueryPromise(backend, QUERY_A, first);
-                await observeQueryPromise(backend, QUERY_A, second);
+                await observeQueryPromise(backend, OBSERVED_A, first);
+                await observeQueryPromise(backend, OBSERVED_A, second);
 
-                backend.stopObservingQuery(QUERY_A);
+                backend.stopObservingQuery(OBSERVED_A);
 
-                await store.promises.execute(INSERT_AB);
+                await queryResults(engine, INSERT_AB);
 
                 // only the calls with the initial result
                 expect(first).toHaveBeenCalledTimes(1);
@@ -1026,12 +1026,12 @@ describe("CallbacksBackend", () => {
                 // spies are closures with the same source text
                 const listenerA = jasmine.createSpy("listenerA");
                 const listenerB = jasmine.createSpy("listenerB");
-                await subscribePromise(store, "http://a", null, null, null, listenerA);
-                await subscribePromise(store, "http://b", null, null, null, listenerB);
+                await subscribePromise(store, NS.ex + "a", null, null, null, listenerA);
+                await subscribePromise(store, NS.ex + "b", null, null, null, listenerB);
 
                 store.unsubscribe(listenerA);
 
-                await store.promises.execute(INSERT_AB);
+                await store.promises.execute(INSERT_AB_IRIS);
 
                 expect(listenerA).not.toHaveBeenCalled();
                 expect(listenerB).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
@@ -1040,12 +1040,12 @@ describe("CallbacksBackend", () => {
             it("... should remove a listener of several patterns from all of them", async () => {
                 const store = await Store.promises.create();
                 const listener = jasmine.createSpy("listener");
-                await subscribePromise(store, "http://a", null, null, null, listener);
-                await subscribePromise(store, "http://b", null, null, null, listener);
+                await subscribePromise(store, NS.ex + "a", null, null, null, listener);
+                await subscribePromise(store, NS.ex + "b", null, null, null, listener);
 
                 store.unsubscribe(listener);
 
-                await store.promises.execute(INSERT_AB);
+                await store.promises.execute(INSERT_AB_IRIS);
 
                 expect(listener).not.toHaveBeenCalled();
             });
@@ -1163,7 +1163,7 @@ describe("CallbacksBackend", () => {
 
         it("... should move the pending queries on the path of the quad's OIDs to the matched ones, once each", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            backend.queriesMap = { 0: OBSERVED, 1: OBSERVED, 2: OBSERVED, 3: OBSERVED };
+            backend.queriesMap = { 0: OBSERVED_A, 1: OBSERVED_A, 2: OBSERVED_A, 3: OBSERVED_A };
             backend.pendingQueries = [0, 1, 2, 3];
             // 0 for any quad, 1 for subject 5 and again for 5 6 7 0, 2 for 5 6, 3 for subject 8
             const index = { _: [0], 5: { _: [1], 6: { _: [2], 7: { 0: { _: [1] } } } }, 8: { _: [3] } };
@@ -1176,7 +1176,7 @@ describe("CallbacksBackend", () => {
 
         it("... should drop the IDs of stopped queries from the index", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            backend.queriesMap = { 1: OBSERVED };
+            backend.queriesMap = { 1: OBSERVED_A };
             const index = { _: [0, 1] };
 
             backend._searchQueriesInIndex(index, order, [changed, oids]);
