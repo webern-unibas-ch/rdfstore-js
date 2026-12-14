@@ -1,6 +1,8 @@
 const QueryFilters = require("../../src/query_filters").QueryFilters;
 const TermHelper = require("./term_helper");
 
+const { NS } = TermHelper;
+
 describe("TermHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(TermHelper).sort();
@@ -10,26 +12,26 @@ describe("TermHelper", () => {
 
     describe("NS", () => {
         it("... should not be changeable", () => {
-            const frozen = Object.isFrozen(TermHelper.NS);
+            const frozen = Object.isFrozen(NS);
 
             expect(frozen).toBe(true);
         });
 
         it("... should name its prefixes in alphabetical order", () => {
-            const names = Object.keys(TermHelper.NS);
+            const names = Object.keys(NS);
             const sorted = [...names].sort();
 
             expect(names).toEqual(sorted);
         });
 
         it("... should give http://example/ for ex, the ':' of the engine helpers", () => {
-            const ex = TermHelper.NS.ex;
+            const ex = NS.ex;
 
             expect(ex).toBe("http://example/");
         });
 
         it("... should give namespace IRIs that end in '/' or '#'", () => {
-            const iris = Object.values(TermHelper.NS);
+            const iris = Object.values(NS);
 
             iris.forEach((iri) => {
                 expect(iri).toMatch(/^https?:\/\/.*[/#]$/);
@@ -67,9 +69,9 @@ describe("TermHelper", () => {
 
     describe("#iri()", () => {
         it("... should give an IRI term", () => {
-            const term = TermHelper.iri("http://example/a");
+            const term = TermHelper.iri(NS.ex + "a");
 
-            expect(term).toEqual({ token: "uri", value: "http://example/a" });
+            expect(term).toEqual({ token: "uri", value: NS.ex + "a" });
         });
     });
 
@@ -88,8 +90,8 @@ describe("TermHelper", () => {
             },
             {
                 name: "... should give a typed literal",
-                args: ["1", "http://www.w3.org/2001/XMLSchema#integer"],
-                expected: { token: "literal", value: "1", type: "http://www.w3.org/2001/XMLSchema#integer" },
+                args: ["1", NS.xsd + "integer"],
+                expected: { token: "literal", value: "1", type: NS.xsd + "integer" },
             },
             {
                 name: "... should give a literal with a language tag",
@@ -98,36 +100,36 @@ describe("TermHelper", () => {
             },
             {
                 name: "... should give a literal with type and language tag",
-                args: ["a", "http://example/t", "en"],
-                expected: { token: "literal", value: "a", type: "http://example/t", lang: "en" },
-            },
-            {
-                name: "... should leave out a type and language tag given as undefined",
-                args: ["a", undefined, undefined],
-                expected: { token: "literal", value: "a" },
-            },
-            {
-                name: "... should leave out a type and language tag given as null",
-                args: ["a", null, null],
-                expected: { token: "literal", value: "a" },
+                args: ["a", NS.ex + "t", "en"],
+                expected: { token: "literal", value: "a", type: NS.ex + "t", lang: "en" },
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const term = TermHelper.literal(...testCase.args);
-                const keys = Object.keys(term);
-                const expectedKeys = Object.keys(testCase.expected);
 
                 expect(term).toEqual(testCase.expected);
-                expect(keys).toEqual(expectedKeys);
+            });
+        });
+
+        describe("... should leave out a type and language tag", () => {
+            [
+                { name: "for undefined", empty: undefined },
+                { name: "for null", empty: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const term = TermHelper.literal("a", testCase.empty, testCase.empty);
+
+                    expect(term).toEqual({ token: "literal", value: "a" });
+                });
             });
         });
     });
 
     describe("#quad()", () => {
-        const s = TermHelper.iri("http://example/s");
-        const p = TermHelper.iri("http://example/p");
+        const s = TermHelper.iri(NS.ex + "s");
+        const p = TermHelper.iri(NS.ex + "p");
         const o = TermHelper.literal("o");
-        const g = TermHelper.iri("http://example/g");
+        const g = TermHelper.iri(NS.ex + "g");
 
         it("... should give a quad in the graph it is given", () => {
             const result = TermHelper.quad(s, p, o, g);

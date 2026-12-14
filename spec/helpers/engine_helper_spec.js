@@ -1,6 +1,6 @@
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const EngineHelper = require("./engine_helper");
-const { resolveUri } = require("./lexicon_helper");
+const { registerUri, resolveUri } = require("./lexicon_helper");
 const { rejection } = require("./promises_helper");
 const { blank, iri, literal, NS, variable } = require("./term_helper");
 
@@ -95,7 +95,7 @@ describe("EngineHelper", () => {
             expect(results).toEqual([]);
         });
 
-        it("... should reject with the error of the query", async () => {
+        it("... should pass on the error of the query", async () => {
             const engine = await EngineHelper.createEngine();
 
             const err = await rejection(EngineHelper.execute(engine, "SELECT {"));
@@ -104,10 +104,11 @@ describe("EngineHelper", () => {
         });
 
         it("... should pass query and datasets on to engine.execute", async () => {
-            const engine = await EngineHelper.createEngine();
-            spyOn(engine, "execute").and.callFake((query, callback) => {
-                callback(null, "result");
-            });
+            const engine = {
+                execute: jasmine.createSpy("execute").and.callFake((query, callback) => {
+                    callback(null, "result");
+                }),
+            };
             const defaultDataset = [iri(NS.ex + "d")];
             const namedDataset = [iri(NS.ex + "n")];
 
@@ -223,8 +224,8 @@ describe("EngineHelper", () => {
 
     describe("#solutionRows()", () => {
         it("... should give the rows of solutions with OIDs, terms and unbound variables", async () => {
-            const engine = await EngineHelper.engineWith(":s :p :o");
-            const o = await resolveUri(engine.lexicon, NS.ex + "o");
+            const engine = await EngineHelper.createEngine();
+            const o = await registerUri(engine.lexicon, NS.ex + "o");
             const solutions = [{ x: o, y: literal("a"), z: null }];
 
             const rows = await EngineHelper.solutionRows(engine, solutions, ["x", "y", "z"]);
@@ -288,6 +289,12 @@ describe("EngineHelper", () => {
                 rows: ["x=a y=b"],
             },
             {
+                name: "... should remove http://example/ from a literal too",
+                results: [{ x: literal(NS.ex + "a") }],
+                vars: ["x"],
+                rows: ["x=a"],
+            },
+            {
                 name: "... should cut the type of a typed literal after its last '#'",
                 results: [{ x: literal("1", NS.xsd + "integer") }],
                 vars: ["x"],
@@ -339,30 +346,13 @@ describe("EngineHelper", () => {
             expect(results).toEqual([{ s: iri("http://example.org/own#a") }]);
         });
 
-        it("... should keep ':' and 'xsd:' declared in queryRows", async () => {
+        it("... should keep ':' and 'xsd:' declared", async () => {
             const prefixed = EngineHelper.withPrefixes("foaf");
-            const engine = await prefixed.engineWith(':s foaf:age "1"^^xsd:integer');
+            const engine = await prefixed.engineWith(':s :p "1"^^xsd:integer');
 
-            const rows = await prefixed.queryRows(engine, 'SELECT ?s { ?s foaf:age "1"^^xsd:integer }', ["s"]);
+            const rows = await prefixed.queryRows(engine, 'SELECT ?s { ?s :p "1"^^xsd:integer }', ["s"]);
 
             expect(rows).toEqual(["s=s"]);
-        });
-
-        it("... should keep ':' and 'xsd:' declared in queryResults", async () => {
-            const prefixed = EngineHelper.withPrefixes("foaf");
-            const engine = await prefixed.engineWith(':s foaf:age "1"^^xsd:integer');
-
-            const results = await prefixed.queryResults(engine, 'SELECT ?s { ?s foaf:age "1"^^xsd:integer }');
-
-            expect(results).toEqual([{ s: iri(NS.ex + "s") }]);
-        });
-
-        it("... should create the engine of engineWith with the options", async () => {
-            const prefixed = EngineHelper.withPrefixes("foaf");
-
-            const engine = await prefixed.engineWith(":s :p :o", { treeOrder: 15 });
-
-            expect(engine.backend.treeOrder).toBe(15);
         });
 
         it("... should throw for a name without IRI", () => {

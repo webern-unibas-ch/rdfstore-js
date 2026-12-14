@@ -22,16 +22,18 @@ describe("PromisesHelper", () => {
             expect(err).toBe(error);
         });
 
-        it("... should resolve with null for a promise that resolves", async () => {
-            const err = await PromisesHelper.rejection(Promise.resolve("ok"));
+        describe("... should resolve with null for a promise that resolves", () => {
+            // result: the value the promise resolves with
+            [
+                { name: "for a value", result: "ok" },
+                { name: "for an error object", result: new Error("a result") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const err = await PromisesHelper.rejection(Promise.resolve(testCase.result));
 
-            expect(err).toBeNull();
-        });
-
-        it("... should resolve with null for a promise that resolves with an error object", async () => {
-            const err = await PromisesHelper.rejection(Promise.resolve(new Error("a result")));
-
-            expect(err).toBeNull();
+                    expect(err).toBeNull();
+                });
+            });
         });
     });
 

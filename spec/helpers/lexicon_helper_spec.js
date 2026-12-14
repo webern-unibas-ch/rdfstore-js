@@ -1,14 +1,14 @@
 const btree = require("../../src/btree");
-const { createEngine, engineWith, execute } = require("./engine_helper");
+const { createEngine, engineWith, queryResults } = require("./engine_helper");
 const LexiconHelper = require("./lexicon_helper");
 const { iri, NS } = require("./term_helper");
 
-// a new B-tree of the order (callback of the constructor as a promise)
-const newTreePromise = (order) =>
+// a B-tree to walk, filled through its callbacks as promises
+const newTree = (order) =>
     new Promise((resolve) => {
         new btree.Tree(order, resolve);
     });
-const insertPromise = (tree, key, data) =>
+const insert = (tree, key, data) =>
     new Promise((resolve) => {
         tree.insert(key, data, resolve);
     });
@@ -47,7 +47,7 @@ describe("LexiconHelper", () => {
         });
 
         it("... should count the IRIs and the literal of a stored triple in both directions", async () => {
-            const engine = await engineWith('<http://example/s> <http://example/p> "o"');
+            const engine = await engineWith(':s :p "o"');
 
             const count = await LexiconHelper.lexiconTermCount(engine.lexicon);
 
@@ -55,8 +55,8 @@ describe("LexiconHelper", () => {
         });
 
         it("... should count 0 once the last triple is deleted", async () => {
-            const engine = await engineWith('<http://example/s> <http://example/p> "o"');
-            await execute(engine, 'DELETE DATA { <http://example/s> <http://example/p> "o" }');
+            const engine = await engineWith(':s :p "o"');
+            await queryResults(engine, 'DELETE DATA { :s :p "o" }');
 
             const count = await LexiconHelper.lexiconTermCount(engine.lexicon);
 
@@ -154,9 +154,9 @@ describe("LexiconHelper", () => {
 
     describe("#walkTree()", () => {
         it("... should resolve with the nodes in key order", async () => {
-            const tree = await newTreePromise(2);
+            const tree = await newTree(2);
             for (const key of [5, 1, 4, 2, 3]) {
-                await insertPromise(tree, key, "d" + key);
+                await insert(tree, key, "d" + key);
             }
 
             const nodes = await LexiconHelper.walkTree(tree);
@@ -171,7 +171,7 @@ describe("LexiconHelper", () => {
         });
 
         it("... should resolve with no nodes for an empty tree", async () => {
-            const tree = await newTreePromise(2);
+            const tree = await newTree(2);
 
             const nodes = await LexiconHelper.walkTree(tree);
 
