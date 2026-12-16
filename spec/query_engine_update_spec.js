@@ -10,7 +10,13 @@ const {
     syntaxTree,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { lexiconTermCount, registerBlank, registeredGraphs, resolveUri, walkTree } = require("./helpers/lexicon_helper");
+const {
+    blankOids,
+    lexiconTermCount,
+    registerBlank,
+    registeredGraphs,
+    resolveUri,
+} = require("./helpers/lexicon_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -20,7 +26,7 @@ const prefixed = withPrefixes("foaf");
 const blankOid = (term) => Number(term.value.slice(2));
 
 // the number of blank nodes in the engine's lexicon
-const blankCount = async (engine) => (await walkTree(engine.lexicon.oidBlanks)).length;
+const blankCount = async (engine) => (await blankOids(engine.lexicon)).length;
 
 // a quad as a parser gives it to batchLoad: an IRI as { uri }, a literal as { literal } in N-Triples form
 const loadedQuad = (value, graph) => ({

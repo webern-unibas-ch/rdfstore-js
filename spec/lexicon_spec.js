@@ -3,13 +3,13 @@ const Utils = require("../src/utils");
 
 const { createEngine } = require("./helpers/engine_helper");
 const {
+    blankOids,
     lexiconTermCount,
     registerBlank,
     registeredGraphs,
     registerUri,
     resolveUri,
     retrieve,
-    walkTree,
 } = require("./helpers/lexicon_helper");
 const { blank, iri, literal, NS, quad } = require("./helpers/term_helper");
 
@@ -22,9 +22,6 @@ const DEFAULT_GRAPH_TERM = { token: "uri", prefix: null, suffix: null, value: DE
 const UNKNOWN_OID = 9999;
 
 const createLexicon = async () => (await createEngine()).lexicon;
-
-// the OIDs of the blank nodes in the lexicon, as their tree keeps them
-const blankOids = async (lexicon) => (await walkTree(lexicon.oidBlanks)).map((node) => node.key);
 
 // runs the function with every step of the iteration helpers at once, so that its work is done on return
 const synchronously = (run) => {
@@ -55,6 +52,10 @@ const clearPromise = (lexicon) =>
     new Promise((resolve) => {
         lexicon.clear(resolve);
     });
+const registeredGraphsPromise = (lexicon, returnUris) =>
+    new Promise((resolve) => {
+        lexicon.registeredGraphs(returnUris, resolve);
+    });
 const registerGraphPromise = (lexicon, oid, uri) =>
     new Promise((resolve) => {
         lexicon.registerGraph(oid, uri, resolve);
@@ -62,10 +63,6 @@ const registerGraphPromise = (lexicon, oid, uri) =>
 const registerLiteralPromise = (lexicon, lexical) =>
     new Promise((resolve) => {
         lexicon.registerLiteral(lexical, resolve);
-    });
-const registeredGraphsPromise = (lexicon, returnUris) =>
-    new Promise((resolve) => {
-        lexicon.registeredGraphs(returnUris, resolve);
     });
 const releasePromise = (lexicon, released, key) =>
     new Promise((resolve) => {
@@ -486,13 +483,7 @@ describe("Lexicon", () => {
 
             const term = await retrieve(lexicon, 0);
 
-            expect(term).toEqual({
-                token: "uri",
-                value: DEFAULT_GRAPH,
-                prefix: null,
-                suffix: null,
-                defaultGraph: true,
-            });
+            expect(term).toEqual({ ...DEFAULT_GRAPH_TERM, defaultGraph: true });
         });
 
         it("... should give null for an OID the lexicon doesn't hold", async () => {
@@ -563,42 +554,47 @@ describe("Lexicon", () => {
     });
 
     describe("#_releaseTerm()", () => {
-        it("... should drop a reference to a term used more than once", async () => {
+        it("... should drop one reference, and remove the term with its last one", async () => {
             const lexicon = await createLexicon();
             const oid = await registerUri(lexicon, NS.ex + "a");
             await registerUri(lexicon, NS.ex + "a");
-            const removeMore = jasmine.createSpy("removeMore");
+
+            await releaseTermPromise(lexicon, lexicon.uris, lexicon.oidUris, "u" + oid, oid, null);
+
+            const countWithReference = await lexiconTermCount(lexicon);
+
+            expect(countWithReference).toBe(2);
+
+            await releaseTermPromise(lexicon, lexicon.uris, lexicon.oidUris, "u" + oid, oid, null);
+
+            const count = await lexiconTermCount(lexicon);
+
+            expect(count).toBe(0);
+        });
+
+        it("... should run removeMore once the term is removed", async () => {
+            const lexicon = await createLexicon();
+            const oid = await registerUri(lexicon, NS.ex + "a");
+            const countsAtCall = [];
+            const removeMore = jasmine.createSpy("removeMore").and.callFake(async (callback) => {
+                countsAtCall.push(await lexiconTermCount(lexicon));
+                callback();
+            });
 
             await releaseTermPromise(lexicon, lexicon.uris, lexicon.oidUris, "u" + oid, oid, removeMore);
 
-            const term = await retrieve(lexicon, oid);
-
-            expect(term).toEqual(iri(NS.ex + "a"));
-            expect(removeMore).not.toHaveBeenCalled();
+            expect(countsAtCall).toEqual([0]);
         });
 
-        it("... should remove a term with its last reference, then run removeMore", async () => {
+        it("... should not run removeMore for a term that is still used", async () => {
             const lexicon = await createLexicon();
             const oid = await registerUri(lexicon, NS.ex + "a");
+            await registerUri(lexicon, NS.ex + "a");
             const removeMore = jasmine.createSpy("removeMore").and.callFake((callback) => callback());
 
             await releaseTermPromise(lexicon, lexicon.uris, lexicon.oidUris, "u" + oid, oid, removeMore);
 
-            const count = await lexiconTermCount(lexicon);
-
-            expect(count).toBe(0);
-            expect(removeMore).toHaveBeenCalledTimes(1);
-        });
-
-        it("... should remove a term without removeMore", async () => {
-            const lexicon = await createLexicon();
-            const oid = await registerLiteralPromise(lexicon, '"a"');
-
-            await releaseTermPromise(lexicon, lexicon.literals, lexicon.oidLiterals, "l" + oid, oid, null);
-
-            const count = await lexiconTermCount(lexicon);
-
-            expect(count).toBe(0);
+            expect(removeMore).not.toHaveBeenCalled();
         });
 
         it("... should change nothing for an OID the lexicon doesn't hold", async () => {
@@ -655,6 +651,7 @@ describe("Lexicon", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const lexicon = await createLexicon();
+                    // three references, so that the count goes down by one twice before the last one
                     const oid = await testCase.register(lexicon);
                     await testCase.register(lexicon);
                     await testCase.register(lexicon);
@@ -705,10 +702,18 @@ describe("Lexicon", () => {
             expect(graphs).toEqual([]);
         });
 
+        it("... should not release the default graph, which the lexicon doesn't store", async () => {
+            const lexicon = await createLexicon();
+            const releaseTermSpy = spyOn(lexicon, "_releaseTerm").and.callThrough();
+
+            await unregisterTermPromise(lexicon, "uri", 0);
+
+            expect(releaseTermSpy).not.toHaveBeenCalled();
+        });
+
         // kind: the argument; oid: gives the OID from those of the stored IRI, literal and blank node
         describe("... should change nothing", () => {
             [
-                { name: "for the default graph", kind: "uri", oid: () => 0 },
                 { name: "for a literal with the OID of an IRI", kind: "literal", oid: (oids) => oids.uri },
                 { name: "for an unknown kind with the OID of an IRI", kind: "unknown", oid: (oids) => oids.uri },
                 { name: "for an unknown kind with the OID of a literal", kind: "unknown", oid: (oids) => oids.literal },

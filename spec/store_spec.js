@@ -5,7 +5,7 @@ const { NetworkTransport } = require("../src/network_transport");
 const Store = require("../src/store");
 
 const { rejection } = require("./helpers/promises_helper");
-const { iri, literal, NS, quad } = require("./helpers/term_helper");
+const { iri, literal, NS, parsedLiteral, quad } = require("./helpers/term_helper");
 
 // the callback method as a promise
 const subscribePromise = (store, subject, listener) =>
@@ -628,12 +628,24 @@ describe("Store", () => {
             expect(results.length).toBe(9);
         });
 
+        // a store that has loaded the triple :s :p object through a custom parser
+        const storeWithParsedObject = async (object) => {
+            const store = await Store.promises.create();
+            store.registerParser("x-test/literal", {
+                parse: (data, graph, options, callback) => {
+                    callback(null, [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), object, graph)]);
+                },
+            });
+            await store.promises.load("x-test/literal", "data");
+            return store;
+        };
+
         // object: the object a custom parser gives, as a string or as a token; term: the object in the store
         describe("should store the literal of a custom parser with its tag in lower case and its datatype", () => {
             [
                 {
                     name: "for a string with a language tag",
-                    object: { literal: '"x"@EN-GB' },
+                    object: parsedLiteral('"x"@EN-GB'),
                     term: literal("x", null, "en-gb"),
                 },
                 {
@@ -649,14 +661,7 @@ describe("Store", () => {
                 { name: "for a token without either", object: literal("x"), term: literal("x") },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await Store.promises.create();
-                    store.registerParser("x-test/literal", {
-                        parse: (data, graph, options, callback) => {
-                            callback(null, [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), testCase.object, graph)]);
-                        },
-                    });
-
-                    await store.promises.load("x-test/literal", "data");
+                    const store = await storeWithParsedObject(testCase.object);
 
                     const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
 
@@ -666,13 +671,7 @@ describe("Store", () => {
         });
 
         it("should find the literal of a custom parser by its language tag in lower case", async () => {
-            const store = await Store.promises.create();
-            store.registerParser("x-test/literal", {
-                parse: (data, graph, options, callback) => {
-                    callback(null, [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), { literal: '"x"@EN-GB' }, graph)]);
-                },
-            });
-            await store.promises.load("x-test/literal", "data");
+            const store = await storeWithParsedObject(parsedLiteral('"x"@EN-GB'));
 
             const results = await store.promises.execute('SELECT ?s { ?s <http://example/p> "x"@en-gb }');
 

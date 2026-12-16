@@ -1,6 +1,13 @@
 "use strict";
 
 /**
+ * Resolves with the OIDs of the blank nodes in the in-memory lexicon, as strings.
+ */
+async function blankOids(lexicon) {
+    return (await walkTree(lexicon.oidBlanks)).map((node) => node.key);
+}
+
+/**
  * Resolves with the number of entries in the in-memory lexicon's term maps (URI and literal,
  * both directions). A fully released term set counts 0.
  */
@@ -74,4 +81,13 @@ function walkTree(tree) {
     });
 }
 
-module.exports = { lexiconTermCount, registerBlank, registeredGraphs, registerUri, resolveUri, retrieve, walkTree };
+module.exports = {
+    blankOids,
+    lexiconTermCount,
+    registerBlank,
+    registeredGraphs,
+    registerUri,
+    resolveUri,
+    retrieve,
+    walkTree,
+};

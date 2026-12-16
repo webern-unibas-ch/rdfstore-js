@@ -19,6 +19,7 @@ describe("LexiconHelper", () => {
         const names = Object.keys(LexiconHelper).sort();
 
         expect(names).toEqual([
+            "blankOids",
             "lexiconTermCount",
             "registerBlank",
             "registerUri",
@@ -27,6 +28,26 @@ describe("LexiconHelper", () => {
             "retrieve",
             "walkTree",
         ]);
+    });
+
+    describe("#blankOids()", () => {
+        it("... should resolve with the OIDs of the blank nodes as strings", async () => {
+            const engine = await createEngine();
+            await LexiconHelper.registerUri(engine.lexicon, NS.ex + "a");
+            const oid = await LexiconHelper.registerBlank(engine.lexicon);
+
+            const blanks = await LexiconHelper.blankOids(engine.lexicon);
+
+            expect(blanks).toEqual([String(oid)]);
+        });
+
+        it("... should resolve with no OIDs for a new lexicon", async () => {
+            const engine = await createEngine();
+
+            const blanks = await LexiconHelper.blankOids(engine.lexicon);
+
+            expect(blanks).toEqual([]);
+        });
     });
 
     describe("#lexiconTermCount()", () => {

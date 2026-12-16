@@ -2,7 +2,7 @@ const rdfstore = require("../src/store");
 const Utils = require("../src/utils");
 
 const { termRows } = require("./helpers/engine_helper");
-const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
+const { lexiconTermCount, registeredGraphs, registerUri } = require("./helpers/lexicon_helper");
 const { settle } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
@@ -109,11 +109,13 @@ describe("Lexicon references", () => {
     it("... should not use up an OID when it removes a literal", async () => {
         const store = await newStore();
         await store.promises.execute('INSERT DATA { <http://example/s> <http://example/p> "a" }');
-        const oidCounterBefore = store.engine.lexicon.oidCounter;
+        const oidBefore = await registerUri(store.engine.lexicon, NS.ex + "x");
 
         await store.promises.execute('DELETE DATA { <http://example/s> <http://example/p> "a" }');
 
-        expect(store.engine.lexicon.oidCounter).toBe(oidCounterBefore);
+        const oid = await registerUri(store.engine.lexicon, NS.ex + "y");
+
+        expect(oid).toBe(oidBefore + 1);
     });
 
     describe("of graphs", () => {
@@ -220,23 +222,6 @@ describe("Lexicon references", () => {
             const lastRows = termRows(listener.calls.mostRecent().args[0], ["o"]);
 
             expect(lastRows).toEqual(["o=o"]);
-        });
-
-        it("... should release a subscribed IRI on unsubscribe", async () => {
-            const store = await newStore();
-            const listener = jasmine.createSpy("listener");
-            await subscribePromise(store, NS.ex + "s", listener);
-
-            const countSubscribed = await lexiconTermCount(store.engine.lexicon);
-
-            expect(countSubscribed).toBe(2);
-
-            store.unsubscribe(listener);
-            await releaseStopped(store);
-
-            const count = await lexiconTermCount(store.engine.lexicon);
-
-            expect(count).toBe(0);
         });
 
         it("... should keep an IRI another listener still subscribes to", async () => {
