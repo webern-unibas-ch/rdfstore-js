@@ -380,10 +380,10 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
 });
 
 const LITERAL_ESCAPES = {
-    '"': '\\"',
+    '"': String.raw`\"`,
     "\\": "\\\\",
-    "\n": "\\n",
-    "\r": "\\r",
+    "\n": String.raw`\n`,
+    "\r": String.raw`\r`,
 };
 
 RDFModel.Literal.prototype.toString = function () {
