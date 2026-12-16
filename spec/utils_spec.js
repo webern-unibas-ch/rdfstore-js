@@ -1,293 +1,1269 @@
-const QueryFilters = require("../src/query_filters").QueryFilters;
+const fs = require("node:fs");
+const { pathToFileURL } = require("node:url");
+const vm = require("node:vm");
+
 const Utils = require("../src/utils");
 
+const { rejection } = require("./helpers/promises_helper");
+const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
+
+const UTILS_FILE = require.resolve("../src/utils");
+
+// Utils loaded in an environment of its own that has only these globals, as in a browser or worker
+const utilsIn = (globals) => {
+    const context = { ...globals, module: { exports: {} } };
+    vm.runInNewContext(fs.readFileSync(UTILS_FILE, "utf8"), context, { filename: pathToFileURL(UTILS_FILE).href });
+    return context.module.exports;
+};
+
+const isEven = (x) => x % 2 === 0;
+
 describe("Utils", () => {
-    const isEven = function (x) {
-        return x % 2 === 0;
-    };
+    // nextTick counts its calls across the specs: start each one at 0, so it defers at a known call
+    beforeEach(() => {
+        Utils.yieldFrequency(1);
+        Utils.nextTick(() => {});
+        Utils.yieldFrequency(100);
+    });
+
+    afterEach(() => {
+        Utils.yieldFrequency(100);
+    });
+
+    it("... should provide its functions", () => {
+        const names = Object.keys(Utils).sort();
+
+        expect(names).toEqual([
+            "copyTerm",
+            "copyTree",
+            "each",
+            "eachSeries",
+            "forEach",
+            "guid",
+            "hashTerm",
+            "include",
+            "isWorker",
+            "keys",
+            "lexicalFormBaseUri",
+            "lexicalFormLiteral",
+            "map",
+            "nextTick",
+            "normalizeUnicodeLiterals",
+            "once",
+            "originalLocation",
+            "parseISO8601",
+            "registerIndexedDB",
+            "reject",
+            "remove",
+            "resolveIri",
+            "resultTerm",
+            "seq",
+            "splitISO8601",
+            "toError",
+            "toPromise",
+            "values",
+            "whilst",
+            "yieldFrequency",
+        ]);
+    });
 
     describe("#copyTerm()", () => {
-        it("should copy a term without sharing it", () => {
-            const term = { token: "var", value: "g" };
+        it("... should copy a term without sharing it", () => {
+            const term = variable("g");
+
             const copy = Utils.copyTerm(term);
-            copy.value = "h";
-            expect(term).toEqual({ token: "var", value: "g" });
+
+            expect(copy).toEqual(variable("g"));
+            expect(copy).not.toBe(term);
         });
 
-        it("should give a typed literal its own type object", () => {
+        it("... should copy a literal with its datatype IRI", () => {
+            const copy = Utils.copyTerm(literal("1", NS.xsd + "integer"));
+
+            expect(copy).toEqual(literal("1", NS.xsd + "integer"));
+        });
+
+        it("... should give a typed literal of the parser its own type object", () => {
             const term = {
                 token: "literal",
                 value: "1",
                 lang: null,
                 type: { token: "uri", prefix: "xsd", suffix: "integer", value: null },
             };
+
             const copy = Utils.copyTerm(term);
+
             expect(copy).toEqual(term);
             expect(copy.type).not.toBe(term.type);
-            copy.type.value = "http://www.w3.org/2001/XMLSchema#integer";
-            expect(term.type.value).toBe(null);
         });
     });
 
     describe("#copyTree()", () => {
-        it("should copy nested objects and arrays without sharing them", () => {
+        it("... should copy nested objects and arrays without sharing them", () => {
             const tree = {
                 token: "groupgraphpattern",
-                patterns: [{ token: "basicgraphpattern", triplesContext: [{ subject: { token: "var", value: "s" } }] }],
+                patterns: [{ token: "basicgraphpattern", triplesContext: [{ subject: variable("s") }] }],
                 filters: [],
                 lang: null,
             };
+
             const copy = Utils.copyTree(tree);
+
             expect(copy).toEqual(tree);
-            copy.patterns[0].triplesContext[0].subject.value = "t";
-            copy.filters.push({});
-            expect(tree.patterns[0].triplesContext[0].subject.value).toBe("s");
-            expect(tree.filters).toEqual([]);
+            expect(copy.patterns).not.toBe(tree.patterns);
+            expect(copy.patterns[0].triplesContext[0].subject).not.toBe(tree.patterns[0].triplesContext[0].subject);
+            expect(copy.filters).not.toBe(tree.filters);
         });
 
-        it("should copy only own properties", () => {
+        it("... should copy only own properties", () => {
             const node = Object.create({ inherited: true });
             node.token = "var";
+
             const copy = Utils.copyTree(node);
-            expect(Object.keys(copy)).toEqual(["token"]);
+
+            expect(copy).toEqual({ token: "var" });
             expect(copy.inherited).toBe(undefined);
         });
     });
 
+    describe("#each()", () => {
+        [
+            { name: "... should call the function with each element of an array", xs: ["a", "b"] },
+            {
+                name: "... should call the function with each element of an array-like object",
+                xs: { 0: "a", 1: "b", length: 2 },
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const f = jasmine.createSpy("f");
+
+                Utils.each(testCase.xs, f);
+                const elements = f.calls.allArgs().map((args) => args[0]);
+
+                expect(elements).toEqual(["a", "b"]);
+            });
+        });
+    });
+
+    describe("#eachSeries()", () => {
+        it("... should call the iterator for an element only after the callback of the one before", () => {
+            const iterator = jasmine.createSpy("iterator");
+            const callback = jasmine.createSpy("callback");
+
+            Utils.eachSeries(["a", "b"], iterator, callback);
+
+            expect(iterator).toHaveBeenCalledOnceWith("a", jasmine.any(Function));
+
+            iterator.calls.argsFor(0)[1]();
+
+            expect(iterator).toHaveBeenCalledTimes(2);
+            expect(iterator.calls.argsFor(1)[0]).toBe("b");
+            expect(callback).not.toHaveBeenCalled();
+
+            iterator.calls.argsFor(1)[1]();
+
+            expect(iterator).toHaveBeenCalledTimes(2);
+            expect(callback).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should call back at once for an empty list", () => {
+            const iterator = jasmine.createSpy("iterator");
+            const callback = jasmine.createSpy("callback");
+
+            Utils.eachSeries([], iterator, callback);
+
+            expect(iterator).not.toHaveBeenCalled();
+            expect(callback).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should run without a callback", () => {
+            const iterator = jasmine.createSpy("iterator").and.callFake((x, k) => k());
+
+            Utils.eachSeries(["a"], iterator);
+
+            expect(iterator).toHaveBeenCalledOnceWith("a", jasmine.any(Function));
+        });
+
+        it("... should pass on the error of the iterator and stop", () => {
+            const error = new Error("boom");
+            const iterator = jasmine.createSpy("iterator").and.callFake((x, k) => k(error));
+            const callback = jasmine.createSpy("callback");
+
+            Utils.eachSeries(["a", "b"], iterator, callback);
+
+            expect(iterator).toHaveBeenCalledOnceWith("a", jasmine.any(Function));
+            expect(callback).toHaveBeenCalledOnceWith(error);
+        });
+
+        it("... should pass on only the first error of an iterator that calls back twice", () => {
+            const error = new Error("first");
+            const iterator = (x, k) => {
+                k(error);
+                k(new Error("second"));
+            };
+            const callback = jasmine.createSpy("callback");
+
+            Utils.eachSeries(["a"], iterator, callback);
+
+            expect(callback).toHaveBeenCalledOnceWith(error);
+        });
+
+        it("... should go through nextTick between the elements", () => {
+            const iterator = jasmine.createSpy("iterator").and.callFake((x, k) => k());
+            Utils.yieldFrequency(1);
+
+            Utils.eachSeries(["a", "b"], iterator);
+
+            expect(iterator).toHaveBeenCalledOnceWith("a", jasmine.any(Function));
+        });
+    });
+
+    describe("#forEach()", () => {
+        it("... should be the same function as each", () => {
+            expect(Utils.forEach).toBe(Utils.each);
+        });
+    });
+
+    describe("#guid()", () => {
+        it("... should give a new identifier of hexadecimal groups each time", () => {
+            const first = Utils.guid();
+
+            expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+            const second = Utils.guid();
+
+            expect(second).not.toBe(first);
+        });
+    });
+
+    describe("#hashTerm()", () => {
+        [
+            { name: "... should give the key of an IRI", term: iri(NS.ex + "a"), key: "uhttp://example/a" },
+            { name: "... should give the key of a blank node", term: blank("_:1"), key: "b_:1" },
+            { name: "... should give the key of a plain literal", term: literal("chaten"), key: 'l["chaten","",""]' },
+            {
+                name: "... should keep the language tag apart from the value",
+                term: literal("chat", null, "en"),
+                key: 'l["chat","","en"]',
+            },
+            {
+                name: "... should keep the datatype apart from the value",
+                term: literal("1", NS.xsd + "integer"),
+                key: 'l["1","http://www.w3.org/2001/XMLSchema#integer",""]',
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const key = Utils.hashTerm(testCase.term);
+
+                expect(key).toBe(testCase.key);
+            });
+        });
+
+        describe("... should give an empty key", () => {
+            [
+                { name: "for a variable", term: variable("a") },
+                { name: "for null", term: null },
+                { name: "for undefined", term: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Utils.hashTerm(testCase.term);
+
+                    expect(key).toBe("");
+                });
+            });
+        });
+    });
+
+    describe("#include()", () => {
+        it("... should give true for an element of the array", () => {
+            const result = Utils.include(["a", "b"], "b");
+
+            expect(result).toBe(true);
+        });
+
+        describe("... should give false", () => {
+            [
+                { name: "for a value that is not in the array", xs: ["a", "b"], value: "c" },
+                { name: "for a value of another type", xs: [1], value: "1" },
+                { name: "for an equal but different object", xs: [{ a: 1 }], value: { a: 1 } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.include(testCase.xs, testCase.value);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#isWorker()", () => {
+        it("... should give false in Node", () => {
+            const result = Utils.isWorker();
+
+            expect(result).toBe(false);
+        });
+
+        // globals: those of the environment; some bundlers add a process with browser: true
+        describe("... should give true", () => {
+            [
+                { name: "for neither a process nor a window", globals: {} },
+                { name: "for a bundled process without a window", globals: { process: { browser: true } } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const utils = utilsIn(testCase.globals);
+
+                    const result = utils.isWorker();
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should give false", () => {
+            [
+                { name: "for a window", globals: { window: {} } },
+                { name: "for a bundled process with a window", globals: { process: { browser: true }, window: {} } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const utils = utilsIn(testCase.globals);
+
+                    const result = utils.isWorker();
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#keys()", () => {
+        it("... should give the names of the own and inherited properties", () => {
+            const xs = Object.create({ inherited: 1 });
+            xs.own = "c";
+
+            const names = Utils.keys(xs);
+
+            expect(names).toEqual(["own", "inherited"]);
+        });
+    });
+
+    describe("#lexicalFormBaseUri()", () => {
+        // env: the environment of the query with its prefixes and BASE
+        [
+            {
+                name: "... should resolve a prefixed name",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: { namespaces: { ex: NS.ex } },
+                uri: "http://example/a",
+            },
+            {
+                name: "... should resolve a prefixed name with an empty prefix IRI against the base",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: { base: "http://example/dir/q", namespaces: { ex: "" } },
+                uri: "http://example/dir/a",
+            },
+            {
+                name: "... should resolve a prefixed name with a relative prefix IRI against the base",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: { base: "http://example/dir/q", namespaces: { ex: "sub/" } },
+                uri: "http://example/dir/sub/a",
+            },
+            {
+                name: "... should keep a name with an undeclared prefix as written",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: { base: "http://example/dir/q", namespaces: {} },
+                uri: "ex:a",
+            },
+            {
+                name: "... should resolve a relative IRI against the base",
+                term: iri("a"),
+                env: { base: "http://example/dir/q", namespaces: {} },
+                uri: "http://example/dir/a",
+            },
+            {
+                name: "... should keep a relative IRI without an environment",
+                term: iri("a"),
+                env: undefined,
+                uri: "a",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const uri = Utils.lexicalFormBaseUri(testCase.term, testCase.env);
+
+                expect(uri).toBe(testCase.uri);
+            });
+        });
+    });
+
+    describe("#lexicalFormLiteral()", () => {
+        [
+            { name: "... should quote a plain literal", term: literal("A"), form: '"A"' },
+            {
+                name: "... should add the language tag in lower case",
+                term: literal("A", null, "EN-us"),
+                form: '"A"@en-us',
+            },
+            {
+                name: "... should add a datatype given as a string",
+                term: literal("AB", NS.xsd + "string"),
+                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should add a datatype given as a term",
+                term: literal("AB", iri(NS.xsd + "string")),
+                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should prefer the datatype to the language tag",
+                term: literal("A", NS.xsd + "string", "en"),
+                form: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should put a hexBinary value in lower case for a datatype given as a string",
+                term: literal("AB", NS.xsd + "hexBinary"),
+                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
+            },
+            {
+                name: "... should put a hexBinary value in lower case for a datatype given as a term",
+                term: literal("AB", iri(NS.xsd + "hexBinary")),
+                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const form = Utils.lexicalFormLiteral(testCase.term, { namespaces: {} });
+
+                expect(form).toBe(testCase.form);
+            });
+        });
+
+        it("... should resolve a prefixed datatype, also in the term itself", () => {
+            const term = literal("1", { token: "uri", prefix: "xsd", suffix: "integer", value: null });
+
+            const form = Utils.lexicalFormLiteral(term, { namespaces: { xsd: NS.xsd } });
+
+            expect(form).toBe('"1"^^<http://www.w3.org/2001/XMLSchema#integer>');
+            expect(term).toEqual(literal("1", NS.xsd + "integer"));
+        });
+    });
+
+    describe("#map()", () => {
+        [
+            { name: "... should give the results for the elements of an array", xs: ["a", "b"] },
+            {
+                name: "... should give the results for the elements of an array-like object",
+                xs: { 0: "a", 1: "b", length: 2 },
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const result = Utils.map(testCase.xs, (x) => x + x);
+
+                expect(result).toEqual(["aa", "bb"]);
+            });
+        });
+    });
+
+    describe("#nextTick()", () => {
+        it("... should run the function at once below the yield frequency", () => {
+            const f = jasmine.createSpy("f");
+            Utils.yieldFrequency(2);
+
+            Utils.nextTick(f);
+
+            expect(f).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should defer the function at the yield frequency", async () => {
+            const f = jasmine.createSpy("f");
+            Utils.yieldFrequency(1);
+
+            Utils.nextTick(f);
+
+            expect(f).not.toHaveBeenCalled();
+
+            await new Promise((resolve) => {
+                setImmediate(resolve);
+            });
+
+            expect(f).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should defer with the setImmediate of a window that has it", () => {
+            const setImmediateSpy = jasmine.createSpy("setImmediate");
+            const setTimeoutSpy = jasmine.createSpy("setTimeout");
+            const utils = utilsIn({ setTimeout: setTimeoutSpy, window: { setImmediate: setImmediateSpy } });
+            const f = jasmine.createSpy("f");
+            utils.yieldFrequency(1);
+
+            utils.nextTick(f);
+
+            expect(setImmediateSpy).toHaveBeenCalledOnceWith(f);
+            expect(setTimeoutSpy).not.toHaveBeenCalled();
+        });
+
+        // globals: those of the environment besides setTimeout
+        describe("... should defer with setTimeout", () => {
+            [
+                { name: "for a window without setImmediate", globals: { window: {} } },
+                { name: "for a worker", globals: {} },
+                { name: "for a bundled process without nextTick", globals: { process: {} } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const setTimeoutSpy = jasmine.createSpy("setTimeout");
+                    const utils = utilsIn({ ...testCase.globals, setTimeout: setTimeoutSpy });
+                    const f = jasmine.createSpy("f");
+                    utils.yieldFrequency(1);
+
+                    utils.nextTick(f);
+
+                    expect(setTimeoutSpy).toHaveBeenCalledOnceWith(f, 0);
+                });
+            });
+        });
+    });
+
     describe("#normalizeUnicodeLiterals()", () => {
-        it("should replace \\uXXXX escapes in any case with their characters", () => {
-            expect(Utils.normalizeUnicodeLiterals('"caf\\u00e9" "\\u00C9t\\u00e9"')).toBe('"café" "Été"');
+        [
+            {
+                name: "... should replace \\uXXXX escapes in any case with their characters",
+                string: '"caf\\u00e9" "\\u00C9t\\u00e9"',
+                normalized: '"café" "Été"',
+            },
+            {
+                name: "... should replace escapes of quotes and backslashes",
+                string: "a\\u0027b\\u0022c\\u005Cd",
+                normalized: "a'b\"c\\d",
+            },
+            {
+                name: "... should join the escapes of a surrogate pair into one character",
+                string: "\\uD83D\\uDE00",
+                normalized: "😀",
+            },
+            {
+                name: "... should leave incomplete escapes alone",
+                string: "\\u12 \\uZZZZ",
+                normalized: "\\u12 \\uZZZZ",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const normalized = Utils.normalizeUnicodeLiterals(testCase.string);
+
+                expect(normalized).toBe(testCase.normalized);
+            });
+        });
+    });
+
+    describe("#once()", () => {
+        it("... should run the callback only the first time", () => {
+            const callback = jasmine.createSpy("callback").and.returnValue("result");
+            const wrapped = Utils.once(callback);
+
+            expect(wrapped.called).toBe(false);
+
+            const first = wrapped(null, 1);
+
+            expect(first).toBe("result");
+            expect(wrapped.called).toBe(true);
+
+            const second = wrapped(null, 2);
+
+            expect(second).toBe(undefined);
+            expect(callback).toHaveBeenCalledOnceWith(null, 1);
         });
 
-        it("should replace escapes of quotes and backslashes", () => {
-            expect(Utils.normalizeUnicodeLiterals("a\\u0027b\\u0022c\\u005Cd")).toBe("a'b\"c\\d");
+        it("... should count a callback that throws as called", () => {
+            const wrapped = Utils.once(() => {
+                throw new Error("boom");
+            });
+
+            expect(wrapped).toThrowError("boom");
+            expect(wrapped.called).toBe(true);
         });
 
-        it("should join the escapes of a surrogate pair into one character", () => {
-            expect(Utils.normalizeUnicodeLiterals("\\uD83D\\uDE00")).toBe("😀");
+        it("... should keep the this of the call", () => {
+            const callback = jasmine.createSpy("callback");
+            const object = { wrapped: Utils.once(callback) };
+
+            object.wrapped();
+
+            expect(callback.calls.first().object).toBe(object);
+        });
+    });
+
+    describe("#originalLocation()", () => {
+        // offset: the one in the normalized string
+        [
+            {
+                name: "... should keep the offset in a string without escapes",
+                string: "abc",
+                offset: 2,
+                location: { offset: 2, line: 1, column: 3 },
+            },
+            {
+                name: "... should count the lines and columns from 1",
+                string: "ab\ncd\nef",
+                offset: 7,
+                location: { offset: 7, line: 3, column: 2 },
+            },
+            {
+                name: "... should add the length of the escapes before the offset",
+                string: "a\\u0062\\u0063\nd",
+                offset: 4,
+                location: { offset: 14, line: 2, column: 1 },
+            },
+            {
+                name: "... should not count an escape at the offset",
+                string: "\\u0061\\u0062c",
+                offset: 1,
+                location: { offset: 6, line: 1, column: 7 },
+            },
+            {
+                name: "... should not count an escape after the offset",
+                string: "abc\\u0064",
+                offset: 1,
+                location: { offset: 1, line: 1, column: 2 },
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const location = Utils.originalLocation(testCase.string, testCase.offset);
+
+                expect(location).toEqual(testCase.location);
+            });
+        });
+    });
+
+    describe("#parseISO8601()", () => {
+        // utc: the same time as a JavaScript date writes it
+        [
+            {
+                name: "... should read a date as its start in UTC",
+                string: "2020-01-02",
+                utc: "2020-01-02T00:00:00.000Z",
+            },
+            {
+                name: "... should read a date in its time zone",
+                string: "2020-01-02+02:00",
+                utc: "2020-01-01T22:00:00.000Z",
+            },
+            {
+                name: "... should read a dateTime without a time zone as UTC",
+                string: "2020-01-02T10:00:00",
+                utc: "2020-01-02T10:00:00.000Z",
+            },
+            {
+                name: "... should read a dateTime in its time zone, with fractional seconds",
+                string: "2020-01-02T10:00:00.5-01:30",
+                utc: "2020-01-02T11:30:00.500Z",
+            },
+            {
+                name: "... should read the largest offset of a time zone",
+                string: "2020-01-02T10:00:00+14:00",
+                utc: "2020-01-01T20:00:00.000Z",
+            },
+            {
+                name: "... should read 24:00:00 as the start of the next day",
+                string: "2020-01-02T24:00:00Z",
+                utc: "2020-01-03T00:00:00.000Z",
+            },
+            { name: "... should read a leap day", string: "2020-02-29", utc: "2020-02-29T00:00:00.000Z" },
+            { name: "... should read the year 0000", string: "0000-01-01", utc: "0000-01-01T00:00:00.000Z" },
+            { name: "... should read a negative year", string: "-0044-03-15", utc: "-000044-03-15T00:00:00.000Z" },
+            {
+                name: "... should read a year of five digits",
+                string: "12345-01-01",
+                utc: "+012345-01-01T00:00:00.000Z",
+            },
+            {
+                name: "... should read a year of six digits",
+                string: "123456-01-01",
+                utc: "+123456-01-01T00:00:00.000Z",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const time = Utils.parseISO8601(testCase.string);
+                const utc = new Date(time).toISOString();
+
+                expect(utc).toBe(testCase.utc);
+            });
         });
 
-        it("should leave incomplete escapes alone", () => {
-            expect(Utils.normalizeUnicodeLiterals("\\u12 \\uZZZZ")).toBe("\\u12 \\uZZZZ");
+        describe("... should give NaN", () => {
+            [
+                { name: "for a malformed string", string: "yesterday" },
+                { name: "for month 13", string: "2020-13-01" },
+                { name: "for an impossible day", string: "2021-02-29" },
+                { name: "for hour 25", string: "2020-01-01T25:00:00Z" },
+                { name: "for a time zone beyond 14 hours", string: "2020-01-01T10:00:00+14:01" },
+                { name: "for a time zone with minute 60", string: "2020-01-01T10:00:00+01:60" },
+                { name: "for a year of seven digits", string: "1234567-01-01" },
+                { name: "for a date beyond the range of a JavaScript date", string: "275760-09-14" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const time = Utils.parseISO8601(testCase.string);
+
+                    expect(time).toBeNaN();
+                });
+            });
+        });
+    });
+
+    describe("#registerIndexedDB()", () => {
+        // globals: the names under which the runtime has IndexedDB
+        describe("... should set the IndexedDB of the runtime on the object", () => {
+            [
+                { name: "for the standard names", globals: { indexedDB: "db", IDBKeyRange: "range" } },
+                { name: "for the webkit prefix", globals: { webkitIndexedDB: "db", webkitIDBKeyRange: "range" } },
+                { name: "for the ms prefix", globals: { msIndexedDB: "db", msIDBKeyRange: "range" } },
+                { name: "for the moz prefix", globals: { mozIndexedDB: "db", IDBKeyRange: "range" } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const utils = utilsIn(testCase.globals);
+                    const backend = {};
+
+                    utils.registerIndexedDB(backend);
+
+                    expect(backend).toEqual({ indexedDB: "db", IDBKeyRange: "range" });
+                });
+            });
+        });
+
+        it("... should log a message and leave the object alone without IndexedDB", () => {
+            const log = jasmine.createSpy("log");
+            const utils = utilsIn({ console: { log: log } });
+            const backend = {};
+
+            utils.registerIndexedDB(backend);
+
+            expect(backend).toEqual({});
+            expect(log).toHaveBeenCalledOnceWith("The runtime does not support IndexedDB.");
         });
     });
 
     describe("#reject()", () => {
-        it("should return a new array without the matches (reject)", () => {
+        it("... should give a new array without the matches", () => {
             const xs = [1, 2, 3, 4];
-            expect(Utils.reject(xs, isEven)).toEqual([1, 3]);
+
+            const rest = Utils.reject(xs, isEven);
+
+            expect(rest).toEqual([1, 3]);
             expect(xs).toEqual([1, 2, 3, 4]);
         });
     });
 
     describe("#remove()", () => {
-        it("should take the matches out of the array itself and return them (remove)", () => {
+        it("... should take the matches out of the array itself and return them", () => {
             const xs = [1, 2, 3, 4, 6];
-            expect(Utils.remove(xs, isEven)).toEqual([2, 4, 6]);
+
+            const removed = Utils.remove(xs, isEven);
+
+            expect(removed).toEqual([2, 4, 6]);
             expect(xs).toEqual([1, 3]);
         });
     });
 
     describe("#resolveIri()", () => {
-        // RFC 3986 section 5.4
-        const base = "http://a/b/c/d;p?q";
-        const examples = {
-            "g:h": "g:h",
-            g: "http://a/b/c/g",
-            "./g": "http://a/b/c/g",
-            "g/": "http://a/b/c/g/",
-            "/g": "http://a/g",
-            "//g": "http://g",
-            "?y": "http://a/b/c/d;p?y",
-            "g?y": "http://a/b/c/g?y",
-            "#s": "http://a/b/c/d;p?q#s",
-            "g#s": "http://a/b/c/g#s",
-            "g?y#s": "http://a/b/c/g?y#s",
-            ";x": "http://a/b/c/;x",
-            "g;x": "http://a/b/c/g;x",
-            "g;x?y#s": "http://a/b/c/g;x?y#s",
-            "": "http://a/b/c/d;p?q",
-            ".": "http://a/b/c/",
-            "./": "http://a/b/c/",
-            "..": "http://a/b/",
-            "../": "http://a/b/",
-            "../g": "http://a/b/g",
-            "../..": "http://a/",
-            "../../": "http://a/",
-            "../../g": "http://a/g",
-            // abnormal
-            "../../../g": "http://a/g",
-            "../../../../g": "http://a/g",
-            "/./g": "http://a/g",
-            "/../g": "http://a/g",
-            "g.": "http://a/b/c/g.",
-            ".g": "http://a/b/c/.g",
-            "g..": "http://a/b/c/g..",
-            "..g": "http://a/b/c/..g",
-            "./../g": "http://a/b/g",
-            "./g/.": "http://a/b/c/g/",
-            "g/./h": "http://a/b/c/g/h",
-            "g/../h": "http://a/b/c/h",
-            "g;x=1/./y": "http://a/b/c/g;x=1/y",
-            "g;x=1/../y": "http://a/b/c/y",
-            "g?y/./x": "http://a/b/c/g?y/./x",
-            "g?y/../x": "http://a/b/c/g?y/../x",
-            "g#s/./x": "http://a/b/c/g#s/./x",
-            "g#s/../x": "http://a/b/c/g#s/../x",
-            "http:g": "http:g",
-        };
+        // RFC 3986 section 5.4.1
+        describe("... should resolve the normal examples of RFC 3986", () => {
+            [
+                { name: "for g:h", reference: "g:h", resolved: "g:h" },
+                { name: "for g", reference: "g", resolved: "http://a/b/c/g" },
+                { name: "for ./g", reference: "./g", resolved: "http://a/b/c/g" },
+                { name: "for g/", reference: "g/", resolved: "http://a/b/c/g/" },
+                { name: "for /g", reference: "/g", resolved: "http://a/g" },
+                { name: "for //g", reference: "//g", resolved: "http://g" },
+                { name: "for ?y", reference: "?y", resolved: "http://a/b/c/d;p?y" },
+                { name: "for g?y", reference: "g?y", resolved: "http://a/b/c/g?y" },
+                { name: "for #s", reference: "#s", resolved: "http://a/b/c/d;p?q#s" },
+                { name: "for g#s", reference: "g#s", resolved: "http://a/b/c/g#s" },
+                { name: "for g?y#s", reference: "g?y#s", resolved: "http://a/b/c/g?y#s" },
+                { name: "for ;x", reference: ";x", resolved: "http://a/b/c/;x" },
+                { name: "for g;x", reference: "g;x", resolved: "http://a/b/c/g;x" },
+                { name: "for g;x?y#s", reference: "g;x?y#s", resolved: "http://a/b/c/g;x?y#s" },
+                { name: "for an empty reference", reference: "", resolved: "http://a/b/c/d;p?q" },
+                { name: "for .", reference: ".", resolved: "http://a/b/c/" },
+                { name: "for ./", reference: "./", resolved: "http://a/b/c/" },
+                { name: "for ..", reference: "..", resolved: "http://a/b/" },
+                { name: "for ../", reference: "../", resolved: "http://a/b/" },
+                { name: "for ../g", reference: "../g", resolved: "http://a/b/g" },
+                { name: "for ../..", reference: "../..", resolved: "http://a/" },
+                { name: "for ../../", reference: "../../", resolved: "http://a/" },
+                { name: "for ../../g", reference: "../../g", resolved: "http://a/g" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const resolved = Utils.resolveIri("http://a/b/c/d;p?q", testCase.reference);
 
-        it("should resolve the examples of RFC 3986", () => {
-            Object.keys(examples).forEach((reference) => {
-                expect(reference + " -> " + Utils.resolveIri(base, reference)).toBe(
-                    reference + " -> " + examples[reference],
-                );
+                    expect(resolved).toBe(testCase.resolved);
+                });
             });
         });
 
-        it("should keep an empty authority, query or fragment, unlike an absent one", () => {
-            expect(Utils.resolveIri(base, "?")).toBe("http://a/b/c/d;p?");
-            expect(Utils.resolveIri(base, "#")).toBe("http://a/b/c/d;p?q#");
-            expect(Utils.resolveIri(base, "g?")).toBe("http://a/b/c/g?");
-            expect(Utils.resolveIri(base, "//")).toBe("http://");
-            expect(Utils.resolveIri("file:///x/y", "z")).toBe("file:///x/z");
+        // RFC 3986 section 5.4.2
+        describe("... should resolve the abnormal examples of RFC 3986", () => {
+            [
+                { name: "for ../../../g", reference: "../../../g", resolved: "http://a/g" },
+                { name: "for ../../../../g", reference: "../../../../g", resolved: "http://a/g" },
+                { name: "for /./g", reference: "/./g", resolved: "http://a/g" },
+                { name: "for /../g", reference: "/../g", resolved: "http://a/g" },
+                { name: "for g.", reference: "g.", resolved: "http://a/b/c/g." },
+                { name: "for .g", reference: ".g", resolved: "http://a/b/c/.g" },
+                { name: "for g..", reference: "g..", resolved: "http://a/b/c/g.." },
+                { name: "for ..g", reference: "..g", resolved: "http://a/b/c/..g" },
+                { name: "for ./../g", reference: "./../g", resolved: "http://a/b/g" },
+                { name: "for ./g/.", reference: "./g/.", resolved: "http://a/b/c/g/" },
+                { name: "for g/./h", reference: "g/./h", resolved: "http://a/b/c/g/h" },
+                { name: "for g/../h", reference: "g/../h", resolved: "http://a/b/c/h" },
+                { name: "for g;x=1/./y", reference: "g;x=1/./y", resolved: "http://a/b/c/g;x=1/y" },
+                { name: "for g;x=1/../y", reference: "g;x=1/../y", resolved: "http://a/b/c/y" },
+                { name: "for g?y/./x", reference: "g?y/./x", resolved: "http://a/b/c/g?y/./x" },
+                { name: "for g?y/../x", reference: "g?y/../x", resolved: "http://a/b/c/g?y/../x" },
+                { name: "for g#s/./x", reference: "g#s/./x", resolved: "http://a/b/c/g#s/./x" },
+                { name: "for g#s/../x", reference: "g#s/../x", resolved: "http://a/b/c/g#s/../x" },
+                { name: "for http:g", reference: "http:g", resolved: "http:g" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const resolved = Utils.resolveIri("http://a/b/c/d;p?q", testCase.reference);
+
+                    expect(resolved).toBe(testCase.resolved);
+                });
+            });
         });
 
-        it("should keep IRIs as written", () => {
-            // no percent-encoding, no case change (unlike WHATWG URL)
-            expect(Utils.resolveIri("http://Example.org/dir/", "ä b")).toBe("http://Example.org/dir/ä b");
-            expect(Utils.resolveIri("http://example.org/", "HTTP://Example.org/../x")).toBe("HTTP://Example.org/../x");
-            expect(Utils.resolveIri("http://example.org", "x")).toBe("http://example.org/x");
-            // a colon in the first segment but no valid scheme: not a relative reference, kept
-            expect(Utils.resolveIri("http://x/dir/q", "a_b:c")).toBe("a_b:c");
-            // without a base, or with a base without a scheme
-            expect(Utils.resolveIri(null, "x")).toBe("x");
-            expect(Utils.resolveIri("rel/", "x")).toBe("rel/x");
+        [
+            // an empty part differs from an absent one
+            {
+                name: "... should keep an empty query",
+                base: "http://example/b?q",
+                reference: "?",
+                resolved: "http://example/b?",
+            },
+            {
+                name: "... should keep an empty query after a path",
+                base: "http://example/b?q",
+                reference: "g?",
+                resolved: "http://example/g?",
+            },
+            {
+                name: "... should keep an empty fragment",
+                base: "http://example/b?q",
+                reference: "#",
+                resolved: "http://example/b?q#",
+            },
+            {
+                name: "... should keep an empty authority",
+                base: "http://example/b?q",
+                reference: "//",
+                resolved: "http://",
+            },
+            {
+                name: "... should keep an empty authority of the base",
+                base: "file:///x/y",
+                reference: "z",
+                resolved: "file:///x/z",
+            },
+            {
+                name: "... should neither encode characters nor change the case (unlike WHATWG URL)",
+                base: "http://Example/dir/",
+                reference: "ä b",
+                resolved: "http://Example/dir/ä b",
+            },
+            {
+                name: "... should keep an IRI with a scheme as written",
+                base: "http://example/",
+                reference: "HTTP://Example/../x",
+                resolved: "HTTP://Example/../x",
+            },
+            {
+                name: "... should keep an IRI with a colon in its first segment but no valid scheme",
+                base: "http://example/dir/q",
+                reference: "a_b:c",
+                resolved: "a_b:c",
+            },
+            {
+                name: "... should resolve a reference with a colon after its first segment",
+                base: "http://example/dir/q",
+                reference: "a/b:c",
+                resolved: "http://example/dir/a/b:c",
+            },
+            {
+                name: "... should remove the dot segments of a reference with an authority",
+                base: "http://example/dir/q",
+                reference: "//other/a/../b",
+                resolved: "http://other/b",
+            },
+            {
+                name: "... should put a slash between a base without a path and the reference",
+                base: "http://example",
+                reference: "x",
+                resolved: "http://example/x",
+            },
+            {
+                name: "... should drop the fragment of the base",
+                base: "http://example/a#f",
+                reference: "",
+                resolved: "http://example/a",
+            },
+            {
+                name: "... should resolve against a base without an authority",
+                base: "urn:x",
+                reference: "y",
+                resolved: "urn:y",
+            },
+            {
+                name: "... should resolve against a base of only a scheme",
+                base: "urn:",
+                reference: "y",
+                resolved: "urn:y",
+            },
+            {
+                name: "... should remove a first segment before ..",
+                base: "urn:x",
+                reference: "ab/../y",
+                resolved: "urn:/y",
+            },
+            {
+                name: "... should drop ./ at the start of a path",
+                base: "urn:x",
+                reference: "./y",
+                resolved: "urn:y",
+            },
+            {
+                name: "... should drop ../ at the start of a path",
+                base: "urn:x",
+                reference: "../y",
+                resolved: "urn:y",
+            },
+            { name: "... should drop a path of one dot", base: "urn:x", reference: ".", resolved: "urn:" },
+            { name: "... should drop a path of two dots", base: "urn:x", reference: "..", resolved: "urn:" },
+            { name: "... should keep the reference without a base", base: null, reference: "./x", resolved: "./x" },
+            { name: "... should keep the reference for an empty base", base: "", reference: "./x", resolved: "./x" },
+            {
+                name: "... should prepend a base without a scheme",
+                base: "rel/",
+                reference: "./x",
+                resolved: "rel/./x",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const resolved = Utils.resolveIri(testCase.base, testCase.reference);
+
+                expect(resolved).toBe(testCase.resolved);
+            });
         });
     });
 
     describe("#resultTerm()", () => {
-        const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
-
-        it("should copy a literal without its null lang and type, keeping the set ones", () => {
-            expect(Utils.resultTerm({ token: "literal", value: "x", lang: null, type: null })).toEqual({
-                token: "literal",
-                value: "x",
-            });
-            expect(Utils.resultTerm({ token: "literal", value: "x", lang: "de", type: null })).toEqual({
-                token: "literal",
-                value: "x",
-                lang: "de",
-            });
-            expect(Utils.resultTerm({ token: "literal", value: "1", lang: null, type: xsdInteger })).toEqual({
-                token: "literal",
-                value: "1",
-                type: xsdInteger,
-            });
-        });
-
-        it("should copy a URI without its null prefix and suffix", () => {
-            expect(Utils.resultTerm({ token: "uri", value: "http://example/a", prefix: null, suffix: null })).toEqual({
-                token: "uri",
-                value: "http://example/a",
-            });
-        });
-
-        it("should copy a blank node without a null field", () => {
-            expect(Utils.resultTerm({ token: "blank", value: "_:b1", label: null })).toEqual({
-                token: "blank",
-                value: "_:b1",
-            });
-        });
-
-        it("should copy a term without an undefined field", () => {
-            const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
-
-            expect(Object.keys(result)).toEqual(["token", "value"]);
-        });
-
-        it("should keep the null value of an error literal", () => {
-            const error = QueryFilters.ebvError();
-
-            expect(Utils.resultTerm(error)).toBe(error);
-            expect(error.value).toBe(null);
-        });
-
-        it("should return a copy and leave the given term unchanged", () => {
-            const term = { token: "literal", value: "x", lang: null, type: null };
-            const before = { ...term };
-
-            const result = Utils.resultTerm(term);
-
-            expect(result).not.toBe(term);
-            expect(term).toEqual(before);
-        });
-
-        it("should return terms without null fields as they are", () => {
+        // term: with null fields, as the parser and computed terms have them
+        describe("... should copy a term without its null fields", () => {
             [
-                { token: "literal", value: "x" },
-                { token: "literal", value: "x", lang: "en" },
-                { token: "uri", value: "http://example/a" },
-                { token: "blank", value: "_:b1" },
-            ].forEach((term) => {
-                expect(Utils.resultTerm(term)).toBe(term);
+                {
+                    name: "for a plain literal",
+                    term: { token: "literal", value: "x", lang: null, type: null },
+                    result: literal("x"),
+                },
+                {
+                    name: "for a literal with a language",
+                    term: { token: "literal", value: "x", lang: "de", type: null },
+                    result: literal("x", null, "de"),
+                },
+                {
+                    name: "for a literal with a datatype",
+                    term: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
+                    result: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for a literal with a null value, which stays",
+                    term: { token: "literal", value: null, lang: null, type: NS.xsd + "integer" },
+                    result: literal(null, NS.xsd + "integer"),
+                },
+                {
+                    name: "for an IRI",
+                    term: { token: "uri", value: "http://example/a", prefix: null, suffix: null },
+                    result: iri(NS.ex + "a"),
+                },
+                {
+                    name: "for a blank node",
+                    term: { token: "blank", value: "_:b1", label: null },
+                    result: blank("_:b1"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const before = { ...testCase.term };
+
+                    const result = Utils.resultTerm(testCase.term);
+
+                    expect(result).toEqual(testCase.result);
+                    expect(testCase.term).toEqual(before);
+                });
             });
-            expect(Utils.resultTerm(null)).toBe(null);
+        });
+
+        it("... should copy a term without an undefined field", () => {
+            const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
+            const names = Object.keys(result);
+
+            expect(names).toEqual(["token", "value"]);
+        });
+
+        describe("... should return the same value", () => {
+            [
+                { name: "for a plain literal", term: literal("x") },
+                { name: "for a literal with a language", term: literal("x", null, "en") },
+                { name: "for the error literal with its null value", term: errorTerm() },
+                { name: "for an IRI", term: iri(NS.ex + "a") },
+                { name: "for a blank node", term: blank("_:b1") },
+                { name: "for another token with a null field", term: { token: "var", value: "a", lang: null } },
+                { name: "for null", term: null },
+                { name: "for undefined", term: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.resultTerm(testCase.term);
+
+                    expect(result).toBe(testCase.term);
+                });
+            });
+        });
+    });
+
+    describe("#seq()", () => {
+        it("... should pass the results of each function to the next and the last ones to the callback", () => {
+            const add = jasmine.createSpy("add").and.callFake((a, b, k) => k(null, a + b, "c"));
+            const join = jasmine.createSpy("join").and.callFake((sum, text, k) => k(null, sum + text, "d"));
+            const callback = jasmine.createSpy("callback");
+
+            Utils.seq(add, join)(1, 2, callback);
+
+            expect(add).toHaveBeenCalledOnceWith(1, 2, jasmine.any(Function));
+            expect(join).toHaveBeenCalledOnceWith(3, "c", jasmine.any(Function));
+            expect(callback).toHaveBeenCalledOnceWith(undefined, "3c", "d");
+        });
+
+        it("... should keep the this of the call in the functions and the callback", () => {
+            const f = jasmine.createSpy("f").and.callFake((k) => k());
+            const callback = jasmine.createSpy("callback");
+            const object = { run: Utils.seq(f) };
+
+            object.run(callback);
+
+            expect(f.calls.first().object).toBe(object);
+            expect(callback.calls.first().object).toBe(object);
+        });
+
+        it("... should pass on the error of a function and skip the ones after it", () => {
+            const error = new Error("boom");
+            const next = jasmine.createSpy("next");
+            const callback = jasmine.createSpy("callback");
+
+            Utils.seq((k) => k(error), next)(callback);
+
+            expect(next).not.toHaveBeenCalled();
+            expect(callback).toHaveBeenCalledOnceWith(error);
+        });
+
+        it("... should pass the arguments to the callback without any function", () => {
+            const callback = jasmine.createSpy("callback");
+
+            Utils.seq()(1, 2, callback);
+
+            expect(callback).toHaveBeenCalledOnceWith(undefined, 1, 2);
+        });
+    });
+
+    describe("#splitISO8601()", () => {
+        [
+            {
+                name: "... should split a date",
+                string: "2020-01-02",
+                parts: { date: "2020-01-02", sign: "", year: "2020", time: null, zone: null },
+            },
+            {
+                name: "... should split a date with a time zone",
+                string: "2020-01-02Z",
+                parts: { date: "2020-01-02", sign: "", year: "2020", time: null, zone: "Z" },
+            },
+            {
+                name: "... should split a dateTime",
+                string: "2020-01-02T10:00:00",
+                parts: { date: "2020-01-02", sign: "", year: "2020", time: "T10:00:00", zone: null },
+            },
+            {
+                name: "... should split a dateTime with fractional seconds and a time zone",
+                string: "2020-01-02T10:00:00.5+02:00",
+                parts: { date: "2020-01-02", sign: "", year: "2020", time: "T10:00:00.5", zone: "+02:00" },
+            },
+            {
+                name: "... should split the sign from a negative year",
+                string: "-0044-03-15",
+                parts: { date: "-0044-03-15", sign: "-", year: "0044", time: null, zone: null },
+            },
+            {
+                name: "... should split a year of five digits",
+                string: "12345-01-02",
+                parts: { date: "12345-01-02", sign: "", year: "12345", time: null, zone: null },
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const parts = Utils.splitISO8601(testCase.string);
+
+                expect(parts).toEqual(testCase.parts);
+            });
+        });
+
+        describe("... should give null", () => {
+            [
+                { name: "for a leading zero before four digits", string: "02020-01-02" },
+                { name: "for a year of three digits", string: "202-01-02" },
+                { name: "for a month of one digit", string: "2020-1-02" },
+                { name: "for a time without seconds", string: "2020-01-02T10:00" },
+                { name: "for text before the date", string: "on 2020-01-02" },
+                { name: "for text after the date", string: "2020-01-02 or so" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const parts = Utils.splitISO8601(testCase.string);
+
+                    expect(parts).toBe(null);
+                });
+            });
+        });
+    });
+
+    describe("#toError()", () => {
+        it("... should return an Error as it is", () => {
+            const error = new TypeError("boom");
+
+            const result = Utils.toError(error);
+
+            expect(result).toBe(error);
+        });
+
+        it("... should wrap another value in an Error", () => {
+            const result = Utils.toError("boom");
+
+            expect(result).toEqual(new Error("boom"));
         });
     });
 
     describe("#toPromise()", () => {
-        it("should resolve with the callback's result", async () => {
+        it("... should resolve with the result of the callback", async () => {
             const result = await Utils.toPromise((cb) => {
                 setTimeout(() => {
                     cb(null, 42);
                 }, 0);
             });
+
             expect(result).toBe(42);
         });
 
-        it("should reject with the callback's error", async () => {
+        it("... should pass on the error of the callback", async () => {
             const error = new Error("boom");
-            await expectAsync(
-                Utils.toPromise((cb) => {
-                    cb(error);
+
+            const err = await rejection(Utils.toPromise((cb) => cb(error)));
+
+            expect(err).toBe(error);
+        });
+
+        it("... should pass on another error value of the callback as an Error", async () => {
+            const err = await rejection(Utils.toPromise((cb) => cb("not an Error")));
+
+            expect(err).toEqual(new Error("not an Error"));
+        });
+
+        it("... should pass on the error of a synchronous throw as an Error", async () => {
+            const err = await rejection(
+                Utils.toPromise(() => {
+                    // eslint-disable-next-line no-throw-literal -- the non-Error throw is what this spec checks
+                    throw "not an Error";
                 }),
-            ).toBeRejectedWith(error);
+            );
+
+            expect(err).toEqual(new Error("not an Error"));
         });
 
-        it("should reject a synchronous throw as an Error", async () => {
-            const promise = Utils.toPromise(() => {
-                // eslint-disable-next-line no-throw-literal -- the non-Error throw is what this spec checks
-                throw "not an Error";
-            });
-            await expectAsync(promise).toBeRejectedWithError(Error, "not an Error");
-        });
-
-        it("should rethrow a throw after the callback ran instead of swallowing it", () => {
-            let promise;
-            expect(() => {
-                promise = Utils.toPromise((cb) => {
+        it("... should throw what is thrown after the callback ran instead of swallowing it", () => {
+            const call = () =>
+                Utils.toPromise((cb) => {
                     cb(null, 1);
                     throw new Error("after callback");
                 });
-            }).toThrowError("after callback");
-            expect(promise).toBe(undefined);
+
+            expect(call).toThrowError("after callback");
         });
 
-        it("should ignore later calls of the callback", async () => {
+        it("... should ignore later calls of the callback", async () => {
             const result = await Utils.toPromise((cb) => {
                 cb(null, 1);
                 cb(new Error("late"));
             });
+
             expect(result).toBe(1);
         });
     });
 
     describe("#values()", () => {
-        it("should return the values of an object", () => {
-            const values = Utils.values({ a: 1, b: "c" });
-            expect(values[0]).toBe(1);
-            expect(values[1]).toBe("c");
+        it("... should give the values of the own and inherited properties", () => {
+            const xs = Object.create({ inherited: 1 });
+            xs.own = "c";
+
+            const values = Utils.values(xs);
+
+            expect(values).toEqual(["c", 1]);
+        });
+    });
+
+    describe("#whilst()", () => {
+        it("... should run the iterator as long as the test holds", () => {
+            const test = jasmine.createSpy("test").and.returnValues(true, true, false);
+            const iterator = jasmine.createSpy("iterator").and.callFake((k) => k());
+            const callback = jasmine.createSpy("callback");
+
+            Utils.whilst(test, iterator, callback);
+
+            expect(iterator).toHaveBeenCalledTimes(2);
+            expect(callback).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should call back at once if the test does not hold", () => {
+            const iterator = jasmine.createSpy("iterator");
+            const callback = jasmine.createSpy("callback");
+
+            Utils.whilst(() => false, iterator, callback);
+
+            expect(iterator).not.toHaveBeenCalled();
+            expect(callback).toHaveBeenCalledOnceWith();
+        });
+
+        it("... should pass on the error of the iterator and stop", () => {
+            const error = new Error("boom");
+            const test = jasmine.createSpy("test").and.returnValues(true, false);
+            const iterator = jasmine.createSpy("iterator").and.callFake((k) => k(error));
+            const callback = jasmine.createSpy("callback");
+
+            Utils.whilst(test, iterator, callback);
+
+            expect(test).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledOnceWith(error);
+        });
+
+        it("... should go through nextTick between the rounds", () => {
+            const test = jasmine.createSpy("test").and.returnValues(true, false);
+            const callback = jasmine.createSpy("callback");
+            Utils.yieldFrequency(1);
+
+            Utils.whilst(test, (k) => k(), callback);
+
+            expect(test).toHaveBeenCalledTimes(1);
+            expect(callback).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("#yieldFrequency()", () => {
+        it("... should set at which call nextTick defers, again and again", () => {
+            const f = jasmine.createSpy("f");
+
+            Utils.yieldFrequency(3);
+            [1, 2, 3, 4, 5, 6, 7].forEach((call) => {
+                Utils.nextTick(() => f(call));
+            });
+            const atOnce = f.calls.allArgs().flat();
+
+            expect(atOnce).toEqual([1, 2, 4, 5, 7]);
         });
     });
 });
