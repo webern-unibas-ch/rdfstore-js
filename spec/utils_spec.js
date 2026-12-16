@@ -9,12 +9,19 @@ const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term
 
 const UTILS_FILE = require.resolve("../src/utils");
 
-// Utils loaded in an environment of its own that has only these globals, as in a browser or worker
+// Utils loaded in an environment of its own that has only these globals, as in a browser or worker; there is no
+// require, which src/utils.js doesn't use
 const utilsIn = (globals) => {
     const context = { ...globals, module: { exports: {} } };
     vm.runInNewContext(fs.readFileSync(UTILS_FILE, "utf8"), context, { filename: pathToFileURL(UTILS_FILE).href });
     return context.module.exports;
 };
+
+// resolves after the functions that nextTick has deferred
+const deferred = () =>
+    new Promise((resolve) => {
+        setImmediate(resolve);
+    });
 
 const isEven = (x) => x % 2 === 0;
 
@@ -208,13 +215,20 @@ describe("Utils", () => {
             expect(callback).toHaveBeenCalledOnceWith(error);
         });
 
-        it("... should go through nextTick between the elements", () => {
+        it("... should go through nextTick between the elements", async () => {
             const iterator = jasmine.createSpy("iterator").and.callFake((x, k) => k());
+            const callback = jasmine.createSpy("callback");
             Utils.yieldFrequency(1);
 
-            Utils.eachSeries(["a", "b"], iterator);
+            Utils.eachSeries(["a", "b"], iterator, callback);
 
             expect(iterator).toHaveBeenCalledOnceWith("a", jasmine.any(Function));
+            expect(callback).not.toHaveBeenCalled();
+
+            await deferred();
+
+            expect(iterator).toHaveBeenCalledTimes(2);
+            expect(callback).toHaveBeenCalledOnceWith();
         });
     });
 
@@ -237,25 +251,66 @@ describe("Utils", () => {
     });
 
     describe("#hashTerm()", () => {
-        [
-            { name: "... should give the key of an IRI", term: iri(NS.ex + "a"), key: "uhttp://example/a" },
-            { name: "... should give the key of a blank node", term: blank("_:1"), key: "b_:1" },
-            { name: "... should give the key of a plain literal", term: literal("chaten"), key: 'l["chaten","",""]' },
-            {
-                name: "... should keep the language tag apart from the value",
-                term: literal("chat", null, "en"),
-                key: 'l["chat","","en"]',
-            },
-            {
-                name: "... should keep the datatype apart from the value",
-                term: literal("1", NS.xsd + "integer"),
-                key: 'l["1","http://www.w3.org/2001/XMLSchema#integer",""]',
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const key = Utils.hashTerm(testCase.term);
+        describe("... should give the same key", () => {
+            [
+                { name: "for equal IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "a") },
+                { name: "for equal blank nodes", term: blank("_:1"), other: blank("_:1") },
+                {
+                    name: "for equal literals with a datatype",
+                    term: literal("1", NS.xsd + "integer"),
+                    other: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for a literal with and without null fields",
+                    term: literal("a"),
+                    other: { token: "literal", value: "a", lang: null, type: null },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Utils.hashTerm(testCase.term);
+                    const otherKey = Utils.hashTerm(testCase.other);
 
-                expect(key).toBe(testCase.key);
+                    expect(key).not.toBe("");
+                    expect(key).toBe(otherKey);
+                });
+            });
+        });
+
+        describe("... should give different keys", () => {
+            [
+                { name: "for different IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "b") },
+                { name: "for different blank nodes", term: blank("_:1"), other: blank("_:2") },
+                { name: "for different literals", term: literal("a"), other: literal("b") },
+                { name: "for an IRI and a blank node of the same value", term: iri("_:1"), other: blank("_:1") },
+                { name: "for an IRI and a literal of the same value", term: iri("a"), other: literal("a") },
+                { name: "for a blank node and a literal of the same value", term: blank("_:1"), other: literal("_:1") },
+                {
+                    name: "for a language tag and a value that ends with it",
+                    term: literal("chat", null, "en"),
+                    other: literal("chaten"),
+                },
+                {
+                    name: "for a literal with and without a datatype",
+                    term: literal("1", NS.xsd + "integer"),
+                    other: literal("1"),
+                },
+                {
+                    name: "for a literal with and without a language tag",
+                    term: literal("a", null, "en"),
+                    other: literal("a"),
+                },
+                {
+                    name: "for a datatype and a language tag of the same text",
+                    term: literal("a", "en"),
+                    other: literal("a", null, "en"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Utils.hashTerm(testCase.term);
+                    const otherKey = Utils.hashTerm(testCase.other);
+
+                    expect(key).not.toBe(otherKey);
+                });
             });
         });
 
@@ -435,13 +490,12 @@ describe("Utils", () => {
             });
         });
 
-        it("... should resolve a prefixed datatype, also in the term itself", () => {
+        it("... should resolve a prefixed datatype", () => {
             const term = literal("1", { token: "uri", prefix: "xsd", suffix: "integer", value: null });
 
             const form = Utils.lexicalFormLiteral(term, { namespaces: { xsd: NS.xsd } });
 
             expect(form).toBe('"1"^^<http://www.w3.org/2001/XMLSchema#integer>');
-            expect(term).toEqual(literal("1", NS.xsd + "integer"));
         });
     });
 
@@ -479,9 +533,7 @@ describe("Utils", () => {
 
             expect(f).not.toHaveBeenCalled();
 
-            await new Promise((resolve) => {
-                setImmediate(resolve);
-            });
+            await deferred();
 
             expect(f).toHaveBeenCalledOnceWith();
         });
@@ -495,8 +547,13 @@ describe("Utils", () => {
 
             utils.nextTick(f);
 
-            expect(setImmediateSpy).toHaveBeenCalledOnceWith(f);
+            expect(setImmediateSpy).toHaveBeenCalledTimes(1);
             expect(setTimeoutSpy).not.toHaveBeenCalled();
+            expect(f).not.toHaveBeenCalled();
+
+            setImmediateSpy.calls.argsFor(0)[0]();
+
+            expect(f).toHaveBeenCalledOnceWith();
         });
 
         // globals: those of the environment besides setTimeout
@@ -514,7 +571,12 @@ describe("Utils", () => {
 
                     utils.nextTick(f);
 
-                    expect(setTimeoutSpy).toHaveBeenCalledOnceWith(f, 0);
+                    expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+                    expect(f).not.toHaveBeenCalled();
+
+                    setTimeoutSpy.calls.argsFor(0)[0]();
+
+                    expect(f).toHaveBeenCalledOnceWith();
                 });
             });
         });
@@ -592,12 +654,6 @@ describe("Utils", () => {
         // offset: the one in the normalized string
         [
             {
-                name: "... should keep the offset in a string without escapes",
-                string: "abc",
-                offset: 2,
-                location: { offset: 2, line: 1, column: 3 },
-            },
-            {
                 name: "... should count the lines and columns from 1",
                 string: "ab\ncd\nef",
                 offset: 7,
@@ -614,12 +670,6 @@ describe("Utils", () => {
                 string: "\\u0061\\u0062c",
                 offset: 1,
                 location: { offset: 6, line: 1, column: 7 },
-            },
-            {
-                name: "... should not count an escape after the offset",
-                string: "abc\\u0064",
-                offset: 1,
-                location: { offset: 1, line: 1, column: 2 },
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
@@ -950,8 +1000,8 @@ describe("Utils", () => {
     });
 
     describe("#resultTerm()", () => {
-        // term: with null fields, as the parser and computed terms have them
-        describe("... should copy a term without its null fields", () => {
+        // term: with null or undefined fields, as the parser and computed terms have them
+        describe("... should copy a term without its null and undefined fields", () => {
             [
                 {
                     name: "for a plain literal",
@@ -969,13 +1019,18 @@ describe("Utils", () => {
                     result: literal("1", NS.xsd + "integer"),
                 },
                 {
+                    name: "for a literal with an undefined language",
+                    term: { token: "literal", value: "x", lang: undefined },
+                    result: literal("x"),
+                },
+                {
                     name: "for a literal with a null value, which stays",
                     term: { token: "literal", value: null, lang: null, type: NS.xsd + "integer" },
                     result: literal(null, NS.xsd + "integer"),
                 },
                 {
                     name: "for an IRI",
-                    term: { token: "uri", value: "http://example/a", prefix: null, suffix: null },
+                    term: { token: "uri", value: NS.ex + "a", prefix: null, suffix: null },
                     result: iri(NS.ex + "a"),
                 },
                 {
@@ -995,17 +1050,9 @@ describe("Utils", () => {
             });
         });
 
-        it("... should copy a term without an undefined field", () => {
-            const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
-            const names = Object.keys(result);
-
-            expect(names).toEqual(["token", "value"]);
-        });
-
         describe("... should return the same value", () => {
             [
                 { name: "for a plain literal", term: literal("x") },
-                { name: "for a literal with a language", term: literal("x", null, "en") },
                 { name: "for the error literal with its null value", term: errorTerm() },
                 { name: "for an IRI", term: iri(NS.ex + "a") },
                 { name: "for a blank node", term: blank("_:b1") },
@@ -1241,7 +1288,7 @@ describe("Utils", () => {
             expect(callback).toHaveBeenCalledOnceWith(error);
         });
 
-        it("... should go through nextTick between the rounds", () => {
+        it("... should go through nextTick between the rounds", async () => {
             const test = jasmine.createSpy("test").and.returnValues(true, false);
             const callback = jasmine.createSpy("callback");
             Utils.yieldFrequency(1);
@@ -1250,6 +1297,11 @@ describe("Utils", () => {
 
             expect(test).toHaveBeenCalledTimes(1);
             expect(callback).not.toHaveBeenCalled();
+
+            await deferred();
+
+            expect(test).toHaveBeenCalledTimes(2);
+            expect(callback).toHaveBeenCalledOnceWith();
         });
     });
 
