@@ -16,6 +16,7 @@ const {
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { resolveUri } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -79,21 +80,23 @@ const runBindsPromise = (engine, input, bindings) =>
 
 describe("QueryEnginePatterns", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEnginePatterns).sort();
+        const names = moduleNames(QueryEnginePatterns);
 
-        expect(names).toEqual([
-            "computeCosts",
-            "executeAndBGP",
-            "executeBGPScope",
-            "executeJOIN",
-            "executeLEFT_JOIN",
-            "executeSelectUnit",
-            "executeSelectUnits",
-            "executeUNION",
-            "quadCost",
-            "rangeQuery",
-            "runBinds",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "computeCosts",
+                "executeAndBGP",
+                "executeBGPScope",
+                "executeJOIN",
+                "executeLEFT_JOIN",
+                "executeSelectUnit",
+                "executeSelectUnits",
+                "executeUNION",
+                "quadCost",
+                "rangeQuery",
+                "runBinds",
+            ],
+        });
     });
 
     describe("#computeCosts()", () => {

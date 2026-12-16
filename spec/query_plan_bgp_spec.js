@@ -2,6 +2,7 @@ const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBgp = require("../src/query_plan_bgp");
 
 const { engineWith, patternInput, queryResults, solutionRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 // a triple in the default graph and in two named graphs, :d in both
@@ -23,14 +24,11 @@ const executeEmptyJoinBGPPromise = (engine, bgp, input) =>
 
 describe("QueryPlanBgp", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryPlanBgp).sort();
+        const names = moduleNames(QueryPlanBgp);
 
-        expect(names).toEqual([
-            "buildBindingsFromRange",
-            "executeBGPDatasets",
-            "executeEmptyJoinBGP",
-            "variablesInBGP",
-        ]);
+        expect(names).toEqual({
+            exported: ["buildBindingsFromRange", "executeBGPDatasets", "executeEmptyJoinBGP", "variablesInBGP"],
+        });
     });
 
     describe("#buildBindingsFromRange()", () => {

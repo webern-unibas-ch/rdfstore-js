@@ -2,6 +2,7 @@ const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 const QueryEngineGrouping = require("../src/query_engine_grouping");
 
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { iri, literal, NS } = require("./helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
@@ -21,9 +22,9 @@ const groupSolutionPromise = (engine, bindings, group) =>
 
 describe("QueryEngineGrouping", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineGrouping).sort();
+        const names = moduleNames(QueryEngineGrouping);
 
-        expect(names).toEqual(["groupScope", "groupSolution"]);
+        expect(names).toEqual({ exported: ["groupScope", "groupSolution"] });
     });
 
     describe("#groupScope()", () => {

@@ -3,6 +3,7 @@ const QueryFiltersBuiltins = require("../src/query_filters_builtins");
 const { solutionKey } = require("../src/query_filters_base");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // the name and the arguments of a built-in call, as runBuiltInCall takes them
@@ -13,9 +14,9 @@ const builtInCall = (text) => {
 
 describe("QueryFiltersBuiltins", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryFiltersBuiltins).sort();
+        const names = moduleNames(QueryFiltersBuiltins);
 
-        expect(names).toEqual(["runBuiltInCall", "runRegex", "runUnaryExpression"]);
+        expect(names).toEqual({ exported: ["runBuiltInCall", "runRegex", "runUnaryExpression"] });
     });
 
     describe("#runBuiltInCall()", () => {

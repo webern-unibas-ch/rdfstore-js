@@ -4,6 +4,7 @@ const vm = require("node:vm");
 
 const Utils = require("../src/utils");
 
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
@@ -38,40 +39,42 @@ describe("Utils", () => {
     });
 
     it("... should provide its functions", () => {
-        const names = Object.keys(Utils).sort();
+        const names = moduleNames(Utils);
 
-        expect(names).toEqual([
-            "copyTerm",
-            "copyTree",
-            "each",
-            "eachSeries",
-            "forEach",
-            "guid",
-            "hashTerm",
-            "include",
-            "isWorker",
-            "keys",
-            "lexicalFormBaseUri",
-            "lexicalFormLiteral",
-            "map",
-            "nextTick",
-            "normalizeUnicodeLiterals",
-            "once",
-            "originalLocation",
-            "parseISO8601",
-            "registerIndexedDB",
-            "reject",
-            "remove",
-            "resolveIri",
-            "resultTerm",
-            "seq",
-            "splitISO8601",
-            "toError",
-            "toPromise",
-            "values",
-            "whilst",
-            "yieldFrequency",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "copyTerm",
+                "copyTree",
+                "each",
+                "eachSeries",
+                "forEach",
+                "guid",
+                "hashTerm",
+                "include",
+                "isWorker",
+                "keys",
+                "lexicalFormBaseUri",
+                "lexicalFormLiteral",
+                "map",
+                "nextTick",
+                "normalizeUnicodeLiterals",
+                "once",
+                "originalLocation",
+                "parseISO8601",
+                "registerIndexedDB",
+                "reject",
+                "remove",
+                "resolveIri",
+                "resultTerm",
+                "seq",
+                "splitISO8601",
+                "toError",
+                "toPromise",
+                "values",
+                "whilst",
+                "yieldFrequency",
+            ],
+        });
     });
 
     describe("#copyTerm()", () => {

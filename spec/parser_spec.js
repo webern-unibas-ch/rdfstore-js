@@ -1,12 +1,13 @@
 const SparqlParser = require("../src/parser");
 
+const { moduleNames } = require("./helpers/module_helper");
 const { iri, NS, quad, variable } = require("./helpers/term_helper");
 
 describe("SparqlParser", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(SparqlParser).sort();
+        const names = moduleNames(SparqlParser);
 
-        expect(names).toEqual(["StartRules", "SyntaxError", "parse"]);
+        expect(names).toEqual({ exported: ["parse", "StartRules", "SyntaxError"] });
     });
 
     describe("#parse()", () => {

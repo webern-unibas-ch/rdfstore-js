@@ -2,6 +2,7 @@ const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersValues = require("../src/query_filters_values");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the XSD integer types, which isInteger and isNumeric accept
@@ -23,132 +24,31 @@ const INTEGER_TYPES = [
 
 describe("QueryFiltersValues", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryFiltersValues).sort();
+        const names = moduleNames(QueryFiltersValues);
 
-        expect(names).toEqual([
-            "RDFTermEquality",
-            "ebv",
-            "ebvBoolean",
-            "ebvError",
-            "ebvFalse",
-            "ebvTrue",
-            "effectiveBooleanValue",
-            "effectiveTypeValue",
-            "isDecimal",
-            "isDouble",
-            "isEbvError",
-            "isFloat",
-            "isInteger",
-            "isNumeric",
-            "isRDFTerm",
-            "isSimpleLiteral",
-            "isXsdType",
-            "lexicalForm",
-            "numericValue",
-            "resultTerm",
-        ]);
-    });
-
-    describe("#RDFTermEquality()", () => {
-        // env: the query environment, for IRIs of the query
-        describe("... should give true for the same term", () => {
-            [
-                {
-                    name: "for the same literal",
-                    v1: literal("a", NS.ex + "custom"),
-                    v2: literal("a", NS.ex + "custom"),
-                },
-                { name: "for the same IRI", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "a") },
-                {
-                    name: "for a prefixed IRI and the IRI it stands for",
-                    v1: expression("ex:a").iriref,
-                    v2: iri(NS.ex + "a"),
-                    env: queryEnv({ namespaces: { ex: NS.ex } }),
-                },
-                {
-                    name: "for a relative IRI and the IRI it resolves to against the base",
-                    v1: iri("a"),
-                    v2: iri(NS.ex + "a"),
-                    env: queryEnv({ base: NS.ex }),
-                },
-                { name: "for the same blank node", v1: blank("b1"), v2: blank("b1") },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.RDFTermEquality(
-                        testCase.v1,
-                        testCase.v2,
-                        null,
-                        testCase.env ?? queryEnv(),
-                    );
-
-                    expect(result).toBe(true);
-                });
-            });
-        });
-
-        describe("... should give false for different terms", () => {
-            [
-                {
-                    name: "for two literals of known values",
-                    v1: literal("a", null, "en"),
-                    v2: literal("b", null, "en"),
-                },
-                { name: "for different IRIs", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "b") },
-                { name: "for different blank nodes", v1: blank("b1"), v2: blank("b2") },
-                { name: "for an IRI and a literal", v1: iri(NS.ex + "a"), v2: literal(NS.ex + "a") },
-                { name: "for a blank node and an IRI", v1: blank("a"), v2: iri("a") },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.RDFTermEquality(testCase.v1, testCase.v2, null, queryEnv());
-
-                    expect(result).toBe(false);
-                });
-            });
-        });
-
-        describe("... should give an error for different literals that are not both of a known value", () => {
-            [
-                {
-                    name: "for two literals of an unknown type",
-                    v1: literal("a", NS.ex + "custom"),
-                    v2: literal("b", NS.ex + "custom"),
-                },
-                {
-                    name: "for a literal of an unknown type and one of a known value",
-                    v1: literal("a", NS.ex + "custom"),
-                    v2: literal("a"),
-                },
-                {
-                    name: "for a literal of a known value and one of an unknown type",
-                    v1: literal("a"),
-                    v2: literal("a", NS.ex + "custom"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.RDFTermEquality(testCase.v1, testCase.v2, null, queryEnv());
-
-                    expect(result).toEqual(errorTerm());
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            // filter: the condition on ?o; rows: the subjects kept
-            describe("... should compare literals of an unknown type by their terms, with an error for different ones", () => {
-                const data = ':g :v "z"^^:custom . :h :v "w"^^:custom';
-                [
-                    { name: "for =", filter: 'FILTER(?o = "z"^^:custom)', rows: ["s=g"] },
-                    { name: "for !=", filter: 'FILTER(?o != "z"^^:custom)', rows: [] },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(data);
-
-                        const rows = await queryRows(engine, "SELECT ?s { ?s :v ?o " + testCase.filter + " }", ["s"]);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
+        expect(names).toEqual({
+            exported: [
+                "ebv",
+                "ebvBoolean",
+                "ebvError",
+                "ebvFalse",
+                "ebvTrue",
+                "effectiveBooleanValue",
+                "effectiveTypeValue",
+                "isDecimal",
+                "isDouble",
+                "isEbvError",
+                "isFloat",
+                "isInteger",
+                "isNumeric",
+                "isRDFTerm",
+                "isSimpleLiteral",
+                "isXsdType",
+                "lexicalForm",
+                "numericValue",
+                "RDFTermEquality",
+                "resultTerm",
+            ],
         });
     });
 
@@ -845,6 +745,109 @@ describe("QueryFiltersValues", () => {
                     const result = QueryFilters.numericValue(testCase.value);
 
                     expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+    });
+
+    describe("#RDFTermEquality()", () => {
+        // env: the query environment, for IRIs of the query
+        describe("... should give true for the same term", () => {
+            [
+                {
+                    name: "for the same literal",
+                    v1: literal("a", NS.ex + "custom"),
+                    v2: literal("a", NS.ex + "custom"),
+                },
+                { name: "for the same IRI", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "a") },
+                {
+                    name: "for a prefixed IRI and the IRI it stands for",
+                    v1: expression("ex:a").iriref,
+                    v2: iri(NS.ex + "a"),
+                    env: queryEnv({ namespaces: { ex: NS.ex } }),
+                },
+                {
+                    name: "for a relative IRI and the IRI it resolves to against the base",
+                    v1: iri("a"),
+                    v2: iri(NS.ex + "a"),
+                    env: queryEnv({ base: NS.ex }),
+                },
+                { name: "for the same blank node", v1: blank("b1"), v2: blank("b1") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.RDFTermEquality(
+                        testCase.v1,
+                        testCase.v2,
+                        null,
+                        testCase.env ?? queryEnv(),
+                    );
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should give false for different terms", () => {
+            [
+                {
+                    name: "for two literals of known values",
+                    v1: literal("a", null, "en"),
+                    v2: literal("b", null, "en"),
+                },
+                { name: "for different IRIs", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "b") },
+                { name: "for different blank nodes", v1: blank("b1"), v2: blank("b2") },
+                { name: "for an IRI and a literal", v1: iri(NS.ex + "a"), v2: literal(NS.ex + "a") },
+                { name: "for a blank node and an IRI", v1: blank("a"), v2: iri("a") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.RDFTermEquality(testCase.v1, testCase.v2, null, queryEnv());
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+
+        describe("... should give an error for different literals that are not both of a known value", () => {
+            [
+                {
+                    name: "for two literals of an unknown type",
+                    v1: literal("a", NS.ex + "custom"),
+                    v2: literal("b", NS.ex + "custom"),
+                },
+                {
+                    name: "for a literal of an unknown type and one of a known value",
+                    v1: literal("a", NS.ex + "custom"),
+                    v2: literal("a"),
+                },
+                {
+                    name: "for a literal of a known value and one of an unknown type",
+                    v1: literal("a"),
+                    v2: literal("a", NS.ex + "custom"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.RDFTermEquality(testCase.v1, testCase.v2, null, queryEnv());
+
+                    expect(result).toEqual(errorTerm());
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // filter: the condition on ?o; rows: the subjects kept
+            describe("... should compare literals of an unknown type by their terms, with an error for different ones", () => {
+                const data = ':g :v "z"^^:custom . :h :v "w"^^:custom';
+                [
+                    { name: "for =", filter: 'FILTER(?o = "z"^^:custom)', rows: ["s=g"] },
+                    { name: "for !=", filter: 'FILTER(?o != "z"^^:custom)', rows: [] },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(data);
+
+                        const rows = await queryRows(engine, "SELECT ?s { ?s :v ?o " + testCase.filter + " }", ["s"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
                 });
             });
         });

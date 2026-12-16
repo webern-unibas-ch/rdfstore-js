@@ -46,8 +46,6 @@ describe("AbstractQueryTree", () => {
                     "_buildGroupGraphPattern",
                 ],
             },
-            NonSupportedSparqlFeatureError: { statics: [], methods: [] },
-            SparqlParserError: { statics: [], methods: [] },
         });
     });
 

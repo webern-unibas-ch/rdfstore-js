@@ -7,31 +7,7 @@ describe("ModuleHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(ModuleHelper).sort();
 
-        expect(names).toEqual(["functionNames", "mixinChecks", "mixinSetup", "moduleNames"]);
-    });
-
-    describe("#functionNames()", () => {
-        it("... should give the names in alphabetical order, the internal ones last", () => {
-            const names = ModuleHelper.functionNames({
-                _b: 1,
-                walk: 2,
-                _a: 3,
-                __c: 4,
-                registerUri: 5,
-                registerGraph: 6,
-            });
-
-            expect(names).toEqual(["registerGraph", "registerUri", "walk", "__c", "_a", "_b"]);
-        });
-
-        it("... should leave out inherited names", () => {
-            const inherited = Object.create({ insert: 1 });
-            inherited.range = 2;
-
-            const names = ModuleHelper.functionNames(inherited);
-
-            expect(names).toEqual(["range"]);
-        });
+        expect(names).toEqual(["mixinChecks", "mixinSetup", "moduleNames"]);
     });
 
     describe("#mixinChecks()", () => {
@@ -199,7 +175,13 @@ describe("ModuleHelper", () => {
     });
 
     describe("#moduleNames()", () => {
-        it("... should give the exports, and the statics and methods of each class", () => {
+        it("... should give the names in alphabetical order, the internal ones last", () => {
+            const names = ModuleHelper.moduleNames({ _b: 1, walk: 2, _a: 3, __c: 4, ANYTHING: 5, added: 6 });
+
+            expect(names).toEqual({ exported: ["added", "ANYTHING", "walk", "__c", "_a", "_b"] });
+        });
+
+        it("... should give the statics and methods of a class", () => {
             const Index = function () {};
             Index.orders = ["SPOG"];
             Index.prototype.search = () => null;
@@ -214,12 +196,30 @@ describe("ModuleHelper", () => {
             });
         });
 
-        it("... should give only the name of an export that is no class", () => {
-            const build = function () {};
+        it("... should leave out the methods a class inherits", () => {
+            const Tree = function () {};
+            Tree.prototype.insert = () => null;
+            const Index = function () {};
+            Index.prototype = Object.create(Tree.prototype);
+            Index.prototype.range = () => null;
 
-            const names = ModuleHelper.moduleNames({ build: build, ANYTHING: { token: "var" }, added: "added" });
+            const names = ModuleHelper.moduleNames({ Index: Index });
 
-            expect(names).toEqual({ exported: ["added", "ANYTHING", "build"] });
+            expect(names).toEqual({ exported: ["Index"], Index: { statics: [], methods: ["range"] } });
+        });
+
+        describe("... should give only the name of an export without statics and methods", () => {
+            [
+                { name: "for a function", value: function () {} },
+                { name: "for an arrow function, which has no prototype", value: () => null },
+                { name: "for an object", value: { token: "var" } },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const names = ModuleHelper.moduleNames({ build: testCase.value });
+
+                    expect(names).toEqual({ exported: ["build"] });
+                });
+            });
         });
     });
 });

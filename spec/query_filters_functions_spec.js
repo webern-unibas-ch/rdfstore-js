@@ -2,6 +2,7 @@ const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersFunctions = require("../src/query_filters_functions");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // a query environment with the prefixes ex: and xsd: and a base IRI, for IRIs of the query
@@ -21,9 +22,9 @@ const bindQuery = (call) => "SELECT ?v { BIND(" + call + " AS ?v) }";
 
 describe("QueryFiltersFunctions", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryFiltersFunctions).sort();
+        const names = moduleNames(QueryFiltersFunctions);
 
-        expect(names).toEqual(["runArguments", "runCustomFunction", "runIriRefOrFunction", "runXsdCast"]);
+        expect(names).toEqual({ exported: ["runArguments", "runCustomFunction", "runIriRefOrFunction", "runXsdCast"] });
     });
 
     describe("#runArguments()", () => {

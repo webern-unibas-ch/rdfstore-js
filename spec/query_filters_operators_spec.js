@@ -2,6 +2,7 @@ const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersOperators = require("../src/query_filters_operators");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
 // numbers, strings, an IRI and literals of an unknown type as objects of :v; a date and a dateTime of :a
@@ -38,28 +39,30 @@ const FLOAT_DOUBLE = { op1: literal("3", NS.xsd + "float"), op2: literal("2", NS
 
 describe("QueryFiltersOperators", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryFiltersOperators).sort();
+        const names = moduleNames(QueryFiltersOperators);
 
-        expect(names).toEqual([
-            "comparisonKind",
-            "isKnownLiteral",
-            "runAddition",
-            "runAndFunction",
-            "runCompare",
-            "runDivFunction",
-            "runEqualityFunction",
-            "runGtEqFunction",
-            "runGtFunction",
-            "runLtEqFunction",
-            "runLtFunction",
-            "runMulFunction",
-            "runMultiplication",
-            "runOrFunction",
-            "runRelationalFilter",
-            "runSubFunction",
-            "runSumFunction",
-            "runTotalGtFunction",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "comparisonKind",
+                "isKnownLiteral",
+                "runAddition",
+                "runAndFunction",
+                "runCompare",
+                "runDivFunction",
+                "runEqualityFunction",
+                "runGtEqFunction",
+                "runGtFunction",
+                "runLtEqFunction",
+                "runLtFunction",
+                "runMulFunction",
+                "runMultiplication",
+                "runOrFunction",
+                "runRelationalFilter",
+                "runSubFunction",
+                "runSumFunction",
+                "runTotalGtFunction",
+            ],
+        });
     });
 
     describe("#comparisonKind()", () => {

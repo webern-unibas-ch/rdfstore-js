@@ -33,16 +33,6 @@ function duplicateNames(modules) {
 }
 
 /**
- * The names an object (a module's exports, a prototype) holds itself, in the order of the spec files: alphabetical,
- * the internal ones (`_name`) last.
- */
-function functionNames(object) {
-    const names = Object.keys(object).sort((a, b) => a.localeCompare(b));
-    const isInternal = (name) => name.startsWith("_");
-    return [...names.filter((name) => !isInternal(name)), ...names.filter(isInternal)];
-}
-
-/**
  * Each function of the mixin modules that the target doesn't hold unchanged, as "name (file)".
  */
 function missingNames(target, mixins) {
@@ -95,18 +85,29 @@ function mixinSetup(target, owner, coreFile, excluded) {
 }
 
 /**
- * The names of a module that exports classes: its exports as `exported`, and under the name of each class (an exported
- * function with a capital first letter) the names of the class itself (`statics`) and of its prototype (`methods`),
- * all in the order of `functionNames`.
+ * The names a module defines: its exports as `exported`, and under the name of each class the names it holds itself
+ * (`statics`) and those of its prototype (`methods`). Any exported function with such names counts as a class; one
+ * without them is listed only in `exported`. Each list is alphabetical, with the internal names (`_name`) last.
  */
 function moduleNames(exports) {
-    const exported = functionNames(exports);
-    const classes = exported.filter((name) => typeof exports[name] === "function" && /^[A-Z]/.test(name));
-    const classNames = classes.map((name) => [
-        name,
-        { statics: functionNames(exports[name]), methods: functionNames(exports[name].prototype) },
-    ]);
-    return { exported: exported, ...Object.fromEntries(classNames) };
+    const names = { exported: sortedNames(exports) };
+    for (const name of names.exported) {
+        if (typeof exports[name] !== "function") continue;
+
+        const statics = sortedNames(exports[name]);
+        const methods = sortedNames(exports[name].prototype ?? {});
+        if (statics.length > 0 || methods.length > 0) names[name] = { statics: statics, methods: methods };
+    }
+    return names;
 }
 
-module.exports = { functionNames, mixinChecks, mixinSetup, moduleNames };
+/**
+ * The names an object holds itself, in alphabetical order, the internal ones (`_name`) last.
+ */
+function sortedNames(object) {
+    const names = Object.keys(object).sort((a, b) => a.localeCompare(b));
+    const isInternal = (name) => name.startsWith("_");
+    return [...names.filter((name) => !isInternal(name)), ...names.filter(isInternal)];
+}
+
+module.exports = { mixinChecks, mixinSetup, moduleNames };

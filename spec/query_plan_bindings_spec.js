@@ -1,25 +1,28 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBindings = require("../src/query_plan_bindings");
 
+const { moduleNames } = require("./helpers/module_helper");
 const { iri, literal, NS } = require("./helpers/term_helper");
 
 describe("QueryPlanBindings", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryPlanBindings).sort();
+        const names = moduleNames(QueryPlanBindings);
 
-        expect(names).toEqual([
-            "areCompatibleBindings",
-            "augmentMissingBindings",
-            "crossProductBindings",
-            "distinctUnionBindings",
-            "hashJoinBindings",
-            "joinBindings",
-            "joinBindings2",
-            "leftOuterJoinBindings",
-            "mergeBindings",
-            "unionBindings",
-            "unionManyBindings",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "areCompatibleBindings",
+                "augmentMissingBindings",
+                "crossProductBindings",
+                "distinctUnionBindings",
+                "hashJoinBindings",
+                "joinBindings",
+                "joinBindings2",
+                "leftOuterJoinBindings",
+                "mergeBindings",
+                "unionBindings",
+                "unionManyBindings",
+            ],
+        });
     });
 
     describe("#areCompatibleBindings()", () => {

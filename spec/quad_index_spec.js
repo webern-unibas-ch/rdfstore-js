@@ -48,7 +48,6 @@ describe("QuadIndex", () => {
         expect(names).toEqual({
             exported: ["NodeKey", "Pattern", "QuadIndex"],
             NodeKey: { statics: [], methods: ["comparator"] },
-            Pattern: { statics: [], methods: [] },
             QuadIndex: { statics: [], methods: ["insert", "range", "search", "_rangeTraverse"] },
         });
     });

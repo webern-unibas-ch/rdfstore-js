@@ -145,7 +145,6 @@ describe("BTree", () => {
 
         expect(names).toEqual({
             exported: ["Node", "Tree"],
-            Node: { statics: [], methods: [] },
             Tree: {
                 statics: [],
                 methods: [

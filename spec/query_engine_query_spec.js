@@ -12,6 +12,7 @@ const {
     syntaxTree,
     withPrefixes,
 } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, NS } = require("./helpers/term_helper");
 
@@ -43,9 +44,9 @@ const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
 
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineQuery).sort();
+        const names = moduleNames(QueryEngineQuery);
 
-        expect(names).toEqual(["executeQuery", "executeSelect"]);
+        expect(names).toEqual({ exported: ["executeQuery", "executeSelect"] });
     });
 
     describe("#executeQuery()", () => {

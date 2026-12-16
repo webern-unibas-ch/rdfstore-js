@@ -1,6 +1,7 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
 
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, literal, NS } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
@@ -22,17 +23,19 @@ const extendBindingsPromise = (engine, projection, results) =>
 
 describe("QueryEngineModifiers", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineModifiers).sort();
+        const names = moduleNames(QueryEngineModifiers);
 
-        expect(names).toEqual([
-            "applyLimitOffset",
-            "applyModifier",
-            "applyOrderBy",
-            "applySingleOrderBy",
-            "compareFilteredBindings",
-            "extendBindings",
-            "projectBindings",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "applyLimitOffset",
+                "applyModifier",
+                "applyOrderBy",
+                "applySingleOrderBy",
+                "compareFilteredBindings",
+                "extendBindings",
+                "projectBindings",
+            ],
+        });
     });
 
     describe("#applyLimitOffset()", () => {

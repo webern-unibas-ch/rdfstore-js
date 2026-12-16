@@ -2,6 +2,7 @@ const QueryEngineTerms = require("../src/query_engine_terms");
 
 const { createEngine, engineWith, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { registerUri, resolveUri, retrieve } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
@@ -36,18 +37,20 @@ const normalizeTermPromise = (engine, term, env, shouldIndex) =>
 
 describe("QueryEngineTerms", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineTerms).sort();
+        const names = moduleNames(QueryEngineTerms);
 
-        expect(names).toEqual([
-            "copyDenormalizedBindings",
-            "denormalizeBindings",
-            "denormalizeBindingsList",
-            "isDatasetGraph",
-            "normalizeDatasets",
-            "normalizeQuad",
-            "normalizeTerm",
-            "resultBindingsList",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "copyDenormalizedBindings",
+                "denormalizeBindings",
+                "denormalizeBindingsList",
+                "isDatasetGraph",
+                "normalizeDatasets",
+                "normalizeQuad",
+                "normalizeTerm",
+                "resultBindingsList",
+            ],
+        });
     });
 
     describe("#copyDenormalizedBindings()", () => {

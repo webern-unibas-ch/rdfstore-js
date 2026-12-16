@@ -2,6 +2,7 @@ const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersAggregates = require("../src/query_filters_aggregates");
 
 const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
 // the projection item of `SELECT <text> {} GROUP BY ?g`, as runAggregator gets it: an aggregate, or the grouped ?g
@@ -9,9 +10,9 @@ const aggregator = (text) => selectUnit("SELECT " + text + " {} GROUP BY ?g").pr
 
 describe("QueryFiltersAggregates", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryFiltersAggregates).sort();
+        const names = moduleNames(QueryFiltersAggregates);
 
-        expect(names).toEqual(["runAggregator"]);
+        expect(names).toEqual({ exported: ["runAggregator"] });
     });
 
     describe("#runAggregator()", () => {

@@ -1,6 +1,7 @@
 const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 
 const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { variable } = require("./helpers/term_helper");
 
@@ -14,16 +15,18 @@ const varExpression = (name) => ({
 
 describe("QueryEngineGroupPlan", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(QueryEngineGroupPlan).sort();
+        const names = moduleNames(QueryEngineGroupPlan);
 
-        expect(names).toEqual([
-            "checkGroupSemantics",
-            "containsAggregate",
-            "expressionVariables",
-            "extractAggregates",
-            "groupVariables",
-            "planGroups",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "checkGroupSemantics",
+                "containsAggregate",
+                "expressionVariables",
+                "extractAggregates",
+                "groupVariables",
+                "planGroups",
+            ],
+        });
     });
 
     describe("#checkGroupSemantics()", () => {
