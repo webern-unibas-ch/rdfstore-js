@@ -9,7 +9,44 @@ const newBackend = function () {
 };
 
 describe("QuadBackend", () => {
-    describe("index choice", () => {
+    describe("#index()", () => {
+        it("should index, retrieve and delete quads", async () => {
+            const backend = await newBackend();
+            const key = new NodeKey({ subject: 1, predicate: 2, object: 3, graph: 4 });
+            await new Promise((resolve) => {
+                backend.index(key, resolve);
+            });
+            for (const indexKey of backend.indices) {
+                const index = backend.indexMap[indexKey];
+
+                expect(index.root.numberActives).toBe(1);
+                expect(index.root.keys.length).toBe(1);
+
+                expect(index.root.keys[0].key.subject).toBe(1);
+                expect(index.root.keys[0].key.predicate).toBe(2);
+                expect(index.root.keys[0].key.object).toBe(3);
+                expect(index.root.keys[0].key.graph).toBe(4);
+            }
+
+            const pattern = new Pattern({ subject: "s", predicate: 2, object: 3, graph: 4 });
+            const results = await new Promise((resolve) => {
+                backend.range(pattern, resolve);
+            });
+            expect(results.length).toBe(1);
+
+            await new Promise((resolve) => {
+                backend.delete(results[0], resolve);
+            });
+            for (const indexKey of backend.indices) {
+                const index = backend.indexMap[indexKey];
+
+                expect(index.root.numberActives).toBe(0);
+                expect(index.root.keys.length).toBe(0);
+            }
+        });
+    });
+
+    describe("#_indexForPattern()", () => {
         // numbers are bound components, strings are variables
         [
             {
@@ -53,40 +90,5 @@ describe("QuadBackend", () => {
                 expect(backend._indexForPattern(new Pattern(testCase.pattern))).toBe(testCase.index);
             });
         });
-    });
-
-    it("should index, retrieve and delete quads", async () => {
-        const backend = await newBackend();
-        const key = new NodeKey({ subject: 1, predicate: 2, object: 3, graph: 4 });
-        await new Promise((resolve) => {
-            backend.index(key, resolve);
-        });
-        for (const indexKey of backend.indices) {
-            const index = backend.indexMap[indexKey];
-
-            expect(index.root.numberActives).toBe(1);
-            expect(index.root.keys.length).toBe(1);
-
-            expect(index.root.keys[0].key.subject).toBe(1);
-            expect(index.root.keys[0].key.predicate).toBe(2);
-            expect(index.root.keys[0].key.object).toBe(3);
-            expect(index.root.keys[0].key.graph).toBe(4);
-        }
-
-        const pattern = new Pattern({ subject: "s", predicate: 2, object: 3, graph: 4 });
-        const results = await new Promise((resolve) => {
-            backend.range(pattern, resolve);
-        });
-        expect(results.length).toBe(1);
-
-        await new Promise((resolve) => {
-            backend.delete(results[0], resolve);
-        });
-        for (const indexKey of backend.indices) {
-            const index = backend.indexMap[indexKey];
-
-            expect(index.root.numberActives).toBe(0);
-            expect(index.root.keys.length).toBe(0);
-        }
     });
 });
