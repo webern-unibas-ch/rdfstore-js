@@ -44,11 +44,11 @@ describe("RVN3Parser", () => {
             it("... should parse N3 data with a provided graph", async () => {
                 const data = await readData("sp2b_10k.n3");
 
-                const triples = await parsePromise(data, "http://test.com/graph1", {});
+                const triples = await parsePromise(data, NS.ex + "g", {});
                 const graphs = new Set(triples.map((parsed) => parsed.graph.value));
 
                 expect(triples.length).toBe(43);
-                expect([...graphs]).toEqual(["http://test.com/graph1"]);
+                expect([...graphs]).toEqual([NS.ex + "g"]);
             });
 
             it("... should parse N3 data with comments", async () => {
@@ -64,13 +64,13 @@ describe("RVN3Parser", () => {
                 [
                     {
                         name: "for an IRI",
-                        args: ["http://example/g", {}],
-                        graph: uri("http://example/g"),
+                        args: [NS.ex + "g", {}],
+                        graph: uri(NS.ex + "g"),
                     },
                     {
                         name: "for a term",
-                        args: [iri("http://example/g"), {}],
-                        graph: iri("http://example/g"),
+                        args: [iri(NS.ex + "g"), {}],
+                        graph: iri(NS.ex + "g"),
                     },
                     { name: "for null", args: [null, {}], graph: null },
                     { name: "for options without a graph", args: [{}], graph: null },
@@ -103,14 +103,8 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse document triples",
                     data: "<#a> <#b> <#c>.",
-                    triples: [
-                        quad(
-                            uri("http://test.com/something#a"),
-                            uri("http://test.com/something#b"),
-                            uri("http://test.com/something#c"),
-                        ),
-                    ],
-                    options: { baseURI: "http://test.com/something" },
+                    triples: [quad(uri(NS.ex + "doc#a"), uri(NS.ex + "doc#b"), uri(NS.ex + "doc#c"))],
+                    options: { baseURI: NS.ex + "doc" },
                 },
                 {
                     name: "... should parse triples",
@@ -124,10 +118,8 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should prefer baseURI to baseIRI",
                     data: "<a> <b> <c>.",
-                    triples: [
-                        quad(uri("http://example/uri/a"), uri("http://example/uri/b"), uri("http://example/uri/c")),
-                    ],
-                    options: { baseURI: "http://example/uri/", baseIRI: "http://example/iri/" },
+                    triples: [quad(uri(NS.ex + "uri/a"), uri(NS.ex + "uri/b"), uri(NS.ex + "uri/c"))],
+                    options: { baseURI: NS.ex + "uri/", baseIRI: NS.ex + "iri/" },
                 },
                 {
                     name: "... should give a variable of N3 as a URI",

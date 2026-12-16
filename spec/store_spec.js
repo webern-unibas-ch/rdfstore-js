@@ -559,12 +559,12 @@ describe("Store", () => {
                 {
                     name: "for Turtle",
                     mediaType: "text/turtle",
-                    data: '<http://s> <http://p> "say \\u0022hi\\u0022" .',
+                    data: '<http://example/s> <http://example/p> "say \\u0022hi\\u0022" .',
                 },
                 {
                     name: "for JSON-LD",
                     mediaType: "application/ld+json",
-                    data: '{ "@id": "http://s", "http://p": "say \\u0022hi\\u0022" }',
+                    data: '{ "@id": "http://example/s", "http://example/p": "say \\u0022hi\\u0022" }',
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -586,8 +586,8 @@ describe("Store", () => {
                 { name: "into the default graph", loadArgs: [], query: "SELECT * { ?s ?p ?o }" },
                 {
                     name: "into the given graph",
-                    loadArgs: ["http://example.org/g"],
-                    query: "SELECT * { GRAPH <http://example.org/g> { ?s ?p ?o } }",
+                    loadArgs: ["http://example/g"],
+                    query: "SELECT * { GRAPH <http://example/g> { ?s ?p ?o } }",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -596,18 +596,18 @@ describe("Store", () => {
                         load: jasmine.createSpy("load").and.callFake((uri, accept, callback) => {
                             callback(null, {
                                 headers: { "content-type": "text/turtle" },
-                                data: "<http://s> <http://p> <http://o> .",
+                                data: "<http://example/s> <http://example/p> <http://example/o> .",
                             });
                         }),
                     };
                     store.setNetworkTransport(transport);
 
-                    await store.promises.load("remote", "http://example.org/data", ...testCase.loadArgs);
+                    await store.promises.load("remote", "http://example/data", ...testCase.loadArgs);
 
                     const results = await store.promises.execute(testCase.query);
 
                     expect(transport.load).toHaveBeenCalledOnceWith(
-                        "http://example.org/data",
+                        "http://example/data",
                         jasmine.stringContaining("text/turtle"),
                         jasmine.any(Function),
                     );
