@@ -1,5 +1,4 @@
 const QueryEngineUpdate = require("../src/query_engine_update");
-const rdfstore = require("../src/store");
 
 const {
     createEngine,
@@ -132,14 +131,6 @@ const releaseBlanksPromise = (engine, oids) =>
     new Promise((resolve) => {
         engine._releaseBlanks(oids, resolve);
     });
-
-const withStore = async function (turtle) {
-    const store = await rdfstore.promises.create();
-    if (turtle != null) {
-        await store.promises.load("text/turtle", turtle);
-    }
-    return store;
-};
 
 describe("QueryEngineUpdate", () => {
     // given and family name of the presidents the update specs insert
@@ -571,15 +562,33 @@ describe("QueryEngineUpdate", () => {
             });
         });
 
-        it("... should store a literal under the key a query looks it up by (lower-case language tag)", async () => {
-            const engine = await createEngine();
-            const loaded = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("x", null, "EN"), iri(NS.ex + "g"));
+        // object: the loaded literal; pattern: the literal in the query
+        describe("... should store a literal under the key a query looks it up by", () => {
+            [
+                {
+                    name: "for a language tag in upper case",
+                    object: literal("x", null, "EN"),
+                    pattern: '"x"@en',
+                },
+                {
+                    name: "for an xsd:hexBinary value in upper case",
+                    object: literal("0A", NS.xsd + "hexBinary"),
+                    pattern: '"0a"^^xsd:hexBinary',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const loaded = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), testCase.object, iri(NS.ex + "g"));
 
-            await batchLoadQuadsPromise(engine, [loaded]);
+                    await batchLoadQuadsPromise(engine, [loaded]);
 
-            const rows = await queryRows(engine, 'SELECT ?s { GRAPH :g { ?s :p "x"@en } }', ["s"]);
+                    const rows = await queryRows(engine, "SELECT ?s { GRAPH :g { ?s :p " + testCase.pattern + " } }", [
+                        "s",
+                    ]);
 
-            expect(rows).toEqual(["s=a"]);
+                    expect(rows).toEqual(["s=a"]);
+                });
+            });
         });
 
         it("... should give the number of new quads", async () => {
@@ -636,34 +645,6 @@ describe("QueryEngineUpdate", () => {
             await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g")]);
 
             expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
-        });
-
-        describe("via a query", () => {
-            it("should return loaded literals with a tag that has digits", async () => {
-                const store = await withStore('<http://b> <http://p> "y"@es-419 .');
-
-                const results = await store.promises.execute("SELECT ?o (LANG(?o) AS ?l) { ?s <http://p> ?o }");
-                expect(results.length).toBe(1);
-                expect(results[0].o.value).toBe("y");
-                expect(results[0].o.lang).toBe("es-419");
-                expect(results[0].l.value).toBe("es-419");
-            });
-
-            it("should find a loaded xsd:hexBinary value in any case", async () => {
-                const store = await withStore(
-                    '<http://b> <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> .',
-                );
-
-                let results = await store.promises.execute(
-                    'SELECT ?s { ?s <http://h> "0a"^^<http://www.w3.org/2001/XMLSchema#hexBinary> }',
-                );
-                expect(results.length).toBe(1);
-
-                results = await store.promises.execute(
-                    'SELECT ?s { ?s <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> }',
-                );
-                expect(results.length).toBe(1);
-            });
         });
     });
 

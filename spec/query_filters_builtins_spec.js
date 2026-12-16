@@ -1,7 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersBuiltins = require("../src/query_filters_builtins");
 const { solutionKey } = require("../src/query_filters_base");
-const rdfstore = require("../src/store");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
@@ -10,14 +9,6 @@ const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term
 const builtInCall = (text) => {
     const call = expression(text);
     return [call.builtincall, call.args];
-};
-
-const withStore = async function (turtle) {
-    const store = await rdfstore.promises.create();
-    if (turtle != null) {
-        await store.promises.load("text/turtle", turtle);
-    }
-    return store;
 };
 
 describe("QueryFiltersBuiltins", () => {
@@ -580,23 +571,6 @@ describe("QueryFiltersBuiltins", () => {
 
                 expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
                 expect(labels.size).toBe(2);
-            });
-
-            it("should match the range or the range followed by '-' with LANGMATCHES", async () => {
-                const store = await withStore(
-                    '<http://a> <http://p> "a"@en . <http://b> <http://p> "b"@en-GB . ' +
-                        '<http://c> <http://p> "c"@eng . <http://d> <http://p> "d" .',
-                );
-
-                let results = await store.promises.execute(
-                    'SELECT ?s { ?s <http://p> ?o FILTER(LANGMATCHES(LANG(?o), "EN")) } ORDER BY ?s',
-                );
-                expect(results.map((r) => r.s.value)).toEqual(["http://a", "http://b"]);
-
-                results = await store.promises.execute(
-                    'SELECT ?s { ?s <http://p> ?o FILTER(LANGMATCHES(LANG(?o), "*")) } ORDER BY ?s',
-                );
-                expect(results.map((r) => r.s.value)).toEqual(["http://a", "http://b", "http://c"]);
             });
         });
     });

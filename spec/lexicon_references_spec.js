@@ -1,305 +1,458 @@
 const rdfstore = require("../src/store");
+const Utils = require("../src/utils");
+
+const { termRows } = require("./helpers/engine_helper");
 const { lexiconTermCount, registeredGraphs } = require("./helpers/lexicon_helper");
+const { settle } = require("./helpers/promises_helper");
+const { NS } = require("./helpers/term_helper");
 
-// The lexicon counts how many quads (and subscriptions) use each URI and literal, and removes a term
-// once nothing uses it anymore. Its B-trees have order 2, so after a few inserts most terms sit in inner nodes.
+// The lexicon counts how many quads (and subscriptions) use each URI and literal, and removes a term once nothing uses
+// it anymore. The specs check this through the store, across updates, loads and subscriptions; those of the single
+// functions are in the spec files of their modules. The lexicon's B-trees have order 2, so after a few inserts most
+// terms sit in inner nodes.
 
-const newStore = function (options) {
-    return rdfstore.promises.create(Object.assign({ treeOrder: 2 }, options));
-};
+const TRIPLE = "<http://example/s> <http://example/p> <http://example/o>";
+const SELECT_OBJECTS = "SELECT ?o { <http://example/s> <http://example/p> ?o }";
 
-const triples = function (n) {
-    const lines = [];
-    for (let i = 0; i < n; i++) {
-        lines.push("<http://s" + i + '> <http://p> "literal ' + i + '" .');
-    }
-    return lines.join("\n");
-};
+const newStore = () => rdfstore.promises.create({ treeOrder: 2 });
 
-const subscribe = function (store, s, listener) {
-    return new Promise((resolve) => {
-        store.subscribe(s, null, null, null, listener, resolve);
-    });
-};
+// n triples with a subject and a literal of their own
+const numberedTriples = (n) =>
+    Array.from({ length: n }, (_, i) => `<http://example/s${i}> <http://example/p> "literal ${i}" .`).join("\n");
 
-const observeQuery = function (store, query, listener) {
-    return new Promise((resolve) => {
-        store.startObservingQuery(query, listener || (() => {}), resolve);
-    });
-};
+// the triple <s> <p> <object> in each of n graphs
+const graphData = (n, object) =>
+    Array.from(
+        { length: n },
+        (_, i) => `GRAPH <http://example/g${i}> { <http://example/s> <http://example/p> <${object}> }`,
+    ).join(" ");
 
-// resolves with the function registered as the node's listener, for stopObservingNode
-const observeNode = function (store, uri) {
-    return new Promise((resolve) => {
-        const listener = function () {
-            if (first) {
-                first = false;
-                resolve(listener);
-            }
-        };
-        let first = true;
+// an update that changes nothing: updates first release the terms of stopped listeners and queries
+const releaseStopped = (store) =>
+    store.promises.execute("DELETE DATA { <http://example/none> <http://example/none> <http://example/none> }");
+
+// the store's event methods as promises: observeNodePromise resolves once the listener, a spy, has received the node
+const observeNodePromise = (store, uri, listener) =>
+    new Promise((resolve) => {
+        listener.and.callFake(() => resolve());
         store.startObservingNode(uri, listener);
     });
-};
-
-// stops a listener or query, then runs an update that changes nothing: updates release the terms of
-// stopped listeners and queries first
-const released = async function (store, method, arg) {
-    store[method](arg);
-    await store.promises.execute("DELETE DATA { <http://none> <http://none> <http://none> }");
-};
+const observeQueryPromise = (store, query, listener) =>
+    new Promise((resolve, reject) => {
+        store.startObservingQuery(query, listener, settle(resolve, reject));
+    });
+const subscribePromise = (store, subject, listener) =>
+    new Promise((resolve) => {
+        store.subscribe(subject, null, null, null, listener, resolve);
+    });
 
 describe("Lexicon references", () => {
-    it("should remove the terms of many deleted triples, also those in inner B-tree nodes", async () => {
+    it("... should remove the terms of many deleted triples, also those in inner B-tree nodes", async () => {
         const store = await newStore();
-        await store.promises.execute("INSERT DATA { " + triples(20) + " }");
-        expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-        await store.promises.execute("DELETE DATA { " + triples(20) + " }");
-        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+        await store.promises.execute(`INSERT DATA { ${numberedTriples(20)} }`);
+
+        const countBefore = await lexiconTermCount(store.engine.lexicon);
+
+        // 20 subjects, 20 literals and the predicate, each in both directions
+        expect(countBefore).toBe(82);
+
+        await store.promises.execute(`DELETE DATA { ${numberedTriples(20)} }`);
+
+        const count = await lexiconTermCount(store.engine.lexicon);
+
+        expect(count).toBe(0);
     });
 
-    it("should not count a duplicate INSERT DATA as a reference", async () => {
+    it("... should not count a duplicate INSERT DATA as a reference", async () => {
         const store = await newStore();
-        await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-        await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-        await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+        await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+        await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+        await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+        const count = await lexiconTermCount(store.engine.lexicon);
+
+        expect(count).toBe(0);
     });
 
-    it("should not count a duplicate loaded triple as a reference", async () => {
+    it("... should not count a duplicate loaded triple as a reference", async () => {
         const store = await newStore();
-        const data = '<http://s> <http://p> "o" .\n<http://s> <http://p> "o" .';
+        const data = `${TRIPLE} .\n${TRIPLE} .`;
         await store.promises.load("text/turtle", data);
         await store.promises.load("text/turtle", data);
-        await store.promises.execute('DELETE DATA { <http://s> <http://p> "o" }');
-        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+
+        await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+        const count = await lexiconTermCount(store.engine.lexicon);
+
+        expect(count).toBe(0);
     });
 
-    it("should keep the terms another triple still uses", async () => {
+    it("... should keep the terms another triple still uses", async () => {
         const store = await newStore();
-        await store.promises.execute('INSERT DATA { <http://s> <http://p> "a" . <http://s> <http://p> "b" }');
-        await store.promises.execute('DELETE DATA { <http://s> <http://p> "a" }');
-        const results = await store.promises.execute("SELECT ?o { <http://s> <http://p> ?o }");
-        expect(results.length).toBe(1);
-        expect(results[0].o.value).toBe("b");
-        await store.promises.execute('DELETE DATA { <http://s> <http://p> "b" }');
-        expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+        await store.promises.execute('INSERT DATA { <http://example/s> <http://example/p> "a" , "b" }');
+
+        await store.promises.execute('DELETE DATA { <http://example/s> <http://example/p> "a" }');
+
+        const results = await store.promises.execute(SELECT_OBJECTS);
+        const rows = termRows(results, ["o"]);
+
+        expect(rows).toEqual(["o=b"]);
+
+        await store.promises.execute('DELETE DATA { <http://example/s> <http://example/p> "b" }');
+
+        const count = await lexiconTermCount(store.engine.lexicon);
+
+        expect(count).toBe(0);
     });
 
-    it("should not use up an OID when it removes a literal", async () => {
+    it("... should not use up an OID when it removes a literal", async () => {
         const store = await newStore();
-        await store.promises.execute('INSERT DATA { <http://s> <http://p> "a" }');
-        const before = store.engine.lexicon.oidCounter;
-        await store.promises.execute('DELETE DATA { <http://s> <http://p> "a" }');
-        expect(store.engine.lexicon.oidCounter).toBe(before);
+        await store.promises.execute('INSERT DATA { <http://example/s> <http://example/p> "a" }');
+        const oidCounterBefore = store.engine.lexicon.oidCounter;
+
+        await store.promises.execute('DELETE DATA { <http://example/s> <http://example/p> "a" }');
+
+        expect(store.engine.lexicon.oidCounter).toBe(oidCounterBefore);
     });
 
     describe("of graphs", () => {
-        const graphData = function (n, object) {
-            const parts = [];
-            for (let i = 0; i < n; i++) {
-                parts.push("GRAPH <http://g" + i + "> { <http://s> <http://p> <" + (object || "http://o") + "> }");
-            }
-            return parts.join(" ");
-        };
-
-        it("should register a graph once, and remove it with its last triple", async () => {
+        it("... should register a graph once, and remove it with its last triple", async () => {
             const store = await newStore();
-            await store.promises.execute("INSERT DATA { " + graphData(10) + " }");
-            await store.promises.execute("INSERT DATA { " + graphData(10, "http://o2") + " }");
+            await store.promises.execute(`INSERT DATA { ${graphData(10, NS.ex + "o1")} }`);
+            await store.promises.execute(`INSERT DATA { ${graphData(10, NS.ex + "o2")} }`);
+
+            const graphsInserted = await registeredGraphs(store.engine.lexicon);
+
+            expect(graphsInserted.length).toBe(10);
+
+            await store.promises.execute(`DELETE DATA { ${graphData(10, NS.ex + "o1")} }`);
+
+            const graphsWithTriple = await registeredGraphs(store.engine.lexicon);
+
+            expect(graphsWithTriple.length).toBe(10);
+
+            await store.promises.execute(`DELETE DATA { ${graphData(10, NS.ex + "o2")} }`);
+
             const graphs = await registeredGraphs(store.engine.lexicon);
-            expect(graphs.length).toBe(10);
-            await store.promises.execute("DELETE DATA { " + graphData(10) + " }");
-            expect((await registeredGraphs(store.engine.lexicon)).length).toBe(10);
-            await store.promises.execute("DELETE DATA { " + graphData(10, "http://o2") + " }");
-            expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(graphs).toEqual([]);
+            expect(count).toBe(0);
         });
 
-        it("should keep an empty graph listed while its IRI is used elsewhere", async () => {
+        it("... should keep an empty graph listed while its IRI is used elsewhere", async () => {
             const store = await newStore();
             await store.promises.execute(
-                "INSERT DATA { <http://g> <http://p> <http://o> . GRAPH <http://g> { <http://s> <http://p> <http://o> } }",
+                `INSERT DATA { <http://example/g> <http://example/p> <http://example/o> . GRAPH <http://example/g> { ${TRIPLE} } }`,
             );
-            await store.promises.execute("DELETE DATA { GRAPH <http://g> { <http://s> <http://p> <http://o> } }");
-            expect(await registeredGraphs(store.engine.lexicon)).toEqual(["http://g"]);
+
+            await store.promises.execute(`DELETE DATA { GRAPH <http://example/g> { ${TRIPLE} } }`);
+
+            const graphs = await registeredGraphs(store.engine.lexicon);
+
+            expect(graphs).toEqual([NS.ex + "g"]);
         });
 
-        it("should not register the graph of a DELETE DATA that removes nothing", async () => {
-            const store = await newStore();
-            await store.promises.execute("INSERT DATA { <http://x> <http://p> <http://o> }");
-            await store.promises.execute("DELETE DATA { GRAPH <http://x> { <http://s> <http://p> <http://o> } }");
-            await store.promises.execute("DELETE DATA { GRAPH <http://y> { <http://s> <http://p> <http://o> } }");
-            expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
+        // graph: the graph of the DELETE DATA; the store has the triple in the default graph only
+        describe("... should not register the graph of a DELETE DATA that removes nothing", () => {
+            [
+                { name: "for an IRI the store uses", graph: NS.ex + "s" },
+                { name: "for an IRI the store doesn't know", graph: NS.ex + "g" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await newStore();
+                    await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+                    await store.promises.execute(`DELETE DATA { GRAPH <${testCase.graph}> { ${TRIPLE} } }`);
+
+                    const graphs = await registeredGraphs(store.engine.lexicon);
+
+                    expect(graphs).toEqual([]);
+                });
+            });
         });
 
-        ["CLEAR NAMED", "CLEAR ALL", "DROP ALL"].forEach((update) => {
-            it("should run " + update + " on graphs whose IRIs it removes", async () => {
-                const store = await newStore();
-                await store.promises.execute("INSERT DATA { " + graphData(5) + " }");
-                await store.promises.execute(update);
-                expect(await registeredGraphs(store.engine.lexicon)).toEqual([]);
-                expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+        describe("... should remove the graphs and their IRIs", () => {
+            [
+                { name: "for CLEAR NAMED", update: "CLEAR NAMED" },
+                { name: "for CLEAR ALL", update: "CLEAR ALL" },
+                { name: "for DROP ALL", update: "DROP ALL" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await newStore();
+                    await store.promises.execute(`INSERT DATA { ${graphData(5, NS.ex + "o")} }`);
+
+                    await store.promises.execute(testCase.update);
+
+                    const graphs = await registeredGraphs(store.engine.lexicon);
+                    const count = await lexiconTermCount(store.engine.lexicon);
+
+                    expect(graphs).toEqual([]);
+                    expect(count).toBe(0);
+                });
             });
         });
     });
 
     describe("of subscriptions", () => {
-        it("should keep a subscribed IRI, so the subscription matches after its triple is deleted and re-inserted", async () => {
+        it("... should keep a subscribed IRI, so the subscription matches after its triple is deleted and re-inserted", async () => {
             const store = await newStore();
-            const events = [];
-            await new Promise((resolve) => {
-                store.subscribe(
-                    "http://s",
-                    null,
-                    null,
-                    null,
-                    (event) => {
-                        events.push(event);
-                    },
-                    resolve,
-                );
-            });
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, NS.ex + "s", listener);
+
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+            await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+            const events = listener.calls.allArgs().map((args) => args[0]);
+
             expect(events).toEqual(["added", "deleted", "added"]);
         });
 
-        it("should keep an observed query's IRIs, so it sees a triple re-inserted after its delete", async () => {
+        it("... should keep an observed query's IRIs, so it sees a triple re-inserted after its delete", async () => {
             const store = await newStore();
-            const results = [];
-            await new Promise((resolve) => {
-                store.startObservingQuery(
-                    "SELECT ?o { <http://s> <http://p> ?o }",
-                    (bindings) => {
-                        results.push(bindings.length);
-                    },
-                    resolve,
-                );
-            });
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            expect(results[results.length - 1]).toBe(1);
+            const listener = jasmine.createSpy("listener");
+            await observeQueryPromise(store, SELECT_OBJECTS, listener);
+
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+            await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+            const lastRows = termRows(listener.calls.mostRecent().args[0], ["o"]);
+
+            expect(lastRows).toEqual(["o=o"]);
         });
 
-        it("should release a subscribed IRI on unsubscribe", async () => {
+        it("... should release a subscribed IRI on unsubscribe", async () => {
             const store = await newStore();
-            const listener = function () {};
-            await subscribe(store, "http://s", listener);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-            await released(store, "unsubscribe", listener);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, NS.ex + "s", listener);
 
-        it("should keep an IRI another listener still subscribes to", async () => {
-            const store = await newStore();
-            const events = [];
-            const first = function () {};
-            const second = function (event) {
-                events.push(event);
-            };
-            await subscribe(store, "http://s", first);
-            await subscribe(store, "http://s", second);
-            await released(store, "unsubscribe", first);
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            expect(events).toEqual(["added"]);
-            await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-            await released(store, "unsubscribe", second);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
+            const countSubscribed = await lexiconTermCount(store.engine.lexicon);
 
-        it("should keep the terms of a stored triple after unsubscribe", async () => {
-            const store = await newStore();
-            const listener = function () {};
-            await subscribe(store, "http://s", listener);
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            await released(store, "unsubscribe", listener);
-            const results = await store.promises.execute("SELECT ?o { <http://s> <http://p> ?o }");
-            expect(results.length).toBe(1);
-            await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
+            expect(countSubscribed).toBe(2);
 
-        it("should release the terms of an observed query, also when it is observed twice", async () => {
-            const store = await newStore();
-            const query = 'SELECT ?s { ?s <http://p> "a" . ?s <http://q> <http://o> }';
-            await observeQuery(store, query);
-            await observeQuery(store, query);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-            await released(store, "stopObservingQuery", query);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
-
-        it("should release the IRI of an observed node", async () => {
-            const store = await newStore();
-            const listener = await observeNode(store, "http://s");
-            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-            await released(store, "stopObservingNode", listener);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
-
-        it("should release nothing more when a listener is removed twice", async () => {
-            const store = await newStore();
-            const listener = function () {};
-            const query = "SELECT ?o { <http://s> <http://p> ?o }";
-            await store.promises.execute("INSERT DATA { <http://s> <http://p> <http://o> }");
-            await subscribe(store, "http://s", listener);
-            await observeQuery(store, query);
-            await released(store, "unsubscribe", listener);
-            await released(store, "unsubscribe", listener);
-            await released(store, "stopObservingQuery", query);
-            await released(store, "stopObservingQuery", query);
-            await released(store, "stopObservingNode", listener);
-            const results = await store.promises.execute("SELECT ?o { <http://s> <http://p> ?o }");
-            expect(results.length).toBe(1);
-            await store.promises.execute("DELETE DATA { <http://s> <http://p> <http://o> }");
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
-        });
-
-        it("should keep a stopped listener's terms until the next update or load", async () => {
-            const store = await newStore();
-            const listener = function () {};
-            await subscribe(store, "http://s", listener);
             store.unsubscribe(listener);
-            expect(await lexiconTermCount(store.engine.lexicon)).toBeGreaterThan(0);
-            await store.promises.load("text/turtle", "");
-            expect(await lexiconTermCount(store.engine.lexicon)).toBe(0);
+            await releaseStopped(store);
+
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(count).toBe(0);
         });
 
-        it("should drop a subscription that is unsubscribed before it is set up", async () => {
+        it("... should keep an IRI another listener still subscribes to", async () => {
             const store = await newStore();
-            const events = [];
-            const listener = function (event) {
-                events.push(event);
-            };
-            // subscribe usually sets up at once; Utils' throttled nextTick defers every 100th step,
-            // so some of these subscriptions are still being set up when unsubscribe runs
-            for (let i = 0; i < 300; i++) {
-                const ready = subscribe(store, "http://s" + i, listener);
-                store.unsubscribe(listener);
-                await ready;
-            }
-            for (let j = 0; j < 300; j++) {
-                await store.promises.execute("INSERT DATA { <http://s" + j + "> <http://p> <http://o> }");
-            }
-            expect(events).toEqual([]);
+            const first = jasmine.createSpy("first listener");
+            const second = jasmine.createSpy("second listener");
+            await subscribePromise(store, NS.ex + "s", first);
+            await subscribePromise(store, NS.ex + "s", second);
+
+            store.unsubscribe(first);
+            await releaseStopped(store);
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+            expect(first).not.toHaveBeenCalled();
+            expect(second).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
+
+            await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+            const countSubscribed = await lexiconTermCount(store.engine.lexicon);
+
+            expect(countSubscribed).toBe(2);
+
+            store.unsubscribe(second);
+            await releaseStopped(store);
+
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(count).toBe(0);
         });
 
-        it("should keep the term of an INSERT right after unsubscribe", async () => {
-            // the tree sizes vary the B-tree depth, and with it how the two operations would interleave
-            for (const size of [0, 1, 3, 7, 15, 30, 60, 120]) {
+        it("... should keep the terms of a stored triple after unsubscribe", async () => {
+            const store = await newStore();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, NS.ex + "s", listener);
+            await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+            store.unsubscribe(listener);
+            await releaseStopped(store);
+
+            const results = await store.promises.execute(SELECT_OBJECTS);
+            const rows = termRows(results, ["o"]);
+
+            expect(rows).toEqual(["o=o"]);
+
+            await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(count).toBe(0);
+        });
+
+        it("... should release the terms of an observed query, also when it is observed twice", async () => {
+            const store = await newStore();
+            const query = 'SELECT ?s { ?s <http://example/p> "a" . ?s <http://example/q> <http://example/o> }';
+            await observeQueryPromise(store, query, () => {});
+            await observeQueryPromise(store, query, () => {});
+
+            const countObserved = await lexiconTermCount(store.engine.lexicon);
+
+            // p, "a", q and o, each in both directions
+            expect(countObserved).toBe(8);
+
+            store.stopObservingQuery(query);
+            await releaseStopped(store);
+
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(count).toBe(0);
+        });
+
+        it("... should release the IRI of an observed node", async () => {
+            const store = await newStore();
+            const listener = jasmine.createSpy("listener");
+            await observeNodePromise(store, NS.ex + "s", listener);
+
+            const countObserved = await lexiconTermCount(store.engine.lexicon);
+
+            expect(countObserved).toBe(2);
+
+            store.stopObservingNode(listener);
+            await releaseStopped(store);
+
+            const count = await lexiconTermCount(store.engine.lexicon);
+
+            expect(count).toBe(0);
+        });
+
+        // start: registers the listener; stop: removes it
+        describe("... should release nothing more when a listener is removed twice", () => {
+            [
+                {
+                    name: "for a subscription",
+                    start: (store, listener) => subscribePromise(store, NS.ex + "s", listener),
+                    stop: (store, listener) => store.unsubscribe(listener),
+                },
+                {
+                    name: "for an observed query",
+                    start: (store, listener) => observeQueryPromise(store, SELECT_OBJECTS, listener),
+                    stop: (store) => store.stopObservingQuery(SELECT_OBJECTS),
+                },
+                {
+                    name: "for an observed node",
+                    start: (store, listener) => observeNodePromise(store, NS.ex + "s", listener),
+                    stop: (store, listener) => store.stopObservingNode(listener),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await newStore();
+                    const listener = jasmine.createSpy("listener");
+                    await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+                    await testCase.start(store, listener);
+
+                    testCase.stop(store, listener);
+                    await releaseStopped(store);
+                    testCase.stop(store, listener);
+                    await releaseStopped(store);
+
+                    const results = await store.promises.execute(SELECT_OBJECTS);
+                    const rows = termRows(results, ["o"]);
+
+                    expect(rows).toEqual(["o=o"]);
+
+                    await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+                    const count = await lexiconTermCount(store.engine.lexicon);
+
+                    expect(count).toBe(0);
+                });
+            });
+        });
+
+        // run: the operation after unsubscribe
+        describe("... should keep a stopped listener's terms until the next operation that changes the store", () => {
+            [
+                { name: "for an update", run: (store) => releaseStopped(store) },
+                { name: "for a load", run: (store) => store.promises.load("text/turtle", "") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await newStore();
+                    const listener = jasmine.createSpy("listener");
+                    await subscribePromise(store, NS.ex + "s", listener);
+
+                    store.unsubscribe(listener);
+
+                    const countStopped = await lexiconTermCount(store.engine.lexicon);
+
+                    expect(countStopped).toBe(2);
+
+                    await testCase.run(store);
+
+                    const count = await lexiconTermCount(store.engine.lexicon);
+
+                    expect(count).toBe(0);
+                });
+            });
+        });
+
+        describe("while a subscription is set up", () => {
+            // every step of the iteration helpers waits for the next tick, so that unsubscribe runs before the
+            // subscription is set up
+            beforeEach(() => {
+                Utils.yieldFrequency(1);
+            });
+
+            afterEach(() => {
+                Utils.yieldFrequency(100);
+            });
+
+            it("... should drop it and release its IRI when it is unsubscribed", async () => {
                 const store = await newStore();
-                if (size > 0) await store.promises.execute("INSERT DATA { " + triples(size) + " }");
-                const listener = function () {};
-                await subscribe(store, "http://x", listener);
+                const listener = jasmine.createSpy("listener");
+                const subscribed = subscribePromise(store, NS.ex + "s", listener);
+
                 store.unsubscribe(listener);
-                await store.promises.execute("INSERT DATA { <http://x> <http://p> <http://o> }");
-                const results = await store.promises.execute("SELECT ?o { <http://x> <http://p> ?o }");
-                expect(results.length).toBe(1);
-            }
+                await subscribed;
+
+                await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+                expect(listener).not.toHaveBeenCalled();
+
+                await store.promises.execute(`DELETE DATA { ${TRIPLE} }`);
+
+                const count = await lexiconTermCount(store.engine.lexicon);
+
+                expect(count).toBe(0);
+            });
+        });
+
+        // size: the number of triples in the store; it varies the depth of the B-trees, and with it how releasing and
+        // inserting would interleave
+        describe("... should keep the term of an INSERT right after unsubscribe", () => {
+            [
+                { name: "for an empty store", size: 0 },
+                { name: "for 1 triple", size: 1 },
+                { name: "for 3 triples", size: 3 },
+                { name: "for 7 triples", size: 7 },
+                { name: "for 15 triples", size: 15 },
+                { name: "for 30 triples", size: 30 },
+                { name: "for 60 triples", size: 60 },
+                { name: "for 120 triples", size: 120 },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await newStore();
+                    await store.promises.execute(`INSERT DATA { ${numberedTriples(testCase.size)} }`);
+                    const listener = jasmine.createSpy("listener");
+                    await subscribePromise(store, NS.ex + "s", listener);
+
+                    store.unsubscribe(listener);
+                    await store.promises.execute(`INSERT DATA { ${TRIPLE} }`);
+
+                    const results = await store.promises.execute(SELECT_OBJECTS);
+                    const rows = termRows(results, ["o"]);
+
+                    expect(rows).toEqual(["o=o"]);
+                });
+            });
         });
     });
 });
