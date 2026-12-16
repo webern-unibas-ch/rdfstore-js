@@ -68,7 +68,7 @@ const shouldParse = async function (input, output, options) {
 };
 
 describe("RVN3Parser", () => {
-    describe("parse", () => {
+    describe("#parse()", () => {
         describe("documents and graphs", () => {
             it("should parse N3 data with a provided graph", async () => {
                 let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));

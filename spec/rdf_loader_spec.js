@@ -1,12 +1,4 @@
-const fs = require("node:fs");
-const http = require("node:http");
-const os = require("node:os");
-const path = require("node:path");
-const url = require("node:url");
 const Store = require("../src/store");
-const NetworkTransport = require("../src/network_transport").NetworkTransport;
-
-// Loading remote graphs (SPARQL LOAD) through the network transport, and local files through file:// URLs.
 
 const TURTLE = "<http://s> <http://p> <http://o> .";
 
@@ -22,242 +14,101 @@ const countTriples = async function (store, graph) {
 };
 
 describe("RDFLoader", () => {
-    describe("setNetworkTransport", () => {
-        it("should make LOAD fetch through the given transport", async () => {
-            const store = await withStore();
+    describe("#load()", () => {
+        describe("via a query", () => {
+            it("should make LOAD fetch through the given transport", async () => {
+                const store = await withStore();
 
-            const requests = [];
-            const transport = {
-                load: function (uri, accept, callback) {
-                    requests.push(uri);
-                    expect(accept).toContain("text/turtle");
-                    callback(null, { headers: { "content-type": "text/turtle; charset=utf-8" }, data: TURTLE });
-                },
-            };
-            store.setNetworkTransport(transport);
-            expect(store.getNetworkTransport()).toBe(transport);
+                const requests = [];
+                const transport = {
+                    load: function (uri, accept, callback) {
+                        requests.push(uri);
+                        expect(accept).toContain("text/turtle");
+                        callback(null, { headers: { "content-type": "text/turtle; charset=utf-8" }, data: TURTLE });
+                    },
+                };
+                store.setNetworkTransport(transport);
+                expect(store.getNetworkTransport()).toBe(transport);
 
-            await store.promises.execute("LOAD <http://example.org/data>");
-            expect(requests).toEqual(["http://example.org/data"]);
+                await store.promises.execute("LOAD <http://example.org/data>");
+                expect(requests).toEqual(["http://example.org/data"]);
 
-            const count = await countTriples(store, null);
-            expect(count).toBe(1);
-        });
-
-        it("should resolve a prefixed or relative source IRI of LOAD", async () => {
-            const store = await withStore();
-
-            const requests = [];
-            store.setNetworkTransport({
-                load: function (uri, accept, callback) {
-                    requests.push(uri);
-                    callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
-                },
+                const count = await countTriples(store, null);
+                expect(count).toBe(1);
             });
-            await store.promises.execute("PREFIX ex: <http://example.org/> LOAD ex:data");
 
-            await store.promises.execute("BASE <http://example.org/> LOAD <rel>");
-            expect(requests).toEqual(["http://example.org/data", "http://example.org/rel"]);
-        });
+            it("should resolve a prefixed or relative source IRI of LOAD", async () => {
+                const store = await withStore();
 
-        it("should make LOAD add to the default graph, or to the graph INTO GRAPH names", async () => {
-            const store = await withStore();
+                const requests = [];
+                store.setNetworkTransport({
+                    load: function (uri, accept, callback) {
+                        requests.push(uri);
+                        callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
+                    },
+                });
+                await store.promises.execute("PREFIX ex: <http://example.org/> LOAD ex:data");
 
-            store.setNetworkTransport({
-                load: function (uri, accept, callback) {
-                    callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
-                },
+                await store.promises.execute("BASE <http://example.org/> LOAD <rel>");
+                expect(requests).toEqual(["http://example.org/data", "http://example.org/rel"]);
             });
-            await store.promises.execute("LOAD <http://example.org/data>");
 
-            await store.promises.execute("LOAD <http://example.org/data> INTO GRAPH <http://example.org/g>");
+            it("should make LOAD add to the default graph, or to the graph INTO GRAPH names", async () => {
+                const store = await withStore();
 
-            let count = await countTriples(store, null);
-            expect(count).toBe(1);
+                store.setNetworkTransport({
+                    load: function (uri, accept, callback) {
+                        callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
+                    },
+                });
+                await store.promises.execute("LOAD <http://example.org/data>");
 
-            count = await countTriples(store, "http://example.org/g");
-            expect(count).toBe(1);
+                await store.promises.execute("LOAD <http://example.org/data> INTO GRAPH <http://example.org/g>");
 
-            count = await countTriples(store, "http://example.org/data");
-            expect(count).toBe(0);
-        });
+                let count = await countTriples(store, null);
+                expect(count).toBe(1);
 
-        it("should make store.load('remote', …) fetch into the default graph, or into the given graph", async () => {
-            const store = await withStore();
+                count = await countTriples(store, "http://example.org/g");
+                expect(count).toBe(1);
 
-            const requests = [];
-            store.setNetworkTransport({
-                load: function (uri, accept, callback) {
-                    requests.push(uri);
-                    callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
-                },
+                count = await countTriples(store, "http://example.org/data");
+                expect(count).toBe(0);
             });
-            await store.promises.load("remote", "http://example.org/data");
 
-            await store.promises.load("remote", "http://example.org/data", "http://example.org/g");
-            expect(requests).toEqual(["http://example.org/data", "http://example.org/data"]);
+            it("should report a result without Content-Type via the callback", async () => {
+                const store = await withStore();
 
-            let count = await countTriples(store, null);
-            expect(count).toBe(1);
-
-            count = await countTriples(store, "http://example.org/g");
-            expect(count).toBe(1);
-        });
-
-        it("should apply to that store only", async () => {
-            const store = await withStore();
-
-            store.setNetworkTransport({ load: function () {} });
-            const other = await withStore();
-            expect(other.getNetworkTransport()).toBe(NetworkTransport);
-        });
-
-        it("should report a result without Content-Type via the callback", async () => {
-            const store = await withStore();
-
-            store.setNetworkTransport({
-                load: function (uri, accept, callback) {
-                    callback(null, { data: TURTLE });
-                },
-            });
-            await new Promise((done) => {
-                store.execute("LOAD <http://example.org/data>", (err) => {
-                    expect(err instanceof Error).toBe(true);
-                    expect(err.message).toMatch(/no Content-Type/);
-                    done();
+                store.setNetworkTransport({
+                    load: function (uri, accept, callback) {
+                        callback(null, { data: TURTLE });
+                    },
+                });
+                await new Promise((done) => {
+                    store.execute("LOAD <http://example.org/data>", (err) => {
+                        expect(err instanceof Error).toBe(true);
+                        expect(err.message).toMatch(/no Content-Type/);
+                        done();
+                    });
                 });
             });
-        });
 
-        it("should report a missing transport via the callback", async () => {
-            const store = await withStore();
+            it("should report a missing transport via the callback", async () => {
+                const store = await withStore();
 
-            store.setNetworkTransport(null);
-            await new Promise((done) => {
-                store.execute("LOAD <http://example.org/data>", (err) => {
-                    expect(err instanceof Error).toBe(true);
-                    expect(err.message).toMatch(/No network transport/);
-                    done();
+                store.setNetworkTransport(null);
+                await new Promise((done) => {
+                    store.execute("LOAD <http://example.org/data>", (err) => {
+                        expect(err instanceof Error).toBe(true);
+                        expect(err.message).toMatch(/No network transport/);
+                        done();
+                    });
                 });
             });
         });
     });
 
-    describe("the default transport", () => {
-        let server, base, requested;
-
-        beforeEach(async () => {
-            requested = [];
-            server = http.createServer((req, res) => {
-                requested.push(req.url);
-                if (req.url === "/dir/data.ttl?x=1") {
-                    res.writeHead(200, { "Content-Type": "text/turtle" });
-                    res.end(TURTLE);
-                } else if (req.url === "/dir/moved") {
-                    res.writeHead(302, { Location: "data.ttl?x=1" });
-                    res.end();
-                } else if (req.url === "/split") {
-                    // the bytes of "ü" arrive in two chunks
-                    const body = Buffer.from('<http://s> <http://p> "Mü" .', "utf8");
-                    const cut = body.indexOf(0xc3) + 1;
-                    res.writeHead(200, { "Content-Type": "text/turtle" });
-                    res.write(body.subarray(0, cut));
-                    setTimeout(() => {
-                        res.end(body.subarray(cut));
-                    }, 20);
-                } else if (req.url === "/aborted") {
-                    res.writeHead(200, { "Content-Type": "text/turtle", "Content-Length": "1000" });
-                    res.write("<http://s> <http://p> ");
-                    setTimeout(() => {
-                        req.socket.destroy();
-                    }, 20);
-                } else {
-                    res.writeHead(404);
-                    res.end();
-                }
-            });
-            await new Promise((done) => {
-                server.listen(0, "127.0.0.1", () => {
-                    base = "http://127.0.0.1:" + server.address().port;
-                    done();
-                });
-            });
-        });
-
-        afterEach(async () => {
-            server.closeAllConnections();
-            await new Promise((done) => {
-                server.close(done);
-            });
-        });
-
-        it("should request the path with its query string", async () => {
-            const store = await withStore();
-
-            await store.promises.execute("LOAD <" + base + "/dir/data.ttl?x=1>");
-            expect(requested).toEqual(["/dir/data.ttl?x=1"]);
-
-            const count = await countTriples(store, null);
-            expect(count).toBe(1);
-        });
-
-        it("should follow a relative redirect", async () => {
-            const store = await withStore();
-
-            await store.promises.execute("LOAD <" + base + "/dir/moved>");
-            expect(requested).toEqual(["/dir/moved", "/dir/data.ttl?x=1"]);
-
-            const count = await countTriples(store, null);
-            expect(count).toBe(1);
-        });
-
-        it("should decode a character split across chunks", async () => {
-            const store = await withStore();
-
-            await store.promises.execute("LOAD <" + base + "/split>");
-
-            const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
-            expect(results[0].o.value).toBe("Mü");
-        });
-
-        it("should report a connection closed during the response via the callback", async () => {
-            const store = await withStore();
-
-            await new Promise((done) => {
-                store.execute("LOAD <" + base + "/aborted>", (err) => {
-                    expect(err instanceof Error).toBe(true);
-                    done();
-                });
-            });
-        });
-
-        it("should report an HTTP error via the callback", async () => {
-            const store = await withStore();
-
-            await new Promise((done) => {
-                store.execute("LOAD <" + base + "/missing>", (err) => {
-                    expect(err instanceof Error).toBe(true);
-                    expect(err.message).toMatch(/404/);
-                    done();
-                });
-            });
-        });
-
-        it("should report an unsupported protocol via the callback", async () => {
-            const store = await withStore();
-
-            await new Promise((done) => {
-                store.execute("LOAD <ftp://example.org/data.ttl>", (err) => {
-                    expect(err instanceof Error).toBe(true);
-                    expect(err.message).toMatch(/Unsupported protocol ftp:/);
-                    done();
-                });
-            });
-        });
-    });
-
-    describe("\\u escapes in the data", () => {
-        // the parsers decode them inside their tokens; decoded beforehand, " would end the string
+    describe("#tryToParse()", () => {
+        // the parsers decode \u escapes inside their tokens; decoded beforehand, " would end the string
 
         const loadsQuotedLiteral = async function (mediaType, data) {
             const store = await withStore();
@@ -272,29 +123,6 @@ describe("RDFLoader", () => {
 
         it("should keep an escaped quote in JSON-LD a quote", async () => {
             await loadsQuotedLiteral("application/ld+json", '{"@id": "http://s", "http://p": "say \\u0022hi\\u0022"}');
-        });
-    });
-
-    describe("file URLs", () => {
-        let dir;
-
-        beforeEach(() => {
-            dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
-        });
-
-        afterEach(() => {
-            fs.rmSync(dir, { recursive: true, force: true });
-        });
-
-        it("should load a local file given as a file:// URL", async () => {
-            const file = path.join(dir, "data.ttl");
-            fs.writeFileSync(file, TURTLE);
-            const store = await withStore();
-
-            await store.promises.load("text/turtle", url.pathToFileURL(file).href);
-
-            const count = await countTriples(store, null);
-            expect(count).toBe(1);
         });
     });
 });

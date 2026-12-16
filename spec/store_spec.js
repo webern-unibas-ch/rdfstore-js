@@ -1,3 +1,8 @@
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const url = require("node:url");
+const { NetworkTransport } = require("../src/network_transport");
 const Store = require("../src/store");
 const { rejection } = require("./helpers/promises_helper");
 
@@ -6,6 +11,19 @@ const subscribePromise = (store, subject, listener) =>
     new Promise((resolve) => {
         store.subscribe(subject, null, null, null, listener, resolve);
     });
+
+const TURTLE = "<http://s> <http://p> <http://o> .";
+
+const withStore = function () {
+    return Store.promises.create();
+};
+
+// LOAD <uri> and store.load add to the default graph, LOAD <uri> INTO GRAPH <g> to the graph <g>
+const countTriples = async function (store, graph) {
+    const pattern = graph == null ? "?s ?p ?o" : "GRAPH <" + graph + "> { ?s ?p ?o }";
+    const results = await store.promises.execute("SELECT * { " + pattern + " }");
+    return results.length;
+};
 
 describe("Store", () => {
     // two people who know each other
@@ -547,6 +565,61 @@ describe("Store", () => {
             expect(jsonldmedia).toBeGreaterThan(0);
 
             expect(jsonldmedia).toBe(jsonmedia);
+        });
+
+        it("should make store.load('remote', …) fetch into the default graph, or into the given graph", async () => {
+            const store = await withStore();
+
+            const requests = [];
+            store.setNetworkTransport({
+                load: function (uri, accept, callback) {
+                    requests.push(uri);
+                    callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
+                },
+            });
+            await store.promises.load("remote", "http://example.org/data");
+
+            await store.promises.load("remote", "http://example.org/data", "http://example.org/g");
+            expect(requests).toEqual(["http://example.org/data", "http://example.org/data"]);
+
+            let count = await countTriples(store, null);
+            expect(count).toBe(1);
+
+            count = await countTriples(store, "http://example.org/g");
+            expect(count).toBe(1);
+        });
+
+        describe("file URLs", () => {
+            let dir;
+
+            beforeEach(() => {
+                dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
+            });
+
+            afterEach(() => {
+                fs.rmSync(dir, { recursive: true, force: true });
+            });
+
+            it("should load a local file given as a file:// URL", async () => {
+                const file = path.join(dir, "data.ttl");
+                fs.writeFileSync(file, TURTLE);
+                const store = await withStore();
+
+                await store.promises.load("text/turtle", url.pathToFileURL(file).href);
+
+                const count = await countTriples(store, null);
+                expect(count).toBe(1);
+            });
+        });
+    });
+
+    describe("network transport", () => {
+        it("should apply to that store only", async () => {
+            const store = await withStore();
+
+            store.setNetworkTransport({ load: function () {} });
+            const other = await withStore();
+            expect(other.getNetworkTransport()).toBe(NetworkTransport);
         });
     });
 
