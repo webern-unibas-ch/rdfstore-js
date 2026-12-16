@@ -1,6 +1,12 @@
 const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
 
-const { settle } = require("./helpers/promises_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
+const { iri, NS, quad } = require("./helpers/term_helper");
+
+// blank nodes and literals in the shape the parser gives them (not that of the engine, as in term_helper)
+const blank = (label) => ({ blank: label });
+
+const literal = (lexical) => ({ literal: lexical });
 
 // the callback method as a promise: takes its arguments without the callback
 const parsePromise = (...args) =>
@@ -18,273 +24,251 @@ describe("JSONLDParser", () => {
     });
 
     describe("#parse()", () => {
-        it("... should coerce values to IRIs by the context placed after the properties", async () => {
-            const input = {
-                "@type": "foaf:Person",
-                "foaf:name": "Manu Sporny",
-                "foaf:homepage": "http://manu.sporny.org/",
-                "sioc:avatar": "http://twitter.com/account/profile_image/manusporny",
-                "@context": {
-                    foaf: "http://xmlns.com/foaf/0.1/",
-                    sioc: "http://rdfs.org/sioc/ns#",
-                    "sioc:avatar": { "@type": "@id" },
-                    "foaf:homepage": { "@type": "@id" },
-                },
-            };
-
-            const result = await parsePromise(input, null, {});
-            expect(result.length).toBe(4);
-
-            for (let i = 0; i < result.length; i++) {
-                const triple = result[i];
-                expect(triple.subject["blank"] != null).toBe(true);
-                expect(triple.subject["blank"].indexOf("_:")).toBe(0);
-
-                if (triple.predicate["value"] === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type") {
-                    expect(triple.object.value).toBe("http://xmlns.com/foaf/0.1/Person");
-                } else if (triple.predicate.value === "http://xmlns.com/foaf/0.1/name") {
-                    expect(triple.object.literal).toBe('"Manu Sporny"^^<http://www.w3.org/2001/XMLSchema#string>');
-                } else if (triple.predicate.value === "http://xmlns.com/foaf/0.1/homepage") {
-                    // uri because of the context's @id coercion
-                    expect(triple.object.value).toBe("http://manu.sporny.org/");
-                } else if (triple.predicate.value === "http://rdfs.org/sioc/ns#avatar") {
-                    expect(triple.object.value).toBe("http://twitter.com/account/profile_image/manusporny");
-                } else {
-                    expect(false).toBe(true);
-                }
-            }
-        });
-
-        it("... should coerce values to IRIs and keep an uncoerced property a literal", async () => {
-            const input = {
-                "@context": {
-                    foaf: "http://xmlns.com/foaf/0.1/",
-                    sioc: "http://rdfs.org/sioc/ns#",
-                    myvocab: "http://example.org/myvocab#",
-                    "sioc:avatar": {
-                        "@type": "@id",
-                    },
-                    "foaf:homepage": {
-                        "@type": "@id",
-                    },
-                },
-                "@type": "foaf:Person",
-                "foaf:name": "Manu Sporny",
-                "foaf:homepage": "http://manu.sporny.org/",
-                "sioc:avatar": "http://twitter.com/account/profile_image/manusporny",
-                "myvocab:personality": "friendly",
-            };
-
-            const result = await parsePromise(input, null, {});
-            expect(result.length).toBe(5);
-
-            for (let i = 0; i < result.length; i++) {
-                const triple = result[i];
-                expect(triple.subject.blank.indexOf("_:")).toBe(0);
-
-                if (triple.predicate.value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type") {
-                    expect(triple.object.value).toBe("http://xmlns.com/foaf/0.1/Person");
-                } else if (triple.predicate.value === "http://xmlns.com/foaf/0.1/name") {
-                    expect(triple.object.literal).toBe('"Manu Sporny"^^<http://www.w3.org/2001/XMLSchema#string>');
-                } else if (triple.predicate.value === "http://xmlns.com/foaf/0.1/homepage") {
-                    // uri because of the context's @id coercion
-                    expect(triple.object.value).toBe("http://manu.sporny.org/");
-                } else if (triple.predicate.value === "http://rdfs.org/sioc/ns#avatar") {
-                    expect(triple.object.value).toBe("http://twitter.com/account/profile_image/manusporny");
-                } else if (triple.predicate.value === "http://example.org/myvocab#personality") {
-                    expect(triple.object.literal).toBe('"friendly"^^<http://www.w3.org/2001/XMLSchema#string>');
-                } else {
-                    fail("unexpected predicate " + triple.predicate.value);
-                }
-            }
-        });
-
-        it("... should relabel blank nodes and keep compact IRIs without a context", async () => {
-            const input = [
+        // in the tables: data is the document, triples the expected result, in the order of the parser (by predicate)
+        describe("documents and graphs", () => {
+            [
                 {
-                    "@id": "_:bnode1",
-                    "@type": "foaf:Person",
-                    "foaf:homepage": "http://example.com/bob/",
-                    "foaf:name": "Bob",
+                    name: "... should parse an object",
+                    data: { "@id": NS.ex + "s", [NS.ex + "p"]: { "@id": NS.ex + "o" } },
+                    triples: [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o"))],
                 },
                 {
-                    "@id": "_:bnode2",
-                    "@type": "foaf:Person",
-                    "foaf:homepage": "http://example.com/eve/",
-                    "foaf:name": "Eve",
+                    name: "... should parse a string",
+                    data: '{ "@id": "http://example/s", "http://example/p": { "@id": "http://example/o" } }',
+                    triples: [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o"))],
                 },
                 {
-                    "@id": "_:bnode3",
-                    "@type": "foaf:Person",
-                    "foaf:homepage": "http://example.com/manu/",
-                    "foaf:name": "Manu",
+                    name: "... should parse an empty object",
+                    data: {},
+                    triples: [],
                 },
-            ];
+                {
+                    name: "... should parse an empty array",
+                    data: [],
+                    triples: [],
+                },
+                {
+                    name: "... should parse an array of objects with their own contexts",
+                    data: [
+                        {
+                            "@context": { [NS.ex + "realization"]: { "@type": "@id" } },
+                            "@id": NS.ex + "work",
+                            [NS.ex + "realization"]: [NS.ex + "book", NS.ex + "ebook"],
+                            [NS.ex + "type"]: NS.ex + "Work",
+                        },
+                        {
+                            "@context": { [NS.ex + "type"]: { "@type": "@id" } },
+                            "@id": NS.ex + "book",
+                            [NS.ex + "type"]: NS.ex + "Book",
+                        },
+                    ],
+                    triples: [
+                        quad(iri(NS.ex + "book"), iri(NS.ex + "type"), iri(NS.ex + "Book")),
+                        quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "book")),
+                        quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "ebook")),
+                        quad(iri(NS.ex + "work"), iri(NS.ex + "type"), literal(`"${NS.ex}Work"^^<${NS.xsd}string>`)),
+                    ],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const triples = await parsePromise(testCase.data, null, {});
 
-            const result = await parsePromise(input, null, {});
-            expect(result.length).toBe(9);
+                    expect(triples).toEqual(testCase.triples);
+                });
+            });
 
-            // blank node labels are relabeled; without a context foaf: stays a compact IRI and the homepage a string
-            const nodes = {};
-            for (let i = 0; i < result.length; i++) {
-                const triple = result[i];
-                const node = (nodes[triple.subject.blank] = nodes[triple.subject.blank] || {});
-                node[triple.predicate.value] = triple.object.literal || triple.object.value;
-            }
-            const homepages = {};
-            for (const label in nodes) {
-                homepages[nodes[label]["foaf:name"]] = nodes[label]["foaf:homepage"];
-            }
-            expect(homepages).toEqual({
-                '"Bob"^^<http://www.w3.org/2001/XMLSchema#string>':
-                    '"http://example.com/bob/"^^<http://www.w3.org/2001/XMLSchema#string>',
-                '"Eve"^^<http://www.w3.org/2001/XMLSchema#string>':
-                    '"http://example.com/eve/"^^<http://www.w3.org/2001/XMLSchema#string>',
-                '"Manu"^^<http://www.w3.org/2001/XMLSchema#string>':
-                    '"http://example.com/manu/"^^<http://www.w3.org/2001/XMLSchema#string>',
+            it("... should put every triple into the given graph", async () => {
+                const data = { "@id": NS.ex + "s", [NS.ex + "p"]: [{ "@id": NS.ex + "o1" }, { "@id": NS.ex + "o2" }] };
+
+                const triples = await parsePromise(data, iri(NS.ex + "g"), {});
+
+                expect(triples).toEqual([
+                    quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o1"), iri(NS.ex + "g")),
+                    quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o2"), iri(NS.ex + "g")),
+                ]);
             });
         });
 
-        it("... should parse a blank node subject with a context", async () => {
-            const input = {
-                "@context": {
-                    vcard: "http://microformats.org/profile/hcard#vcard",
-                    url: { "@id": "http://microformats.org/profile/hcard#url", "@type": "@id" },
-                    fn: "http://microformats.org/profile/hcard#fn",
-                },
-                "@id": "_:bnode1",
-                "@type": "vcard",
-                url: "http://tantek.com/",
-                fn: "Tantek Çelik",
-            };
-
-            const result = await parsePromise(input, null, {});
-            expect(result.length).toBe(3);
-
-            for (let i = 0; i < result.length; i++) {
-                expect(result[i].subject.blank[0]).toBe("_");
-
-                if (result[i].predicate.value === "http://microformats.org/profile/hcard#url") {
-                    expect(result[i].object.value).toBe("http://tantek.com/");
-                } else if (result[i].predicate.value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#type") {
-                    expect(result[i].object.value).toBe("http://microformats.org/profile/hcard#vcard");
-                }
-            }
-        });
-
-        it("... should parse an array of objects with their own contexts", async () => {
-            const input = [
+        describe("contexts", () => {
+            [
                 {
-                    "@id": "http://purl.oreilly.com/works/45U8QJGZSQKDH8N",
-                    "@type": "http://purl.org/vocab/frbr/core#Work",
-                    "http://purl.org/dc/terms/title": "Just a Geek",
-                    "http://purl.org/dc/terms/creator": "Whil Wheaton",
-                    "http://purl.org/vocab/frbr/core#realization": [
-                        "http://purl.oreilly.com/products/9780596007683.BOOK",
-                        "http://purl.oreilly.com/products/9780596802189.EBOOK",
-                    ],
-                    "@context": { "http://purl.org/vocab/frbr/core#realization": { "@type": "@id" } },
-                },
-                {
-                    "@id": "http://purl.oreilly.com/products/9780596007683.BOOK",
-                    "@type": "http://purl.org/vocab/frbr/core#Expression",
-                    "http://purl.org/dc/terms/type": "http://purl.oreilly.com/product-types/BOOK",
-                    "@context": { "http://purl.org/dc/terms/type": { "@type": "@id" } },
-                },
-                {
-                    "@id": "http://purl.oreilly.com/products/9780596802189.EBOOK",
-                    "@type": "http://purl.org/vocab/frbr/core#Expression",
-                    "http://purl.org/dc/terms/type": "http://purl.oreilly.com/product-types/EBOOK",
-                    "@context": { "http://purl.org/dc/terms/type": { "@type": "@id" } },
-                },
-            ];
-
-            const result = await parsePromise(input, null, {});
-
-            let counter = 0;
-            let previous = null;
-
-            for (let i = 0; i < result.length; i++) {
-                const triple = result[i];
-
-                if (triple.predicate.value === "http://purl.org/vocab/frbr/core#realization") {
-                    counter++;
-                    expect(
-                        triple.object.value === "http://purl.oreilly.com/products/9780596007683.BOOK" ||
-                            triple.object.value === "http://purl.oreilly.com/products/9780596802189.EBOOK",
-                    ).toBe(true);
-                    expect(triple.object.value).not.toBe(previous);
-
-                    previous = triple.object.value;
-                }
-            }
-
-            expect(counter).toBe(2);
-        });
-
-        it("... should parse IRIs and language-tagged and typed literals", async () => {
-            let input = { "http://xmlns.com/foaf/0.1/name": "Manu Sporny" };
-            let result = await parsePromise(input, null, {});
-            expect(result.length).toBe(1);
-            expect(result[0].predicate.value).toBe("http://xmlns.com/foaf/0.1/name");
-
-            input = { "foaf:homepage": { "@id": "http://manu.sporny.org" } };
-            result = await parsePromise(input, null, {});
-            expect(result.length).toBe(1);
-            expect(result[0].object.value).toBe("http://manu.sporny.org");
-
-            input = {
-                "@context": { "foaf:homepage": { "@type": "@id" } },
-                "foaf:homepage": "http://manu.sporny.org",
-            };
-
-            result = await parsePromise(input, null, {});
-            expect(result.length).toBe(1);
-            expect(result[0].object.value).toBe("http://manu.sporny.org");
-
-            input = { "foaf:name": { "@value": "花澄", "@language": "ja" } };
-            result = await parsePromise(input, null, {});
-            expect(result.length).toBe(1);
-            expect(result[0].object.literal).toBe('"花澄"@ja');
-
-            input = {
-                "@context": { "dc:modified": { "@type": "http://www.w3.org/2001/XMLSchema#dateTime" } },
-                "dc:modified": "2010-05-29T14:17:39+02:00",
-            };
-
-            result = await parsePromise(input, null, {});
-            expect(result.length).toBe(1);
-            expect(result[0].object.literal).toBe(
-                '"2010-05-29T14:17:39+02:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>',
-            );
-
-            input = {
-                "@context": {
-                    rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-                    xsd: "http://www.w3.org/2001/XMLSchema#",
-                    name: "http://xmlns.com/foaf/0.1/name",
-                    age: { "@id": "http://xmlns.com/foaf/0.1/age", "@type": "xsd:integer" },
-                    homepage: {
-                        "@id": "http://xmlns.com/foaf/0.1/homepage",
-                        "@type": "xsd:anyURI",
+                    name: "... should expand prefixes and coerce only the values with a type",
+                    data: {
+                        "@context": {
+                            foaf: NS.foaf,
+                            "foaf:homepage": { "@type": "@id" },
+                        },
+                        "@id": NS.ex + "s",
+                        "@type": "foaf:Person",
+                        "foaf:homepage": NS.ex + "home",
+                        "foaf:name": "Manu Sporny",
                     },
+                    triples: [
+                        quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "name"), literal(`"Manu Sporny"^^<${NS.xsd}string>`)),
+                    ],
                 },
-                name: "John Smith",
-                age: "41",
-                homepage: "http://example.org/home/",
-            };
+                {
+                    name: "... should apply a context placed after the properties",
+                    data: {
+                        "@id": NS.ex + "s",
+                        "foaf:homepage": NS.ex + "home",
+                        "@context": {
+                            foaf: NS.foaf,
+                            "foaf:homepage": { "@type": "@id" },
+                        },
+                    },
+                    triples: [quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home"))],
+                },
+                {
+                    name: "... should expand terms and coerce their values",
+                    data: {
+                        "@context": {
+                            xsd: NS.xsd,
+                            age: { "@id": NS.foaf + "age", "@type": "xsd:integer" },
+                            homepage: { "@id": NS.foaf + "homepage", "@type": "@id" },
+                            Person: NS.foaf + "Person",
+                        },
+                        "@id": NS.ex + "s",
+                        "@type": "Person",
+                        age: "41",
+                        homepage: NS.ex + "home",
+                    },
+                    triples: [
+                        quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "age"), literal(`"41"^^<${NS.xsd}integer>`)),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
+                    ],
+                },
+                {
+                    name: "... should keep compact IRIs without a context",
+                    data: { "@id": NS.ex + "s", "@type": "foaf:Person", "foaf:homepage": NS.ex + "home" },
+                    triples: [
+                        quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri("foaf:Person")),
+                        quad(iri(NS.ex + "s"), iri("foaf:homepage"), literal(`"${NS.ex}home"^^<${NS.xsd}string>`)),
+                    ],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const triples = await parsePromise(testCase.data, null, {});
 
-            result = await parsePromise(input, { uri: "http://test.com/graph" }, {});
+                    expect(triples).toEqual(testCase.triples);
+                });
+            });
+        });
 
-            let found = false;
-            for (let i = 0; i < result.length; i++) {
-                if (result[i].predicate.value === "http://xmlns.com/foaf/0.1/age") {
-                    found = true;
-                    expect(result[i].object.literal).toBe('"41"^^<http://www.w3.org/2001/XMLSchema#integer>');
-                    expect(result[i].graph.uri).toBe("http://test.com/graph");
-                }
-            }
-            expect(found).toBe(true);
+        describe("blank nodes and lists", () => {
+            [
+                {
+                    name: "... should label the blank node of an object without @id",
+                    data: { [NS.ex + "p"]: { "@id": NS.ex + "o" } },
+                    triples: [quad(blank("_:b0"), iri(NS.ex + "p"), iri(NS.ex + "o"))],
+                },
+                {
+                    name: "... should relabel blank nodes and keep their references",
+                    data: [
+                        { "@id": "_:alice", [NS.foaf + "knows"]: { "@id": "_:bob" } },
+                        { "@id": "_:bob", [NS.foaf + "knows"]: { "@id": "_:alice" } },
+                    ],
+                    triples: [
+                        quad(blank("_:b0"), iri(NS.foaf + "knows"), blank("_:b1")),
+                        quad(blank("_:b1"), iri(NS.foaf + "knows"), blank("_:b0")),
+                    ],
+                },
+                {
+                    name: "... should parse a list",
+                    data: { "@id": NS.ex + "s", [NS.ex + "p"]: { "@list": [{ "@id": NS.ex + "o" }] } },
+                    triples: [
+                        quad(blank("_:b0"), iri(NS.rdf + "first"), iri(NS.ex + "o")),
+                        quad(blank("_:b0"), iri(NS.rdf + "rest"), iri(NS.rdf + "nil")),
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), blank("_:b0")),
+                    ],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const triples = await parsePromise(testCase.data, null, {});
+
+                    expect(triples).toEqual(testCase.triples);
+                });
+            });
+        });
+
+        // value: that of the property in the document; lexical: the literal of the triple
+        describe("... should give the literal", () => {
+            [
+                { name: "for a string", value: "v", lexical: `"v"^^<${NS.xsd}string>` },
+                { name: "for an integer", value: 1, lexical: `"1"^^<${NS.xsd}integer>` },
+                { name: "for a double", value: 1.5, lexical: `"1.5E0"^^<${NS.xsd}double>` },
+                { name: "for a boolean", value: true, lexical: `"true"^^<${NS.xsd}boolean>` },
+                {
+                    name: "for a value with a datatype",
+                    value: { "@value": "2010-05-29T14:17:39+02:00", "@type": NS.xsd + "dateTime" },
+                    lexical: `"2010-05-29T14:17:39+02:00"^^<${NS.xsd}dateTime>`,
+                },
+                {
+                    name: "for a value with a language",
+                    value: { "@value": "花澄", "@language": "ja" },
+                    lexical: '"花澄"@ja',
+                },
+                {
+                    name: "for a string with quotes, unescaped",
+                    value: 'say "hi"',
+                    lexical: `"say "hi""^^<${NS.xsd}string>`,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const data = { "@id": NS.ex + "s", [NS.ex + "p"]: testCase.value };
+
+                    const triples = await parsePromise(data, null, {});
+
+                    expect(triples).toEqual([quad(iri(NS.ex + "s"), iri(NS.ex + "p"), literal(testCase.lexical))]);
+                });
+            });
+        });
+
+        it("... should pass on the error of a string that is not JSON", async () => {
+            const err = await rejection(parsePromise("{", null, {}));
+
+            expect(err).toEqual(jasmine.any(SyntaxError));
+        });
+
+        it("... should pass on the error of an invalid context", async () => {
+            const data = { "@context": 5, "@id": NS.ex + "s" };
+
+            const err = await rejection(parsePromise(data, null, {}));
+
+            expect(err && err.message).toContain("@context must be an object");
+        });
+
+        // data: the document, so that the callback gets triples or an error
+        describe("... should leave an exception of the callback uncaught, not as a rejection", () => {
+            [
+                { name: "for the triples", data: {} },
+                { name: "for an error", data: { "@context": 5 } },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const thrown = new Error("thrown by the callback");
+                    const callback = jasmine.createSpy("callback").and.throwError(thrown);
+                    // Node calls it for an uncaught exception only, Jasmine's spy also for a rejection
+                    const monitor = jasmine.createSpy("monitor");
+                    process.on("uncaughtExceptionMonitor", monitor);
+
+                    try {
+                        await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
+                            await new Promise((resolve) => {
+                                globalErrorSpy.and.callFake(resolve);
+                                JSONLDParser.parser.parse(testCase.data, null, {}, callback);
+                            });
+                        });
+                    } finally {
+                        process.off("uncaughtExceptionMonitor", monitor);
+                    }
+
+                    expect(callback).toHaveBeenCalledTimes(1);
+                    expect(monitor).toHaveBeenCalledOnceWith(thrown, "uncaughtException");
+                });
+            });
         });
     });
 });
