@@ -14,28 +14,15 @@ const graphOf = (...triples) => new RDFModel.RDFEnvironment().createGraph(triple
 
 describe("RDFModel", () => {
     it("... should provide its functions", () => {
+        const isClass = (name) => /^[A-Z]/.test(name);
         const exported = Object.keys(RDFModel).sort();
-        const classes = exported.filter((name) => RDFModel[name].prototype && !name.startsWith("build"));
-        const methods = Object.fromEntries(classes.map((name) => [name, Object.keys(RDFModel[name].prototype).sort()]));
+        const classes = exported.filter(isClass);
+        const nonClasses = exported.filter((name) => !isClass(name));
+        const classMethods = Object.fromEntries(
+            classes.map((name) => [name, Object.keys(RDFModel[name].prototype).sort()]),
+        );
 
-        expect(exported).toEqual([
-            "BlankNode",
-            "Graph",
-            "Literal",
-            "NamedNode",
-            "Profile",
-            "RDFEnvironment",
-            "RDFNode",
-            "Triple",
-            "UrisMap",
-            "buildBlankNode",
-            "buildLiteral",
-            "buildNamedNode",
-            "buildRDFResource",
-            "defaultContext",
-            "rdf",
-        ]);
-        expect(methods).toEqual({
+        expect(classMethods).toEqual({
             BlankNode: ["toNT", "toString", "valueOf"],
             Graph: [
                 "add",
@@ -70,6 +57,21 @@ describe("RDFModel", () => {
             Triple: ["equals", "toString"],
             UrisMap: ["addAll", "get", "remove", "resolve", "set", "setDefault", "shrink", "values"],
         });
+        expect(nonClasses).toEqual([
+            "buildBlankNode",
+            "buildLiteral",
+            "buildNamedNode",
+            "buildRDFResource",
+            "defaultContext",
+            "rdf",
+        ]);
+    });
+
+    it("... should share an environment with the prefixes of defaultContext", () => {
+        const resolved = RDFModel.rdf.resolve("foaf:name");
+
+        expect(RDFModel.rdf).toBeInstanceOf(RDFModel.RDFEnvironment);
+        expect(resolved).toBe("http://xmlns.com/foaf/0.1/name");
     });
 
     describe("... should give an instance its own non-enumerable constructor", () => {
@@ -551,6 +553,7 @@ describe("RDFModel", () => {
                 const visit = jasmine.createSpy("visit");
 
                 graph.forEach(visit);
+
                 const calls = visit.calls.allArgs();
 
                 expect(calls).toEqual([
@@ -634,7 +637,7 @@ describe("RDFModel", () => {
         });
 
         describe("#merge()", () => {
-            // the triples of the other graph are missing in the result (#490), so it is empty here
+            // the other graph is empty, as its triples are missing in the result (#490)
             it("... should give a new graph with the triples of the graph", () => {
                 const graph = graphOf("a p b", "a p c");
 
@@ -931,6 +934,7 @@ describe("RDFModel", () => {
                     const profile = new RDFModel.Profile();
                     profile.setPrefix("ex", "http://example/old/");
                     profile.setTerm("knows", "http://example/old/knows");
+
                     const imported = new RDFModel.Profile();
                     imported.setPrefix("ex", "http://example/new/");
                     imported.setPrefix("foaf", NS.foaf);
@@ -938,6 +942,7 @@ describe("RDFModel", () => {
                     imported.setTerm("name", NS.foaf + "name");
 
                     profile.importProfile(imported, testCase.override);
+
                     const prefixes = profile.prefixes.values();
                     const terms = profile.terms.values();
 
@@ -957,6 +962,7 @@ describe("RDFModel", () => {
                 expect(resolved).toBe("http://example/a");
             });
 
+            // no spec for a name that is a term: the result ends in "undefined" (#554)
             it("... should give null for a name that is no term", () => {
                 const resolved = new RDFModel.Profile().resolve("knows");
 
@@ -969,6 +975,7 @@ describe("RDFModel", () => {
                 const profile = new RDFModel.Profile();
 
                 profile.setDefaultPrefix(NS.ex);
+
                 const resolved = profile.prefixes.resolve(":a");
 
                 expect(resolved).toBe("http://example/a");
@@ -980,6 +987,7 @@ describe("RDFModel", () => {
                 const profile = new RDFModel.Profile();
 
                 profile.setDefaultVocabulary(NS.ex);
+
                 const resolved = profile.terms.resolve(":a");
 
                 expect(resolved).toBe("http://example/a");
@@ -991,6 +999,7 @@ describe("RDFModel", () => {
                 const profile = new RDFModel.Profile();
 
                 profile.setPrefix("ex", NS.ex);
+
                 const prefixes = profile.prefixes.values();
 
                 expect(prefixes).toEqual({ ex: NS.ex });
@@ -1002,6 +1011,7 @@ describe("RDFModel", () => {
                 const profile = new RDFModel.Profile();
 
                 profile.setTerm("knows", NS.foaf + "knows");
+
                 const terms = profile.terms.values();
 
                 expect(terms).toEqual({ knows: NS.foaf + "knows" });
@@ -1069,19 +1079,22 @@ describe("RDFModel", () => {
                 });
             });
 
-            // type: the argument of the filter; the triple gives the type C
-            [
-                { name: "... should accept a triple with the type", type: "C", expected: true },
-                { name: "... should reject a triple with another type", type: "D", expected: false },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const typed = new RDFModel.Triple(node("a"), new RDFModel.NamedNode(NS.rdf + "type"), node("C"));
-                    const test = new RDFModel.RDFEnvironment().filters.type(node(testCase.type));
+            it("... should accept a triple with the type", () => {
+                const typed = new RDFModel.Triple(node("a"), new RDFModel.NamedNode(NS.rdf + "type"), node("C"));
+                const test = new RDFModel.RDFEnvironment().filters.type(node("C"));
 
-                    const result = test(typed);
+                const result = test(typed);
 
-                    expect(result).toBe(testCase.expected);
-                });
+                expect(result).toBe(true);
+            });
+
+            it("... should reject a triple with another type", () => {
+                const typed = new RDFModel.Triple(node("a"), new RDFModel.NamedNode(NS.rdf + "type"), node("C"));
+                const test = new RDFModel.RDFEnvironment().filters.type(node("D"));
+
+                const result = test(typed);
+
+                expect(result).toBe(false);
             });
         });
 
@@ -1203,6 +1216,8 @@ describe("RDFModel", () => {
                 expect(map).toEqual(new RDFModel.UrisMap());
             });
         });
+
+        // #createProfile() has no specs: it always throws (#554)
 
         describe("#createTermMap()", () => {
             it("... should copy the terms of the environment", () => {
@@ -1444,6 +1459,7 @@ describe("RDFModel", () => {
                 const map = mapOf({ ex: NS.ex });
 
                 map.set("foaf", NS.foaf);
+
                 const values = map.values();
 
                 expect(values).toEqual({ ex: NS.ex, foaf: NS.foaf });
@@ -1453,6 +1469,7 @@ describe("RDFModel", () => {
                 const map = mapOf({ ex: NS.ex });
 
                 map.set("ex", "http://example/new/");
+
                 const values = map.values();
 
                 expect(values).toEqual({ ex: "http://example/new/" });
@@ -1470,6 +1487,7 @@ describe("RDFModel", () => {
                 const map = mapOf({});
 
                 map.setDefault(NS.ex);
+
                 const resolved = map.resolve(":a");
 
                 expect(resolved).toBe("http://example/a");
