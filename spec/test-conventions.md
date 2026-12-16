@@ -74,7 +74,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
 - [lexicon_helper.js](helpers/lexicon_helper.js): `lexiconTermCount`, `walkTree`, and the lexicon's callback methods as promises (`registerBlank`, `registeredGraphs`, `registerUri`, `resolveUri`, `retrieve`).
 - [mixin_helper.js](helpers/mixin_helper.js): `mixinSetup` for the mixin checks of a spec file; `mixinChecks` only for the helper's own spec.
 - [promises_helper.js](helpers/promises_helper.js): `rejection(promise)` resolves with the error, or `null`; `settle(resolve, reject)` is the callback of a promise wrapper and rejects with the error as passed (`Utils.toPromise` would turn it into an `Error`).
-- [term_helper.js](helpers/term_helper.js): term objects as the engine passes them without the lexicon (`blank(value, oid)`, `errorTerm`, `iri`, `literal`, `quad`, `unknownTerm`, `variable`), and `NS`, the namespace IRIs by their usual prefix (`ex` = `http://example/`, `foaf`, `rdf`, `xsd`, …), as in `iri(NS.ex + "a")`; `withPrefixes` takes the same names.
+- [term_helper.js](helpers/term_helper.js): term objects as the engine passes them without the lexicon (`blank(value, oid)`, `errorTerm`, `iri`, `literal`, `quad`, `unknownTerm`, `variable`), blank nodes and literals as the document parsers give them (`parsedBlank(label)`, `parsedLiteral(lexical)`), and `NS`, the namespace IRIs by their usual prefix (`ex` = `http://example/`, `foaf`, `rdf`, `xsd`, …), as in `iri(NS.ex + "a")`; `withPrefixes` takes the same names.
 
 [support/spec_names_reporter.js](support/spec_names_reporter.js) is no helper: it adds a reporter and loads only with `yarn specs:verbose` (or `--helper=support/spec_names_reporter.js`, not with `--parallel`).
 

@@ -55,6 +55,21 @@ function literal(value, type, lang) {
 }
 
 /**
+ * A blank node, as the document parsers (Turtle, N3, JSON-LD) give it, with its label ("_:b0").
+ */
+function parsedBlank(label) {
+    return { blank: label };
+}
+
+/**
+ * A literal, as the document parsers (Turtle, N3, JSON-LD) give it, in its lexical form with the quotes and the
+ * language tag or datatype ('"a"@en').
+ */
+function parsedLiteral(lexical) {
+    return { literal: lexical };
+}
+
+/**
  * A quad of terms, as the engine passes them around without the lexicon; without a graph it is in the default graph.
  */
 function quad(subject, predicate, object, graph) {
@@ -75,4 +90,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, errorTerm, iri, literal, NS, quad, unknownTerm, variable };
+module.exports = { blank, errorTerm, iri, literal, NS, parsedBlank, parsedLiteral, quad, unknownTerm, variable };

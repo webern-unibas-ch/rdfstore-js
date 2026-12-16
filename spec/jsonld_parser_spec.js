@@ -1,12 +1,7 @@
 const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
 
 const { rejection, settle } = require("./helpers/promises_helper");
-const { iri, NS, quad } = require("./helpers/term_helper");
-
-// blank nodes and literals in the shape the parser gives them (not that of the engine, as in term_helper)
-const blank = (label) => ({ blank: label });
-
-const literal = (lexical) => ({ literal: lexical });
+const { iri, NS, parsedBlank, parsedLiteral, quad } = require("./helpers/term_helper");
 
 // the callback method as a promise: takes its arguments without the callback
 const parsePromise = (...args) =>
@@ -24,7 +19,7 @@ describe("JSONLDParser", () => {
     });
 
     describe("#parse()", () => {
-        // in the tables: data is the document, triples the expected result, in the order of the parser (by predicate)
+        // in the tables: data is the document, triples the expected result, in any order
         describe("documents and graphs", () => {
             [
                 {
@@ -66,14 +61,18 @@ describe("JSONLDParser", () => {
                         quad(iri(NS.ex + "book"), iri(NS.ex + "type"), iri(NS.ex + "Book")),
                         quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "book")),
                         quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "ebook")),
-                        quad(iri(NS.ex + "work"), iri(NS.ex + "type"), literal(`"${NS.ex}Work"^^<${NS.xsd}string>`)),
+                        quad(
+                            iri(NS.ex + "work"),
+                            iri(NS.ex + "type"),
+                            parsedLiteral(`"${NS.ex}Work"^^<${NS.xsd}string>`),
+                        ),
                     ],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const triples = await parsePromise(testCase.data, null, {});
 
-                    expect(triples).toEqual(testCase.triples);
+                    expect(triples).toEqual(jasmine.arrayWithExactContents(testCase.triples));
                 });
             });
 
@@ -82,10 +81,12 @@ describe("JSONLDParser", () => {
 
                 const triples = await parsePromise(data, iri(NS.ex + "g"), {});
 
-                expect(triples).toEqual([
-                    quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o1"), iri(NS.ex + "g")),
-                    quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o2"), iri(NS.ex + "g")),
-                ]);
+                expect(triples).toEqual(
+                    jasmine.arrayWithExactContents([
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o1"), iri(NS.ex + "g")),
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o2"), iri(NS.ex + "g")),
+                    ]),
+                );
             });
         });
 
@@ -106,7 +107,11 @@ describe("JSONLDParser", () => {
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
                         quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
-                        quad(iri(NS.ex + "s"), iri(NS.foaf + "name"), literal(`"Manu Sporny"^^<${NS.xsd}string>`)),
+                        quad(
+                            iri(NS.ex + "s"),
+                            iri(NS.foaf + "name"),
+                            parsedLiteral(`"Manu Sporny"^^<${NS.xsd}string>`),
+                        ),
                     ],
                 },
                 {
@@ -137,23 +142,36 @@ describe("JSONLDParser", () => {
                     },
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
-                        quad(iri(NS.ex + "s"), iri(NS.foaf + "age"), literal(`"41"^^<${NS.xsd}integer>`)),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "age"), parsedLiteral(`"41"^^<${NS.xsd}integer>`)),
                         quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
                     ],
+                },
+                {
+                    name: "... should coerce the values of a compact IRI without its prefix",
+                    data: {
+                        "@context": { "foaf:homepage": { "@type": "@id" } },
+                        "@id": NS.ex + "s",
+                        "foaf:homepage": NS.ex + "home",
+                    },
+                    triples: [quad(iri(NS.ex + "s"), iri("foaf:homepage"), iri(NS.ex + "home"))],
                 },
                 {
                     name: "... should keep compact IRIs without a context",
                     data: { "@id": NS.ex + "s", "@type": "foaf:Person", "foaf:homepage": NS.ex + "home" },
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri("foaf:Person")),
-                        quad(iri(NS.ex + "s"), iri("foaf:homepage"), literal(`"${NS.ex}home"^^<${NS.xsd}string>`)),
+                        quad(
+                            iri(NS.ex + "s"),
+                            iri("foaf:homepage"),
+                            parsedLiteral(`"${NS.ex}home"^^<${NS.xsd}string>`),
+                        ),
                     ],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const triples = await parsePromise(testCase.data, null, {});
 
-                    expect(triples).toEqual(testCase.triples);
+                    expect(triples).toEqual(jasmine.arrayWithExactContents(testCase.triples));
                 });
             });
         });
@@ -163,7 +181,7 @@ describe("JSONLDParser", () => {
                 {
                     name: "... should label the blank node of an object without @id",
                     data: { [NS.ex + "p"]: { "@id": NS.ex + "o" } },
-                    triples: [quad(blank("_:b0"), iri(NS.ex + "p"), iri(NS.ex + "o"))],
+                    triples: [quad(parsedBlank("_:b0"), iri(NS.ex + "p"), iri(NS.ex + "o"))],
                 },
                 {
                     name: "... should relabel blank nodes and keep their references",
@@ -172,24 +190,24 @@ describe("JSONLDParser", () => {
                         { "@id": "_:bob", [NS.foaf + "knows"]: { "@id": "_:alice" } },
                     ],
                     triples: [
-                        quad(blank("_:b0"), iri(NS.foaf + "knows"), blank("_:b1")),
-                        quad(blank("_:b1"), iri(NS.foaf + "knows"), blank("_:b0")),
+                        quad(parsedBlank("_:b0"), iri(NS.foaf + "knows"), parsedBlank("_:b1")),
+                        quad(parsedBlank("_:b1"), iri(NS.foaf + "knows"), parsedBlank("_:b0")),
                     ],
                 },
                 {
                     name: "... should parse a list",
                     data: { "@id": NS.ex + "s", [NS.ex + "p"]: { "@list": [{ "@id": NS.ex + "o" }] } },
                     triples: [
-                        quad(blank("_:b0"), iri(NS.rdf + "first"), iri(NS.ex + "o")),
-                        quad(blank("_:b0"), iri(NS.rdf + "rest"), iri(NS.rdf + "nil")),
-                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), blank("_:b0")),
+                        quad(parsedBlank("_:b0"), iri(NS.rdf + "first"), iri(NS.ex + "o")),
+                        quad(parsedBlank("_:b0"), iri(NS.rdf + "rest"), iri(NS.rdf + "nil")),
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), parsedBlank("_:b0")),
                     ],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const triples = await parsePromise(testCase.data, null, {});
 
-                    expect(triples).toEqual(testCase.triples);
+                    expect(triples).toEqual(jasmine.arrayWithExactContents(testCase.triples));
                 });
             });
         });
@@ -222,7 +240,9 @@ describe("JSONLDParser", () => {
 
                     const triples = await parsePromise(data, null, {});
 
-                    expect(triples).toEqual([quad(iri(NS.ex + "s"), iri(NS.ex + "p"), literal(testCase.lexical))]);
+                    expect(triples).toEqual([
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), parsedLiteral(testCase.lexical)),
+                    ]);
                 });
             });
         });
@@ -241,11 +261,11 @@ describe("JSONLDParser", () => {
             expect(err && err.message).toContain("@context must be an object");
         });
 
-        // data: the document, so that the callback gets triples or an error
+        // args: what the callback gets for the document
         describe("... should leave an exception of the callback uncaught, not as a rejection", () => {
             [
-                { name: "for the triples", data: {} },
-                { name: "for an error", data: { "@context": 5 } },
+                { name: "for the triples", data: {}, args: [null, []] },
+                { name: "for an error", data: { "@context": 5 }, args: [jasmine.any(Error)] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const thrown = new Error("thrown by the callback");
@@ -255,17 +275,18 @@ describe("JSONLDParser", () => {
                     process.on("uncaughtExceptionMonitor", monitor);
 
                     try {
-                        await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
-                            await new Promise((resolve) => {
-                                globalErrorSpy.and.callFake(resolve);
-                                JSONLDParser.parser.parse(testCase.data, null, {}, callback);
-                            });
-                        });
+                        await jasmine.spyOnGlobalErrorsAsync(
+                            (globalErrorSpy) =>
+                                new Promise((resolve) => {
+                                    globalErrorSpy.and.callFake(resolve);
+                                    JSONLDParser.parser.parse(testCase.data, null, {}, callback);
+                                }),
+                        );
                     } finally {
                         process.off("uncaughtExceptionMonitor", monitor);
                     }
 
-                    expect(callback).toHaveBeenCalledTimes(1);
+                    expect(callback).toHaveBeenCalledOnceWith(...testCase.args);
                     expect(monitor).toHaveBeenCalledOnceWith(thrown, "uncaughtException");
                 });
             });

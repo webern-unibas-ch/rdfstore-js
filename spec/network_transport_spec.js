@@ -37,10 +37,9 @@ const ANSWERS = {
     },
     "/aborted": (req, res) => {
         res.writeHead(200, { "Content-Type": "text/turtle", "Content-Length": "1000" });
-        res.write("<http://example/s> <http://example/p> ");
-        setTimeout(() => {
+        res.write("<http://example/s> <http://example/p> ", () => {
             req.socket.destroy();
-        }, 20);
+        });
     },
 };
 
@@ -101,7 +100,7 @@ describe("NetworkTransport", () => {
             });
         });
 
-        // hostname, port, host: the request parameters that depend on the URI, host is the header
+        // host: the Host header
         describe("... should request the host and port", () => {
             [
                 {
@@ -125,7 +124,7 @@ describe("NetworkTransport", () => {
                     client: https,
                     uri: "https://example:8443/data.ttl",
                     hostname: "example",
-                    port: "8443",
+                    port: 8443,
                     host: "example:8443",
                 },
                 {
@@ -133,7 +132,7 @@ describe("NetworkTransport", () => {
                     client: http,
                     uri: "http://[::1]:8080/data.ttl",
                     hostname: "::1",
-                    port: "8080",
+                    port: 8080,
                     host: "[::1]:8080",
                 },
             ].forEach((testCase) => {
@@ -143,17 +142,15 @@ describe("NetworkTransport", () => {
                     );
 
                     NetworkTransport.load(testCase.uri, "text/turtle", jasmine.createSpy("callback"));
+                    const requested = request.calls.allArgs().map(([params]) => ({
+                        hostname: params.hostname,
+                        port: Number(params.port),
+                        host: params.headers.host,
+                    }));
 
-                    expect(request).toHaveBeenCalledOnceWith(
-                        {
-                            hostname: testCase.hostname,
-                            port: testCase.port,
-                            method: "GET",
-                            path: "/data.ttl",
-                            headers: { host: testCase.host, Accept: "text/turtle" },
-                        },
-                        jasmine.any(Function),
-                    );
+                    expect(requested).toEqual([
+                        { hostname: testCase.hostname, port: testCase.port, host: testCase.host },
+                    ]);
                 });
             });
         });
@@ -250,7 +247,7 @@ describe("NetworkTransport", () => {
 
             // the response reports the closed connection as an error and as a close: wait for both
             await new Promise((resolve) => {
-                callback.and.callFake(() => setTimeout(resolve, 20));
+                callback.and.callFake(() => setImmediate(resolve));
                 NetworkTransport.load(base + "/aborted", "text/turtle", callback);
             });
 

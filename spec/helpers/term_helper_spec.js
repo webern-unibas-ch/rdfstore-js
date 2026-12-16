@@ -8,7 +8,18 @@ describe("TermHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(TermHelper).sort();
 
-        expect(names).toEqual(["NS", "blank", "errorTerm", "iri", "literal", "quad", "unknownTerm", "variable"]);
+        expect(names).toEqual([
+            "NS",
+            "blank",
+            "errorTerm",
+            "iri",
+            "literal",
+            "parsedBlank",
+            "parsedLiteral",
+            "quad",
+            "unknownTerm",
+            "variable",
+        ]);
     });
 
     describe("NS", () => {
@@ -123,6 +134,22 @@ describe("TermHelper", () => {
                     expect(term).toEqual({ token: "literal", value: "a" });
                 });
             });
+        });
+    });
+
+    describe("#parsedBlank()", () => {
+        it("... should give a blank node as the document parsers give it", () => {
+            const term = TermHelper.parsedBlank("_:b0");
+
+            expect(term).toEqual({ blank: "_:b0" });
+        });
+    });
+
+    describe("#parsedLiteral()", () => {
+        it("... should give a literal as the document parsers give it", () => {
+            const term = TermHelper.parsedLiteral('"a"@en');
+
+            expect(term).toEqual({ literal: '"a"@en' });
         });
     });
 
