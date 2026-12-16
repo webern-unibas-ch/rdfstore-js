@@ -1,128 +1,567 @@
-const Store = require("../src/store");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const url = require("node:url");
 
-const TURTLE = "<http://s> <http://p> <http://o> .";
+const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
+const NetworkTransport = require("../src/network_transport").NetworkTransport;
+const RDFLoader = require("../src/rdf_loader").RDFLoader;
+const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
 
-const withStore = function () {
-    return Store.promises.create();
+const { createEngine, execute, queryRows } = require("./helpers/engine_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
+const { iri, NS } = require("./helpers/term_helper");
+
+const SOURCE = NS.ex + "data";
+const GRAPH = iri(NS.ex + "g");
+
+// the Accept header for the parsers a loader has by default
+const DEFAULT_ACCEPT = "text/turtle,text/n3,application/ld+json,application/json";
+
+// a parser that gives the result for any data
+const parserOf = (result) => ({
+    parse: jasmine.createSpy("parse").and.callFake((data, graph, options, callback) => callback(null, result)),
+});
+
+// a network transport that answers every request with the response
+const transportOf = (response) => ({
+    load: jasmine.createSpy("load").and.callFake((uri, accept, callback) => callback(null, response)),
+});
+
+const turtleResponse = () => ({
+    headers: { "content-type": "text/turtle; charset=utf-8" },
+    data: "<http://example/s> <http://example/p> <http://example/o> .",
+});
+
+// a loader with the transport and, if given, only these parsers
+const loaderWith = (transport, parsers) => {
+    const loader = new RDFLoader();
+    loader.networkTransport = transport;
+    if (parsers != null) {
+        loader.parsers = parsers;
+    }
+    return loader;
 };
 
-// LOAD <uri> and store.load add to the default graph, LOAD <uri> INTO GRAPH <g> to the graph <g>
-const countTriples = async function (store, graph) {
-    const pattern = graph == null ? "?s ?p ?o" : "GRAPH <" + graph + "> { ?s ?p ?o }";
-    const results = await store.promises.execute("SELECT * { " + pattern + " }");
-    return results.length;
-};
+// the callback methods as promises
+const loadPromise = (loader, uri, graph) =>
+    new Promise((resolve, reject) => {
+        loader.load(uri, graph, settle(resolve, reject));
+    });
+
+const loadFromFilePromise = (loader, parser, graph, uri, options) =>
+    new Promise((resolve, reject) => {
+        loader.loadFromFile(parser, graph, uri, options, settle(resolve, reject));
+    });
+
+const tryToParsePromise = (loader, parser, graph, input, options) =>
+    new Promise((resolve, reject) => {
+        loader.tryToParse(parser, graph, input, options, settle(resolve, reject));
+    });
 
 describe("RDFLoader", () => {
-    describe("#load()", () => {
-        describe("via a query", () => {
-            it("should make LOAD fetch through the given transport", async () => {
-                const store = await withStore();
+    it("... should provide its functions", () => {
+        const names = Object.keys(RDFLoader.prototype).sort();
 
-                const requests = [];
-                const transport = {
-                    load: function (uri, accept, callback) {
-                        requests.push(uri);
-                        expect(accept).toContain("text/turtle");
-                        callback(null, { headers: { "content-type": "text/turtle; charset=utf-8" }, data: TURTLE });
-                    },
-                };
-                store.setNetworkTransport(transport);
-                expect(store.getNetworkTransport()).toBe(transport);
+        expect(names).toEqual([
+            "load",
+            "loadFromFile",
+            "registerParser",
+            "setAcceptHeaderPrecedence",
+            "tryToParse",
+            "unregisterParser",
+        ]);
+    });
 
-                await store.promises.execute("LOAD <http://example.org/data>");
-                expect(requests).toEqual(["http://example.org/data"]);
+    describe("#RDFLoader()", () => {
+        it("... should use the default transport and the Turtle, N3 and JSON-LD parsers", () => {
+            const loader = new RDFLoader();
 
-                const count = await countTriples(store, null);
-                expect(count).toBe(1);
+            expect(loader.networkTransport).toBe(NetworkTransport);
+            expect(loader.parsers).toEqual({
+                "text/turtle": RVN3Parser.parser,
+                "text/n3": RVN3Parser.parser,
+                "application/ld+json": JSONLDParser.parser,
+                "application/json": JSONLDParser.parser,
             });
+            expect(loader.precedences).toEqual(["text/turtle", "text/n3", "application/ld+json", "application/json"]);
+            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT);
+        });
 
-            it("should resolve a prefixed or relative source IRI of LOAD", async () => {
-                const store = await withStore();
+        it("... should add the RDF/XML parser if one is loaded", () => {
+            const parser = parserOf([]);
+            globalThis.RDFXMLParser = { parser: parser };
+            let loader;
 
-                const requests = [];
-                store.setNetworkTransport({
-                    load: function (uri, accept, callback) {
-                        requests.push(uri);
-                        callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
-                    },
-                });
-                await store.promises.execute("PREFIX ex: <http://example.org/> LOAD ex:data");
+            try {
+                loader = new RDFLoader();
+            } finally {
+                delete globalThis.RDFXMLParser;
+            }
 
-                await store.promises.execute("BASE <http://example.org/> LOAD <rel>");
-                expect(requests).toEqual(["http://example.org/data", "http://example.org/rel"]);
-            });
+            expect(loader.parsers["application/rdf+xml"]).toBe(parser);
+            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT + ",application/rdf+xml");
+        });
 
-            it("should make LOAD add to the default graph, or to the graph INTO GRAPH names", async () => {
-                const store = await withStore();
+        it("... should add the given parsers to the default ones and replace those of the same media type", () => {
+            const turtle = parserOf([]);
+            const custom = parserOf([]);
 
-                store.setNetworkTransport({
-                    load: function (uri, accept, callback) {
-                        callback(null, { headers: { "content-type": "text/turtle" }, data: TURTLE });
-                    },
-                });
-                await store.promises.execute("LOAD <http://example.org/data>");
+            const loader = new RDFLoader({ parsers: { "text/turtle": turtle, "text/x-custom": custom } });
 
-                await store.promises.execute("LOAD <http://example.org/data> INTO GRAPH <http://example.org/g>");
+            expect(loader.parsers["text/turtle"]).toBe(turtle);
+            expect(loader.parsers["text/x-custom"]).toBe(custom);
+            expect(loader.parsers["text/n3"]).toBe(RVN3Parser.parser);
+        });
 
-                let count = await countTriples(store, null);
-                expect(count).toBe(1);
+        // precedences: those given to the loader; parsers: the media types of the parsers given to it
+        describe("... should accept the given precedences, then the given parsers they don't name", () => {
+            [
+                {
+                    name: "for precedences alone",
+                    precedences: ["application/json", "text/n3"],
+                    parsers: [],
+                    accept: "application/json,text/n3",
+                },
+                {
+                    name: "for a parser they name",
+                    precedences: ["text/x-custom", "text/n3"],
+                    parsers: ["text/x-custom"],
+                    accept: "text/x-custom,text/n3",
+                },
+                {
+                    name: "for a parser they don't name",
+                    precedences: ["text/n3"],
+                    parsers: ["text/x-custom"],
+                    accept: "text/n3,text/x-custom",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const parsers = Object.fromEntries(testCase.parsers.map((type) => [type, parserOf([])]));
 
-                count = await countTriples(store, "http://example.org/g");
-                expect(count).toBe(1);
+                    const loader = new RDFLoader({ precedences: testCase.precedences, parsers: parsers });
 
-                count = await countTriples(store, "http://example.org/data");
-                expect(count).toBe(0);
-            });
-
-            it("should report a result without Content-Type via the callback", async () => {
-                const store = await withStore();
-
-                store.setNetworkTransport({
-                    load: function (uri, accept, callback) {
-                        callback(null, { data: TURTLE });
-                    },
-                });
-                await new Promise((done) => {
-                    store.execute("LOAD <http://example.org/data>", (err) => {
-                        expect(err instanceof Error).toBe(true);
-                        expect(err.message).toMatch(/no Content-Type/);
-                        done();
-                    });
-                });
-            });
-
-            it("should report a missing transport via the callback", async () => {
-                const store = await withStore();
-
-                store.setNetworkTransport(null);
-                await new Promise((done) => {
-                    store.execute("LOAD <http://example.org/data>", (err) => {
-                        expect(err instanceof Error).toBe(true);
-                        expect(err.message).toMatch(/No network transport/);
-                        done();
-                    });
+                    expect(loader.acceptHeaderValue).toBe(testCase.accept);
                 });
             });
         });
     });
 
-    describe("#tryToParse()", () => {
-        // the parsers decode \u escapes inside their tokens; decoded beforehand, " would end the string
+    describe("#load()", () => {
+        it("... should request the URI with the Accept header of its parsers", async () => {
+            const transport = transportOf(turtleResponse());
+            const loader = loaderWith(transport);
 
-        const loadsQuotedLiteral = async function (mediaType, data) {
-            const store = await withStore();
-            await store.promises.load(mediaType, data);
-            const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
-            expect(results[0].o.value).toBe('say "hi"');
-        };
+            await loadPromise(loader, SOURCE, GRAPH);
 
-        it("should keep an escaped quote in Turtle a quote", async () => {
-            await loadsQuotedLiteral("text/turtle", '<http://s> <http://p> "say \\u0022hi\\u0022" .');
+            expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, DEFAULT_ACCEPT, jasmine.any(Function));
         });
 
-        it("should keep an escaped quote in JSON-LD a quote", async () => {
-            await loadsQuotedLiteral("application/ld+json", '{"@id": "http://s", "http://p": "say \\u0022hi\\u0022"}');
+        it("... should pass the data, the graph and the document URI to the parser and give its result", async () => {
+            const quads = [];
+            const parser = parserOf(quads);
+            const transport = transportOf({ headers: { "content-type": "text/x-custom" }, data: "the data" });
+            const loader = loaderWith(transport, { "text/x-custom": parser });
+
+            const result = await loadPromise(loader, SOURCE, GRAPH);
+
+            expect(result).toBe(quads);
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                "the data",
+                GRAPH,
+                { documentURI: SOURCE },
+                jasmine.any(Function),
+            );
+        });
+
+        // registered: the media types with a parser, in the order of registration; contentType: that of the response;
+        // chosen: the media type whose parser gets the data
+        describe("... should choose the parser", () => {
+            [
+                {
+                    name: "for its media type",
+                    registered: ["text/turtle", "text/n3"],
+                    contentType: "text/n3",
+                    chosen: "text/n3",
+                },
+                {
+                    name: "for a media type with parameters, which don't count",
+                    registered: ["text/n3", "text/turtle"],
+                    contentType: "text/turtle; profile=n3",
+                    chosen: "text/turtle",
+                },
+                {
+                    name: "for a media type containing its subtype",
+                    registered: ["text/n3", "text/turtle"],
+                    contentType: "application/x-turtle",
+                    chosen: "text/turtle",
+                },
+                {
+                    name: "for any subtype if registered with *",
+                    registered: ["image/*", "text/*"],
+                    contentType: "text/x-custom",
+                    chosen: "text/*",
+                },
+                {
+                    name: "for a media type containing its name if registered without a slash",
+                    registered: ["n3", "turtle"],
+                    contentType: "text/turtle",
+                    chosen: "turtle",
+                },
+                {
+                    name: "registered first if several match",
+                    registered: ["text/*", "text/turtle"],
+                    contentType: "text/turtle",
+                    chosen: "text/*",
+                },
+                // a subtype contained in the media type wins over a later exact match (#497)
+                {
+                    name: "registered first if a later one matches exactly",
+                    registered: ["application/json", "application/sparql-results+json"],
+                    contentType: "application/sparql-results+json",
+                    chosen: "application/json",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const transport = transportOf({ headers: { "content-type": testCase.contentType }, data: "" });
+                    // each parser gives its own media type
+                    const parsers = Object.fromEntries(testCase.registered.map((type) => [type, parserOf(type)]));
+                    const loader = loaderWith(transport, parsers);
+
+                    const result = await loadPromise(loader, SOURCE, GRAPH);
+
+                    expect(result).toBe(testCase.chosen);
+                    expect(parsers[testCase.chosen].parse).toHaveBeenCalledOnceWith(
+                        "",
+                        GRAPH,
+                        { documentURI: SOURCE },
+                        jasmine.any(Function),
+                    );
+                });
+            });
+        });
+
+        it("... should read the Content-Type header in its canonical case", async () => {
+            const transport = transportOf({ headers: { "Content-Type": "text/turtle" }, data: "" });
+            const loader = loaderWith(transport, { "text/turtle": parserOf("parsed") });
+
+            const result = await loadPromise(loader, SOURCE, GRAPH);
+
+            expect(result).toBe("parsed");
+        });
+
+        it("... should reject a media type without a parser", async () => {
+            const transport = transportOf({ headers: { "content-type": "text/html; charset=utf-8" }, data: "" });
+            const loader = loaderWith(transport);
+
+            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+
+            expect(err && err.message).toBe("Unknown media type : text/html");
+        });
+
+        describe("... should reject a response without Content-Type", () => {
+            [
+                { name: "for other headers", response: { headers: { "content-length": "0" }, data: "" } },
+                { name: "for no headers", response: { data: "" } },
+                { name: "for no response", response: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const loader = loaderWith(transportOf(testCase.response));
+
+                    const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+
+                    expect(err && err.message).toBe(
+                        "Unknown media type: no Content-Type header for http://example/data",
+                    );
+                });
+            });
+        });
+
+        it("... should pass on the error of the transport", async () => {
+            const error = new Error("unreachable");
+            const loader = loaderWith({ load: (uri, accept, callback) => callback(error) });
+
+            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+
+            expect(err).toBe(error);
+        });
+
+        it("... should reject any URI without a transport", async () => {
+            const loader = loaderWith(null);
+
+            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+
+            expect(err && err.message).toBe(
+                "No network transport to load http://example/data: set one with store.setNetworkTransport",
+            );
+        });
+
+        describe("via a query", () => {
+            describe("... should request the source IRI of LOAD", () => {
+                [
+                    { name: "for a full IRI", update: "LOAD <http://example/data>" },
+                    { name: "for a prefixed name", update: "PREFIX ex: <http://example/> LOAD ex:data" },
+                    { name: "for a relative IRI", update: "BASE <http://example/> LOAD <data>" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const transport = transportOf(turtleResponse());
+                        engine.rdfLoader.networkTransport = transport;
+
+                        await execute(engine, testCase.update);
+
+                        expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, DEFAULT_ACCEPT, jasmine.any(Function));
+                    });
+                });
+            });
+
+            // query: the triples of the graph the update names
+            describe("... should add the triples to the default graph, or to the graph INTO GRAPH names", () => {
+                [
+                    {
+                        name: "for LOAD",
+                        update: "LOAD <http://example/data>",
+                        query: "SELECT * { ?s ?p ?o }",
+                    },
+                    {
+                        name: "for LOAD INTO GRAPH",
+                        update: "LOAD <http://example/data> INTO GRAPH <http://example/g>",
+                        query: "SELECT * { GRAPH :g { ?s ?p ?o } }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        engine.rdfLoader.networkTransport = transportOf(turtleResponse());
+
+                        await execute(engine, testCase.update);
+
+                        const rows = await queryRows(engine, testCase.query, ["s", "p", "o"]);
+
+                        expect(rows).toEqual(["s=s p=p o=o"]);
+                    });
+                });
+            });
+
+            it("... should reject a LOAD whose response has no Content-Type", async () => {
+                const engine = await createEngine();
+                engine.rdfLoader.networkTransport = transportOf({ data: "" });
+
+                const err = await rejection(execute(engine, "LOAD <http://example/data>"));
+
+                expect(err && err.message).toMatch(/no Content-Type/);
+            });
+
+            it("... should reject a LOAD without a transport", async () => {
+                const engine = await createEngine();
+                engine.rdfLoader.networkTransport = null;
+
+                const err = await rejection(execute(engine, "LOAD <http://example/data>"));
+
+                expect(err && err.message).toMatch(/No network transport/);
+            });
+        });
+    });
+
+    describe("#loadFromFile()", () => {
+        let dir, fileUrl;
+
+        beforeEach(() => {
+            dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
+            const file = path.join(dir, "data.ttl");
+            fs.writeFileSync(file, '<s> <p> "Mü" .');
+            fileUrl = url.pathToFileURL(file).href;
+        });
+
+        afterEach(() => {
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+
+        it("... should pass the text of the file, the graph and the document URI to the parser", async () => {
+            const quads = [];
+            const parser = parserOf(quads);
+
+            const result = await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, null);
+
+            expect(result).toBe(quads);
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                '<s> <p> "Mü" .',
+                GRAPH,
+                { documentURI: fileUrl },
+                jasmine.any(Function),
+            );
+        });
+
+        it("... should pass the options to the parser, also another document URI", async () => {
+            const parser = parserOf([]);
+            const options = { baseURI: NS.ex, documentURI: SOURCE };
+
+            await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, options);
+
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                '<s> <p> "Mü" .',
+                GRAPH,
+                { baseURI: NS.ex, documentURI: SOURCE },
+                jasmine.any(Function),
+            );
+        });
+
+        it("... should pass on the error of a missing file", async () => {
+            const missing = fileUrl + ".missing";
+
+            const err = await rejection(loadFromFilePromise(new RDFLoader(), parserOf([]), GRAPH, missing, {}));
+
+            expect(err && err.code).toBe("ENOENT");
+        });
+
+        it("... should pass on the error of an invalid file URL", async () => {
+            const err = await rejection(loadFromFilePromise(new RDFLoader(), parserOf([]), GRAPH, SOURCE, {}));
+
+            expect(err && err.code).toBe("ERR_INVALID_URL_SCHEME");
+        });
+    });
+
+    describe("#registerParser()", () => {
+        it("... should add the parser and put its media type last", () => {
+            const loader = new RDFLoader();
+            const parser = parserOf([]);
+
+            loader.registerParser("text/x-custom", parser);
+
+            expect(loader.parsers["text/x-custom"]).toBe(parser);
+            expect(loader.precedences).toEqual([
+                "text/turtle",
+                "text/n3",
+                "application/ld+json",
+                "application/json",
+                "text/x-custom",
+            ]);
+        });
+
+        it("... should replace the parser of the media type", () => {
+            const loader = new RDFLoader();
+            const parser = parserOf([]);
+
+            loader.registerParser("text/turtle", parser);
+
+            expect(loader.parsers["text/turtle"]).toBe(parser);
+        });
+    });
+
+    describe("#setAcceptHeaderPrecedence()", () => {
+        it("... should replace the precedences", () => {
+            const loader = new RDFLoader();
+
+            loader.setAcceptHeaderPrecedence(["application/json", "text/n3"]);
+
+            expect(loader.precedences).toEqual(["application/json", "text/n3"]);
+        });
+    });
+
+    describe("#tryToParse()", () => {
+        it("... should pass the input, the graph and the options to the parser and give its result", async () => {
+            const quads = [];
+            const parser = parserOf(quads);
+            const options = { baseURI: NS.ex };
+
+            const result = await tryToParsePromise(new RDFLoader(), parser, GRAPH, "the data", options);
+
+            expect(result).toBe(quads);
+            expect(parser.parse).toHaveBeenCalledOnceWith("the data", GRAPH, options, jasmine.any(Function));
+        });
+
+        // the parsers decode \u escapes inside their tokens; decoded beforehand, " would end the string
+        describe("... should keep an escaped quote a quote", () => {
+            [
+                {
+                    name: "for Turtle",
+                    mediaType: "text/turtle",
+                    input: '<http://example/s> <http://example/p> "say \\u0022hi\\u0022" .',
+                    object: { literal: '"say "hi""' },
+                },
+                {
+                    name: "for JSON-LD",
+                    mediaType: "application/ld+json",
+                    input: '{ "@id": "http://example/s", "http://example/p": "say \\u0022hi\\u0022" }',
+                    object: { literal: '"say "hi""^^<http://www.w3.org/2001/XMLSchema#string>' },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const loader = new RDFLoader();
+                    const parser = loader.parsers[testCase.mediaType];
+
+                    const quads = await tryToParsePromise(loader, parser, GRAPH, testCase.input, {});
+                    const objects = quads.map((parsed) => parsed.object);
+
+                    expect(objects).toEqual([testCase.object]);
+                });
+            });
+        });
+
+        it("... should pass on the error the parser calls back with", async () => {
+            const error = new Error("broken data");
+            const parser = { parse: (data, graph, options, callback) => callback(error) };
+
+            const err = await rejection(tryToParsePromise(new RDFLoader(), parser, GRAPH, "", {}));
+
+            expect(err).toBe(error);
+        });
+
+        it("... should pass on an error the parser throws", async () => {
+            const error = new Error("broken data");
+            const parser = { parse: jasmine.createSpy("parse").and.throwError(error) };
+
+            const err = await rejection(tryToParsePromise(new RDFLoader(), parser, GRAPH, "", {}));
+
+            expect(err).toBe(error);
+        });
+
+        it("... should pass on a thrown value that is no error as an error", async () => {
+            const parser = {
+                parse: () => {
+                    // eslint-disable-next-line no-throw-literal -- the non-Error throw is what this spec checks
+                    throw "broken data";
+                },
+            };
+
+            const err = await rejection(tryToParsePromise(new RDFLoader(), parser, GRAPH, "", {}));
+
+            expect(err).toEqual(new Error("broken data"));
+        });
+
+        it("... should call back once if the parser reports an error after its result", () => {
+            const parser = {
+                parse: (data, graph, options, callback) => {
+                    callback(null, []);
+                    callback(new Error("too late"));
+                },
+            };
+            const callback = jasmine.createSpy("callback");
+
+            new RDFLoader().tryToParse(parser, GRAPH, "", {}, callback);
+
+            expect(callback).toHaveBeenCalledOnceWith(null, []);
+        });
+
+        it("... should throw an exception of the callback instead of reporting it to the callback", () => {
+            const error = new Error("from the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(error);
+            const call = () => new RDFLoader().tryToParse(parserOf([]), GRAPH, "", {}, callback);
+
+            expect(call).toThrow(error);
+            expect(callback).toHaveBeenCalledOnceWith(null, []);
+        });
+    });
+
+    describe("#unregisterParser()", () => {
+        it("... should remove the parser and its media type", () => {
+            const loader = new RDFLoader();
+
+            loader.unregisterParser("text/n3");
+
+            const mediaTypes = Object.keys(loader.parsers);
+
+            expect(mediaTypes).toEqual(["text/turtle", "application/ld+json", "application/json"]);
+            expect(loader.precedences).toEqual(["text/turtle", "application/ld+json", "application/json"]);
         });
     });
 });
