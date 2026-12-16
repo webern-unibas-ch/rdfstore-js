@@ -3,10 +3,9 @@ const Utils = require("../src/utils");
 
 const { createEngine, engineWith, queryResults } = require("./helpers/engine_helper");
 const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
-
-const CallbacksBackend = Callbacks.CallbacksBackend;
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
 // it is written
@@ -84,38 +83,37 @@ const subscribePromise = (backend, s, p, o, g, listener) =>
 
 describe("CallbacksBackend", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(Callbacks).sort();
-        const statics = Object.keys(CallbacksBackend).sort();
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const methods = Object.keys(CallbacksBackend.prototype).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const names = moduleNames(Callbacks);
 
-        expect(exported).toEqual(["ANYTHING", "CallbacksBackend", "added", "deleted", "eventsFlushed"]);
-        expect(statics).toEqual(["added", "deleted", "eventsFlushed"]);
-        expect(methods).toEqual([
-            "cancelGraphModification",
-            "dispatchNotifications",
-            "dispatchQueries",
-            "endGraphModification",
-            "nextGraphModification",
-            "observeNode",
-            "observeQuery",
-            "releasePendingTerms",
-            "sendEmptyNotification",
-            "sendNotification",
-            "startGraphModification",
-            "stopObservingNode",
-            "stopObservingQuery",
-            "subscribe",
-            "subscribeEmpty",
-            "unsubscribe",
-            "unsubscribeEmpty",
-            "_indexForPattern",
-            "_searchCallbacksInIndex",
-            "_searchQueriesInIndex",
-            "_tokenizeComponents",
-        ]);
+        expect(names).toEqual({
+            exported: ["added", "ANYTHING", "CallbacksBackend", "deleted", "eventsFlushed"],
+            CallbacksBackend: {
+                statics: ["added", "deleted", "eventsFlushed"],
+                methods: [
+                    "cancelGraphModification",
+                    "dispatchNotifications",
+                    "dispatchQueries",
+                    "endGraphModification",
+                    "nextGraphModification",
+                    "observeNode",
+                    "observeQuery",
+                    "releasePendingTerms",
+                    "sendEmptyNotification",
+                    "sendNotification",
+                    "startGraphModification",
+                    "stopObservingNode",
+                    "stopObservingQuery",
+                    "subscribe",
+                    "subscribeEmpty",
+                    "unsubscribe",
+                    "unsubscribeEmpty",
+                    "_indexForPattern",
+                    "_searchCallbacksInIndex",
+                    "_searchQueriesInIndex",
+                    "_tokenizeComponents",
+                ],
+            },
+        });
     });
 
     describe("#cancelGraphModification()", () => {

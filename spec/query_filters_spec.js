@@ -10,7 +10,7 @@ const {
     queryRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { mixinSetup } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 

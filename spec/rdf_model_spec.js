@@ -1,6 +1,7 @@
 const RDFModel = require("../src/rdf_model");
 
 const { withPrefixes } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
 
 // a named node in the namespace ex, e.g. node("a")
@@ -14,57 +15,79 @@ const graphOf = (...triples) => new RDFModel.RDFEnvironment().createGraph(triple
 
 describe("RDFModel", () => {
     it("... should provide its functions", () => {
-        const isClass = (name) => /^[A-Z]/.test(name);
-        const exported = Object.keys(RDFModel).sort();
-        const classes = exported.filter(isClass);
-        const nonClasses = exported.filter((name) => !isClass(name));
-        const classMethods = Object.fromEntries(
-            classes.map((name) => [name, Object.keys(RDFModel[name].prototype).sort()]),
-        );
+        const names = moduleNames(RDFModel);
 
-        expect(classMethods).toEqual({
-            BlankNode: ["toNT", "toString", "valueOf"],
-            Graph: [
-                "add",
-                "addAction",
-                "addAll",
-                "every",
-                "filter",
-                "forEach",
-                "match",
-                "merge",
-                "remove",
-                "removeMatches",
-                "some",
-                "toArray",
-                "toNT",
+        expect(names).toEqual({
+            exported: [
+                "BlankNode",
+                "buildBlankNode",
+                "buildLiteral",
+                "buildNamedNode",
+                "buildRDFResource",
+                "defaultContext",
+                "Graph",
+                "Literal",
+                "NamedNode",
+                "Profile",
+                "rdf",
+                "RDFEnvironment",
+                "RDFNode",
+                "Triple",
+                "UrisMap",
             ],
-            Literal: ["toNT", "toString", "valueOf"],
-            NamedNode: ["toNT", "toString", "valueOf"],
-            Profile: ["importProfile", "resolve", "setDefaultPrefix", "setDefaultVocabulary", "setPrefix", "setTerm"],
-            RDFEnvironment: [
-                "createAction",
-                "createBlankNode",
-                "createGraph",
-                "createLiteral",
-                "createNamedNode",
-                "createPrefixMap",
-                "createProfile",
-                "createTermMap",
-                "createTriple",
-            ],
-            RDFNode: ["equals"],
-            Triple: ["equals", "toString"],
-            UrisMap: ["addAll", "get", "remove", "resolve", "set", "setDefault", "shrink", "values"],
+            BlankNode: { statics: [], methods: ["toNT", "toString", "valueOf"] },
+            Graph: {
+                statics: [],
+                methods: [
+                    "add",
+                    "addAction",
+                    "addAll",
+                    "every",
+                    "filter",
+                    "forEach",
+                    "match",
+                    "merge",
+                    "remove",
+                    "removeMatches",
+                    "some",
+                    "toArray",
+                    "toNT",
+                ],
+            },
+            Literal: { statics: [], methods: ["toNT", "toString", "valueOf"] },
+            NamedNode: { statics: [], methods: ["toNT", "toString", "valueOf"] },
+            Profile: {
+                statics: [],
+                methods: [
+                    "importProfile",
+                    "resolve",
+                    "setDefaultPrefix",
+                    "setDefaultVocabulary",
+                    "setPrefix",
+                    "setTerm",
+                ],
+            },
+            RDFEnvironment: {
+                statics: [],
+                methods: [
+                    "createAction",
+                    "createBlankNode",
+                    "createGraph",
+                    "createLiteral",
+                    "createNamedNode",
+                    "createPrefixMap",
+                    "createProfile",
+                    "createTermMap",
+                    "createTriple",
+                ],
+            },
+            RDFNode: { statics: [], methods: ["equals"] },
+            Triple: { statics: [], methods: ["equals", "toString"] },
+            UrisMap: {
+                statics: [],
+                methods: ["addAll", "get", "remove", "resolve", "set", "setDefault", "shrink", "values"],
+            },
         });
-        expect(nonClasses).toEqual([
-            "buildBlankNode",
-            "buildLiteral",
-            "buildNamedNode",
-            "buildRDFResource",
-            "defaultContext",
-            "rdf",
-        ]);
     });
 
     it("... should share an environment with the prefixes of defaultContext", () => {

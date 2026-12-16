@@ -1,13 +1,37 @@
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const QueryFilters = require("../../src/query_filters").QueryFilters;
 
-const MixinHelper = require("./mixin_helper");
+const ModuleHelper = require("./module_helper");
 
-describe("MixinHelper", () => {
+describe("ModuleHelper", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(MixinHelper).sort();
+        const names = Object.keys(ModuleHelper).sort();
 
-        expect(names).toEqual(["mixinChecks", "mixinSetup"]);
+        expect(names).toEqual(["functionNames", "mixinChecks", "mixinSetup", "moduleNames"]);
+    });
+
+    describe("#functionNames()", () => {
+        it("... should give the names in alphabetical order, the internal ones last", () => {
+            const names = ModuleHelper.functionNames({
+                _b: 1,
+                walk: 2,
+                _a: 3,
+                __c: 4,
+                registerUri: 5,
+                registerGraph: 6,
+            });
+
+            expect(names).toEqual(["registerGraph", "registerUri", "walk", "__c", "_a", "_b"]);
+        });
+
+        it("... should leave out inherited names", () => {
+            const inherited = Object.create({ insert: 1 });
+            inherited.range = 2;
+
+            const names = ModuleHelper.functionNames(inherited);
+
+            expect(names).toEqual(["range"]);
+        });
     });
 
     describe("#mixinChecks()", () => {
@@ -16,7 +40,7 @@ describe("MixinHelper", () => {
         const values = mixin("query_filters_values.js", { ebv: QueryFilters.ebv });
 
         it("... should give the core names and empty lists for mixins that pass the checks", () => {
-            const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [values]);
+            const checks = ModuleHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [values]);
 
             expect(checks).toEqual({
                 assigned: [],
@@ -30,7 +54,7 @@ describe("MixinHelper", () => {
             it("... should name each function a module assigns to the owner itself", () => {
                 const core = mixin("query_filters.js", {});
 
-                const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [core]);
+                const checks = ModuleHelper.mixinChecks(QueryFilters, "QueryFilters", "query_filters.js", [core]);
 
                 expect(checks.assigned).toEqual([
                     "checkFilters (query_filters.js)",
@@ -45,7 +69,7 @@ describe("MixinHelper", () => {
 
         describe("core", () => {
             it("... should give the names the core file assigns to the owner, in source order", () => {
-                const checks = MixinHelper.mixinChecks(
+                const checks = ModuleHelper.mixinChecks(
                     QueryEngine.prototype,
                     "QueryEngine.prototype",
                     "query_engine.js",
@@ -62,7 +86,7 @@ describe("MixinHelper", () => {
             });
 
             it("... should give no names for an owner the core file doesn't assign to", () => {
-                const checks = MixinHelper.mixinChecks(QueryFilters, "QueryFilters", "query_engine.js", []);
+                const checks = ModuleHelper.mixinChecks(QueryFilters, "QueryFilters", "query_engine.js", []);
 
                 expect(checks.core).toEqual([]);
             });
@@ -111,7 +135,7 @@ describe("MixinHelper", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const checks = MixinHelper.mixinChecks(
+                    const checks = ModuleHelper.mixinChecks(
                         QueryFilters,
                         "QueryFilters",
                         "query_filters.js",
@@ -143,7 +167,7 @@ describe("MixinHelper", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const checks = MixinHelper.mixinChecks(testCase.target, "QueryFilters", "query_filters.js", [
+                    const checks = ModuleHelper.mixinChecks(testCase.target, "QueryFilters", "query_filters.js", [
                         values,
                     ]);
 
@@ -154,7 +178,7 @@ describe("MixinHelper", () => {
     });
 
     describe("#mixinSetup()", () => {
-        const setup = MixinHelper.mixinSetup(QueryFilters, "QueryFilters", "query_filters.js", [
+        const setup = ModuleHelper.mixinSetup(QueryFilters, "QueryFilters", "query_filters.js", [
             "query_filters_base.js",
         ]);
 
@@ -171,6 +195,31 @@ describe("MixinHelper", () => {
             ]);
             expect(values.functions.ebv).toBe(QueryFilters.ebv);
             expect(values.names).toContain("ebv");
+        });
+    });
+
+    describe("#moduleNames()", () => {
+        it("... should give the exports, and the statics and methods of each class", () => {
+            const Index = function () {};
+            Index.orders = ["SPOG"];
+            Index.prototype.search = () => null;
+            Index.prototype._traverse = () => null;
+            Index.prototype.insert = () => null;
+
+            const names = ModuleHelper.moduleNames({ Index: Index });
+
+            expect(names).toEqual({
+                exported: ["Index"],
+                Index: { statics: ["orders"], methods: ["insert", "search", "_traverse"] },
+            });
+        });
+
+        it("... should give only the name of an export that is no class", () => {
+            const build = function () {};
+
+            const names = ModuleHelper.moduleNames({ build: build, ANYTHING: { token: "var" }, added: "added" });
+
+            expect(names).toEqual({ exported: ["added", "ANYTHING", "build"] });
         });
     });
 });

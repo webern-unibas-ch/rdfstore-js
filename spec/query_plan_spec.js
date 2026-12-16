@@ -1,7 +1,7 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 
 const { engineWith, patternInput, queryRows, solutionRows } = require("./helpers/engine_helper");
-const { mixinSetup } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 

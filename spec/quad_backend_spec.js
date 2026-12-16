@@ -2,7 +2,7 @@ const QuadBackendModule = require("../src/quad_backend");
 const { NodeKey, Pattern } = require("../src/quad_index");
 
 const { walkTree } = require("./helpers/lexicon_helper");
-const { functionNames } = require("./helpers/module_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { components, keyRow } = require("./helpers/quad_helper");
 
 const QuadBackend = QuadBackendModule.QuadBackend;
@@ -62,11 +62,15 @@ const searchPromise = (backend, quad) =>
 
 describe("QuadBackend", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(QuadBackendModule);
-        const methods = functionNames(QuadBackend.prototype);
+        const names = moduleNames(QuadBackendModule);
 
-        expect(exported).toEqual(["QuadBackend"]);
-        expect(methods).toEqual(["clear", "delete", "index", "range", "search", "_indexForPattern"]);
+        expect(names).toEqual({
+            exported: ["QuadBackend"],
+            QuadBackend: {
+                statics: ["allIndices", "componentOrders"],
+                methods: ["clear", "delete", "index", "range", "search", "_indexForPattern"],
+            },
+        });
     });
 
     describe("#constructor()", () => {

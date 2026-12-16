@@ -17,6 +17,7 @@ const {
     registeredGraphs,
     resolveUri,
 } = require("./helpers/lexicon_helper");
+const { functionNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -157,10 +158,7 @@ describe("QueryEngineUpdate", () => {
     };
 
     it("... should provide its functions", () => {
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const names = Object.keys(QueryEngineUpdate).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const names = functionNames(QueryEngineUpdate);
 
         expect(names).toEqual([
             "batchLoad",

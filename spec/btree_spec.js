@@ -1,7 +1,7 @@
 const BTreeModule = require("../src/btree");
 
 const { walkTree } = require("./helpers/lexicon_helper");
-const { functionNames } = require("./helpers/module_helper");
+const { moduleNames } = require("./helpers/module_helper");
 
 const { Node, Tree } = BTreeModule;
 
@@ -141,34 +141,39 @@ const updateRootNodePromise = (tree, node) =>
 
 describe("BTree", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(BTreeModule).sort();
-        const methods = functionNames(Tree.prototype);
+        const names = moduleNames(BTreeModule);
 
-        expect(exported).toEqual(["Node", "Tree"]);
-        expect(methods).toEqual([
-            "delete",
-            "insert",
-            "search",
-            "walk",
-            "__deleteNodeFound",
-            "__deleteSearchNode",
-            "__insertNonFull",
-            "__search",
-            "__walk",
-            "_allocateNode",
-            "_deleteKeyFromNode",
-            "_diskDelete",
-            "_diskRead",
-            "_diskWrite",
-            "_getMaxKeyPos",
-            "_getMinKeyPos",
-            "_insertNonFull",
-            "_mergeNodes",
-            "_mergeSiblings",
-            "_moveKey",
-            "_splitChild",
-            "_updateRootNode",
-        ]);
+        expect(names).toEqual({
+            exported: ["Node", "Tree"],
+            Node: { statics: [], methods: [] },
+            Tree: {
+                statics: [],
+                methods: [
+                    "delete",
+                    "insert",
+                    "search",
+                    "walk",
+                    "__deleteNodeFound",
+                    "__deleteSearchNode",
+                    "__insertNonFull",
+                    "__search",
+                    "__walk",
+                    "_allocateNode",
+                    "_deleteKeyFromNode",
+                    "_diskDelete",
+                    "_diskRead",
+                    "_diskWrite",
+                    "_getMaxKeyPos",
+                    "_getMinKeyPos",
+                    "_insertNonFull",
+                    "_mergeNodes",
+                    "_mergeSiblings",
+                    "_moveKey",
+                    "_splitChild",
+                    "_updateRootNode",
+                ],
+            },
+        });
     });
 
     describe("#constructor()", () => {

@@ -11,6 +11,7 @@ const {
     resolveUri,
     retrieve,
 } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, literal, NS, quad } = require("./helpers/term_helper");
 
 const Lexicon = LexiconModule.Lexicon;
@@ -91,31 +92,32 @@ const unregisterTermPromise = (lexicon, kind, oid) =>
 
 describe("Lexicon", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(LexiconModule);
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const methods = Object.keys(Lexicon.prototype).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const names = moduleNames(LexiconModule);
 
-        expect(exported).toEqual(["Lexicon"]);
-        expect(methods).toEqual([
-            "clear",
-            "parseLiteral",
-            "parseUri",
-            "registerBlank",
-            "registeredGraphs",
-            "registerGraph",
-            "registerLiteral",
-            "registerUri",
-            "release",
-            "resolveLiteral",
-            "resolveUri",
-            "retrieve",
-            "unregister",
-            "unregisterBlank",
-            "_releaseTerm",
-            "_unregisterTerm",
-        ]);
+        expect(names).toEqual({
+            exported: ["Lexicon"],
+            Lexicon: {
+                statics: [],
+                methods: [
+                    "clear",
+                    "parseLiteral",
+                    "parseUri",
+                    "registerBlank",
+                    "registeredGraphs",
+                    "registerGraph",
+                    "registerLiteral",
+                    "registerUri",
+                    "release",
+                    "resolveLiteral",
+                    "resolveUri",
+                    "retrieve",
+                    "unregister",
+                    "unregisterBlank",
+                    "_releaseTerm",
+                    "_unregisterTerm",
+                ],
+            },
+        });
     });
 
     describe("#constructor()", () => {

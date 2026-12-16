@@ -33,6 +33,16 @@ function duplicateNames(modules) {
 }
 
 /**
+ * The names an object (a module's exports, a prototype) holds itself, in the order of the spec files: alphabetical,
+ * the internal ones (`_name`) last.
+ */
+function functionNames(object) {
+    const names = Object.keys(object).sort((a, b) => a.localeCompare(b));
+    const isInternal = (name) => name.startsWith("_");
+    return [...names.filter((name) => !isInternal(name)), ...names.filter(isInternal)];
+}
+
+/**
  * Each function of the mixin modules that the target doesn't hold unchanged, as "name (file)".
  */
 function missingNames(target, mixins) {
@@ -84,4 +94,19 @@ function mixinSetup(target, owner, coreFile, excluded) {
     return { ...mixinChecks(target, owner, coreFile, modules), modules: modules };
 }
 
-module.exports = { mixinChecks, mixinSetup };
+/**
+ * The names of a module that exports classes: its exports as `exported`, and under the name of each class (an exported
+ * function with a capital first letter) the names of the class itself (`statics`) and of its prototype (`methods`),
+ * all in the order of `functionNames`.
+ */
+function moduleNames(exports) {
+    const exported = functionNames(exports);
+    const classes = exported.filter((name) => typeof exports[name] === "function" && /^[A-Z]/.test(name));
+    const classNames = classes.map((name) => [
+        name,
+        { statics: functionNames(exports[name]), methods: functionNames(exports[name].prototype) },
+    ]);
+    return { exported: exported, ...Object.fromEntries(classNames) };
+}
+
+module.exports = { functionNames, mixinChecks, mixinSetup, moduleNames };

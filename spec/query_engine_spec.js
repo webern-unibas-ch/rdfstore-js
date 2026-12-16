@@ -9,7 +9,7 @@ const {
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { mixinSetup } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 

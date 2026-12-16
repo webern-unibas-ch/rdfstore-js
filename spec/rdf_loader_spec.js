@@ -5,12 +5,15 @@ const url = require("node:url");
 
 const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
 const NetworkTransport = require("../src/network_transport").NetworkTransport;
-const RDFLoader = require("../src/rdf_loader").RDFLoader;
+const RDFLoaderModule = require("../src/rdf_loader");
 const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
 
 const { createEngine, execute, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, NS } = require("./helpers/term_helper");
+
+const RDFLoader = RDFLoaderModule.RDFLoader;
 
 const SOURCE = NS.ex + "data";
 const GRAPH = iri(NS.ex + "g");
@@ -61,16 +64,22 @@ const tryToParsePromise = (loader, parser, graph, input, options) =>
 
 describe("RDFLoader", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(RDFLoader.prototype).sort();
+        const names = moduleNames(RDFLoaderModule);
 
-        expect(names).toEqual([
-            "load",
-            "loadFromFile",
-            "registerParser",
-            "setAcceptHeaderPrecedence",
-            "tryToParse",
-            "unregisterParser",
-        ]);
+        expect(names).toEqual({
+            exported: ["RDFLoader"],
+            RDFLoader: {
+                statics: [],
+                methods: [
+                    "load",
+                    "loadFromFile",
+                    "registerParser",
+                    "setAcceptHeaderPrecedence",
+                    "tryToParse",
+                    "unregisterParser",
+                ],
+            },
+        });
     });
 
     describe("#RDFLoader()", () => {

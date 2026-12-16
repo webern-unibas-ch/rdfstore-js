@@ -2,7 +2,7 @@ const Tree = require("../src/btree").Tree;
 const QuadIndexModule = require("../src/quad_index");
 
 const { walkTree } = require("./helpers/lexicon_helper");
-const { functionNames } = require("./helpers/module_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { components, keyRow } = require("./helpers/quad_helper");
 
 const { NodeKey, Pattern, QuadIndex } = QuadIndexModule;
@@ -43,15 +43,14 @@ const rangeTraversePromise = (index, startNode, pattern) =>
 
 describe("QuadIndex", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(QuadIndexModule).sort();
-        const nodeKeyMethods = Object.keys(NodeKey.prototype);
-        const patternMethods = Object.keys(Pattern.prototype);
-        const quadIndexMethods = functionNames(QuadIndex.prototype);
+        const names = moduleNames(QuadIndexModule);
 
-        expect(exported).toEqual(["NodeKey", "Pattern", "QuadIndex"]);
-        expect(nodeKeyMethods).toEqual(["comparator"]);
-        expect(patternMethods).toEqual([]);
-        expect(quadIndexMethods).toEqual(["insert", "range", "search", "_rangeTraverse"]);
+        expect(names).toEqual({
+            exported: ["NodeKey", "Pattern", "QuadIndex"],
+            NodeKey: { statics: [], methods: ["comparator"] },
+            Pattern: { statics: [], methods: [] },
+            QuadIndex: { statics: [], methods: ["insert", "range", "search", "_rangeTraverse"] },
+        });
     });
 
     describe("NodeKey", () => {

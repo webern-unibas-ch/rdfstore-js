@@ -13,6 +13,7 @@ const {
     queryRows,
     selectUnit,
 } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { iri, literal, NS, quad, variable } = require("./helpers/term_helper");
 
@@ -20,33 +21,34 @@ const aqt = new AbstractQueryTree();
 
 describe("AbstractQueryTree", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(abstractQueryTree).sort();
-        const statics = Object.keys(AbstractQueryTree).sort();
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const methods = Object.keys(AbstractQueryTree.prototype).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const names = moduleNames(abstractQueryTree);
 
-        expect(exported).toEqual(["AbstractQueryTree", "NonSupportedSparqlFeatureError", "SparqlParserError"]);
-        expect(statics).toEqual([
-            "inScopeVariables",
-            "normalizePath",
-            "pathLinks",
-            "setExistsGraph",
-            "translatePathExpressionsInBGP",
-        ]);
-        expect(methods).toEqual([
-            "bind",
-            "build",
-            "collectBasicTriples",
-            "parseExecutableUnit",
-            "parseInsertData",
-            "parseQueryString",
-            "parseSelect",
-            "_bindFilter",
-            "_bindTripleContext",
-            "_buildGroupGraphPattern",
-        ]);
+        expect(names).toEqual({
+            exported: ["AbstractQueryTree", "NonSupportedSparqlFeatureError", "SparqlParserError"],
+            AbstractQueryTree: {
+                statics: [
+                    "inScopeVariables",
+                    "normalizePath",
+                    "pathLinks",
+                    "setExistsGraph",
+                    "translatePathExpressionsInBGP",
+                ],
+                methods: [
+                    "bind",
+                    "build",
+                    "collectBasicTriples",
+                    "parseExecutableUnit",
+                    "parseInsertData",
+                    "parseQueryString",
+                    "parseSelect",
+                    "_bindFilter",
+                    "_bindTripleContext",
+                    "_buildGroupGraphPattern",
+                ],
+            },
+            NonSupportedSparqlFeatureError: { statics: [], methods: [] },
+            SparqlParserError: { statics: [], methods: [] },
+        });
     });
 
     describe("#NonSupportedSparqlFeatureError()", () => {
