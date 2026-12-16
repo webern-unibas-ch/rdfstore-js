@@ -1,16 +1,24 @@
 const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
-const Utils = require("../src/utils");
 
-// promise form of JSONLDParser.parser.parse: takes its arguments without the callback
-const parse = function (...args) {
-    return Utils.toPromise((cb) => {
-        JSONLDParser.parser.parse(...args, cb);
+const { settle } = require("./helpers/promises_helper");
+
+// the callback method as a promise: takes its arguments without the callback
+const parsePromise = (...args) =>
+    new Promise((resolve, reject) => {
+        JSONLDParser.parser.parse(...args, settle(resolve, reject));
     });
-};
 
 describe("JSONLDParser", () => {
-    describe("parse", () => {
-        it("should coerce values to IRIs by the context placed after the properties", async () => {
+    it("... should provide its functions", () => {
+        const exported = Object.keys(JSONLDParser);
+        const names = Object.keys(JSONLDParser.parser).sort();
+
+        expect(exported).toEqual(["parser"]);
+        expect(names).toEqual(["async", "parse"]);
+    });
+
+    describe("#parse()", () => {
+        it("... should coerce values to IRIs by the context placed after the properties", async () => {
             const input = {
                 "@type": "foaf:Person",
                 "foaf:name": "Manu Sporny",
@@ -24,7 +32,7 @@ describe("JSONLDParser", () => {
                 },
             };
 
-            const result = await parse(input, null, {});
+            const result = await parsePromise(input, null, {});
             expect(result.length).toBe(4);
 
             for (let i = 0; i < result.length; i++) {
@@ -47,7 +55,7 @@ describe("JSONLDParser", () => {
             }
         });
 
-        it("should coerce values to IRIs and keep an uncoerced property a literal", async () => {
+        it("... should coerce values to IRIs and keep an uncoerced property a literal", async () => {
             const input = {
                 "@context": {
                     foaf: "http://xmlns.com/foaf/0.1/",
@@ -67,7 +75,7 @@ describe("JSONLDParser", () => {
                 "myvocab:personality": "friendly",
             };
 
-            const result = await parse(input, null, {});
+            const result = await parsePromise(input, null, {});
             expect(result.length).toBe(5);
 
             for (let i = 0; i < result.length; i++) {
@@ -91,7 +99,7 @@ describe("JSONLDParser", () => {
             }
         });
 
-        it("should relabel blank nodes and keep compact IRIs without a context", async () => {
+        it("... should relabel blank nodes and keep compact IRIs without a context", async () => {
             const input = [
                 {
                     "@id": "_:bnode1",
@@ -113,7 +121,7 @@ describe("JSONLDParser", () => {
                 },
             ];
 
-            const result = await parse(input, null, {});
+            const result = await parsePromise(input, null, {});
             expect(result.length).toBe(9);
 
             // blank node labels are relabeled; without a context foaf: stays a compact IRI and the homepage a string
@@ -137,7 +145,7 @@ describe("JSONLDParser", () => {
             });
         });
 
-        it("should parse a blank node subject with a context", async () => {
+        it("... should parse a blank node subject with a context", async () => {
             const input = {
                 "@context": {
                     vcard: "http://microformats.org/profile/hcard#vcard",
@@ -150,7 +158,7 @@ describe("JSONLDParser", () => {
                 fn: "Tantek Çelik",
             };
 
-            const result = await parse(input, null, {});
+            const result = await parsePromise(input, null, {});
             expect(result.length).toBe(3);
 
             for (let i = 0; i < result.length; i++) {
@@ -164,7 +172,7 @@ describe("JSONLDParser", () => {
             }
         });
 
-        it("should parse an array of objects with their own contexts", async () => {
+        it("... should parse an array of objects with their own contexts", async () => {
             const input = [
                 {
                     "@id": "http://purl.oreilly.com/works/45U8QJGZSQKDH8N",
@@ -191,7 +199,7 @@ describe("JSONLDParser", () => {
                 },
             ];
 
-            const result = await parse(input, null, {});
+            const result = await parsePromise(input, null, {});
 
             let counter = 0;
             let previous = null;
@@ -214,14 +222,14 @@ describe("JSONLDParser", () => {
             expect(counter).toBe(2);
         });
 
-        it("should parse IRIs and language-tagged and typed literals", async () => {
+        it("... should parse IRIs and language-tagged and typed literals", async () => {
             let input = { "http://xmlns.com/foaf/0.1/name": "Manu Sporny" };
-            let result = await parse(input, null, {});
+            let result = await parsePromise(input, null, {});
             expect(result.length).toBe(1);
             expect(result[0].predicate.value).toBe("http://xmlns.com/foaf/0.1/name");
 
             input = { "foaf:homepage": { "@id": "http://manu.sporny.org" } };
-            result = await parse(input, null, {});
+            result = await parsePromise(input, null, {});
             expect(result.length).toBe(1);
             expect(result[0].object.value).toBe("http://manu.sporny.org");
 
@@ -230,12 +238,12 @@ describe("JSONLDParser", () => {
                 "foaf:homepage": "http://manu.sporny.org",
             };
 
-            result = await parse(input, null, {});
+            result = await parsePromise(input, null, {});
             expect(result.length).toBe(1);
             expect(result[0].object.value).toBe("http://manu.sporny.org");
 
             input = { "foaf:name": { "@value": "花澄", "@language": "ja" } };
-            result = await parse(input, null, {});
+            result = await parsePromise(input, null, {});
             expect(result.length).toBe(1);
             expect(result[0].object.literal).toBe('"花澄"@ja');
 
@@ -244,7 +252,7 @@ describe("JSONLDParser", () => {
                 "dc:modified": "2010-05-29T14:17:39+02:00",
             };
 
-            result = await parse(input, null, {});
+            result = await parsePromise(input, null, {});
             expect(result.length).toBe(1);
             expect(result[0].object.literal).toBe(
                 '"2010-05-29T14:17:39+02:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>',
@@ -266,7 +274,7 @@ describe("JSONLDParser", () => {
                 homepage: "http://example.org/home/",
             };
 
-            result = await parse(input, { uri: "http://test.com/graph" }, {});
+            result = await parsePromise(input, { uri: "http://test.com/graph" }, {});
 
             let found = false;
             for (let i = 0; i < result.length; i++) {
