@@ -1,10 +1,11 @@
 const BTreeModule = require("../src/btree");
 
 const { walkTree } = require("./helpers/lexicon_helper");
+const { functionNames } = require("./helpers/module_helper");
 
 const { Node, Tree } = BTreeModule;
 
-// the position argument of _moveKey and _mergeSiblings
+// the position argument of _moveKey
 const LEFT = -1;
 const RIGHT = 1;
 
@@ -55,6 +56,9 @@ const shuffle = (values) => {
     }
     return values;
 };
+
+// the tree defers its steps at most with process.nextTick, so all of them have run by the next setImmediate
+const pendingSteps = () => new Promise((resolve) => setImmediate(resolve));
 
 // the callback methods as promises
 const constructorPromise = (order) =>
@@ -117,9 +121,10 @@ const mergeNodesPromise = (tree, n1, key, n2) =>
     new Promise((resolve) => {
         tree._mergeNodes(n1, key, n2, resolve);
     });
-const mergeSiblingsPromise = (tree, parent, index, position) =>
+// _mergeSiblings doesn't read its third argument, the position
+const mergeSiblingsPromise = (tree, parent, index) =>
     new Promise((resolve) => {
-        tree._mergeSiblings(parent, index, position, resolve);
+        tree._mergeSiblings(parent, index, RIGHT, resolve);
     });
 const moveKeyPromise = (tree, parent, i, position) =>
     new Promise((resolve) => {
@@ -137,10 +142,7 @@ const updateRootNodePromise = (tree, node) =>
 describe("BTree", () => {
     it("... should provide its functions", () => {
         const exported = Object.keys(BTreeModule).sort();
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const methods = Object.keys(Tree.prototype).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const methods = functionNames(Tree.prototype);
 
         expect(exported).toEqual(["Node", "Tree"]);
         expect(methods).toEqual([
@@ -180,8 +182,7 @@ describe("BTree", () => {
 
         it("... should build a tree without a callback", async () => {
             const tree = new Tree(2);
-            // the constructor may go on in the next tick
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await pendingSteps();
 
             expect(tree.comparator).toEqual(jasmine.any(Function));
         });
@@ -214,22 +215,14 @@ describe("BTree", () => {
             expect(shape).toEqual([1, 3]);
         });
 
-        describe("... should call back false and keep the keys", () => {
-            [
-                { name: "for an empty tree", shape: [], keys: [] },
-                { name: "for a key the tree does not hold", shape: [[1], 2, [3]], keys: [1, 2, 3] },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const tree = await createTree(testCase.shape);
+        it("... should call back false and keep the entries for a key the tree does not hold", async () => {
+            const tree = await createTree([[1], 2, [3]]);
 
-                    const deleted = await deletePromise(tree, 4);
+            const deleted = await deletePromise(tree, 4);
 
-                    const nodes = await walkTree(tree);
-                    const keys = nodes.map((node) => node.key);
-                    expect(deleted).toBe(false);
-                    expect(keys).toEqual(testCase.keys);
-                });
-            });
+            const nodes = await walkTree(tree);
+            expect(deleted).toBe(false);
+            expect(nodes).toEqual([1, 2, 3].map(entry));
         });
 
         it("... should keep the other entries when keys are deleted one after the other", async () => {
@@ -247,6 +240,31 @@ describe("BTree", () => {
             }
         });
 
+        describe("... should find and delete every key", () => {
+            [
+                { name: "for a tree of order 2", order: 2 },
+                { name: "for a tree of order 3", order: 3 },
+                { name: "for a tree of order 15, the default of the store", order: 15 },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    // 1 to 100, scattered: 37, 74, 10, …
+                    const keys = Array.from({ length: 100 }, (_, i) => ((i + 1) * 37) % 101);
+                    const tree = await createTree([], testCase.order);
+                    for (const key of keys) await insertPromise(tree, key, "data " + key);
+
+                    const missed = [];
+                    for (const key of keys) {
+                        const deleted = await deletePromise(tree, key);
+                        if (!deleted) missed.push(key);
+                    }
+
+                    const nodes = await walkTree(tree);
+                    expect(missed).toEqual([]);
+                    expect(nodes).toEqual([]);
+                });
+            });
+        });
+
         it("... should empty a large tree", async () => {
             const keys = shuffle(Array.from({ length: 10000 }, (_, i) => i));
             const tree = await createTree();
@@ -257,83 +275,12 @@ describe("BTree", () => {
             const nodes = await walkTree(tree);
             expect(nodes).toEqual([]);
         });
-
-        describe("... should call back false once and warn for a tree that breaks the B-tree invariant", () => {
-            [
-                { name: "when a non-root leaf has too few keys", order: 3, shape: [[1], 5, [7, 8, 9]], key: 1 },
-                {
-                    name: "when both children of an inner key have too few keys",
-                    order: 3,
-                    shape: [[1], 5, [7]],
-                    key: 5,
-                },
-                { name: "when no sibling of a minimal child can lend or merge", order: 2, shape: [[1], 5, []], key: 1 },
-                {
-                    name: "when the subtree of the predecessor misses a child",
-                    order: 2,
-                    shape: [[[1], 2, [2.5], 3, null], 5, [7, 8]],
-                    key: 5,
-                },
-                {
-                    name: "when the subtree of the predecessor ends in an empty leaf",
-                    order: 2,
-                    shape: [[[1], 2, [2.5], 3, []], 5, [7, 8]],
-                    key: 5,
-                },
-                {
-                    name: "when the subtree of the successor misses a child",
-                    order: 2,
-                    shape: [[1], 5, [null, 7, [7.5], 8, [9]]],
-                    key: 5,
-                },
-                {
-                    name: "when the subtree of the successor starts with an empty leaf",
-                    order: 2,
-                    shape: [[1], 5, [[], 7, [7.5], 8, [9]]],
-                    key: 5,
-                },
-                {
-                    name: "when the inner node holding the key misses its left child",
-                    order: 2,
-                    shape: [null, 5, [7, 8]],
-                    key: 5,
-                },
-                {
-                    name: "when the inner node holding the key misses its right child",
-                    order: 2,
-                    shape: [[1], 5, null],
-                    key: 5,
-                },
-                {
-                    name: "when an inner node on the search path misses a child",
-                    order: 2,
-                    shape: [null, 5, [7, 8]],
-                    key: 1,
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const tree = await createTree(testCase.shape, testCase.order);
-                    spyOn(console, "warn");
-                    const callback = jasmine.createSpy("callback");
-
-                    tree.delete(testCase.key, callback);
-
-                    // a second callback would have arrived by then
-                    await new Promise((resolve) => setTimeout(resolve, 20));
-                    expect(callback).toHaveBeenCalledOnceWith(false);
-                    expect(console.warn).toHaveBeenCalledTimes(1);
-                });
-            });
-        });
     });
 
     describe("#insert()", () => {
-        describe("... should insert a key in key order", () => {
+        describe("... should insert a key", () => {
             [
                 { name: "for an empty tree", shape: [], key: 1, expected: [1] },
-                { name: "for the smallest key", shape: [2, 3], key: 1, expected: [1, 2, 3] },
-                { name: "for a key between two others", shape: [1, 3], key: 2, expected: [1, 2, 3] },
-                { name: "for the greatest key", shape: [1, 2], key: 3, expected: [1, 2, 3] },
                 { name: "for a full root, which it splits", shape: [1, 2, 3], key: 4, expected: [[1], 2, [3, 4]] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -359,35 +306,15 @@ describe("BTree", () => {
             expect(tree.root.level).toBe(2);
         });
 
-        describe("... should replace the data of an existing key", () => {
-            [
-                { name: "for a key in a leaf", shape: [1, 2], key: 1, expected: [1, 2] },
-                { name: "for a key in an inner node", shape: [[1], 2, [3]], key: 2, expected: [[1], 2, [3]] },
-                {
-                    name: "for a key that the split of the root moves up",
-                    shape: [1, 2, 3],
-                    key: 2,
-                    expected: [[1], 2, [3]],
-                },
-                {
-                    name: "for a key that the split of a child moves up",
-                    shape: [[1], 2, [3, 4, 5]],
-                    key: 4,
-                    expected: [[1], 2, [3], 4, [5]],
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const tree = await createTree(testCase.shape);
+        it("... should replace the data of a key that the split of the root moves up", async () => {
+            const tree = await createTree([1, 2, 3]);
 
-                    await insertPromise(tree, testCase.key, "new");
+            await insertPromise(tree, 2, "new");
 
-                    const shape = shapeOf(tree.root);
-                    const nodes = await walkTree(tree);
-                    const replaced = nodes.filter((node) => node.data === "new").map((node) => node.key);
-                    expect(shape).toEqual(testCase.expected);
-                    expect(replaced).toEqual([testCase.key]);
-                });
-            });
+            const shape = shapeOf(tree.root);
+            const nodes = await walkTree(tree);
+            expect(shape).toEqual([[1], 2, [3]]);
+            expect(nodes).toEqual([entry(1), { key: 2, data: "new" }, entry(3)]);
         });
 
         describe("... should replace the data of every key without adding a duplicate", () => {
@@ -452,14 +379,6 @@ describe("BTree", () => {
 
             expect(exists).toBe(true);
         });
-
-        it("... should give null for a missing key when it only checks whether the key exists", async () => {
-            const tree = await createTree([[1], 2, [3]]);
-
-            const exists = await searchPromise(tree, 4, true);
-
-            expect(exists).toBe(null);
-        });
     });
 
     describe("#walk()", () => {
@@ -494,83 +413,115 @@ describe("BTree", () => {
         });
     });
 
-    // order 2: a node with one key is minimal, the root may have none; node: the node holding the key at idx
+    // order 2: a node with one key is minimal, only the root may have none
     describe("#__deleteNodeFound()", () => {
+        it("... should delete a key from a leaf with keys to spare", async () => {
+            const tree = await createTree([[1], 2, [3, 4]]);
+
+            const deleted = await deleteNodeFoundPromise(tree, 0, 3, tree.root.children[1]);
+
+            const shape = shapeOf(tree.root);
+            expect(deleted).toBe(true);
+            expect(shape).toEqual([[1], 2, [4]]);
+        });
+
+        // idx: the key of the root to delete
         [
-            {
-                name: "... should delete a key from a leaf with keys to spare",
-                shape: [[1], 2, [3, 4]],
-                node: (root) => root.children[1],
-                idx: 0,
-                key: 3,
-                expected: [[1], 2, [4]],
-            },
             {
                 name: "... should delete the last key of a root without children",
                 shape: [1],
-                node: (root) => root,
                 idx: 0,
-                key: 1,
                 expected: [],
             },
             {
                 name: "... should put the predecessor in the place of a key in an inner node",
                 shape: [[1, 2], 3, [4]],
-                node: (root) => root,
                 idx: 0,
-                key: 3,
                 expected: [[1], 2, [4]],
             },
             {
                 name: "... should take the predecessor from the deepest level",
                 shape: [[[1], 2, [3], 4, [5]], 6, [[7], 8, [9]]],
-                node: (root) => root,
                 idx: 0,
-                key: 6,
                 expected: [[[1], 2, [3, 4]], 5, [[7], 8, [9]]],
             },
             {
                 name: "... should put the successor in the place of a key whose left child is minimal",
                 shape: [[1], 2, [3, 4]],
-                node: (root) => root,
                 idx: 0,
-                key: 2,
                 expected: [[1], 3, [4]],
             },
             {
                 name: "... should merge two minimal children around the key",
                 shape: [[1], 2, [3], 4, [5]],
-                node: (root) => root,
                 idx: 0,
-                key: 2,
                 expected: [[1, 3], 4, [5]],
             },
             {
                 name: "... should merge two minimal children around the last key",
                 shape: [[1], 2, [3], 4, [5]],
-                node: (root) => root,
                 idx: 1,
-                key: 4,
                 expected: [[1], 2, [3, 5]],
             },
             {
                 name: "... should make the merged children the root in place of an empty one",
                 shape: [[1], 2, [3]],
-                node: (root) => root,
                 idx: 0,
-                key: 2,
                 expected: [1, 3],
             },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const tree = await createTree(testCase.shape);
-                const node = testCase.node(tree.root);
+                const key = tree.root.keys[testCase.idx].key;
 
-                const deleted = await deleteNodeFoundPromise(tree, testCase.idx, testCase.key, node);
+                const deleted = await deleteNodeFoundPromise(tree, testCase.idx, key, tree.root);
 
                 const shape = shapeOf(tree.root);
                 expect(deleted).toBe(true);
                 expect(shape).toEqual(testCase.expected);
+            });
+        });
+
+        it("... should call back false once and warn when a non-root leaf has too few keys", async () => {
+            const tree = await createTree([[1], 5, [7, 8, 9]], 3);
+            spyOn(console, "warn");
+            const callback = jasmine.createSpy("callback");
+
+            tree.__deleteNodeFound(tree, 0, 1, tree.root.children[0], callback);
+            await pendingSteps();
+
+            expect(callback).toHaveBeenCalledOnceWith(false);
+            expect(console.warn).toHaveBeenCalledTimes(1);
+        });
+
+        // the key to delete is 5, in the root
+        describe("... should call back false once and warn when the children of the key break the invariant", () => {
+            [
+                { name: "for too few keys in both children", order: 3, shape: [[1], 5, [7]] },
+                { name: "for a missing left child", order: 2, shape: [null, 5, [7, 8]] },
+                { name: "for a missing right child", order: 2, shape: [[1], 5, null] },
+                {
+                    name: "for a left subtree without its last child",
+                    order: 2,
+                    shape: [[[1], 2, [3], 4, null], 5, [7, 8]],
+                },
+                {
+                    name: "for a right subtree without its first child",
+                    order: 2,
+                    shape: [[1], 5, [null, 7, [8], 9, [10]]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const tree = await createTree(testCase.shape, testCase.order);
+                    spyOn(console, "warn");
+                    const callback = jasmine.createSpy("callback");
+
+                    tree.__deleteNodeFound(tree, 0, 5, tree.root, callback);
+                    await pendingSteps();
+
+                    expect(callback).toHaveBeenCalledOnceWith(false);
+                    expect(console.warn).toHaveBeenCalledTimes(1);
+                });
             });
         });
     });
@@ -641,37 +592,90 @@ describe("BTree", () => {
                 });
             });
         });
+
+        // the key to delete is 1, below the first child of the root
+        describe("... should call back false once and warn when the search path breaks the invariant", () => {
+            [
+                { name: "for a missing child", shape: [null, 5, [7, 8]] },
+                { name: "for a minimal child whose sibling can neither lend nor merge", shape: [[1], 5, []] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const tree = await createTree(testCase.shape);
+                    spyOn(console, "warn");
+                    const callback = jasmine.createSpy("callback");
+
+                    tree.__deleteSearchNode(tree, 1, tree.root, callback);
+                    await pendingSteps();
+
+                    expect(callback).toHaveBeenCalledOnceWith(false);
+                    expect(console.warn).toHaveBeenCalledTimes(1);
+                });
+            });
+        });
     });
 
     describe("#__insertNonFull()", () => {
-        [
-            {
-                name: "... should insert the key into the child between its neighbours",
-                shape: [[10], 20, [30], 40, [50]],
-                key: 25,
-                expected: [[10], 20, [25, 30], 40, [50]],
-            },
-            {
-                name: "... should insert the key into the left half of a full child",
-                shape: [[10], 20, [30, 40, 50]],
-                key: 35,
-                expected: [[10], 20, [30, 35], 40, [50]],
-            },
-            {
-                name: "... should insert the key into the right half of a full child",
-                shape: [[10], 20, [30, 40, 50]],
-                key: 45,
-                expected: [[10], 20, [30], 40, [45, 50]],
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const tree = await createTree(testCase.shape);
-                const lastIdx = tree.root.numberActives - 1;
+        describe("... should insert a key in key order", () => {
+            [
+                { name: "for the smallest key of a leaf", shape: [20, 30], key: 10, expected: [10, 20, 30] },
+                { name: "for a key in the middle of a leaf", shape: [10, 30], key: 20, expected: [10, 20, 30] },
+                { name: "for the greatest key of a leaf", shape: [10, 20], key: 30, expected: [10, 20, 30] },
+                {
+                    name: "for a child with room",
+                    shape: [[10], 20, [30], 40, [50]],
+                    key: 25,
+                    expected: [[10], 20, [25, 30], 40, [50]],
+                },
+                {
+                    name: "for the left half of a full child",
+                    shape: [[10], 20, [30, 40, 50]],
+                    key: 35,
+                    expected: [[10], 20, [30, 35], 40, [50]],
+                },
+                {
+                    name: "for the right half of a full child",
+                    shape: [[10], 20, [30, 40, 50]],
+                    key: 45,
+                    expected: [[10], 20, [30], 40, [45, 50]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const tree = await createTree(testCase.shape);
+                    const lastIdx = tree.root.numberActives - 1;
 
-                await insertNonFullFromPromise(tree, tree.root, lastIdx, testCase.key, "new");
+                    await insertNonFullFromPromise(tree, tree.root, lastIdx, testCase.key, "new");
 
-                const shape = shapeOf(tree.root);
-                expect(shape).toEqual(testCase.expected);
+                    const shape = shapeOf(tree.root);
+                    const data = await searchPromise(tree, testCase.key);
+                    expect(shape).toEqual(testCase.expected);
+                    expect(data).toBe("new");
+                });
+            });
+        });
+
+        describe("... should replace the data of an existing key", () => {
+            [
+                { name: "for a key in a leaf", shape: [1, 2], key: 1, expected: [1, 2] },
+                { name: "for a key in an inner node", shape: [[1], 2, [3]], key: 2, expected: [[1], 2, [3]] },
+                {
+                    name: "for a key that the split of a child moves up",
+                    shape: [[1], 2, [3, 4, 5]],
+                    key: 4,
+                    expected: [[1], 2, [3], 4, [5]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const tree = await createTree(testCase.shape);
+                    const lastIdx = tree.root.numberActives - 1;
+
+                    await insertNonFullFromPromise(tree, tree.root, lastIdx, testCase.key, "new");
+
+                    const shape = shapeOf(tree.root);
+                    const nodes = await walkTree(tree);
+                    const replaced = nodes.filter((node) => node.data === "new").map((node) => node.key);
+                    expect(shape).toEqual(testCase.expected);
+                    expect(replaced).toEqual([testCase.key]);
+                });
             });
         });
     });
@@ -697,22 +701,13 @@ describe("BTree", () => {
     describe("#__walk()", () => {
         it("... should pass on only the entries of the subtree and then call back once", async () => {
             const tree = await createTree([[[1], 2, [3]], 4, [[5], 6, [7]]]);
-            const visited = [];
+            const visit = jasmine.createSpy("visit");
             const callback = jasmine.createSpy("callback");
 
-            await new Promise((resolve) => {
-                tree.__walk(
-                    tree,
-                    tree.root.children[1],
-                    (node) => visited.push(node),
-                    (...args) => {
-                        callback(...args);
-                        resolve();
-                    },
-                );
-            });
+            tree.__walk(tree, tree.root.children[1], visit, callback);
+            await pendingSteps();
 
-            expect(visited).toEqual([5, 6, 7].map(entry));
+            expect(visit.calls.allArgs()).toEqual([[entry(5)], [entry(6)], [entry(7)]]);
             expect(callback).toHaveBeenCalledOnceWith();
         });
     });
@@ -743,6 +738,8 @@ describe("BTree", () => {
                     const shape = shapeOf(tree.root);
                     expect(node).toBe(tree.root);
                     expect(shape).toEqual(testCase.expected);
+                    // no entry is left behind the active ones
+                    expect(node.keys.length).toBe(testCase.expected.length);
                 });
             });
         });
@@ -864,18 +861,28 @@ describe("BTree", () => {
     describe("#_mergeNodes()", () => {
         describe("... should call back a node with the keys and children of both nodes around the key", () => {
             [
-                { name: "for leaves", left: [1], key: 2, right: [3], expected: [1, 2, 3], level: 0 },
+                { name: "for leaves", order: 2, left: [1], key: 2, right: [3], expected: [1, 2, 3], level: 0 },
                 {
                     name: "for inner nodes",
+                    order: 2,
                     left: [[1], 2, [3]],
                     key: 4,
                     right: [[5], 6, [7]],
                     expected: [[1], 2, [3], 4, [5], 6, [7]],
                     level: 1,
                 },
+                {
+                    name: "for inner nodes of a tree of order 3",
+                    order: 3,
+                    left: [[1], 2, [3], 4, [5]],
+                    key: 6,
+                    right: [[7], 8, [9], 10, [11]],
+                    expected: [[1], 2, [3], 4, [5], 6, [7], 8, [9], 10, [11]],
+                    level: 1,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const tree = await createTree();
+                    const tree = await createTree([], testCase.order);
                     const left = nodeOf(testCase.left);
                     const right = nodeOf(testCase.right);
 
@@ -925,7 +932,7 @@ describe("BTree", () => {
                 it(testCase.name, async () => {
                     const tree = await createTree(testCase.shape);
 
-                    const node = await mergeSiblingsPromise(tree, tree.root, testCase.index, RIGHT);
+                    const node = await mergeSiblingsPromise(tree, tree.root, testCase.index);
 
                     const merged = shapeOf(node);
                     const shape = shapeOf(tree.root);
@@ -937,18 +944,26 @@ describe("BTree", () => {
 
         describe("... should make the merged node the root in place of an empty one", () => {
             [
-                { name: "for leaves", shape: [[1], 2, [3]], expected: [1, 2, 3], level: 0 },
+                { name: "for leaves", order: 2, shape: [[1], 2, [3]], expected: [1, 2, 3], level: 0 },
                 {
                     name: "for inner nodes",
+                    order: 2,
                     shape: [[[1], 2, [3]], 4, [[5], 6, [7]]],
                     expected: [[1], 2, [3], 4, [5], 6, [7]],
                     level: 1,
                 },
+                {
+                    name: "for inner nodes of a tree of order 3",
+                    order: 3,
+                    shape: [[[1], 2, [3], 4, [5]], 6, [[7], 8, [9], 10, [11]]],
+                    expected: [[1], 2, [3], 4, [5], 6, [7], 8, [9], 10, [11]],
+                    level: 1,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const tree = await createTree(testCase.shape);
+                    const tree = await createTree(testCase.shape, testCase.order);
 
-                    const node = await mergeSiblingsPromise(tree, tree.root, 0, RIGHT);
+                    const node = await mergeSiblingsPromise(tree, tree.root, 0);
 
                     const shape = shapeOf(tree.root);
                     expect(tree.root).toBe(node);

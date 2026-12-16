@@ -8,10 +8,10 @@ const Utils = require("./utils");
  * "perfect" indices for RDF indexing
  *
  * SPOG (?, ?, ?, ?), (s, ?, ?, ?), (s, p, ?, ?), (s, p, o, ?), (s, p, o, g)
- * GP   (?, ?, ?, g), (?, p, ?, g)
+ * GP   (?, ?, ?, g), (?, p, ?, g), (s, p, ?, g)
  * OGS  (?, ?, o, ?), (?, ?, o, g), (s, ?, o, g)
  * POG  (?, p, ?, ?), (?, p, o, ?), (?, p, o, g)
- * GSP  (s, ?, ?, g), (s, p, ?, g)
+ * GSP  (s, ?, ?, g)
  * OS   (s, ?, o, ?)
  *
  * @param configuration['treeOrder'] Tree order for the indices that are going to be created

@@ -2,13 +2,20 @@ const QuadBackendModule = require("../src/quad_backend");
 const { NodeKey, Pattern } = require("../src/quad_index");
 
 const { walkTree } = require("./helpers/lexicon_helper");
+const { functionNames } = require("./helpers/module_helper");
+const { components, keyRow } = require("./helpers/quad_helper");
 
 const QuadBackend = QuadBackendModule.QuadBackend;
 
-// the four components of a quad: OIDs (numbers), in a pattern also variables (strings)
-const components = (subject, predicate, object, graph) => ({ subject, predicate, object, graph });
+// the component order of each index of the backend
+const componentOrders = (backend) => {
+    const orders = {};
+    for (const [indexKey, index] of Object.entries(backend.indexMap)) orders[indexKey] = index.componentOrder;
+    return orders;
+};
 
-const keyRow = (key) => [key.subject, key.predicate, key.object, key.graph].join(" ");
+// the tree orders that occur in the indices of the backend
+const treeOrders = (backend) => [...new Set(Object.values(backend.indexMap).map((index) => index.order))];
 
 // "s p o g" per quad for each index of the backend, in the order of the index
 const indexRows = async (backend) => {
@@ -56,10 +63,7 @@ const searchPromise = (backend, quad) =>
 describe("QuadBackend", () => {
     it("... should provide its functions", () => {
         const exported = Object.keys(QuadBackendModule);
-        // the methods first, then the internal one ("_"), in alphabetical order
-        const methods = Object.keys(QuadBackend.prototype).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const methods = functionNames(QuadBackend.prototype);
 
         expect(exported).toEqual(["QuadBackend"]);
         expect(methods).toEqual(["clear", "delete", "index", "range", "search", "_indexForPattern"]);
@@ -70,18 +74,18 @@ describe("QuadBackend", () => {
             const backend = await constructorPromise({ treeOrder: 3 });
 
             const rows = await indexRows(backend);
-            const orders = Object.values(backend.indexMap).map((index) => index.order);
-            const componentOrders = Object.values(backend.indexMap).map((index) => index.componentOrder);
+            const orders = componentOrders(backend);
+            const usedTreeOrders = treeOrders(backend);
             expect(rows).toEqual({ SPOG: [], GP: [], OGS: [], POG: [], GSP: [], OS: [] });
-            expect(orders).toEqual([3, 3, 3, 3, 3, 3]);
-            expect(componentOrders).toEqual([
-                ["subject", "predicate", "object", "graph"],
-                ["graph", "predicate", "subject", "object"],
-                ["object", "graph", "subject", "predicate"],
-                ["predicate", "object", "graph", "subject"],
-                ["graph", "subject", "predicate", "object"],
-                ["object", "subject", "predicate", "graph"],
-            ]);
+            expect(orders).toEqual({
+                SPOG: ["subject", "predicate", "object", "graph"],
+                GP: ["graph", "predicate", "subject", "object"],
+                OGS: ["object", "graph", "subject", "predicate"],
+                POG: ["predicate", "object", "graph", "subject"],
+                GSP: ["graph", "subject", "predicate", "object"],
+                OS: ["object", "subject", "predicate", "graph"],
+            });
+            expect(usedTreeOrders).toEqual([3]);
         });
 
         it("... should create only the indices of the configuration", async () => {
@@ -95,17 +99,17 @@ describe("QuadBackend", () => {
     describe("#clear()", () => {
         it("... should empty every index and keep its orders", async () => {
             const backend = await backendWith([[1, 2, 3, 4]]);
-            const componentOrders = Object.values(backend.indexMap).map((index) => index.componentOrder);
+            const ordersBefore = componentOrders(backend);
 
             const result = await clearPromise(backend);
 
             const rows = await indexRows(backend);
-            const orders = Object.values(backend.indexMap).map((index) => index.order);
-            const clearedOrders = Object.values(backend.indexMap).map((index) => index.componentOrder);
+            const orders = componentOrders(backend);
+            const usedTreeOrders = treeOrders(backend);
             expect(result).toBe(true);
             expect(rows).toEqual({ SPOG: [], GP: [], OGS: [], POG: [], GSP: [], OS: [] });
-            expect(orders).toEqual([2, 2, 2, 2, 2, 2]);
-            expect(clearedOrders).toEqual(componentOrders);
+            expect(orders).toEqual(ordersBefore);
+            expect(usedTreeOrders).toEqual([2]);
         });
     });
 
