@@ -3,7 +3,7 @@ const { NodeKey, Pattern } = require("../src/quad_index");
 
 const { walkTree } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
-const { components, keyRow } = require("./helpers/quad_helper");
+const { keyRow, quadComponents } = require("./helpers/quad_helper");
 
 const QuadBackend = QuadBackendModule.QuadBackend;
 
@@ -30,7 +30,7 @@ const indexRows = async (backend) => {
 // a backend with the quads, each given as [s, p, o, g]
 const backendWith = async (quads) => {
     const backend = await constructorPromise({ treeOrder: 2 });
-    for (const quad of quads) await indexPromise(backend, new NodeKey(components(...quad)));
+    for (const quad of quads) await indexPromise(backend, new NodeKey(quadComponents(...quad)));
     return backend;
 };
 
@@ -124,7 +124,7 @@ describe("QuadBackend", () => {
                 [5, 6, 7, 8],
             ]);
 
-            const result = await deletePromise(backend, new NodeKey(components(1, 2, 3, 4)));
+            const result = await deletePromise(backend, new NodeKey(quadComponents(1, 2, 3, 4)));
 
             const rows = await indexRows(backend);
             expect(result).toBe(true);
@@ -141,7 +141,7 @@ describe("QuadBackend", () => {
         it("... should call back true for a quad the backend does not hold", async () => {
             const backend = await backendWith([[1, 2, 3, 4]]);
 
-            const result = await deletePromise(backend, new NodeKey(components(1, 2, 3, 5)));
+            const result = await deletePromise(backend, new NodeKey(quadComponents(1, 2, 3, 5)));
 
             const rows = await indexRows(backend);
             expect(result).toBe(true);
@@ -156,7 +156,7 @@ describe("QuadBackend", () => {
                 [2, 2, 3, 1],
             ]);
 
-            const result = await indexPromise(backend, new NodeKey(components(3, 1, 1, 3)));
+            const result = await indexPromise(backend, new NodeKey(quadComponents(3, 1, 1, 3)));
 
             const rows = await indexRows(backend);
             expect(result).toBe(true);
@@ -177,35 +177,35 @@ describe("QuadBackend", () => {
             [
                 {
                     name: "for a bound subject",
-                    pattern: components(1, "p", "o", "g"),
+                    pattern: quadComponents(1, "p", "o", "g"),
                     rows: ["1 1 1 1", "1 1 1 2", "1 1 2 1", "1 2 1 1"],
                 },
                 {
                     name: "for a bound predicate and graph",
-                    pattern: components("s", 1, "o", 1),
+                    pattern: quadComponents("s", 1, "o", 1),
                     rows: ["1 1 1 1", "1 1 2 1", "2 1 1 1"],
                 },
                 {
                     name: "for a bound object and graph",
-                    pattern: components("s", "p", 1, 1),
+                    pattern: quadComponents("s", "p", 1, 1),
                     rows: ["1 1 1 1", "1 2 1 1", "2 1 1 1"],
                 },
                 {
                     name: "for a bound predicate and object",
-                    pattern: components("s", 1, 1, "g"),
+                    pattern: quadComponents("s", 1, 1, "g"),
                     rows: ["1 1 1 1", "1 1 1 2", "2 1 1 1"],
                 },
                 {
                     name: "for a bound subject and graph",
-                    pattern: components(1, "p", "o", 1),
+                    pattern: quadComponents(1, "p", "o", 1),
                     rows: ["1 1 1 1", "1 1 2 1", "1 2 1 1"],
                 },
                 {
                     name: "for a bound subject and object",
-                    pattern: components(1, "p", 1, "g"),
+                    pattern: quadComponents(1, "p", 1, "g"),
                     rows: ["1 1 1 1", "1 1 1 2", "1 2 1 1"],
                 },
-                { name: "for no match", pattern: components(3, "p", "o", "g"), rows: [] },
+                { name: "for no match", pattern: quadComponents(3, "p", "o", "g"), rows: [] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const backend = await backendWith([
@@ -229,7 +229,7 @@ describe("QuadBackend", () => {
         it("... should give true for a quad of the backend", async () => {
             const backend = await backendWith([[1, 2, 3, 4]]);
 
-            const found = await searchPromise(backend, new NodeKey(components(1, 2, 3, 4)));
+            const found = await searchPromise(backend, new NodeKey(quadComponents(1, 2, 3, 4)));
 
             expect(found).toBe(true);
         });
@@ -237,7 +237,7 @@ describe("QuadBackend", () => {
         it("... should give false for a quad the backend does not hold", async () => {
             const backend = await backendWith([[1, 2, 3, 4]]);
 
-            const found = await searchPromise(backend, new NodeKey(components(1, 2, 3, 5)));
+            const found = await searchPromise(backend, new NodeKey(quadComponents(1, 2, 3, 5)));
 
             expect(found).toBe(false);
         });
@@ -246,22 +246,22 @@ describe("QuadBackend", () => {
     describe("#_indexForPattern()", () => {
         describe("... should choose an index that starts with the bound components", () => {
             [
-                { name: "for variables only", pattern: components("s", "p", "o", "g"), index: "SPOG" },
-                { name: "for subject", pattern: components(1, "p", "o", "g"), index: "SPOG" },
-                { name: "for subject and predicate", pattern: components(1, 2, "o", "g"), index: "SPOG" },
-                { name: "for subject, predicate and object", pattern: components(1, 2, 3, "g"), index: "SPOG" },
-                { name: "for all components", pattern: components(1, 2, 3, 4), index: "SPOG" },
-                { name: "for graph", pattern: components("s", "p", "o", 4), index: "GP" },
-                { name: "for predicate and graph", pattern: components("s", 2, "o", 4), index: "GP" },
-                { name: "for subject, predicate and graph", pattern: components(1, 2, "o", 4), index: "GP" },
-                { name: "for object", pattern: components("s", "p", 3, "g"), index: "OGS" },
-                { name: "for object and graph", pattern: components("s", "p", 3, 4), index: "OGS" },
-                { name: "for subject, object and graph", pattern: components(1, "p", 3, 4), index: "OGS" },
-                { name: "for predicate", pattern: components("s", 2, "o", "g"), index: "POG" },
-                { name: "for predicate and object", pattern: components("s", 2, 3, "g"), index: "POG" },
-                { name: "for predicate, object and graph", pattern: components("s", 2, 3, 4), index: "POG" },
-                { name: "for subject and graph", pattern: components(1, "p", "o", 4), index: "GSP" },
-                { name: "for subject and object", pattern: components(1, "p", 3, "g"), index: "OS" },
+                { name: "for variables only", pattern: quadComponents("s", "p", "o", "g"), index: "SPOG" },
+                { name: "for subject", pattern: quadComponents(1, "p", "o", "g"), index: "SPOG" },
+                { name: "for subject and predicate", pattern: quadComponents(1, 2, "o", "g"), index: "SPOG" },
+                { name: "for subject, predicate and object", pattern: quadComponents(1, 2, 3, "g"), index: "SPOG" },
+                { name: "for all components", pattern: quadComponents(1, 2, 3, 4), index: "SPOG" },
+                { name: "for graph", pattern: quadComponents("s", "p", "o", 4), index: "GP" },
+                { name: "for predicate and graph", pattern: quadComponents("s", 2, "o", 4), index: "GP" },
+                { name: "for subject, predicate and graph", pattern: quadComponents(1, 2, "o", 4), index: "GP" },
+                { name: "for object", pattern: quadComponents("s", "p", 3, "g"), index: "OGS" },
+                { name: "for object and graph", pattern: quadComponents("s", "p", 3, 4), index: "OGS" },
+                { name: "for subject, object and graph", pattern: quadComponents(1, "p", 3, 4), index: "OGS" },
+                { name: "for predicate", pattern: quadComponents("s", 2, "o", "g"), index: "POG" },
+                { name: "for predicate and object", pattern: quadComponents("s", 2, 3, "g"), index: "POG" },
+                { name: "for predicate, object and graph", pattern: quadComponents("s", 2, 3, 4), index: "POG" },
+                { name: "for subject and graph", pattern: quadComponents(1, "p", "o", 4), index: "GSP" },
+                { name: "for subject and object", pattern: quadComponents(1, "p", 3, "g"), index: "OS" },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const backend = await constructorPromise({ treeOrder: 2 });

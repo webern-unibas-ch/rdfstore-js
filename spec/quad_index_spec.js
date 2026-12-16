@@ -3,7 +3,7 @@ const QuadIndexModule = require("../src/quad_index");
 
 const { walkTree } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
-const { components, keyRow } = require("./helpers/quad_helper");
+const { keyRow, quadComponents } = require("./helpers/quad_helper");
 
 const { NodeKey, Pattern, QuadIndex } = QuadIndexModule;
 
@@ -15,7 +15,7 @@ const keyRows = (keys) => keys.map(keyRow).sort();
 // an index of order 2 (one to three keys per node) with the quads, each given as [s, p, o, g]
 const indexWith = async (quads, componentOrder = SPOG) => {
     const index = await constructorPromise({ order: 2, componentOrder: componentOrder });
-    for (const quad of quads) await insertPromise(index, new NodeKey(components(...quad)));
+    for (const quad of quads) await insertPromise(index, new NodeKey(quadComponents(...quad)));
     return index;
 };
 
@@ -56,7 +56,7 @@ describe("QuadIndex", () => {
     describe("NodeKey", () => {
         describe("#constructor()", () => {
             it("... should hold the components and their order", () => {
-                const key = new NodeKey(components(1, 2, 3, 4), SPOG);
+                const key = new NodeKey(quadComponents(1, 2, 3, 4), SPOG);
 
                 expect({ ...key }).toEqual({ subject: 1, predicate: 2, object: 3, graph: 4, order: SPOG });
             });
@@ -68,11 +68,11 @@ describe("QuadIndex", () => {
 
             describe("... should give -1", () => {
                 [
-                    { name: "for a smaller last component", other: components(5, 5, 6, 5) },
-                    { name: "for a smaller component before a greater one", other: components(5, 6, 4, 5) },
+                    { name: "for a smaller last component", other: quadComponents(5, 5, 6, 5) },
+                    { name: "for a smaller component before a greater one", other: quadComponents(5, 6, 4, 5) },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const key = new NodeKey(components(5, 5, 5, 5), ORDER);
+                        const key = new NodeKey(quadComponents(5, 5, 5, 5), ORDER);
 
                         const result = key.comparator(new NodeKey(testCase.other, ORDER));
 
@@ -83,12 +83,12 @@ describe("QuadIndex", () => {
 
             describe("... should give 0", () => {
                 [
-                    { name: "for equal components", other: components(5, 5, 5, 5) },
-                    { name: "for a component outside the order", other: components(5, 5, 5, 6) },
-                    { name: "for an unbound component, whatever follows it", other: components(5, null, 6, 5) },
+                    { name: "for equal components", other: quadComponents(5, 5, 5, 5) },
+                    { name: "for a component outside the order", other: quadComponents(5, 5, 5, 6) },
+                    { name: "for an unbound component, whatever follows it", other: quadComponents(5, null, 6, 5) },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const key = new NodeKey(components(5, 5, 5, 5), ORDER);
+                        const key = new NodeKey(quadComponents(5, 5, 5, 5), ORDER);
 
                         const result = key.comparator(new NodeKey(testCase.other, ORDER));
 
@@ -99,11 +99,11 @@ describe("QuadIndex", () => {
 
             describe("... should give 1", () => {
                 [
-                    { name: "for a greater last component", other: components(5, 5, 4, 5) },
-                    { name: "for a greater component before a smaller one", other: components(5, 4, 6, 5) },
+                    { name: "for a greater last component", other: quadComponents(5, 5, 4, 5) },
+                    { name: "for a greater component before a smaller one", other: quadComponents(5, 4, 6, 5) },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const key = new NodeKey(components(5, 5, 5, 5), ORDER);
+                        const key = new NodeKey(quadComponents(5, 5, 5, 5), ORDER);
 
                         const result = key.comparator(new NodeKey(testCase.other, ORDER));
 
@@ -117,7 +117,7 @@ describe("QuadIndex", () => {
     describe("Pattern", () => {
         describe("#constructor()", () => {
             it("... should hold the components as given", () => {
-                const pattern = new Pattern(components(1, "p", 3, "g"));
+                const pattern = new Pattern(quadComponents(1, "p", 3, "g"));
 
                 expect(pattern.subject).toBe(1);
                 expect(pattern.predicate).toBe("p");
@@ -130,38 +130,38 @@ describe("QuadIndex", () => {
                 [
                     {
                         name: "for bound components only",
-                        pattern: components(1, 2, 3, 4),
+                        pattern: quadComponents(1, 2, 3, 4),
                         indexKey: ["subject", "predicate", "object", "graph"],
                         order: ["subject", "predicate", "object", "graph"],
-                        key: components(1, 2, 3, 4),
+                        key: quadComponents(1, 2, 3, 4),
                     },
                     {
                         name: "for a variable between bound components",
-                        pattern: components(1, "p", 3, 4),
+                        pattern: quadComponents(1, "p", 3, 4),
                         indexKey: ["subject", "object", "graph"],
                         order: ["subject", "object", "graph", "predicate"],
-                        key: components(1, null, 3, 4),
+                        key: quadComponents(1, null, 3, 4),
                     },
                     {
                         name: "for two variables",
-                        pattern: components("s", 2, "o", 4),
+                        pattern: quadComponents("s", 2, "o", 4),
                         indexKey: ["predicate", "graph"],
                         order: ["predicate", "graph", "subject", "object"],
-                        key: components(null, 2, null, 4),
+                        key: quadComponents(null, 2, null, 4),
                     },
                     {
                         name: "for variables only",
-                        pattern: components("s", "p", "o", "g"),
+                        pattern: quadComponents("s", "p", "o", "g"),
                         indexKey: [],
                         order: ["subject", "predicate", "object", "graph"],
-                        key: components(null, null, null, null),
+                        key: quadComponents(null, null, null, null),
                     },
                     {
                         name: "for the default graph, whose OID is 0",
-                        pattern: components("s", "p", "o", 0),
+                        pattern: quadComponents("s", "p", "o", 0),
                         indexKey: ["graph"],
                         order: ["graph", "subject", "predicate", "object"],
-                        key: components(null, null, null, 0),
+                        key: quadComponents(null, null, null, 0),
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
@@ -198,7 +198,7 @@ describe("QuadIndex", () => {
                     it(testCase.name, async () => {
                         const index = await constructorPromise({ order: 2, componentOrder: ["graph", "subject"] });
 
-                        const result = index.comparator(components(...testCase.a), components(...testCase.b));
+                        const result = index.comparator(quadComponents(...testCase.a), quadComponents(...testCase.b));
 
                         expect(result).toBe(testCase.expected);
                     });
@@ -224,7 +224,10 @@ describe("QuadIndex", () => {
                     it(testCase.name, async () => {
                         const index = await constructorPromise({ order: 2, componentOrder: ["graph", "subject"] });
 
-                        const result = index.rangeComparator(components(...testCase.a), components(...testCase.b));
+                        const result = index.rangeComparator(
+                            quadComponents(...testCase.a),
+                            quadComponents(...testCase.b),
+                        );
 
                         expect(result).toBe(testCase.expected);
                     });
@@ -242,7 +245,7 @@ describe("QuadIndex", () => {
                     [1, 0, 1, 0],
                     [4, 0, 2, 0],
                 ]) {
-                    await insertPromise(index, new NodeKey(components(...quad)));
+                    await insertPromise(index, new NodeKey(quadComponents(...quad)));
                 }
 
                 const nodes = await walkTree(index);
@@ -258,7 +261,7 @@ describe("QuadIndex", () => {
             it("... should keep one entry for a quad inserted twice", async () => {
                 const index = await indexWith([[1, 2, 3, 4]]);
 
-                await insertPromise(index, new NodeKey(components(1, 2, 3, 4)));
+                await insertPromise(index, new NodeKey(quadComponents(1, 2, 3, 4)));
 
                 const nodes = await walkTree(index);
                 const rows = keyRows(nodes.map((node) => node.key));
@@ -284,23 +287,23 @@ describe("QuadIndex", () => {
 
             describe("... should give the quads that match the pattern", () => {
                 [
-                    { name: "for no match", pattern: components(8, "p", "o", "g"), rows: [] },
-                    { name: "for the first quad", pattern: components(1, "p", "o", "g"), rows: ["1 0 0 0"] },
-                    { name: "for the last quad", pattern: components(7, "p", "o", "g"), rows: ["7 0 0 0"] },
+                    { name: "for no match", pattern: quadComponents(8, "p", "o", "g"), rows: [] },
+                    { name: "for the first quad", pattern: quadComponents(1, "p", "o", "g"), rows: ["1 0 0 0"] },
+                    { name: "for the last quad", pattern: quadComponents(7, "p", "o", "g"), rows: ["7 0 0 0"] },
                     {
                         name: "for matches in several nodes",
-                        pattern: components(5, "p", "o", "g"),
+                        pattern: quadComponents(5, "p", "o", "g"),
                         rows: ["5 1 1 0", "5 1 2 0", "5 2 1 0", "5 2 2 0", "5 3 1 0"],
                     },
                     {
                         name: "for two bound components",
-                        pattern: components(5, 2, "o", "g"),
+                        pattern: quadComponents(5, 2, "o", "g"),
                         rows: ["5 2 1 0", "5 2 2 0"],
                     },
-                    { name: "for bound components only", pattern: components(5, 2, 2, 0), rows: ["5 2 2 0"] },
+                    { name: "for bound components only", pattern: quadComponents(5, 2, 2, 0), rows: ["5 2 2 0"] },
                     {
                         name: "for variables only",
-                        pattern: components("s", "p", "o", "g"),
+                        pattern: quadComponents("s", "p", "o", "g"),
                         rows: [
                             "1 0 0 0",
                             "2 0 0 0",
@@ -330,7 +333,7 @@ describe("QuadIndex", () => {
             it("... should give nothing for an empty index", async () => {
                 const index = await indexWith([]);
 
-                const keys = await rangePromise(index, new Pattern(components("s", "p", "o", "g")));
+                const keys = await rangePromise(index, new Pattern(quadComponents("s", "p", "o", "g")));
 
                 expect(keys).toEqual([]);
             });
@@ -338,7 +341,7 @@ describe("QuadIndex", () => {
             it("... should use the component order of the index", async () => {
                 const index = await indexWith(QUADS, ["object", "subject", "predicate", "graph"]);
 
-                const keys = await rangePromise(index, new Pattern(components("s", "p", 2, "g")));
+                const keys = await rangePromise(index, new Pattern(quadComponents("s", "p", 2, "g")));
 
                 const rows = keyRows(keys);
                 expect(rows).toEqual(["5 1 2 0", "5 2 2 0"]);
@@ -352,7 +355,7 @@ describe("QuadIndex", () => {
                     [1, 2, 3, 5],
                 ]);
 
-                const found = await searchPromise(index, new NodeKey(components(1, 2, 3, 5)));
+                const found = await searchPromise(index, new NodeKey(quadComponents(1, 2, 3, 5)));
 
                 expect(found).toBe(true);
             });
@@ -363,7 +366,7 @@ describe("QuadIndex", () => {
                     [1, 2, 3, 5],
                 ]);
 
-                const found = await searchPromise(index, new NodeKey(components(1, 2, 3, 6)));
+                const found = await searchPromise(index, new NodeKey(quadComponents(1, 2, 3, 6)));
 
                 expect(found).toBe(null);
             });
@@ -378,7 +381,7 @@ describe("QuadIndex", () => {
                     [3, 0, 0, 0],
                     [4, 0, 0, 0],
                 ]);
-                const pattern = new Pattern(components("s", "p", "o", "g"));
+                const pattern = new Pattern(quadComponents("s", "p", "o", "g"));
 
                 const keys = await rangeTraversePromise(index, index.root.children[1], pattern);
 
