@@ -12,7 +12,7 @@ How the Jasmine specs in `spec/` are organized and written. Read this in full be
   3. Inside it, the direct specs first: they call the function itself and cover its branches. Then `describe("via a query")` with the specs that reach it through a whole SPARQL query; upstream specs usually go here.
 - [query_engine_spec.js](query_engine_spec.js), [query_filters_spec.js](query_filters_spec.js) and [query_plan_spec.js](query_plan_spec.js) also check the mixin modules of their object (`describe("mixin modules")`: unique names, none assigned to the object or prototype directly, all on it unchanged), through one `mixinSetup` call at the top of the file.
 - Spec names read `... should <verb> …`, also the shared sentence of a table's `describe`. Upstream test names stay in parentheses, e.g. `(OrderBy2)`. Specs ported from a W3C manifest keep its name and title verbatim, e.g. `(pp01) Simple path`.
-- Files move to these rules one module at a time. Until then a file keeps its layout and its `should …` names, and a new spec in it follows them: per topic (outer describe `<Module> <topic>`). Such files also keep their own term objects and, in the low-level specs (btree, quad index/backend), short promise wrappers (`insert(tree, key, data)`) awaited in plain `for` loops.
+- Files move to these rules one module at a time. Until then a file keeps its layout and its `should …` names, and a new spec in it follows them: per topic (outer describe `<Module> <topic>`). Such files also keep their own term objects.
 
 ## Async style
 
