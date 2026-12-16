@@ -1,4 +1,5 @@
 const RDFModel = require("../src/rdf_model");
+const { Parser: N3Parser } = require("n3");
 
 const { withPrefixes } = require("./helpers/engine_helper");
 const { blank, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
@@ -766,6 +767,31 @@ describe("RDFModel", () => {
                 );
             });
 
+            it("... should round-trip escaped literals and their suffixes through N3", () => {
+                const value = 'say "hi"\\\n\r';
+                const graph = new RDFModel.RDFEnvironment().createGraph([
+                    new RDFModel.Triple(node("a"), node("p"), new RDFModel.Literal(value)),
+                    new RDFModel.Triple(node("b"), node("p"), new RDFModel.Literal(value, "en")),
+                    new RDFModel.Triple(node("c"), node("p"), new RDFModel.Literal(value, null, NS.ex + "datatype")),
+                ]);
+
+                const text = graph.toNT();
+                const quads = new N3Parser({ format: "N-Triples" }).parse(text);
+                const terms = quads.map((quad) => ({
+                    subject: quad.subject.value,
+                    value: quad.object.value,
+                    language: quad.object.language,
+                    datatype: quad.object.datatype.value,
+                }));
+
+                expect(terms).toEqual([
+                    { subject: NS.ex + "a", value, language: "", datatype: NS.xsd + "string" },
+                    { subject: NS.ex + "b", value, language: "en", datatype: NS.rdf + "langString" },
+                    { subject: NS.ex + "c", value, language: "", datatype: NS.ex + "datatype" },
+                ]);
+                expect(graph.length).toBe(3);
+            });
+
             it("... should give an empty string for an empty graph", () => {
                 const text = graphOf().toNT();
 
@@ -783,6 +809,43 @@ describe("RDFModel", () => {
                 name: "for a literal with a datatype",
                 node: new RDFModel.Literal("alice", null, NS.xsd + "string"),
                 text: '"alice"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            { name: "for an empty lexical form", node: new RDFModel.Literal(""), text: '""' },
+            { name: "for a numeric lexical form", node: new RDFModel.Literal(42), text: '"42"' },
+            { name: "for double quotes", node: new RDFModel.Literal('say "hi"'), text: '"say \\"hi\\""' },
+            { name: "for backslashes", node: new RDFModel.Literal("C:\\temp\\new"), text: '"C:\\\\temp\\\\new"' },
+            { name: "for line feeds", node: new RDFModel.Literal("first\nsecond\n"), text: '"first\\nsecond\\n"' },
+            {
+                name: "for carriage returns",
+                node: new RDFModel.Literal("first\rsecond\r"),
+                text: '"first\\rsecond\\r"',
+            },
+            { name: "for CRLF", node: new RDFModel.Literal("first\r\nsecond"), text: '"first\\r\\nsecond"' },
+            { name: "for a literal escape sequence", node: new RDFModel.Literal("\\n"), text: '"\\\\n"' },
+            {
+                name: "for mixed reserved characters",
+                node: new RDFModel.Literal('"\\\n\r\\"'),
+                text: '"\\"\\\\\\n\\r\\\\\\""',
+            },
+            {
+                name: "for permitted Unicode and tabs",
+                node: new RDFModel.Literal("caf\u00e9\t\ud83d\ude00"),
+                text: '"caf\u00e9\t\ud83d\ude00"',
+            },
+            {
+                name: "for escaped text with a language",
+                node: new RDFModel.Literal('say "hi"\\\n\r', "de-CH"),
+                text: '"say \\"hi\\"\\\\\\n\\r"@de-CH',
+            },
+            {
+                name: "for escaped text with a datatype",
+                node: new RDFModel.Literal('say "hi"\\\n\r', null, NS.ex + "datatype"),
+                text: '"say \\"hi\\"\\\\\\n\\r"^^<http://example/datatype>',
+            },
+            {
+                name: "for the legacy type property",
+                node: Object.assign(new RDFModel.Literal('say "hi"'), { type: NS.ex + "datatype" }),
+                text: '"say \\"hi\\""^^<http://example/datatype>',
             },
         ];
 
@@ -806,9 +869,35 @@ describe("RDFModel", () => {
             describe("... should give the literal in N-Triples", () => {
                 LITERALS.forEach((testCase) => {
                     it(testCase.name, () => {
+                        const original = testCase.node.nominalValue;
+
                         const text = testCase.node.toNT();
 
                         expect(text).toBe(testCase.text);
+                        expect(testCase.node.nominalValue).toBe(original);
+                    });
+                });
+            });
+
+            describe("... should round-trip its N-Triples lexical form through N3", () => {
+                LITERALS.forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const expectedValue = String(testCase.node.nominalValue);
+                        const expectedLanguage = testCase.node.language || "";
+                        const expectedDatatype = expectedLanguage
+                            ? NS.rdf + "langString"
+                            : testCase.node.datatype || testCase.node.type || NS.xsd + "string";
+
+                        const text = testCase.node.toNT();
+                        const quads = new N3Parser({ format: "N-Triples" }).parse(
+                            `<http://example/s> <http://example/p> ${text} .`,
+                        );
+                        const parsed = quads[0].object;
+
+                        expect(quads.length).toBe(1);
+                        expect(parsed.value).toBe(expectedValue);
+                        expect(parsed.language).toBe(expectedLanguage.toLowerCase());
+                        expect(parsed.datatype.value).toBe(expectedDatatype);
                     });
                 });
             });
@@ -818,9 +907,12 @@ describe("RDFModel", () => {
             describe("... should give the literal in N-Triples", () => {
                 LITERALS.forEach((testCase) => {
                     it(testCase.name, () => {
+                        const original = testCase.node.nominalValue;
+
                         const text = testCase.node.toString();
 
                         expect(text).toBe(testCase.text);
+                        expect(testCase.node.nominalValue).toBe(original);
                     });
                 });
             });
@@ -1345,6 +1437,18 @@ describe("RDFModel", () => {
         });
 
         describe("#toString()", () => {
+            it("... should preserve an escaped literal when its line is parsed by N3", () => {
+                const value = 'say "hi"\\\n\r';
+                const statement = new RDFModel.Triple(node("a"), node("p"), new RDFModel.Literal(value));
+
+                const text = statement.toString();
+                const quads = new N3Parser({ format: "N-Triples" }).parse(text);
+                const parsedValue = quads[0].object.value;
+
+                expect(quads.length).toBe(1);
+                expect(parsedValue).toBe(value);
+            });
+
             it("... should give the triple as a line of N-Triples", () => {
                 const text = triple("a p b").toString();
 
