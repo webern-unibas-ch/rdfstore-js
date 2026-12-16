@@ -1437,6 +1437,30 @@ describe("QueryEngineUpdate", () => {
                 expect(result).toBe(true);
             });
 
+            describe("... should load the source IRI of LOAD", () => {
+                [
+                    { name: "for a full IRI", update: "LOAD <http://example/src>" },
+                    { name: "for a prefixed name", update: "LOAD :src" },
+                    { name: "for a relative IRI", update: "BASE <http://example/> LOAD <src>" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const load = jasmine
+                            .createSpy("load")
+                            .and.callFake((source, graph, callback) => callback(null, []));
+                        engine.rdfLoader = { load: load };
+
+                        await queryResults(engine, testCase.update);
+
+                        expect(load).toHaveBeenCalledOnceWith(
+                            "http://example/src",
+                            jasmine.anything(),
+                            jasmine.any(Function),
+                        );
+                    });
+                });
+            });
+
             // the values 1 to 6 of :a :p, in the default graph and in the graphs g1, g2 and g3, one GRAPH block after
             // the other, inserted with INSERT DATA; update: runs on them (none for INSERT DATA); values: the values of
             // :a :p after it

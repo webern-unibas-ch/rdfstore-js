@@ -1,5 +1,3 @@
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const url = require("node:url");
 
@@ -556,6 +554,32 @@ describe("Store", () => {
             expect(jsonldmedia).toBe(jsonmedia);
         });
 
+        describe("should keep the quotes inside a literal", () => {
+            [
+                {
+                    name: "for Turtle",
+                    mediaType: "text/turtle",
+                    data: '<http://s> <http://p> "say \\u0022hi\\u0022" .',
+                },
+                {
+                    name: "for JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '{ "@id": "http://s", "http://p": "say \\u0022hi\\u0022" }',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    await store.promises.load(testCase.mediaType, testCase.data);
+
+                    const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
+                    const values = results.map((result) => result.o.value);
+
+                    expect(values).toEqual(['say "hi"']);
+                });
+            });
+        });
+
         // loadArgs: the arguments after the URI; query: the triples of the graph they name
         describe("should fetch a remote document", () => {
             [
@@ -592,28 +616,15 @@ describe("Store", () => {
             });
         });
 
-        describe("file URLs", () => {
-            let dir;
+        it("should load a local file given as a file:// URL", async () => {
+            const store = await Store.promises.create();
+            const file = path.join(__dirname, "data", "with_comments.n3");
 
-            beforeEach(() => {
-                dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
-            });
+            await store.promises.load("text/n3", url.pathToFileURL(file).href);
 
-            afterEach(() => {
-                fs.rmSync(dir, { recursive: true, force: true });
-            });
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
 
-            it("should load a local file given as a file:// URL", async () => {
-                const file = path.join(dir, "data.ttl");
-                fs.writeFileSync(file, "<http://s> <http://p> <http://o> .");
-                const store = await Store.promises.create();
-
-                await store.promises.load("text/turtle", url.pathToFileURL(file).href);
-
-                const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
-
-                expect(results.length).toBe(1);
-            });
+            expect(results.length).toBe(9);
         });
     });
 

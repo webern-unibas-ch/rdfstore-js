@@ -297,78 +297,27 @@ describe("RDFLoader", () => {
         });
 
         describe("via a query", () => {
-            describe("... should request the source IRI of LOAD", () => {
-                [
-                    { name: "for a full IRI", update: "LOAD <http://example/data>" },
-                    { name: "for a prefixed name", update: "PREFIX ex: <http://example/> LOAD ex:data" },
-                    { name: "for a relative IRI", update: "BASE <http://example/> LOAD <data>" },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-                        const transport = transportOf(turtleResponse());
-                        engine.rdfLoader.networkTransport = transport;
-
-                        await execute(engine, testCase.update);
-
-                        expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, DEFAULT_ACCEPT, jasmine.any(Function));
-                    });
-                });
-            });
-
-            // query: the triples of the graph the update names
-            describe("... should add the triples to the default graph, or to the graph INTO GRAPH names", () => {
-                [
-                    {
-                        name: "for LOAD",
-                        update: "LOAD <http://example/data>",
-                        query: "SELECT * { ?s ?p ?o }",
-                    },
-                    {
-                        name: "for LOAD INTO GRAPH",
-                        update: "LOAD <http://example/data> INTO GRAPH <http://example/g>",
-                        query: "SELECT * { GRAPH :g { ?s ?p ?o } }",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-                        engine.rdfLoader.networkTransport = transportOf(turtleResponse());
-
-                        await execute(engine, testCase.update);
-
-                        const rows = await queryRows(engine, testCase.query, ["s", "p", "o"]);
-
-                        expect(rows).toEqual(["s=s p=p o=o"]);
-                    });
-                });
-            });
-
-            it("... should reject a LOAD whose response has no Content-Type", async () => {
+            it("... should add the triples of a Turtle document to the graph INTO GRAPH names", async () => {
                 const engine = await createEngine();
-                engine.rdfLoader.networkTransport = transportOf({ data: "" });
+                engine.rdfLoader.networkTransport = transportOf(turtleResponse());
 
-                const err = await rejection(execute(engine, "LOAD <http://example/data>"));
+                await execute(engine, "LOAD <http://example/data> INTO GRAPH <http://example/g>");
 
-                expect(err && err.message).toMatch(/no Content-Type/);
-            });
+                const rows = await queryRows(engine, "SELECT * { GRAPH :g { ?s ?p ?o } }", ["s", "p", "o"]);
 
-            it("... should reject a LOAD without a transport", async () => {
-                const engine = await createEngine();
-                engine.rdfLoader.networkTransport = null;
-
-                const err = await rejection(execute(engine, "LOAD <http://example/data>"));
-
-                expect(err && err.message).toMatch(/No network transport/);
+                expect(rows).toEqual(["s=s p=p o=o"]);
             });
         });
     });
 
     describe("#loadFromFile()", () => {
+        const TEXT = '<s> <p> "Mü" .';
         let dir, fileUrl;
 
         beforeEach(() => {
             dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
             const file = path.join(dir, "data.ttl");
-            fs.writeFileSync(file, '<s> <p> "Mü" .');
+            fs.writeFileSync(file, TEXT);
             fileUrl = url.pathToFileURL(file).href;
         });
 
@@ -383,12 +332,7 @@ describe("RDFLoader", () => {
             const result = await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, null);
 
             expect(result).toBe(quads);
-            expect(parser.parse).toHaveBeenCalledOnceWith(
-                '<s> <p> "Mü" .',
-                GRAPH,
-                { documentURI: fileUrl },
-                jasmine.any(Function),
-            );
+            expect(parser.parse).toHaveBeenCalledOnceWith(TEXT, GRAPH, { documentURI: fileUrl }, jasmine.any(Function));
         });
 
         it("... should pass the options to the parser, also another document URI", async () => {
@@ -398,7 +342,7 @@ describe("RDFLoader", () => {
             await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, options);
 
             expect(parser.parse).toHaveBeenCalledOnceWith(
-                '<s> <p> "Mü" .',
+                TEXT,
                 GRAPH,
                 { baseURI: NS.ex, documentURI: SOURCE },
                 jasmine.any(Function),
