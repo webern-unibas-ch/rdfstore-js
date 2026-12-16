@@ -702,7 +702,7 @@ $ gulp frontend
 
 ## Contributing
 
-This fork focuses on keeping the existing functionality working with current dependencies. Fixes and improvements are welcome as [pull requests](https://github.com/webern-unibas-ch/rdfstore-js/pulls) against the `develop` branch.
+This fork focuses on keeping the existing functionality working with current dependencies. For now, pull requests are limited to the maintainers. Please open an [issue](https://github.com/webern-unibas-ch/rdfstore-js/issues) to report a bug or suggest a change.
 
 ## Authors
 

@@ -12,6 +12,14 @@ const subscribePromise = (store, subject, listener) =>
         store.subscribe(subject, null, null, null, listener, resolve);
     });
 
+const withStore = async function (turtle) {
+    const store = await Store.promises.create();
+    if (turtle != null) {
+        await store.promises.load("text/turtle", turtle);
+    }
+    return store;
+};
+
 describe("Store", () => {
     // two people who know each other
     const people = {
@@ -625,6 +633,64 @@ describe("Store", () => {
             const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
 
             expect(results.length).toBe(9);
+        });
+
+        it("should store a tag from a custom parser in lower case", async () => {
+            const store = await withStore(null);
+
+            store.registerParser("x-test/lang", {
+                parse: function (data, graph, options, callback) {
+                    callback(null, [
+                        {
+                            subject: { token: "uri", value: "http://a" },
+                            predicate: { token: "uri", value: "http://p" },
+                            object: { literal: '"x"@EN-GB' },
+                            graph: graph,
+                        },
+                    ]);
+                },
+            });
+            await store.promises.load("x-test/lang", "data");
+
+            const results = await store.promises.execute(
+                'SELECT ?s (LANG(?o) AS ?l) { ?s <http://p> ?o . ?s <http://p> "x"@en-gb }',
+            );
+            expect(results.length).toBe(1);
+            expect(results[0].l.value).toBe("en-gb");
+        });
+
+        it("should keep tag and datatype of token-form literals from a custom parser", async () => {
+            const store = await withStore(null);
+
+            store.registerParser("x-test/token", {
+                parse: function (data, graph, options, callback) {
+                    const quad = function (s, o) {
+                        return {
+                            subject: { token: "uri", value: s },
+                            predicate: { token: "uri", value: "http://p" },
+                            object: o,
+                            graph: graph,
+                        };
+                    };
+                    callback(null, [
+                        quad("http://a", { token: "literal", value: "x", lang: "EN" }),
+                        quad("http://b", {
+                            token: "literal",
+                            value: "1",
+                            type: "http://www.w3.org/2001/XMLSchema#integer",
+                        }),
+                        quad("http://c", { token: "literal", value: "z" }),
+                    ]);
+                },
+            });
+            await store.promises.load("x-test/token", "data");
+
+            const results = await store.promises.execute("SELECT ?s ?o { ?s <http://p> ?o } ORDER BY ?s");
+            expect(results.map((r) => [r.s.value, r.o.value, r.o.lang, r.o.type])).toEqual([
+                ["http://a", "x", "en", undefined],
+                ["http://b", "1", undefined, "http://www.w3.org/2001/XMLSchema#integer"],
+                ["http://c", "z", undefined, undefined],
+            ]);
         });
     });
 

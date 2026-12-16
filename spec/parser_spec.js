@@ -1,6 +1,15 @@
 const SparqlParser = require("../src/parser");
+const rdfstore = require("../src/store");
 
 const { iri, NS, quad, variable } = require("./helpers/term_helper");
+
+const withStore = async function (turtle) {
+    const store = await rdfstore.promises.create();
+    if (turtle != null) {
+        await store.promises.load("text/turtle", turtle);
+    }
+    return store;
+};
 
 describe("SparqlParser", () => {
     it("... should provide its functions", () => {
@@ -271,6 +280,21 @@ describe("SparqlParser", () => {
 
                 expect(error && error.message).toContain("[93] Var");
                 expect(error && error.message).toContain("[119] IRIref");
+            });
+        });
+
+        describe("via a query", () => {
+            it("should keep every subtag of a tag in a query", async () => {
+                const store = await withStore('<http://b> <http://p> "y"@sr-Latn-RS .');
+
+                let results = await store.promises.execute('SELECT ?s { ?s <http://p> "y"@sr-Latn-RS }');
+                expect(results.length).toBe(1);
+
+                results = await store.promises.execute('SELECT ?s { ?s <http://p> ?o FILTER(?o = "y"@SR-latn-rs) }');
+                expect(results.length).toBe(1);
+
+                results = await store.promises.execute('SELECT ("a"@de-CH-1901 AS ?x) {}');
+                expect(results[0].x.lang).toBe("de-ch-1901");
             });
         });
     });

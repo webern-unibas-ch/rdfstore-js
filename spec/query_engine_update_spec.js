@@ -1,4 +1,5 @@
 const QueryEngineUpdate = require("../src/query_engine_update");
+const rdfstore = require("../src/store");
 
 const {
     createEngine,
@@ -131,6 +132,14 @@ const releaseBlanksPromise = (engine, oids) =>
     new Promise((resolve) => {
         engine._releaseBlanks(oids, resolve);
     });
+
+const withStore = async function (turtle) {
+    const store = await rdfstore.promises.create();
+    if (turtle != null) {
+        await store.promises.load("text/turtle", turtle);
+    }
+    return store;
+};
 
 describe("QueryEngineUpdate", () => {
     // given and family name of the presidents the update specs insert
@@ -627,6 +636,34 @@ describe("QueryEngineUpdate", () => {
             await batchLoadQuadsPromise(engine, [loadedQuad(1, NS.ex + "g")]);
 
             expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
+        });
+
+        describe("via a query", () => {
+            it("should return loaded literals with a tag that has digits", async () => {
+                const store = await withStore('<http://b> <http://p> "y"@es-419 .');
+
+                const results = await store.promises.execute("SELECT ?o (LANG(?o) AS ?l) { ?s <http://p> ?o }");
+                expect(results.length).toBe(1);
+                expect(results[0].o.value).toBe("y");
+                expect(results[0].o.lang).toBe("es-419");
+                expect(results[0].l.value).toBe("es-419");
+            });
+
+            it("should find a loaded xsd:hexBinary value in any case", async () => {
+                const store = await withStore(
+                    '<http://b> <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> .',
+                );
+
+                let results = await store.promises.execute(
+                    'SELECT ?s { ?s <http://h> "0a"^^<http://www.w3.org/2001/XMLSchema#hexBinary> }',
+                );
+                expect(results.length).toBe(1);
+
+                results = await store.promises.execute(
+                    'SELECT ?s { ?s <http://h> "0A"^^<http://www.w3.org/2001/XMLSchema#hexBinary> }',
+                );
+                expect(results.length).toBe(1);
+            });
         });
     });
 
