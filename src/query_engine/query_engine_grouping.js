@@ -1,0 +1,187 @@
+"use strict";
+
+const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Utils = require("../utils");
+
+const QueryEngineGrouping = {};
+
+QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
+    const order = [];
+    const filteredBindings = [];
+    let initialized = false;
+    if (group === "singleGroup") {
+        callback([bindings]);
+    } else {
+        Utils.eachSeries(
+            bindings,
+            (currentBindings, k) => {
+                let mustAddBindings = true;
+
+                /**
+                 * In this loop, we iterate through all the group clauses and transform the current bindings
+                 * according to the group by clauses.
+                 * If it is the first iteration we also save in a different array the order for the
+                 * grouped variables that will be used later to build the final groups
+                 */
+                Utils.eachSeries(
+                    group,
+                    (currentOrderClause, kk) => {
+                        let orderVariable = null;
+
+                        if (currentOrderClause.token === "var") {
+                            orderVariable = currentOrderClause.value;
+
+                            if (!initialized) {
+                                order.push(orderVariable);
+                            }
+                            kk();
+                        } else if (currentOrderClause.token === "aliased_expression") {
+                            orderVariable = currentOrderClause.alias.value;
+                            if (!initialized) {
+                                order.push(orderVariable);
+                            }
+
+                            if (currentOrderClause.expression.primaryexpression === "var") {
+                                currentBindings[currentOrderClause.alias.value] =
+                                    currentBindings[currentOrderClause.expression.value.value];
+                                kk();
+                            } else {
+                                this.copyDenormalizedBindings(
+                                    [currentBindings],
+                                    queryEnv.outCache,
+                                    (denormBindings) => {
+                                        const filterResultEbv = QueryFilters.runFilter(
+                                            currentOrderClause.expression,
+                                            denormBindings[0],
+                                            this,
+                                            dataset,
+                                            queryEnv,
+                                        );
+                                        if (!QueryFilters.isEbvError(filterResultEbv)) {
+                                            currentBindings[currentOrderClause.alias.value] =
+                                                QueryFilters.resultTerm(filterResultEbv);
+                                        } else {
+                                            mustAddBindings = false;
+                                        }
+                                        kk();
+                                    },
+                                );
+                            }
+                        } else {
+                            // In this case, we create an additional variable in the binding to hold the group variable value:
+                            // one per group clause, registered even if the first solution fails to evaluate
+                            orderVariable = "groupCondition" + group.indexOf(currentOrderClause);
+                            if (!initialized) {
+                                order.push(orderVariable);
+                            }
+                            this.copyDenormalizedBindings([currentBindings], queryEnv.outCache, (denormBindings) => {
+                                const filterResultEbv = QueryFilters.runFilter(
+                                    currentOrderClause,
+                                    denormBindings[0],
+                                    this,
+                                    dataset,
+                                    queryEnv,
+                                );
+                                if (!QueryFilters.isEbvError(filterResultEbv)) {
+                                    currentBindings[orderVariable] = filterResultEbv;
+                                } else {
+                                    mustAddBindings = false;
+                                }
+                                kk();
+                            });
+                        }
+                    },
+                    () => {
+                        if (!initialized) {
+                            initialized = true;
+                        }
+                        if (mustAddBindings === true) {
+                            filteredBindings.push(currentBindings);
+                        }
+                        k();
+                    },
+                );
+            },
+            () => {
+                /**
+                 * After processing all the bindings, we build the group using the
+                 * information stored about the order of the group variables.
+                 */
+                const dups = {};
+                for (const filteredBinding of filteredBindings) {
+                    // one entry per group clause, so ("a","bc") and ("ab","c") or 1 and "1" stay apart;
+                    // a single OID keeps its plain key and with it the previous (numeric) group order
+                    const keyParts = [];
+                    for (const groupVar of order) {
+                        const maybeObject = filteredBinding[groupVar];
+                        if (maybeObject == null) {
+                            keyParts.push(null);
+                        } else if (typeof maybeObject === "object") {
+                            keyParts.push([
+                                maybeObject.token,
+                                maybeObject.value,
+                                maybeObject.type || null,
+                                maybeObject.lang || null,
+                            ]);
+                        } else {
+                            keyParts.push(maybeObject);
+                        }
+                    }
+                    const key =
+                        keyParts.length === 1 && typeof keyParts[0] !== "object"
+                            ? String(keyParts[0])
+                            : JSON.stringify(keyParts);
+
+                    if (dups[key] == null) {
+                        dups[key] = [filteredBinding];
+                    } else {
+                        dups[key].push(filteredBinding);
+                    }
+                }
+
+                // The final result is an array of arrays with all the groups
+                const groups = [];
+
+                for (const k in dups) {
+                    groups.push(dups[k]);
+                }
+
+                callback(groups);
+            },
+        );
+    }
+};
+
+// One group's solution as SELECT expressions, HAVING and ORDER BY see it: the group variables, the
+// aggregates of the plan and the projected values.
+QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
+    const scope = {};
+    for (const groupVar of plan.groupVars) {
+        scope[groupVar] = denormGroup.length > 0 ? denormGroup[0][groupVar] : null;
+    }
+    for (const aggregate of plan.aggregates) {
+        const value = QueryFilters.runAggregator(
+            { token: "variable", kind: "aliased", expression: aggregate.expression },
+            denormGroup,
+            this,
+            dataset,
+            env,
+        );
+        if (!QueryFilters.isEbvError(value)) {
+            scope[aggregate.name] = value;
+        }
+    }
+    for (const projected of plan.projection) {
+        const value =
+            projected.expression == null
+                ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
+                : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
+        // an error leaves the variable unbound
+        if (!QueryFilters.isEbvError(value)) {
+            scope[projected.name] = QueryFilters.resultTerm(value);
+        }
+    }
+    return scope;
+};
+
+module.exports = QueryEngineGrouping;

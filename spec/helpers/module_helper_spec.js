@@ -1,5 +1,5 @@
-const QueryEngine = require("../../src/query_engine").QueryEngine;
-const QueryFilters = require("../../src/query_filters").QueryFilters;
+const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
+const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
 
 const ModuleHelper = require("./module_helper");
 

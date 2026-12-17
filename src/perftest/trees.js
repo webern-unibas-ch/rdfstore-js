@@ -1,5 +1,5 @@
 var HashTree = require('./btree_hash').Tree;
-var MemBTree = require('../btree').Tree;
+var MemBTree = require('../storage/btree').Tree;
 var async = require('../utils');
 
 var shuffle = function(o){ //v1.0

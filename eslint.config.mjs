@@ -65,7 +65,7 @@ const rules = {
 
 export default [
     {
-        ignores: ["src/parser.js", "src/perftest/"],
+        ignores: ["src/sparql/parser.js", "src/perftest/"],
     },
     {
         files: ["src/**/*.js"],

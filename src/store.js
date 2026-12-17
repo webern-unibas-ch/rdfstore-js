@@ -1,12 +1,12 @@
 "use strict";
 
 // imports
-const QueryEngine = require("./query_engine").QueryEngine;
-const InMemoryQuadBackend = require("./quad_backend").QuadBackend;
-const PersistentBackend = require("./persistent_quad_backend").PersistentQuadBackend;
-const InMemoryLexicon = require("./lexicon").Lexicon;
-const PersistentLexicon = require("./persistent_lexicon").PersistentLexicon;
-const RDFModel = require("./rdf_model");
+const QueryEngine = require("./query_engine/query_engine").QueryEngine;
+const InMemoryQuadBackend = require("./storage/quad_backend").QuadBackend;
+const PersistentBackend = require("./storage/persistent_quad_backend").PersistentQuadBackend;
+const InMemoryLexicon = require("./storage/lexicon").Lexicon;
+const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
+const RDFModel = require("./rdf/rdf_model");
 const Utils = require("./utils");
 const createStorePromises = require("./store_promises").createStorePromises;
 

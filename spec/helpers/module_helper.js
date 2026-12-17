@@ -5,12 +5,17 @@ const path = require("node:path");
 
 const srcDir = path.join(__dirname, "../../src");
 
+// the path of each file in src/ and its folders by its file name, which is unique
+const srcPaths = new Map(
+    fs.readdirSync(srcDir, { recursive: true }).map((file) => [path.basename(file), path.join(srcDir, file)]),
+);
+
 /**
- * The names that src/<file> assigns to <owner> itself, from its lines that start with `<owner>.<name> =`
- * (e.g. owner "QueryEngine.prototype").
+ * The names that the src/ module <file> (its file name without the folder) assigns to <owner> itself, from its lines
+ * that start with `<owner>.<name> =` (e.g. owner "QueryEngine.prototype").
  */
 function assignedNames(file, owner) {
-    const source = fs.readFileSync(path.join(srcDir, file), "utf8");
+    const source = fs.readFileSync(srcPaths.get(file), "utf8");
     const pattern = new RegExp("^" + owner.replaceAll(".", "\\.") + "\\.(\\w+) =", "gm");
     return Array.from(source.matchAll(pattern), (match) => match[1]);
 }
@@ -44,8 +49,8 @@ function missingNames(target, mixins) {
 }
 
 /**
- * The checks of the mixin modules (`{ file, functions, names }`) that src/<coreFile> copies onto the target (`owner`:
- * its name in the source, e.g. "QueryEngine.prototype"): `core`, the names the core file assigns to the owner, and
+ * The checks of the mixin modules (`{ file, functions, names }`) that <coreFile> copies onto the target (`owner`: its
+ * name in the source, e.g. "QueryEngine.prototype"): `core`, the names the core file assigns to the owner, and
  * three lists, empty when their check passes: `assigned` (a module assigns to the owner itself), `duplicates` and
  * `missing`. Exported for the helper's spec; spec files use `mixinSetup`.
  */
@@ -62,21 +67,20 @@ function mixinChecks(target, owner, coreFile, mixins) {
 }
 
 /**
- * The mixin modules src/<prefix>*.js but the excluded files, as `{ file, functions, names }`: the module's exports
+ * The mixin modules <prefix>*.js but the excluded files, as `{ file, functions, names }`: the module's exports
  * and their names. Requires each module on its own: to call a function, require the module that assembles them first.
  */
 function mixinModules(prefix, excluded) {
-    return fs
-        .readdirSync(srcDir)
+    return Array.from(srcPaths.keys())
         .filter((file) => file.startsWith(prefix) && file.endsWith(".js") && !excluded.includes(file))
         .map((file) => {
-            const functions = require(path.join(srcDir, file));
+            const functions = require(srcPaths.get(file));
             return { file: file, functions: functions, names: Object.keys(functions) };
         });
 }
 
 /**
- * The `mixinChecks` of the modules src/<core>_*.js but the excluded ones (for "query_plan.js": query_plan_*.js), with
+ * The `mixinChecks` of the modules <core>_*.js but the excluded ones (for "query_plan.js": query_plan_*.js), with
  * the modules themselves as `modules`.
  */
 function mixinSetup(target, owner, coreFile, excluded) {

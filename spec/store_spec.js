@@ -1,8 +1,8 @@
 const path = require("node:path");
 const url = require("node:url");
 
-const { NetworkTransport } = require("../src/network_transport");
-const RDFModel = require("../src/rdf_model");
+const { NetworkTransport } = require("../src/rdf/network_transport");
+const RDFModel = require("../src/rdf/rdf_model");
 const Store = require("../src/store");
 const Utils = require("../src/utils");
 

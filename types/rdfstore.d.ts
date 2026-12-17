@@ -1,5 +1,5 @@
 // TypeScript declarations for rdfstore-js.
-// Hand-written: keep them in sync with src/store.js, src/store_promises.js and src/rdf_model.js.
+// Hand-written: keep them in sync with src/store.js, src/store_promises.js and src/rdf/rdf_model.js.
 // `yarn types` checks them against types/test.mts and types/test.cts.
 
 /** Node-style callback: called once, with an Error or with `null` and the result. */

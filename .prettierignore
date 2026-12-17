@@ -1,6 +1,6 @@
 # Build output and generated code
 dist/
-src/parser.js
+src/sparql/parser.js
 
 # Not linted or shipped
 src/perftest/

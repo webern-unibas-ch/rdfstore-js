@@ -1,4 +1,4 @@
-const btree = require("../../src/btree");
+const btree = require("../../src/storage/btree");
 
 const { createEngine, engineWith, queryResults } = require("./engine_helper");
 const LexiconHelper = require("./lexicon_helper");
