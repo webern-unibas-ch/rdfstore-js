@@ -15,6 +15,7 @@ describe("TermHelper", () => {
             "iri",
             "literal",
             "parsedBlank",
+            "parsedIri",
             "parsedLiteral",
             "quad",
             "unknownTerm",
@@ -142,6 +143,14 @@ describe("TermHelper", () => {
             const term = TermHelper.parsedBlank("_:b0");
 
             expect(term).toEqual({ blank: "_:b0" });
+        });
+    });
+
+    describe("#parsedIri()", () => {
+        it("... should give an IRI as the parsers give it", () => {
+            const term = TermHelper.parsedIri(NS.ex + "a");
+
+            expect(term).toEqual({ token: "uri", value: "http://example/a", prefix: null, suffix: null });
         });
     });
 
