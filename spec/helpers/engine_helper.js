@@ -127,6 +127,18 @@ function termRows(results, vars) {
 }
 
 /**
+ * One "subject predicate object" string per triple of a graph (the result of a CONSTRUCT), in graph order: the terms
+ * in N-Triples, with "http://example/" removed.
+ */
+function tripleRows(graph) {
+    return graph
+        .toArray()
+        .map((triple) =>
+            [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(NS.ex, "")).join(" "),
+        );
+}
+
+/**
  * engineWith, queryResults and queryRows with more prefixes, declared after ":" and "xsd:": each argument is a prefix
  * name, whose IRI comes from NS, or { name: iri } for IRIs that are themselves under test; a name without IRI throws:
  *
@@ -180,5 +192,6 @@ module.exports = {
     solutionRows,
     syntaxTree,
     termRows,
+    tripleRows,
     withPrefixes,
 };

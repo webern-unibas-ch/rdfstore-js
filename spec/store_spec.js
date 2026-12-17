@@ -1025,41 +1025,51 @@ describe("Store", () => {
     });
 
     describe("promises", () => {
-        const TURTLE = '<http://a> <http://p> "1" . <http://a> <http://q> <http://b> .';
-
         it("should resolve to a store with promise methods", async () => {
             const store = await Store.promises.create();
-            expect(store instanceof Store.Store).toBe(true);
-            expect(typeof store.promises.execute).toBe("function");
+
+            expect(store).toEqual(jasmine.any(Store.Store));
+            expect(store.promises.execute).toEqual(jasmine.any(Function));
         });
 
         it("should pass options to the store", async () => {
-            const store = await Store.promises.create({ treeOrder: 4 });
-            expect(store instanceof Store.Store).toBe(true);
-            expect(await store.promises.load("text/turtle", TURTLE)).toBe(2);
+            const store = await Store.promises.create({ unionDefaultGraph: true });
+            await store.promises.execute(
+                "INSERT DATA { GRAPH <http://example/g> { <http://example/a> <http://example/p> 1 } }",
+            );
+
+            const result = await store.promises.execute("ASK { <http://example/a> ?p ?o }");
+
+            expect(result).toBe(true);
         });
 
         it("should leave the caller's options unchanged", async () => {
             const options = { treeOrder: 4 };
+
             await Store.promises.create(options);
+
             expect(options).toEqual({ treeOrder: 4 });
         });
 
         it("should be built once per store", async () => {
             const store = await Store.promises.create();
             const other = await Store.promises.create();
-            expect(store.promises).toBe(store.promises);
-            expect(store.promises).not.toBe(other.promises);
+
+            const first = store.promises;
+            const second = store.promises;
+
+            expect(second).toBe(first);
+            expect(other.promises).not.toBe(first);
         });
 
         it("should keep working next to the promise methods", (done) => {
             Store.create((err, store) => {
                 expect(err).toBe(null);
-                expect(typeof store.promises.execute).toBe("function");
-                store.load("text/turtle", TURTLE, (loadErr, count) => {
+                expect(store.promises.execute).toEqual(jasmine.any(Function));
+                store.load("text/turtle", "<http://example/a> <http://example/p> 1 .", (loadErr, count) => {
                     expect(loadErr).toBe(null);
-                    expect(count).toBe(2);
-                    store.execute("ASK { <http://a> ?p ?o }", (askErr, result) => {
+                    expect(count).toBe(1);
+                    store.execute("ASK { <http://example/a> ?p ?o }", (askErr, result) => {
                         expect(askErr).toBe(null);
                         expect(result).toBe(true);
                         done();

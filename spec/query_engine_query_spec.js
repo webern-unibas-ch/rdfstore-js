@@ -10,6 +10,7 @@ const {
     queryRows,
     solutionRows,
     syntaxTree,
+    tripleRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { moduleNames } = require("./helpers/module_helper");
@@ -23,14 +24,6 @@ const prefixed = withPrefixes("ex");
 // the rows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = (engine, result, variables) =>
     solutionRows(engine, result.denorm === true ? result.bindings : result, variables);
-
-// one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
-const tripleRows = (graph) =>
-    graph
-        .toArray()
-        .map((triple) =>
-            [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(NS.ex, "")).join(" "),
-        );
 
 // the callback methods as promises
 const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>

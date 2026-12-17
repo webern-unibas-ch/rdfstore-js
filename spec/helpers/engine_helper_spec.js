@@ -1,5 +1,6 @@
 const Lexicon = require("../../src/lexicon").Lexicon;
 const QueryEngine = require("../../src/query_engine").QueryEngine;
+const RDFModel = require("../../src/rdf_model");
 
 const EngineHelper = require("./engine_helper");
 const { registerUri, resolveUri } = require("./lexicon_helper");
@@ -24,6 +25,7 @@ describe("EngineHelper", () => {
             "solutionRows",
             "syntaxTree",
             "termRows",
+            "tripleRows",
             "withPrefixes",
         ]);
     });
@@ -330,6 +332,53 @@ describe("EngineHelper", () => {
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const rows = EngineHelper.termRows(testCase.results, testCase.vars);
+
+                expect(rows).toEqual(testCase.rows);
+            });
+        });
+    });
+
+    describe("#tripleRows()", () => {
+        // triples: the triples of the graph, as [subject, predicate, object]; rows: the expected rows
+        [
+            {
+                name: "... should give the terms in N-Triples, without http://example/",
+                triples: [
+                    [
+                        new RDFModel.NamedNode(NS.ex + "a"),
+                        new RDFModel.NamedNode(NS.foaf + "name"),
+                        new RDFModel.Literal("A", "en"),
+                    ],
+                ],
+                rows: ["<a> <" + NS.foaf + 'name> "A"@en'],
+            },
+            {
+                name: "... should give one row per triple, in graph order",
+                triples: [
+                    [
+                        new RDFModel.NamedNode(NS.ex + "b"),
+                        new RDFModel.NamedNode(NS.ex + "p"),
+                        new RDFModel.Literal("2"),
+                    ],
+                    [
+                        new RDFModel.NamedNode(NS.ex + "a"),
+                        new RDFModel.NamedNode(NS.ex + "p"),
+                        new RDFModel.Literal("1"),
+                    ],
+                ],
+                rows: ['<b> <p> "2"', '<a> <p> "1"'],
+            },
+            {
+                name: "... should give no rows for an empty graph",
+                triples: [],
+                rows: [],
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const graph = new RDFModel.Graph();
+                testCase.triples.forEach((terms) => graph.add(new RDFModel.Triple(...terms)));
+
+                const rows = EngineHelper.tripleRows(graph);
 
                 expect(rows).toEqual(testCase.rows);
             });
