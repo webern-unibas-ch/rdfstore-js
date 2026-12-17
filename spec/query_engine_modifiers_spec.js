@@ -315,54 +315,94 @@ describe("QueryEngineModifiers", () => {
             );
 
         // a sorts before b, ascending
-        const orderedPairs = [
-            { name: "for unbound before a blank node", a: null, b: blank("_:b1") },
-            { name: "for a blank node before an IRI", a: blank("_:b1"), b: iri(NS.ex + "a") },
-            { name: "for an IRI before a simple literal", a: iri(NS.ex + "z"), b: literal("a") },
-            {
-                name: "for a simple literal before a typed literal",
-                a: literal("z"),
-                b: literal("1", NS.xsd + "integer"),
-            },
-            {
-                name: "for an xsd:string like a simple literal, by value",
-                a: literal("a"),
-                b: literal("b", NS.xsd + "string"),
-            },
-            {
-                name: "for a language-tagged like a simple literal, by value",
-                a: literal("a", null, "en"),
-                b: literal("b"),
-            },
-            {
-                name: "for numbers by value, not by lexical form",
-                a: literal("2", NS.xsd + "integer"),
-                b: literal("10", NS.xsd + "integer"),
-            },
-        ];
+        const UNBOUND_BLANK = { a: null, b: blank("_:b1") };
+        const BLANK_IRI = { a: blank("_:b1"), b: iri(NS.ex + "a") };
+        const IRI_SIMPLE = { a: iri(NS.ex + "z"), b: literal("a") };
+        const SIMPLE_TYPED = { a: literal("z"), b: literal("1", NS.xsd + "integer") };
+        const SIMPLE_STRING = { a: literal("a"), b: literal("b", NS.xsd + "string") };
+        const TAGGED_SIMPLE = { a: literal("a", null, "en"), b: literal("b") };
+        const INTEGERS = { a: literal("2", NS.xsd + "integer"), b: literal("10", NS.xsd + "integer") };
 
-        // each pair in its order and swapped, ascending and descending
-        [
-            { sentence: "... should give -1 ascending", swap: false, direction: "ASC", expected: -1 },
-            {
-                sentence: "... should give 1 ascending for the swapped terms",
-                swap: true,
-                direction: "ASC",
-                expected: 1,
-            },
-            { sentence: "... should give 1 descending", swap: false, direction: "DESC", expected: 1 },
-        ].forEach((variant) => {
-            describe(variant.sentence, () => {
-                orderedPairs.forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-                        const first = variant.swap ? testCase.b : testCase.a;
-                        const second = variant.swap ? testCase.a : testCase.b;
+        describe("... should give -1 ascending", () => {
+            [
+                { name: "for unbound before a blank node", first: UNBOUND_BLANK.a, second: UNBOUND_BLANK.b },
+                { name: "for a blank node before an IRI", first: BLANK_IRI.a, second: BLANK_IRI.b },
+                { name: "for an IRI before a simple literal", first: IRI_SIMPLE.a, second: IRI_SIMPLE.b },
+                { name: "for a simple literal before a typed literal", first: SIMPLE_TYPED.a, second: SIMPLE_TYPED.b },
+                {
+                    name: "for an xsd:string like a simple literal, by value",
+                    first: SIMPLE_STRING.a,
+                    second: SIMPLE_STRING.b,
+                },
+                {
+                    name: "for a language-tagged like a simple literal, by value",
+                    first: TAGGED_SIMPLE.a,
+                    second: TAGGED_SIMPLE.b,
+                },
+                { name: "for numbers by value, not by lexical form", first: INTEGERS.a, second: INTEGERS.b },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
 
-                        const result = compare(engine, first, second, variant.direction);
+                    const result = compare(engine, testCase.first, testCase.second, "ASC");
 
-                        expect(result).toBe(variant.expected);
-                    });
+                    expect(result).toBe(-1);
+                });
+            });
+        });
+
+        describe("... should give 1 ascending", () => {
+            [
+                { name: "for a blank node after unbound", first: UNBOUND_BLANK.b, second: UNBOUND_BLANK.a },
+                { name: "for an IRI after a blank node", first: BLANK_IRI.b, second: BLANK_IRI.a },
+                { name: "for a simple literal after an IRI", first: IRI_SIMPLE.b, second: IRI_SIMPLE.a },
+                { name: "for a typed literal after a simple literal", first: SIMPLE_TYPED.b, second: SIMPLE_TYPED.a },
+                {
+                    name: "for an xsd:string like a simple literal, by value",
+                    first: SIMPLE_STRING.b,
+                    second: SIMPLE_STRING.a,
+                },
+                {
+                    name: "for a language-tagged like a simple literal, by value",
+                    first: TAGGED_SIMPLE.b,
+                    second: TAGGED_SIMPLE.a,
+                },
+                { name: "for numbers by value, not by lexical form", first: INTEGERS.b, second: INTEGERS.a },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const result = compare(engine, testCase.first, testCase.second, "ASC");
+
+                    expect(result).toBe(1);
+                });
+            });
+        });
+
+        describe("... should give 1 descending", () => {
+            [
+                { name: "for unbound before a blank node", first: UNBOUND_BLANK.a, second: UNBOUND_BLANK.b },
+                { name: "for a blank node before an IRI", first: BLANK_IRI.a, second: BLANK_IRI.b },
+                { name: "for an IRI before a simple literal", first: IRI_SIMPLE.a, second: IRI_SIMPLE.b },
+                { name: "for a simple literal before a typed literal", first: SIMPLE_TYPED.a, second: SIMPLE_TYPED.b },
+                {
+                    name: "for an xsd:string like a simple literal, by value",
+                    first: SIMPLE_STRING.a,
+                    second: SIMPLE_STRING.b,
+                },
+                {
+                    name: "for a language-tagged like a simple literal, by value",
+                    first: TAGGED_SIMPLE.a,
+                    second: TAGGED_SIMPLE.b,
+                },
+                { name: "for numbers by value, not by lexical form", first: INTEGERS.a, second: INTEGERS.b },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const result = compare(engine, testCase.first, testCase.second, "DESC");
+
+                    expect(result).toBe(1);
                 });
             });
         });

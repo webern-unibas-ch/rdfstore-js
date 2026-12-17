@@ -677,6 +677,15 @@ describe("Store", () => {
 
             expect(results).toEqual([{ s: iri(NS.ex + "s") }]);
         });
+
+        it("should leave the caller's options unchanged", async () => {
+            const store = await Store.promises.create();
+            const options = { graph: NS.ex + "g", baseURI: NS.ex };
+
+            await store.promises.load("text/turtle", '<d> <p> "4" .', options);
+
+            expect(options).toEqual({ graph: NS.ex + "g", baseURI: NS.ex });
+        });
     });
 
     describe("network transport", () => {
@@ -1062,7 +1071,7 @@ describe("Store", () => {
             expect(other.promises).not.toBe(first);
         });
 
-        it("should keep working next to the promise methods", (done) => {
+        it("should leave the callback methods working", (done) => {
             Store.create((err, store) => {
                 expect(err).toBe(null);
                 expect(store.promises.execute).toEqual(jasmine.any(Function));

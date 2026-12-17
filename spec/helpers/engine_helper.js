@@ -127,8 +127,8 @@ function termRows(results, vars) {
 }
 
 /**
- * One "subject predicate object" string per triple of a graph (the result of a CONSTRUCT), in graph order: the terms
- * in N-Triples, with "http://example/" removed.
+ * One "subject predicate object" string per triple of an RDF Interfaces graph (as a CONSTRUCT gives it), in graph
+ * order: the terms in N-Triples, with "http://example/" removed.
  */
 function tripleRows(graph) {
     return graph

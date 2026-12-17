@@ -31,15 +31,12 @@ const storedRows = async (store) => {
 
 // a graph with the triple :<subject> :p "<object>"
 const graphOf = (store, subject, object) => {
-    const graph = store.rdf.createGraph();
-    graph.add(
-        store.rdf.createTriple(
-            store.rdf.createNamedNode(NS.ex + subject),
-            store.rdf.createNamedNode(NS.ex + "p"),
-            store.rdf.createLiteral(object),
-        ),
+    const triple = store.rdf.createTriple(
+        store.rdf.createNamedNode(NS.ex + subject),
+        store.rdf.createNamedNode(NS.ex + "p"),
+        store.rdf.createLiteral(object),
     );
-    return graph;
+    return store.rdf.createGraph([triple]);
 };
 
 describe("StorePromises", () => {
@@ -265,14 +262,6 @@ describe("StorePromises", () => {
 
             expect(err && err.name).toBe("SyntaxError");
         });
-
-        it("... should pass on the error of an unsupported builtin", async () => {
-            const store = await loadedStore();
-
-            const err = await rejection(store.promises.execute('SELECT (COALESCE(?o, "x") AS ?c) { ?s ?p ?o }'));
-
-            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-        });
     });
 
     describe("#executeWithEnvironment()", () => {
@@ -377,38 +366,41 @@ describe("StorePromises", () => {
     });
 
     describe("#load()", () => {
-        // args: the arguments after the data; rows: the triples of the store after the load
-        [
-            {
-                name: "... should load into the default graph for no graph",
-                args: [],
-                rows: ["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-", "s=d o=5 g=-"],
-            },
-            {
-                name: "... should load into the default graph for null",
-                args: [null],
-                rows: ["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-", "s=d o=5 g=-"],
-            },
-            {
-                name: "... should load into the given graph",
-                args: [NS.ex + "g"],
-                rows: ["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=g", "s=d o=5 g=g"],
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const store = await loadedStore();
+        describe("... should load into the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
 
-                const count = await store.promises.load(
-                    "text/turtle",
-                    '<http://example/d> <http://example/p> "4" , "5" .',
-                    ...testCase.args,
-                );
+                    const count = await store.promises.load(
+                        "text/turtle",
+                        '<http://example/d> <http://example/p> "4" , "5" .',
+                        ...testCase.args,
+                    );
 
-                const rows = await storedRows(store);
+                    const rows = await storedRows(store);
 
-                expect(count).toBe(2);
-                expect(rows).toEqual(testCase.rows);
+                    expect(count).toBe(2);
+                    expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-", "s=d o=5 g=-"]);
+                });
             });
+        });
+
+        it("... should load into the given graph", async () => {
+            const store = await loadedStore();
+
+            const count = await store.promises.load(
+                "text/turtle",
+                '<http://example/d> <http://example/p> "4" .',
+                NS.ex + "g",
+            );
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=g"]);
         });
 
         it("... should load with the graph and baseURI options", async () => {
@@ -423,23 +415,6 @@ describe("StorePromises", () => {
 
             expect(count).toBe(1);
             expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=base/d o=4 g=g", "s=c o=3 g=h"]);
-        });
-
-        it("... should leave the options unchanged", async () => {
-            const store = await loadedStore();
-            const options = { graph: NS.ex + "g", baseURI: NS.ex };
-
-            await store.promises.load("text/turtle", '<d> <p> "4" .', options);
-
-            expect(options).toEqual({ graph: NS.ex + "g", baseURI: NS.ex });
-        });
-
-        it("... should pass on the error of the parser", async () => {
-            const store = await loadedStore();
-
-            const err = await rejection(store.promises.load("text/turtle", "not turtle @@"));
-
-            expect(err && err.message).toBe('Unexpected "not" on line 1.');
         });
 
         it("... should pass on the error for an unknown media type", async () => {

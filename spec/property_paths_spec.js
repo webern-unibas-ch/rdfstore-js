@@ -6,6 +6,7 @@ const {
     queryResults,
     queryRows,
     solutionRows,
+    tripleRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { blankOids, resolveUri } = require("./helpers/lexicon_helper");
@@ -958,16 +959,9 @@ describe("PropertyPaths", () => {
                 const engine = await engineWith(":a :p :b . :b :p :c");
 
                 const graph = await prefixed.queryResults(engine, "CONSTRUCT { ?a ex:r ?b } WHERE { ?a :p+ ?b }");
-                const triples = graph
-                    .toArray()
-                    .map((triple) => triple.toString().trim())
-                    .sort();
+                const triples = tripleRows(graph).sort();
 
-                expect(triples).toEqual([
-                    "<http://example/a> <http://example/r> <http://example/b> .",
-                    "<http://example/a> <http://example/r> <http://example/c> .",
-                    "<http://example/b> <http://example/r> <http://example/c> .",
-                ]);
+                expect(triples).toEqual(["<a> <r> <b>", "<a> <r> <c>", "<b> <r> <c>"]);
             });
 
             it("... should give the solutions for an INSERT", async () => {
