@@ -235,6 +235,15 @@ describe("RVN3Parser", () => {
         });
 
         describe("blank nodes", () => {
+            it("keeps blank node labels local to each parse even without a prefix", async () => {
+                const parse = () => parsePromise("_:x <a> _:x.", null, { blankNodePrefix: "" });
+                const [[first], [second]] = await Promise.all([parse(), parse()]);
+
+                expect(first.subject).toEqual(first.object);
+                expect(second.subject).toEqual(second.object);
+                expect(first.subject).not.toEqual(second.subject);
+            });
+
             [
                 {
                     name: "... should parse statements with named blank nodes",
