@@ -22,7 +22,7 @@ QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, que
                 // codepoint URIs
                 return { token: "literal", value: ops[0].value };
             } else {
-                return QueryFilters.ebvFalse();
+                return QueryFilters.ebvError();
             }
         } else if (builtincall === "lang") {
             if (ops[0].token === "literal") {
@@ -35,27 +35,15 @@ QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, que
                 return QueryFilters.ebvError();
             }
         } else if (builtincall === "datatype") {
-            if (ops[0].token === "literal") {
-                const lit = ops[0];
-                if (lit.type != null) {
-                    if (typeof lit.type === "string") {
-                        return { token: "uri", value: lit.type, prefix: null, suffix: null };
-                    } else {
-                        return lit.type;
-                    }
-                } else if (lit.lang == null) {
-                    return {
-                        token: "uri",
-                        value: "http://www.w3.org/2001/XMLSchema#string",
-                        prefix: null,
-                        suffix: null,
-                    };
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
+            const lit = ops[0];
+            if (lit.token !== "literal") return QueryFilters.ebvError();
+            if (lit.type != null && typeof lit.type !== "string") return lit.type;
+            const value =
+                lit.type ??
+                (lit.lang == null
+                    ? "http://www.w3.org/2001/XMLSchema#string"
+                    : "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString");
+            return { token: "uri", value, prefix: null, suffix: null };
         } else if (builtincall === "isliteral") {
             if (ops[0].token === "literal") {
                 return QueryFilters.ebvTrue();
@@ -166,28 +154,17 @@ QueryFiltersBuiltins.runUnaryExpression = function (unaryexpression, expression,
 };
 
 QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryEngine, dataset, env) {
-    if (text != null) {
-        text = QueryFilters.runFilter(text, bindings, queryEngine, dataset, env);
-    } else {
-        return QueryFilters.ebvError();
-    }
-
-    if (pattern != null) {
-        pattern = QueryFilters.runFilter(pattern, bindings, queryEngine, dataset, env);
-    } else {
-        return QueryFilters.ebvError();
-    }
+    if (text == null || pattern == null) return QueryFilters.ebvError();
+    text = QueryFilters.runFilter(text, bindings, queryEngine, dataset, env);
+    pattern = QueryFilters.runFilter(pattern, bindings, queryEngine, dataset, env);
+    if (pattern?.token !== "literal" || QueryFilters.isEbvError(pattern)) return QueryFilters.ebvError();
 
     if (flags != null) {
         flags = QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
+        if (flags?.token !== "literal" || QueryFilters.isEbvError(flags)) return QueryFilters.ebvError();
+        flags = flags.value;
     }
-
-    if (pattern?.token === "literal" && (flags == null || flags.token === "literal")) {
-        pattern = pattern.value;
-        flags = flags == null ? null : flags.value;
-    } else {
-        return QueryFilters.ebvError();
-    }
+    pattern = pattern.value;
 
     if (text?.token == "var") {
         if (bindings[text.value] != null) {

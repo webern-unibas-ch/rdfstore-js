@@ -43,8 +43,6 @@ QueryFiltersValues.isInteger = function (val) {
     return (
         val?.token === "literal" &&
         (val.type == xmlSchema + "integer" ||
-            val.type == xmlSchema + "decimal" ||
-            val.type == xmlSchema + "double" ||
             val.type == xmlSchema + "nonPositiveInteger" ||
             val.type == xmlSchema + "negativeInteger" ||
             val.type == xmlSchema + "long" ||
@@ -110,29 +108,8 @@ QueryFiltersValues.ebv = function (term) {
     if (term == null || QueryFilters.isEbvError(term)) {
         return QueryFilters.ebvError();
     } else if (term.token === "literal") {
-        if (
-            term.type == xmlSchema + "integer" ||
-            term.type == xmlSchema + "decimal" ||
-            term.type == xmlSchema + "double" ||
-            term.type == xmlSchema + "nonPositiveInteger" ||
-            term.type == xmlSchema + "negativeInteger" ||
-            term.type == xmlSchema + "long" ||
-            term.type == xmlSchema + "int" ||
-            term.type == xmlSchema + "short" ||
-            term.type == xmlSchema + "byte" ||
-            term.type == xmlSchema + "nonNegativeInteger" ||
-            term.type == xmlSchema + "unsignedLong" ||
-            term.type == xmlSchema + "unsignedInt" ||
-            term.type == xmlSchema + "unsignedShort" ||
-            term.type == xmlSchema + "unsignedByte" ||
-            term.type == xmlSchema + "positiveInteger"
-        ) {
-            const tmp = Number.parseFloat(term.value);
-            if (Number.isNaN(tmp)) {
-                return false;
-            } else {
-                return tmp != 0;
-            }
+        if (QueryFilters.isNumeric(term)) {
+            return Boolean(QueryFilters.numericValue(term.value));
         } else if (term.type === xmlSchema + "boolean") {
             // the value of a valid lexical form, false for an invalid one (SPARQL 1.1, 17.2.2)
             return booleanValue(term.value) === true;

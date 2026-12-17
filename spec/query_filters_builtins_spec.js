@@ -86,6 +86,12 @@ describe("QueryFiltersBuiltins", () => {
                     expected: typeObject,
                 },
                 {
+                    name: "for DATATYPE of a language-tagged literal",
+                    call: builtInCall("DATATYPE(?x)"),
+                    bindings: { x: literal("x", null, "en") },
+                    expected: datatype(NS.rdf + "langString"),
+                },
+                {
                     name: "for DATATYPE of a simple literal, xsd:string",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("x") },
@@ -173,12 +179,6 @@ describe("QueryFiltersBuiltins", () => {
         // call: the name and the arguments, as builtInCall gives them
         describe("... should give the boolean literal false", () => {
             [
-                // SPARQL makes it an error (#516)
-                {
-                    name: "for STR of a blank node",
-                    call: builtInCall("STR(?x)"),
-                    bindings: { x: blank("_:b") },
-                },
                 {
                     name: "for isLITERAL of an IRI",
                     call: builtInCall("isLITERAL(?x)"),
@@ -238,6 +238,11 @@ describe("QueryFiltersBuiltins", () => {
         describe("... should give an error", () => {
             [
                 {
+                    name: "for STR of a blank node",
+                    call: builtInCall("STR(?x)"),
+                    bindings: { x: blank("_:b") },
+                },
+                {
                     name: "for an argument that is an error",
                     call: builtInCall("STR(-?x)"),
                     bindings: { x: literal("a") },
@@ -246,12 +251,6 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for LANG of an IRI",
                     call: builtInCall("LANG(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
-                },
-                // SPARQL 1.1 gives rdf:langString (#517)
-                {
-                    name: "for DATATYPE of a language-tagged literal",
-                    call: builtInCall("DATATYPE(?x)"),
-                    bindings: { x: literal("x", null, "en") },
                 },
                 {
                     name: "for DATATYPE of an IRI",
@@ -614,6 +613,9 @@ describe("QueryFiltersBuiltins", () => {
 
         describe("... should give an error", () => {
             [
+                { name: "for unbound flags", call: 'REGEX(?x, "a", ?u)', bindings: { x: literal("a") } },
+                { name: "for error flags", call: 'REGEX(?x, "a", STR(-?x))', bindings: { x: literal("a") } },
+                { name: "for an error pattern", call: "REGEX(?x, STR(-?x))", bindings: { x: literal("null") } },
                 {
                     name: "for a typed literal",
                     call: 'REGEX(?x, "1")',
