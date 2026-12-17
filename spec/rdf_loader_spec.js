@@ -166,6 +166,30 @@ describe("RDFLoader", () => {
             expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, DEFAULT_ACCEPT, jasmine.any(Function));
         });
 
+        it("uses the current parser order on each request without changing the caller's arrays", async () => {
+            const transport = transportOf(turtleResponse());
+            const initial = ["text/turtle"];
+            const loader = new RDFLoader({ precedences: initial, parsers: { "text/n3": parserOf([]) } });
+            loader.networkTransport = transport;
+
+            loader.registerParser("text/x-custom", parserOf([]));
+            loader.registerParser("text/x-custom", parserOf([]));
+            await loadPromise(loader, SOURCE, GRAPH);
+
+            const order = ["text/n3", "text/turtle"];
+            loader.setAcceptHeaderPrecedence(order);
+            loader.registerParser("text/x-custom", parserOf([]));
+            loader.unregisterParser("text/n3");
+            await loadPromise(loader, SOURCE, GRAPH);
+
+            expect(transport.load.calls.allArgs().map((args) => args[1])).toEqual([
+                "text/turtle,text/n3,text/x-custom",
+                "text/turtle,text/x-custom",
+            ]);
+            expect(initial).toEqual(["text/turtle"]);
+            expect(order).toEqual(["text/n3", "text/turtle"]);
+        });
+
         it("... should pass the data, the graph and the document URI to the parser and give its result", async () => {
             const quads = [];
             const parser = parserOf(quads);

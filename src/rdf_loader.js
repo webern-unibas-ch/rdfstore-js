@@ -23,50 +23,30 @@ const RDFLoader = function (params) {
         this.parsers["application/rdf+xml"] = RDFXMLParser.parser;
     }
 
-    if (params != null) {
-        for (const mime in params["parsers"]) {
-            this.parsers[mime] = params["parsers"][mime];
-        }
-    }
-
-    if (params?.precedences != null) {
-        this.precedences = params["precedences"];
-        for (const mime in params["parsers"]) {
-            if (!Utils.include(this.precedences, mime)) {
-                this.precedences.push(mime);
-            }
-        }
-    }
-
-    this.acceptHeaderValue = "";
-    for (let i = 0; i < this.precedences.length; i++) {
-        if (i != 0) {
-            this.acceptHeaderValue = this.acceptHeaderValue + "," + this.precedences[i];
-        } else {
-            this.acceptHeaderValue = this.acceptHeaderValue + this.precedences[i];
-        }
+    if (params?.precedences != null) this.setAcceptHeaderPrecedence(params.precedences);
+    for (const [mime, parser] of Object.entries(params?.parsers ?? {})) {
+        this.registerParser(mime, parser);
     }
 };
 
+Object.defineProperty(RDFLoader.prototype, "acceptHeaderValue", {
+    get() {
+        return this.precedences.join(",");
+    },
+});
+
 RDFLoader.prototype.registerParser = function (mediaType, parser) {
     this.parsers[mediaType] = parser;
-    this.precedences.push(mediaType);
+    if (!this.precedences.includes(mediaType)) this.precedences.push(mediaType);
 };
 
 RDFLoader.prototype.unregisterParser = function (mediaType) {
     delete this.parsers[mediaType];
-    const mediaTypes = [];
-    for (const precedence of this.precedences) {
-        if (precedence != mediaType) {
-            mediaTypes.push(precedence);
-        }
-    }
-
-    this.precedences = mediaTypes;
+    this.precedences = this.precedences.filter((type) => type !== mediaType);
 };
 
 RDFLoader.prototype.setAcceptHeaderPrecedence = function (mediaTypes) {
-    this.precedences = mediaTypes;
+    this.precedences = [...mediaTypes];
 };
 
 RDFLoader.prototype.load = function (uri, graph, callback) {
