@@ -130,28 +130,144 @@ describe("SparqlParser", () => {
             ]);
         });
 
-        // double: the literal in the query, kept as its value
-        describe("... should parse a double literal", () => {
+        // number: the literal in the query, kept as its value
+        describe("... should parse a numeric literal", () => {
             [
-                { name: "for an exponent after an integer", double: "1e0" },
-                { name: "for an exponent after a decimal", double: "1.5E2" },
-                { name: "for a negative exponent and no digit before the point", double: ".5e-3" },
-                { name: "for an exponent with a plus sign", double: "2E+1" },
+                { name: "for a positive integer", number: "+1", type: NS.xsd + "integer" },
+                { name: "for a negative integer", number: "-1", type: NS.xsd + "integer" },
+                { name: "for a decimal", number: "1.5", type: NS.xsd + "decimal" },
+                { name: "for a decimal without a digit before the point", number: ".5", type: NS.xsd + "decimal" },
+                { name: "for a positive decimal", number: "+1.5", type: NS.xsd + "decimal" },
+                { name: "for a negative decimal", number: "-1.5", type: NS.xsd + "decimal" },
+                { name: "for a double with an exponent after an integer", number: "1e0", type: NS.xsd + "double" },
+                { name: "for a double with an exponent after a decimal", number: "1.5E2", type: NS.xsd + "double" },
+                {
+                    name: "for a double with a negative exponent and no digit before the point",
+                    number: ".5e-3",
+                    type: NS.xsd + "double",
+                },
+                { name: "for a double with a plus sign in the exponent", number: "2E+1", type: NS.xsd + "double" },
+                { name: "for a positive double", number: "+1e0", type: NS.xsd + "double" },
+                { name: "for a negative double", number: "-1e0", type: NS.xsd + "double" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const query = "SELECT ?s { ?s ?p " + testCase.double + " }";
+                    const query = "SELECT ?s { ?s ?p " + testCase.number + " }";
 
                     const result = SparqlParser.parse(query).units[0];
                     const object = result.pattern.patterns[0].triplesContext[0].object;
 
                     expect(object).toEqual({
                         token: "literal",
-                        value: testCase.double,
+                        value: testCase.number,
                         lang: null,
-                        type: NS.xsd + "double",
+                        type: testCase.type,
                     });
                 });
             });
+        });
+
+        // string: the literal in the query
+        describe("... should keep the line break of a long string", () => {
+            [
+                { name: "for double quotes", string: '"""a\nb"""' },
+                { name: "for single quotes", string: "'''a\nb'''" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: "a\nb", lang: null, type: null });
+                });
+            });
+        });
+
+        it("... should parse a variable with $ as one with ?", () => {
+            const result = SparqlParser.parse("SELECT ?s { ?s ?p $o }").units[0];
+            const object = result.pattern.patterns[0].triplesContext[0].object;
+
+            expect(object).toEqual(variable("o"));
+        });
+
+        // prefix: that of the term in the syntax tree
+        describe("... should parse a prefixed name without a local part", () => {
+            [
+                { name: "for a prefix", term: "ex:", prefix: "ex" },
+                { name: "for the empty prefix", term: ":", prefix: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.term + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "uri", prefix: testCase.prefix, suffix: "", value: null });
+                });
+            });
+        });
+
+        // condition: the condition in the query; node: the same in the syntax tree
+        describe("... should parse a GROUP BY condition", () => {
+            [
+                { name: "for a variable", condition: "?o", node: variable("o") },
+                {
+                    name: "for a builtin",
+                    condition: "STR(?o)",
+                    node: {
+                        token: "expression",
+                        expressionType: "builtincall",
+                        builtincall: "str",
+                        args: [variableExpression("o")],
+                    },
+                },
+                {
+                    name: "for a function call",
+                    condition: "<http://example/f>(?o)",
+                    node: {
+                        token: "expression",
+                        expressionType: "irireforfunction",
+                        iriref: parsedIri(NS.ex + "f"),
+                        args: [variableExpression("o")],
+                    },
+                },
+                { name: "for an expression in brackets", condition: "(?o)", node: variableExpression("o") },
+                {
+                    name: "for an expression with a variable",
+                    condition: "(?o AS ?x)",
+                    node: {
+                        token: "aliased_expression",
+                        expression: variableExpression("o"),
+                        alias: variable("x"),
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT * { ?s ?p ?o } GROUP BY " + testCase.condition;
+
+                    const result = SparqlParser.parse(query).units[0];
+
+                    expect(result.group).toEqual([testCase.node]);
+                });
+            });
+        });
+
+        it("... should parse a function call as a FILTER without brackets", () => {
+            const query = "SELECT * { ?s ?p ?o FILTER <http://example/f>(?o) }";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.pattern.filters).toEqual([
+                {
+                    token: "filter",
+                    value: {
+                        token: "expression",
+                        expressionType: "irireforfunction",
+                        iriref: parsedIri(NS.ex + "f"),
+                        args: [variableExpression("o")],
+                    },
+                },
+            ]);
         });
 
         // tag: the language tag in the query; lang: the language of the parsed literal
