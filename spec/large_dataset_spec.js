@@ -12,6 +12,9 @@ const missingRows = (rows, expected) => {
     return expected.filter((row) => !found.has(row)).slice(0, 5);
 };
 
+// a Turtle document with one generated line of triples per number
+const turtle = (count, line) => "@prefix : <http://example/> .\n" + generate(count, line).join("\n");
+
 describe("Large datasets", () => {
     // Guards the traversal of large BTree ranges (e.g. a full scan) against an overflow of the call stack
     // (RangeError: Maximum call stack size exceeded), see Utils.whilst.
@@ -21,13 +24,14 @@ describe("Large datasets", () => {
 
         // one store for all specs, as they only read it and each load takes about 3 s
         beforeAll(async () => {
-            const triples = generate(100000, (i) => `:s${i} :p${i % 10} "v${i}" .`);
+            const data = turtle(100000, (i) => `:s${i} :p${i % 10} "v${i}" .`);
             store = await Store.promises.create();
-            loaded = await store.promises.load("text/turtle", "@prefix : <http://example/> .\n" + triples.join("\n"));
+            loaded = await store.promises.load("text/turtle", data);
         }, 60000);
 
         afterAll(async () => {
-            await store.promises.close();
+            // no store if beforeAll failed
+            await store?.promises.close();
         });
 
         it("... should load all triples", () => {
@@ -75,9 +79,9 @@ describe("Large datasets", () => {
 
     // Guards the hash lookup in leftOuterJoinBindings: a nested loop takes about 11 s here.
     it("... should evaluate OPTIONAL over 32000 solutions", async () => {
-        const triples = generate(32000, (i) => `:s${i} :p "v${i}" .` + (i % 2 === 0 ? ` :s${i} :q "w${i}" .` : ""));
+        const data = turtle(32000, (i) => `:s${i} :p "v${i}" .` + (i % 2 === 0 ? ` :s${i} :q "w${i}" .` : ""));
         const store = await Store.promises.create();
-        await store.promises.load("text/turtle", "@prefix : <http://example/> .\n" + triples.join("\n"));
+        await store.promises.load("text/turtle", data);
 
         const results = await store.promises.execute(
             "PREFIX : <http://example/> SELECT ?s ?o ?x { ?s :p ?o OPTIONAL { ?s :q ?x } }",
