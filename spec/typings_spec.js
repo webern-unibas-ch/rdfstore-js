@@ -8,33 +8,38 @@ const rdfstore = require("../src/store");
 
 const declarations = fs.readFileSync(path.join(__dirname, "..", "types", "rdfstore.d.ts"), "utf8");
 
-// Method names declared in the body of `header { ... }` (members at four spaces indentation)
-const declaredMethods = function (header) {
+// The sorted method names declared in the body of `header { ... }` (members at four spaces indentation), each overloaded
+// method once
+const declaredMethods = (header) => {
     const start = declarations.indexOf(header + " {");
-    expect(start).not.toBe(-1);
-    const body = declarations.slice(start, declarations.indexOf("\n}", start));
-    const names = {};
-    const re = /^    (?!static |constructor\()(\w+)\s*[<(]/gm;
-    let match;
-    while ((match = re.exec(body)) !== null) {
-        names[match[1]] = true;
+    if (start === -1) {
+        throw new Error('no "' + header + '" in types/rdfstore.d.ts');
     }
-    return Object.keys(names).sort();
+    const body = declarations.slice(start, declarations.indexOf("\n}", start));
+    const matches = body.matchAll(/^ {4}(?!static |constructor\()(\w+)\s*[<(]/gm);
+    return [...new Set(Array.from(matches, (match) => match[1]))].sort();
 };
 
 describe("TypeScript declarations", () => {
-    it("should declare every public Store method", () => {
-        const runtime = Object.getOwnPropertyNames(rdfstore.Store.prototype)
-            .filter((name) => {
-                const descriptor = Object.getOwnPropertyDescriptor(rdfstore.Store.prototype, name);
-                return name !== "constructor" && name.charAt(0) !== "_" && typeof descriptor.value === "function";
-            })
+    it("... should declare every public Store method", () => {
+        const runtime = Object.entries(Object.getOwnPropertyDescriptors(rdfstore.Store.prototype))
+            .filter(
+                ([name, { value }]) => name !== "constructor" && !name.startsWith("_") && typeof value === "function",
+            )
+            .map(([name]) => name)
             .sort();
-        expect(declaredMethods("export declare class Store")).toEqual(runtime);
+
+        const declared = declaredMethods("export declare class Store");
+
+        expect(declared).toEqual(runtime);
     });
 
-    it("should declare every store.promises method", async () => {
+    it("... should declare every store.promises method", async () => {
         const store = await rdfstore.promises.create();
-        expect(declaredMethods("export interface StorePromises")).toEqual(Object.keys(store.promises).sort());
+        const runtime = Object.keys(store.promises).sort();
+
+        const declared = declaredMethods("export interface StorePromises");
+
+        expect(declared).toEqual(runtime);
     });
 });
