@@ -379,8 +379,16 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
     constructor: { value: RDFModel.Literal, writable: true, configurable: true },
 });
 
+const LITERAL_ESCAPES = {
+    '"': String.raw`\"`,
+    "\\": "\\\\",
+    "\n": String.raw`\n`,
+    "\r": String.raw`\r`,
+};
+
 RDFModel.Literal.prototype.toString = function () {
-    let tmp = '"' + this.nominalValue + '"';
+    const escaped = ("" + this.nominalValue).replace(/["\\\n\r]/g, (character) => LITERAL_ESCAPES[character]);
+    let tmp = '"' + escaped + '"';
     if (this.language != null) {
         tmp = tmp + "@" + this.language;
     } else if (this.datatype != null || this.type) {
