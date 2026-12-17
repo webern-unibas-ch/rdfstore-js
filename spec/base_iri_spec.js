@@ -1,74 +1,149 @@
 const rdfstore = require("../src/store");
 
+const { termRows } = require("./helpers/engine_helper");
+
+// A relative IRI of a query or an update is resolved against the BASE in effect where it stands; an IRI read from the
+// store is not resolved again. The specs check this through the store; the resolution itself (RFC 3986) is checked in
+// utils_spec.js. The IRIs start with http://base.example/, as termRows would remove http://example/ from the rows.
+
+const DATA = `
+    <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/o> .
+    GRAPH <http://base.example/dir/g.ttl> { <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/dir/sub/o#f> }
+`;
+
+const loadedStore = async () => {
+    const store = await rdfstore.promises.create();
+    await store.promises.execute("INSERT DATA { " + DATA + " }");
+    return store;
+};
+
 describe("Relative IRIs", () => {
-    describe("in queries", () => {
-        let store;
+    describe("... should resolve against a BASE that does not end with /", () => {
+        [
+            {
+                name: "for a triple pattern",
+                query: "SELECT ?x { <s> <p> ?x }",
+                rows: ["x=http://base.example/o"],
+            },
+            {
+                name: "for the IRI of GRAPH",
+                query: "SELECT ?x { GRAPH <g.ttl> { <s> <p> ?x } }",
+                rows: ["x=http://base.example/dir/sub/o#f"],
+            },
+            {
+                name: "for an IRI with ../",
+                query: "SELECT ?x { ?x <p> <../o> }",
+                rows: ["x=http://base.example/dir/s"],
+            },
+            {
+                name: "for an absolute path, and a path with a fragment",
+                query: "SELECT ?x { GRAPH <g.ttl> { ?x </dir/p> <sub/o#f> } }",
+                rows: ["x=http://base.example/dir/s"],
+            },
+            {
+                name: "for a fragment alone, in a SELECT expression",
+                query: "SELECT (<#frag> AS ?x) {}",
+                rows: ["x=http://base.example/dir/q.rq#frag"],
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const store = await loadedStore();
 
-        beforeEach(async () => {
-            store = await rdfstore.promises.create();
-            await store.promises.execute(
-                "INSERT DATA { <http://x/dir/s> <http://x/dir/p> <http://x/o> . " +
-                    "GRAPH <http://x/dir/g.ttl> { <http://x/dir/s> <http://x/dir/p> <http://x/dir/sub/o#f> } }",
-            );
+                const results = await store.promises.execute("BASE <http://base.example/dir/q.rq> " + testCase.query);
+                const rows = termRows(results, ["x"]);
+
+                expect(rows).toEqual(testCase.rows);
+            });
         });
+    });
 
-        const values = async function (query, variable) {
-            const results = await store.promises.execute(query);
-            return results.map((solution) => solution[variable].value).sort();
-        };
+    describe("... should resolve a declaration against the BASE before it", () => {
+        [
+            { name: "for a BASE", query: "BASE <http://base.example/> BASE <dir/> SELECT ?o { <s> <p> ?o }" },
+            { name: "for a PREFIX", query: "BASE <http://base.example/> PREFIX : <dir/> SELECT ?o { :s :p ?o }" },
+            {
+                name: "for a PREFIX with another BASE after it",
+                query: "BASE <http://base.example/dir/> PREFIX : <> BASE <http://other/> SELECT ?o { :s :p ?o }",
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const store = await loadedStore();
 
-        it("should resolve against a BASE that does not end with /", async () => {
-            const base = "BASE <http://x/dir/q.rq> ";
-            expect(await values(base + "SELECT ?o { <s> <p> ?o }", "o")).toEqual(["http://x/o"]);
-            expect(await values(base + "SELECT ?o { GRAPH <g.ttl> { <s> <p> ?o } }", "o")).toEqual([
-                "http://x/dir/sub/o#f",
-            ]);
-            expect(await values(base + "SELECT ?s { ?s <p> <../o> }", "s")).toEqual(["http://x/dir/s"]);
-            expect(await values(base + "SELECT ?s { GRAPH <g.ttl> { ?s </dir/p> <sub/o#f> } }", "s")).toEqual([
-                "http://x/dir/s",
-            ]);
-            expect(await values(base + "SELECT (<#frag> AS ?x) {}", "x")).toEqual(["http://x/dir/q.rq#frag"]);
+                const results = await store.promises.execute(testCase.query);
+                const rows = termRows(results, ["o"]);
+
+                expect(rows).toEqual(["o=http://base.example/o"]);
+            });
         });
+    });
 
-        it("should resolve each BASE and PREFIX against the BASE before it", async () => {
-            expect(await values("BASE <http://x/> BASE <dir/> SELECT ?o { <s> <p> ?o }", "o")).toEqual(["http://x/o"]);
-            expect(await values("BASE <http://x/> PREFIX : <dir/> SELECT ?o { :s :p ?o }", "o")).toEqual([
-                "http://x/o",
-            ]);
-            // a PREFIX keeps the BASE in effect where it is declared
-            expect(
-                await values("BASE <http://x/dir/> PREFIX : <> BASE <http://other/> SELECT ?o { :s :p ?o }", "o"),
-            ).toEqual(["http://x/o"]);
-        });
+    it("... should resolve in an update", async () => {
+        const store = await loadedStore();
 
-        it("should resolve in updates", async () => {
-            await store.promises.execute("BASE <http://x/dir/q.rq> INSERT DATA { <s> <q> <../new> }");
-            expect(await values("SELECT ?o { <http://x/dir/s> <http://x/dir/q> ?o }", "o")).toEqual(["http://x/new"]);
-            // the declarations of an operation also apply to the ones after it, not to those before
-            await store.promises.execute(
-                "INSERT DATA { <http://x/a> <http://x/b> <first> }; " +
-                    "BASE <http://x/dir/> PREFIX ex: <http://ex/> INSERT DATA { <s> ex:p <o> }; INSERT DATA { <s> ex:p <o2> }",
-            );
-            expect(await values("SELECT ?o { <http://x/dir/s> <http://ex/p> ?o }", "o")).toEqual([
-                "http://x/dir/o",
-                "http://x/dir/o2",
-            ]);
-            expect(await values("SELECT ?o { <http://x/a> <http://x/b> ?o }", "o")).toEqual(["first"]);
-        });
+        await store.promises.execute("BASE <http://base.example/dir/q.rq> INSERT DATA { <s> <q> <../new> }");
 
-        it("should keep an undeclared prefixed name as written", async () => {
-            await store.promises.execute("BASE <http://x/dir/> INSERT DATA { <s> my_ns:p <o> }");
-            expect(await values("SELECT ?p { <http://x/dir/s> ?p <http://x/dir/o> }", "p")).toEqual(["my_ns:p"]);
-        });
+        const results = await store.promises.execute(
+            "SELECT ?o { <http://base.example/dir/s> <http://base.example/dir/q> ?o }",
+        );
+        const rows = termRows(results, ["o"]);
 
-        it("should not be resolved again when a stored IRI is cast to xsd:string", async () => {
-            await store.promises.execute("INSERT DATA { <http://x/dir/s> <http://x/dir/r> <a/../c> }");
-            const results = await store.promises.execute(
-                "BASE <http://other/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " +
-                    "SELECT (xsd:string(?o) AS ?v) (xsd:string(<rel>) AS ?k) { <http://x/dir/s> <http://x/dir/r> ?o }",
-            );
-            expect(results[0].v.value).toBe("a/../c");
-            expect(results[0].k.value).toBe("http://other/rel");
+        expect(rows).toEqual(["o=http://base.example/new"]);
+    });
+
+    it("... should resolve in the operations after a BASE, not in those before it", async () => {
+        const store = await rdfstore.promises.create();
+
+        await store.promises.execute(`
+            INSERT DATA { <http://base.example/a> <http://base.example/p> <first> } ;
+            BASE <http://base.example/dir/> PREFIX ex: <http://base.example/> INSERT DATA { <b> ex:p <second> } ;
+            INSERT DATA { <c> ex:p <third> }
+        `);
+
+        const results = await store.promises.execute("SELECT ?s ?o { ?s <http://base.example/p> ?o }");
+        const sorted = termRows(results, ["s", "o"]).sort();
+
+        expect(sorted).toEqual([
+            "s=http://base.example/a o=first",
+            "s=http://base.example/dir/b o=http://base.example/dir/second",
+            "s=http://base.example/dir/c o=http://base.example/dir/third",
+        ]);
+    });
+
+    it("... should keep a name with an undeclared prefix as written", async () => {
+        const store = await loadedStore();
+
+        await store.promises.execute("BASE <http://base.example/dir/> INSERT DATA { <s> my_ns:p <o> }");
+
+        const results = await store.promises.execute(
+            "SELECT ?p { <http://base.example/dir/s> ?p <http://base.example/dir/o> }",
+        );
+        const rows = termRows(results, ["p"]);
+
+        expect(rows).toEqual(["p=my_ns:p"]);
+    });
+
+    // expression: over ?o, bound to the stored relative IRI <a/../c>
+    describe("... should give xsd:string() of an IRI", () => {
+        [
+            { name: "for a stored IRI, as stored", expression: "xsd:string(?o)", value: "a/../c" },
+            { name: "for an IRI of the query, resolved", expression: "xsd:string(<rel>)", value: "http://other/rel" },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const store = await rdfstore.promises.create();
+                await store.promises.execute(
+                    "INSERT DATA { <http://base.example/s> <http://base.example/p> <a/../c> }",
+                );
+
+                const results = await store.promises.execute(
+                    "BASE <http://other/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " +
+                        "SELECT (" +
+                        testCase.expression +
+                        " AS ?v) { <http://base.example/s> <http://base.example/p> ?o }",
+                );
+                const rows = termRows(results, ["v"]);
+
+                expect(rows).toEqual(["v=" + testCase.value + "^^string"]);
+            });
         });
     });
 });
