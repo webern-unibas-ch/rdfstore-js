@@ -3,6 +3,7 @@ const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, NS, parsedBlank, parsedLiteral, quad } = require("./helpers/term_helper");
+const { uncaughtExceptions } = require("./helpers/utils_helper");
 
 // the callback method as a promise: takes its arguments without the callback
 const parsePromise = (...args) =>
@@ -271,24 +272,14 @@ describe("JSONLDParser", () => {
                 it(testCase.name, async () => {
                     const thrown = new Error("thrown by the callback");
                     const callback = jasmine.createSpy("callback").and.throwError(thrown);
-                    // Node calls it for an uncaught exception only, Jasmine's spy also for a rejection
-                    const monitor = jasmine.createSpy("monitor");
-                    process.on("uncaughtExceptionMonitor", monitor);
 
-                    try {
-                        await jasmine.spyOnGlobalErrorsAsync(
-                            (globalErrorSpy) =>
-                                new Promise((resolve) => {
-                                    globalErrorSpy.and.callFake(resolve);
-                                    JSONLDParser.parser.parse(testCase.data, null, {}, callback);
-                                }),
-                        );
-                    } finally {
-                        process.off("uncaughtExceptionMonitor", monitor);
-                    }
+                    const uncaught = await uncaughtExceptions(() => {
+                        JSONLDParser.parser.parse(testCase.data, null, {}, callback);
+                    });
 
                     expect(callback).toHaveBeenCalledOnceWith(...testCase.args);
-                    expect(monitor).toHaveBeenCalledOnceWith(thrown, "uncaughtException");
+                    expect(uncaught.length).toBe(1);
+                    expect(uncaught[0]).toBe(thrown);
                 });
             });
         });

@@ -6,11 +6,11 @@ const Utils = require("../src/utils");
 
 const { termRows } = require("./helpers/engine_helper");
 const { iri, NS, quad } = require("./helpers/term_helper");
-const { synchronously } = require("./helpers/utils_helper");
+const { synchronously, uncaughtExceptions } = require("./helpers/utils_helper");
 
-// The error contract, at the methods of the store that take a callback: each calls its callback exactly once, an error
-// arrives as its first argument (an Error), and nothing is thrown, neither by the method nor from inside async code. Only
-// an exception of the callback itself is left to the caller.
+// The error contract, at the store's execute and load: each calls its callback exactly once, an error arrives as its first
+// argument (an Error), and nothing is thrown, neither by the method nor from inside async code. Only an exception of the
+// callback itself is left to the caller.
 
 // long enough for a second call of a callback to arrive
 const pause = () =>
@@ -19,13 +19,14 @@ const pause = () =>
     });
 
 // passes a callback to the function; resolves with the callback, a spy, once it was called and had time for a second
-// call; rejects if the function throws
+// call; rejects if the function throws, also after it called the callback
 const calledBack = async (run) => {
     const callback = jasmine.createSpy("callback");
-    await new Promise((resolve) => {
+    const called = new Promise((resolve) => {
         callback.and.callFake(resolve);
-        run(callback);
     });
+    run(callback);
+    await called;
     await pause();
     return callback;
 };
@@ -41,7 +42,11 @@ const loadedStore = async () => {
 
 describe("Error contract", () => {
     describe("#execute()", () => {
-        // errorName: the name of the error
+        // some specs let every step of the iteration helpers wait for the next tick
+        afterEach(() => {
+            Utils.yieldFrequency(100);
+        });
+
         describe("... should call back once with the error", () => {
             [
                 { name: "for a syntax error in a query", query: "SELECT * { ?s ", errorName: "SyntaxError" },
@@ -99,13 +104,9 @@ describe("Error contract", () => {
 
         // the function throws for both solutions; rows: the results for variables, sorted
         describe("... should call back once with the results when a custom function throws", () => {
-            // every step of the iteration helpers waits for the next tick, so that the function throws in async code
+            // so that the function throws in async code
             beforeEach(() => {
                 Utils.yieldFrequency(1);
-            });
-
-            afterEach(() => {
-                Utils.yieldFrequency(100);
             });
 
             [
@@ -153,11 +154,11 @@ describe("Error contract", () => {
 
                     const callback = await calledBack((cb) => store.execute(testCase.query, cb));
                     const results = callback.calls.first().args[1];
-                    const rows = termRows(results, testCase.variables);
+                    const rows = termRows(results ?? [], testCase.variables);
                     const sorted = [...rows].sort();
 
                     expect(broken).toHaveBeenCalled();
-                    expect(callback).toHaveBeenCalledOnceWith(null, results);
+                    expect(callback).toHaveBeenCalledOnceWith(null, jasmine.any(Array));
                     expect(sorted).toEqual(testCase.rows);
                 });
             });
@@ -198,27 +199,13 @@ describe("Error contract", () => {
             const store = await loadedStore();
             const thrown = new Error("thrown by the callback");
             const callback = jasmine.createSpy("callback").and.throwError(thrown);
-            // Node calls it for an uncaught exception only, Jasmine's spy also for a rejection
-            const monitor = jasmine.createSpy("monitor");
-            process.on("uncaughtExceptionMonitor", monitor);
-            // the query's steps wait for the next tick
             Utils.yieldFrequency(1);
 
-            try {
-                await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
-                    await new Promise((resolve) => {
-                        globalErrorSpy.and.callFake(resolve);
-                        store.execute("SELECT * { ?s ?p ?o }", callback);
-                    });
-                    await pause();
-                });
-            } finally {
-                Utils.yieldFrequency(100);
-                process.off("uncaughtExceptionMonitor", monitor);
-            }
+            const uncaught = await uncaughtExceptions(() => store.execute("SELECT * { ?s ?p ?o }", callback));
 
             expect(callback).toHaveBeenCalledTimes(1);
-            expect(monitor).toHaveBeenCalledOnceWith(thrown, "uncaughtException");
+            expect(uncaught.length).toBe(1);
+            expect(uncaught[0]).toBe(thrown);
         });
     });
 
@@ -273,6 +260,32 @@ describe("Error contract", () => {
                     expect(err && err.message).toContain(testCase.message);
                 });
             });
+        });
+
+        it("... should throw an exception of the callback instead of calling back again", async () => {
+            const store = await Store.promises.create();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+            // calls back at once; the parser of Turtle does so after a tick
+            store.registerParser("x-test/empty", { parse: (data, graph, options, done) => done(null, []) });
+
+            const call = () => synchronously(() => store.load("x-test/empty", "data", callback));
+
+            expect(call).toThrow(thrown);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+
+        it("... should leave an exception of the callback uncaught if it runs after load returned", async () => {
+            const store = await Store.promises.create();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+            const data = '<http://example/a> <http://example/p> "1" .';
+
+            const uncaught = await uncaughtExceptions(() => store.load("text/turtle", data, callback));
+
+            expect(callback).toHaveBeenCalledOnceWith(null, 1);
+            expect(uncaught.length).toBe(1);
+            expect(uncaught[0]).toBe(thrown);
         });
     });
 });

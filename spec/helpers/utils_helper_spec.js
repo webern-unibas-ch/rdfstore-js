@@ -1,5 +1,6 @@
 const Utils = require("../../src/utils");
 
+const { rejection } = require("./promises_helper");
 const UtilsHelper = require("./utils_helper");
 
 // calls nextTick the given number of times with the function
@@ -13,7 +14,7 @@ describe("UtilsHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(UtilsHelper).sort();
 
-        expect(names).toEqual(["synchronously"]);
+        expect(names).toEqual(["synchronously", "uncaughtExceptions"]);
     });
 
     describe("#synchronously()", () => {
@@ -67,6 +68,55 @@ describe("UtilsHelper", () => {
                     expect(step).toHaveBeenCalledTimes(99);
                 });
             });
+        });
+    });
+
+    describe("#uncaughtExceptions()", () => {
+        it("... should give every exception left uncaught, in order", async () => {
+            const first = new Error("first");
+            const second = new Error("second");
+            const throwLater = (error, delay) =>
+                setTimeout(() => {
+                    throw error;
+                }, delay);
+
+            const exceptions = await UtilsHelper.uncaughtExceptions(() => {
+                throwLater(first, 0);
+                throwLater(second, 10);
+            });
+
+            expect(exceptions.length).toBe(2);
+            expect(exceptions[0]).toBe(first);
+            expect(exceptions[1]).toBe(second);
+        });
+
+        it("... should give an empty list if nothing is left uncaught", async () => {
+            const exceptions = await UtilsHelper.uncaughtExceptions(() => {});
+
+            expect(exceptions).toEqual([]);
+        });
+
+        it("... should leave out a rejection nobody handles", async () => {
+            const exceptions = await UtilsHelper.uncaughtExceptions(() => {
+                Promise.reject(new Error("rejected"));
+            });
+
+            expect(exceptions).toEqual([]);
+        });
+
+        it("... should pass on an exception of the function and remove its listener", async () => {
+            const error = new Error("thrown by the function");
+            const before = process.listenerCount("uncaughtExceptionMonitor");
+
+            const err = await rejection(
+                UtilsHelper.uncaughtExceptions(() => {
+                    throw error;
+                }),
+            );
+            const after = process.listenerCount("uncaughtExceptionMonitor");
+
+            expect(err).toBe(error);
+            expect(after).toBe(before);
         });
     });
 });

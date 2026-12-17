@@ -1564,6 +1564,17 @@ describe("QueryEngineUpdate", () => {
             expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
         });
 
+        it("... should go on with the operations after a CLEAR", async () => {
+            const engine = await engineWith(":a :p 1");
+            const tree = syntaxTree("CLEAR DEFAULT ; INSERT DATA { <http://example/a> <http://example/p> 2 }");
+
+            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
+            expect(rows).toEqual(["o=2^^integer"]);
+        });
+
         it("... should stop at the first operation that fails", async () => {
             const engine = await createEngine();
             engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
