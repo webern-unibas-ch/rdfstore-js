@@ -335,6 +335,26 @@ describe("AbstractQueryTree", () => {
 
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
+
+            // not as a syntax error
+            describe("... should reject VALUES inside a query as unsupported", () => {
+                [
+                    {
+                        name: "for a variable",
+                        query: "SELECT * { VALUES ?s { <http://example/a> } ?s ?p ?o }",
+                    },
+                    { name: "for a variable and a prefixed IRI", query: "SELECT * { VALUES ?s { :a } ?s ?p ?o }" },
+                    { name: "for a list of variables", query: "SELECT * { VALUES (?s) { (:a) } ?s ?p ?o }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                    });
+                });
+            });
         });
     });
 
@@ -658,10 +678,32 @@ describe("AbstractQueryTree", () => {
             expect(result.units[0].pattern.token).toBe("groupgraphpattern");
         });
 
-        it("... should reject VALUES after a query", () => {
-            const call = () => aqt.parseQueryString("SELECT * { ?s :p ?o } VALUES ?s { :a }");
+        // not as a syntax error
+        describe("... should reject VALUES as unsupported", () => {
+            [
+                {
+                    name: "for a variable after a query",
+                    query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
+                },
+                {
+                    name: "for a list of variables after a query",
+                    query: "SELECT * { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
+                },
+                {
+                    name: "for a variable and a prefixed IRI after a query",
+                    query: "SELECT * { ?s ?p ?o } VALUES ?s { :a }",
+                },
+                {
+                    name: "for a list of variables and a prefixed IRI after a query",
+                    query: "SELECT * { ?s ?p ?o } VALUES (?s) { (:a) }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
 
-            expect(call).toThrowError(NonSupportedSparqlFeatureError, "VALUES is not supported");
+                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "VALUES is not supported");
+                });
+            });
         });
 
         it("... should reject a custom function that is not registered", () => {

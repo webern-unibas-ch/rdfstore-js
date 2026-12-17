@@ -153,9 +153,24 @@ describe("QueryEngine", () => {
                     start: { offset: 26, line: 1, column: 27 },
                 },
                 {
+                    name: "for several \\u escapes before the error",
+                    query: 'SELECT ?s { ?s ?p "\\u00e9\\u00e9" . ?s ?p }',
+                    start: { offset: 41, line: 1, column: 42 },
+                },
+                {
+                    name: "for a \\u escape on an earlier line",
+                    query: 'SELECT ?s { ?s ?p "\\u00e9" .\n?s ?p }',
+                    start: { offset: 35, line: 2, column: 7 },
+                },
+                {
                     name: "for a query without escapes",
                     query: 'SELECT * { ?s ?p "e" ?? }',
                     start: { offset: 21, line: 1, column: 22 },
+                },
+                {
+                    name: "for a query after a comment and an empty line",
+                    query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
+                    start: { offset: 35, line: 3, column: 25 },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
