@@ -71,16 +71,11 @@ QueryPlanBindings.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
     for (const bindings of bindingsB) {
         tmp = acum;
         for (let j = 0; j < bindingVars.length; j++) {
-            variable = bindingVars[j];
-            variableValue = bindings[variable];
-
-            if (tmp[variableValue] != null) {
-                if (j == bindingVars.length - 1) {
-                    for (const matched of tmp[variableValue]) {
-                        joined.push(QueryPlan.mergeBindings(matched, bindings));
-                    }
-                } else {
-                    tmp = tmp[variableValue];
+            tmp = tmp[bindings[bindingVars[j]]];
+            if (tmp == null) break;
+            if (j === bindingVars.length - 1) {
+                for (const matched of tmp) {
+                    joined.push(QueryPlan.mergeBindings(matched, bindings));
                 }
             }
         }
