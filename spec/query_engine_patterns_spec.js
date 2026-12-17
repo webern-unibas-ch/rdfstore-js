@@ -219,6 +219,23 @@ describe("QueryEnginePatterns", () => {
                     expect(results).toEqual([{ o: iri(NS.ex + "d") }, { o: iri(NS.ex + "d") }]);
                 });
             });
+
+            it("... should leave the internal variables of a sequence out of SELECT *", async () => {
+                const engine = await engineWith(":x1 :p :x2 . :x2 :p :x3");
+
+                const results = await queryResults(engine, "SELECT * { ?a :p/:p ?b }");
+
+                expect(results).toEqual([{ a: iri(NS.ex + "x1"), b: iri(NS.ex + "x3") }]);
+            });
+
+            // two ways from :a to :c, which differ only in the internal variable
+            it("... should leave the internal variables of a sequence out of COUNT(DISTINCT *)", async () => {
+                const engine = await engineWith(":a :p :b1 , :b2 . :b1 :p :c . :b2 :p :c");
+
+                const rows = await queryRows(engine, "SELECT (COUNT(DISTINCT *) AS ?n) { ?a :p/:p ?b }", ["n"]);
+
+                expect(rows).toEqual(["n=1^^integer"]);
+            });
         });
     });
 
@@ -353,6 +370,73 @@ describe("QueryEnginePatterns", () => {
             const err = await rejection(executeBGPScopePromise(engine, input, [unknownPattern]));
 
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        describe("via a query", () => {
+            // results: the expected solutions, in any order, with all their variables
+            describe("... should join a path with triple patterns and give only the variables of the query", () => {
+                [
+                    {
+                        name: "for a blank node at the start of the path",
+                        query: "SELECT * { [ :p+ :x4 ; :q ?y ] }",
+                        results: [{ y: iri(NS.ex + "y1") }, { y: iri(NS.ex + "y2") }],
+                    },
+                    {
+                        name: "for a blank node at the end of the path",
+                        query: "SELECT * { ?x :p+ [ a :C ] }",
+                        results: [{ x: iri(NS.ex + "x1") }, { x: iri(NS.ex + "x2") }],
+                    },
+                    {
+                        name: "for a variable at the end of a path with a +",
+                        query: "SELECT * { ?x :p/:p+ ?y . ?y a :C }",
+                        results: [{ x: iri(NS.ex + "x1"), y: iri(NS.ex + "x3") }],
+                    },
+                    {
+                        name: "for a variable at the end of a path with a *",
+                        query: "SELECT * { ?x :p/:p* ?y . ?y a :C }",
+                        results: [
+                            { x: iri(NS.ex + "x1"), y: iri(NS.ex + "x3") },
+                            { x: iri(NS.ex + "x2"), y: iri(NS.ex + "x3") },
+                        ],
+                    },
+                    {
+                        name: "for a triple pattern at each end of the path",
+                        query: "SELECT * { ?x :q :y1 . ?x :p+ ?y . ?y a ?c }",
+                        results: [{ x: iri(NS.ex + "x1"), y: iri(NS.ex + "x3"), c: iri(NS.ex + "C") }],
+                    },
+                    {
+                        // the sequence becomes triple patterns with an internal variable
+                        name: "for a sequence before the path",
+                        query: "SELECT * { ?x :p/:p ?y . ?y :p+ ?z }",
+                        results: [{ x: iri(NS.ex + "x1"), y: iri(NS.ex + "x3"), z: iri(NS.ex + "x4") }],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            :x1 :p :x2 ; :q :y1 .
+                            :x2 :p :x3 ; :q :y2 .
+                            :x3 :p :x4 ; a :C
+                        `);
+
+                        const results = await queryResults(engine, testCase.query);
+
+                        expect(results).toEqual(jasmine.arrayWithExactContents(testCase.results));
+                    });
+                });
+            });
+
+            it("... should join a path with the triple patterns of the same graph only", async () => {
+                const engine = await engineWith("GRAPH :g1 { :s :q :x1 . :x1 :p :x2 } GRAPH :g2 { :x2 :p :x3 }");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?g ?o FROM NAMED :g1 FROM NAMED :g2 { GRAPH ?g { ?s :q ?m . ?m :p* ?o } }",
+                    ["g", "o"],
+                );
+                const sorted = [...rows].sort();
+
+                expect(sorted).toEqual(["g=g1 o=x1", "g=g1 o=x2"]);
+            });
         });
     });
 

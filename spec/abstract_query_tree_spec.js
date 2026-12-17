@@ -1129,23 +1129,6 @@ describe("AbstractQueryTree", () => {
                     });
                 });
             });
-
-            it("... should leave the internal variables of a sequence out of SELECT *", async () => {
-                const engine = await engineWith(":x1 :p :x2 . :x2 :p :x3");
-
-                const results = await queryResults(engine, "SELECT * { ?a :p/:p ?b }");
-
-                expect(results).toEqual([{ a: iri(NS.ex + "x1"), b: iri(NS.ex + "x3") }]);
-            });
-
-            // two ways from :a to :c, which differ only in the internal variable
-            it("... should leave the internal variables of a sequence out of COUNT(DISTINCT *)", async () => {
-                const engine = await engineWith(":a :p :b1 , :b2 . :b1 :p :c . :b2 :p :c");
-
-                const rows = await queryRows(engine, "SELECT (COUNT(DISTINCT *) AS ?n) { ?a :p/:p ?b }", ["n"]);
-
-                expect(rows).toEqual(["n=1^^integer"]);
-            });
         });
     });
 
