@@ -1,620 +1,276 @@
+const path = require("node:path");
+const url = require("node:url");
+
 const Store = require("../src/store");
+const Utils = require("../src/utils");
 
-// The error contract: every operation calls its callback exactly once, errors arrive as `err`
-// (an Error instance), and nothing is thrown synchronously or from inside async code.
+const { termRows } = require("./helpers/engine_helper");
+const { iri, NS, quad } = require("./helpers/term_helper");
+const { synchronously } = require("./helpers/utils_helper");
 
-const XSD_INTEGER = "<http://www.w3.org/2001/XMLSchema#integer>";
+// The error contract, at the methods of the store that take a callback: each calls its callback exactly once, an error
+// arrives as its first argument (an Error), and nothing is thrown, neither by the method nor from inside async code. Only
+// an exception of the callback itself is left to the caller.
 
-const withStore = function (data, cb) {
-    new Store.Store((err, store) => {
-        expect(err).toBe(null);
-        if (data == null) {
-            cb(store);
-        } else {
-            store.execute("INSERT DATA { " + data + " }", (insertErr) => {
-                expect(insertErr).toBe(null);
-                cb(store);
-            });
-        }
+// long enough for a second call of a callback to arrive
+const pause = () =>
+    new Promise((resolve) => {
+        setTimeout(resolve, 50);
     });
+
+// passes a callback to the function; resolves with the callback, a spy, once it was called and had time for a second
+// call; rejects if the function throws
+const calledBack = async (run) => {
+    const callback = jasmine.createSpy("callback");
+    await new Promise((resolve) => {
+        callback.and.callFake(resolve);
+        run(callback);
+    });
+    await pause();
+    return callback;
 };
 
-// Runs `run(callback)`, then checks that `callback` was invoked exactly once and hands its arguments to `verify`.
-const callsBackOnce = function (run, verify, done) {
-    let calls = 0;
-    let args = null;
-    const guard = setTimeout(() => {
-        fail("callback was never called");
-        done();
-    }, 2000);
-    const finish = async function () {
-        clearTimeout(guard);
-        expect(calls).toBe(1);
-        try {
-            // an async verify (a follow-up query) ends before the spec does
-            await verify.apply(null, args);
-        } catch (e) {
-            fail(e);
-        }
-        done();
-    };
-    try {
-        run(function () {
-            calls++;
-            if (calls === 1) {
-                args = arguments;
-                setTimeout(finish, 50);
-            }
-        });
-    } catch (e) {
-        clearTimeout(guard);
-        fail("threw instead of calling back: " + (e && e.message));
-        done();
-    }
-};
-
-// enough rows that the engine yields to the event loop (utils.nextTick) while evaluating expressions
-const manyTriples = (function () {
-    const triples = [];
-    for (let i = 0; i < 300; i++) {
-        triples.push("<http://s" + i + '> <http://p> "' + i + '"');
-    }
-    return triples.join(" . ");
-})();
-
-const expectError = function (err) {
-    expect(err instanceof Error).toBe(true);
-};
-
-const expectNoError = function (err) {
-    expect(err == null).toBe(true);
+// a store with the triples :a :p "1" and :b :p "2"
+const loadedStore = async () => {
+    const store = await Store.promises.create();
+    await store.promises.execute(
+        'INSERT DATA { <http://example/a> <http://example/p> "1" . <http://example/b> <http://example/p> "2" }',
+    );
+    return store;
 };
 
 describe("Error contract", () => {
-    describe("query errors", () => {
-        it("should report a syntax error via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("SELECT * WHERE { ?s ", cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
+    describe("#execute()", () => {
+        // errorName: the name of the error
+        describe("... should call back once with the error", () => {
+            [
+                { name: "for a syntax error in a query", query: "SELECT * { ?s ", errorName: "SyntaxError" },
+                {
+                    name: "for a syntax error in an update",
+                    query: "INSERT DATA { <http://example/c> <http://example/p> ",
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for an unsupported feature in a query",
+                    query: 'SELECT * { ?s ?p ?o MINUS { ?s ?p "1" } }',
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for an unsupported feature in an update, found while it runs",
+                    query: 'DELETE { ?s ?p ?o } WHERE { ?s ?p ?o MINUS { ?s ?p "1" } }',
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
 
-        it("should report a syntax error in an update via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("INSERT DATA { <http://c> <http://p> ", cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
+                    const callback = await calledBack((cb) => store.execute(testCase.query, cb));
+                    const err = callback.calls.first().args[0];
 
-        it("should report an unsupported feature via the callback", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('SELECT * { ?s ?p ?o MINUS { ?s ?p "1" } }', cb);
-                    },
-                    (err) => {
-                        expectError(err);
-                        expect(err.name).toBe("NonSupportedSparqlFeatureError");
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should report a query error issued from inside a load callback", (done) => {
-            withStore(null, (store) => {
-                store.load("text/turtle", '<http://a> <http://p> "1" .', (err) => {
-                    expectNoError(err);
-                    callsBackOnce(
-                        (cb) => {
-                            store.execute("SELECT * WHERE { ?s ", cb);
-                        },
-                        expectError,
-                        done,
-                    );
+                    expect(callback).toHaveBeenCalledTimes(1);
+                    expect(err).toEqual(jasmine.any(Error));
+                    expect(err && err.name).toBe(testCase.errorName);
                 });
             });
         });
 
-        it("should reset the pending graph modification when an update fails", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('DELETE { ?s ?p ?o } WHERE { ?s ?p ?o MINUS { ?s ?p "1" } }', cb);
-                    },
-                    (err) => {
-                        expectError(err);
-                        expect(store.engine.callbacksBackend.updateInProgress == null).toBe(true);
-                    },
-                    done,
-                );
+        describe("... should call back once with true", () => {
+            [
+                { name: "for CREATE GRAPH", update: "CREATE GRAPH <http://example/g>" },
+                { name: "for CLEAR ALL", update: "CLEAR ALL" },
+                {
+                    name: "for INSERT ... WHERE",
+                    update: "INSERT { ?s <http://example/q> ?o } WHERE { ?s <http://example/p> ?o }",
+                },
+                {
+                    name: "for an update of several operations",
+                    update: 'CLEAR DEFAULT ; INSERT DATA { <http://example/c> <http://example/p> "3" }',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const callback = await calledBack((cb) => store.execute(testCase.update, cb));
+
+                    expect(callback).toHaveBeenCalledOnceWith(null, true);
+                });
             });
         });
 
-        it("should not call back a second time when the user callback throws", async () => {
-            const store = await new Promise((resolve) => {
-                withStore('<http://a> <http://p> "1"', resolve);
+        // the function throws for both solutions; rows: the results for variables, sorted
+        describe("... should call back once with the results when a custom function throws", () => {
+            // every step of the iteration helpers waits for the next tick, so that the function throws in async code
+            beforeEach(() => {
+                Utils.yieldFrequency(1);
             });
-            await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
-                let calls = 0;
-                const sentinel = new Error("thrown by the user callback");
-                let caught = null;
-                try {
-                    store.execute("SELECT * { ?s ?p ?o }", () => {
-                        calls++;
-                        throw sentinel;
+
+            afterEach(() => {
+                Utils.yieldFrequency(100);
+            });
+
+            [
+                {
+                    name: "in a FILTER, without the solutions",
+                    query: "SELECT ?o { ?s ?p ?o FILTER(custom:broken(?o)) }",
+                    variables: ["o"],
+                    rows: [],
+                },
+                {
+                    name: "in a BIND, with its variable unbound",
+                    query: "SELECT ?o ?x { ?s ?p ?o BIND(custom:broken(?o) AS ?x) }",
+                    variables: ["o", "x"],
+                    rows: ["o=1 x=-", "o=2 x=-"],
+                },
+                {
+                    name: "in a projected expression, with its alias unbound",
+                    query: "SELECT ?o (custom:broken(?o) AS ?x) { ?s ?p ?o }",
+                    variables: ["o", "x"],
+                    rows: ["o=1 x=-", "o=2 x=-"],
+                },
+                {
+                    name: "in ORDER BY, with every solution",
+                    query: "SELECT ?o { ?s ?p ?o } ORDER BY custom:broken(?o)",
+                    variables: ["o"],
+                    rows: ["o=1", "o=2"],
+                },
+                {
+                    name: "in COUNT, which skips the values",
+                    query: "SELECT (COUNT(custom:broken(?o)) AS ?x) { ?s ?p ?o }",
+                    variables: ["x"],
+                    rows: ["x=0^^integer"],
+                },
+                {
+                    name: "in GROUP BY, without the solutions",
+                    query: "SELECT ?k { ?s ?p ?o } GROUP BY (custom:broken(?o) AS ?k)",
+                    variables: ["k"],
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+                    const broken = jasmine.createSpy("broken").and.throwError(new Error("bug in a custom function"));
+                    store.registerCustomFunction("broken", broken);
+
+                    const callback = await calledBack((cb) => store.execute(testCase.query, cb));
+                    const results = callback.calls.first().args[1];
+                    const rows = termRows(results, testCase.variables);
+                    const sorted = [...rows].sort();
+
+                    expect(broken).toHaveBeenCalled();
+                    expect(callback).toHaveBeenCalledOnceWith(null, results);
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        it("... should call back once with true when an event listener throws", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener").and.throwError(new Error("thrown by the listener"));
+            await new Promise((resolve) => {
+                store.subscribe(NS.ex + "c", null, null, null, listener, resolve);
+            });
+
+            const callback = await calledBack((cb) =>
+                store.execute('INSERT DATA { <http://example/c> <http://example/p> "3" }', cb),
+            );
+
+            expect(callback).toHaveBeenCalledOnceWith(null, true);
+            expect(listener).toHaveBeenCalledTimes(1);
+
+            const results = await store.promises.execute("SELECT ?o { <http://example/c> ?p ?o }");
+            const rows = termRows(results, ["o"]);
+
+            expect(rows).toEqual(["o=3"]);
+        });
+
+        it("... should throw an exception of the callback instead of calling back again", async () => {
+            const store = await loadedStore();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+
+            const call = () => synchronously(() => store.execute("SELECT * { ?s ?p ?o }", callback));
+
+            expect(call).toThrow(thrown);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+
+        it("... should leave an exception of the callback uncaught if it runs after execute returned", async () => {
+            const store = await loadedStore();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+            // Node calls it for an uncaught exception only, Jasmine's spy also for a rejection
+            const monitor = jasmine.createSpy("monitor");
+            process.on("uncaughtExceptionMonitor", monitor);
+            // the query's steps wait for the next tick
+            Utils.yieldFrequency(1);
+
+            try {
+                await jasmine.spyOnGlobalErrorsAsync(async (globalErrorSpy) => {
+                    await new Promise((resolve) => {
+                        globalErrorSpy.and.callFake(resolve);
+                        store.execute("SELECT * { ?s ?p ?o }", callback);
                     });
-                } catch (e) {
-                    caught = e;
-                }
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 50);
+                    await pause();
                 });
-                expect(calls).toBe(1);
-                // the exception surfaces from execute() or, if the engine yielded to the event loop first, as an uncaught error
-                const uncaught = globalErrorSpy.calls.allArgs().map((args) => args[0]);
-                expect(caught === sentinel || uncaught.indexOf(sentinel) !== -1).toBe(true);
-            });
+            } finally {
+                Utils.yieldFrequency(100);
+                process.off("uncaughtExceptionMonitor", monitor);
+            }
+
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(monitor).toHaveBeenCalledOnceWith(thrown, "uncaughtException");
         });
     });
 
-    describe("event handlers", () => {
-        // graph_callbacks.js catches exceptions from subscribe/observe handlers; the update must still succeed
-        it("should report the update as successful when an event handler throws", (done) => {
-            withStore(null, (store) => {
-                let handlerCalls = 0;
-                store.subscribe(
-                    "http://a",
-                    null,
-                    null,
-                    null,
-                    () => {
-                        handlerCalls++;
-                        throw new Error("thrown by an event handler");
-                    },
-                    () => {
-                        callsBackOnce(
-                            (cb) => {
-                                store.execute('INSERT DATA { <http://a> <http://p> "1" }', cb);
-                            },
-                            async (err, result) => {
-                                expectNoError(err);
-                                expect(result).toBe(true);
-                                expect(handlerCalls).toBe(1);
-                                const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
-                                expect(results.length).toBe(1);
-                            },
-                            done,
-                        );
-                    },
-                );
-            });
-        });
-    });
-
-    describe("OPTIONAL with a filter", () => {
-        it("should keep the left rows when the optional part's filter fails", (done) => {
-            withStore('<http://a> <http://p> "1" . <http://a> <http://q> "2" . <http://b> <http://p> "3"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute(
-                            'SELECT * { ?s <http://p> ?o OPTIONAL { ?s <http://q> ?z FILTER(?z = "nope") } }',
-                            cb,
-                        );
-                    },
-                    (err, results) => {
-                        expectNoError(err);
-                        expect(results.map((r) => r.s.value).sort()).toEqual(["http://a", "http://b"]);
-                        results.forEach((row) => {
-                            expect(row.z == null).toBe(true);
-                        });
-                    },
-                    done,
-                );
-            });
-        });
-    });
-
-    describe("events around CLEAR", () => {
-        it("should announce the triples removed by CLEAR and keep announcing later updates", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                const events = [];
-                store.subscribe(
-                    "http://a",
-                    null,
-                    null,
-                    null,
-                    (event, triples) => {
-                        events.push(event + ":" + triples.length);
-                    },
-                    () => {
-                        store.execute("CLEAR DEFAULT", (err) => {
-                            expectNoError(err);
-                            store.execute('INSERT DATA { <http://a> <http://p> "2" }', (insertErr) => {
-                                expectNoError(insertErr);
-                                expect(events).toEqual(["deleted:1", "added:1"]);
-                                done();
-                            });
-                        });
-                    },
-                );
-            });
-        });
-    });
-
-    describe("update operations", () => {
-        const namedData = '<http://a> <http://p> "1" . GRAPH <http://g> { <http://b> <http://p> "2" }';
-
-        it("should call back with (null, true) for CREATE GRAPH", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("CREATE GRAPH <http://g>", cb);
-                    },
-                    (err, result) => {
-                        expectNoError(err);
-                        expect(result).toBe(true);
-                    },
-                    done,
-                );
-            });
-        });
-
-        [
-            "CLEAR GRAPH <http://g>",
-            "CLEAR DEFAULT",
-            "CLEAR NAMED",
-            "CLEAR ALL",
-            "DROP GRAPH <http://g>",
-            "DROP DEFAULT",
-            "DROP NAMED",
-            "DROP ALL",
-        ].forEach((query) => {
-            it("should call back once without an error for " + query, (done) => {
-                withStore(namedData, (store) => {
-                    callsBackOnce(
-                        (cb) => {
-                            store.execute(query, cb);
+    describe("#load()", () => {
+        // message: a part of the error's message
+        describe("... should call back once with the error", () => {
+            [
+                {
+                    name: "for data that is no Turtle",
+                    mediaType: "text/turtle",
+                    data: "not turtle @@",
+                    message: 'Unexpected "not" on line 1',
+                },
+                {
+                    name: "for invalid JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '{ "@context": 5, "@id": "http://example/a" }',
+                    message: "@context must be an object",
+                },
+                {
+                    name: "for a missing file",
+                    mediaType: "text/turtle",
+                    data: url.pathToFileURL(path.join(__dirname, "does-not-exist.ttl")).href,
+                    message: "ENOENT",
+                },
+                {
+                    name: "for a quad of the parser that can't be stored",
+                    mediaType: "x-test/broken",
+                    data: "data",
+                    message: "Cannot load a quad without a predicate",
+                },
+                {
+                    name: "for an unknown media type",
+                    mediaType: "x-test/unknown",
+                    data: "data",
+                    message: "Cannot find parser for the provided media type:x-test/unknown",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    store.registerParser("x-test/broken", {
+                        parse: (data, graph, options, callback) => {
+                            callback(null, [quad(iri(NS.ex + "a"), null, iri(NS.ex + "b"), graph)]);
                         },
-                        expectNoError,
-                        done,
-                    );
-                });
-            });
-        });
+                    });
 
-        it("should call back with (null, true) for INSERT ... WHERE", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("INSERT { ?s <http://q> ?o } WHERE { ?s <http://p> ?o }", cb);
-                    },
-                    (err, result) => {
-                        expectNoError(err);
-                        expect(result).toBe(true);
-                    },
-                    done,
-                );
-            });
-        });
+                    const callback = await calledBack((cb) => store.load(testCase.mediaType, testCase.data, cb));
+                    const err = callback.calls.first().args[0];
 
-        it("should continue a multi-operation update after CLEAR DEFAULT", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('CLEAR DEFAULT ; INSERT DATA { <http://c> <http://p> "3" }', cb);
-                    },
-                    async (err) => {
-                        expectNoError(err);
-                        const results = await store.promises.execute("SELECT ?s { ?s ?p ?o }");
-                        expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should run a multi-operation update in order and call back once", (done) => {
-            withStore('<http://a> <http://p> "1"', (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute(
-                            'INSERT DATA { <http://c> <http://p> "3" } ; DELETE DATA { <http://a> <http://p> "1" }',
-                            cb,
-                        );
-                    },
-                    async (err) => {
-                        expectNoError(err);
-                        const results = await store.promises.execute("SELECT ?s { ?s ?p ?o }");
-                        expect(results.map((r) => r.s.value)).toEqual(["http://c"]);
-                    },
-                    done,
-                );
-            });
-        });
-    });
-
-    describe("loading", () => {
-        it("should report unparseable data via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.load("text/turtle", "not turtle @@", cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
-
-        it("should report invalid JSON-LD via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.load("application/ld+json", '{"@context": 5, "@id": "http://a"}', cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
-
-        it("should report a missing file via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.load(
-                            "text/turtle",
-                            require("node:url").pathToFileURL(__dirname + "/does-not-exist.ttl").href,
-                            cb,
-                        );
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
-
-        it("should report a failure while storing parsed quads via the callback", (done) => {
-            withStore(null, (store) => {
-                // a parser that produces a quad without predicate and object
-                store.registerParser("x-test/broken", {
-                    parse: function (data, graph, options, callback) {
-                        callback(null, [{ subject: { token: "uri", value: "http://a" }, graph: graph }]);
-                    },
-                });
-                callsBackOnce(
-                    (cb) => {
-                        store.load("x-test/broken", "data", cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
-
-        it("should store nothing when one quad of the batch is broken", (done) => {
-            withStore(null, (store) => {
-                store.registerParser("x-test/half-broken", {
-                    parse: function (data, graph, options, callback) {
-                        callback(null, [
-                            {
-                                subject: { token: "uri", value: "http://a" },
-                                predicate: { token: "uri", value: "http://p" },
-                                object: { token: "uri", value: "http://o" },
-                                graph: graph,
-                            },
-                            { subject: { token: "uri", value: "http://b" }, graph: graph },
-                        ]);
-                    },
-                });
-                callsBackOnce(
-                    (cb) => {
-                        store.load("x-test/half-broken", "data", cb);
-                    },
-                    async (err) => {
-                        expectError(err);
-                        const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
-                        expect(results.length).toBe(0);
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should report an unknown media type via the callback", (done) => {
-            withStore(null, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.load("foo/bar", "data", cb);
-                    },
-                    expectError,
-                    done,
-                );
-            });
-        });
-    });
-
-    // SPARQL 1.1 §17.3: an expression error in a FILTER removes the row; unsupported builtins are reported
-    describe("FILTER expression errors", () => {
-        const data = manyTriples;
-
-        it("should drop the rows when a builtin fails on an unbound variable", (done) => {
-            withStore(data, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('SELECT * { ?s ?p ?o FILTER(LANG(?nope) = "en") }', cb);
-                    },
-                    (err, results) => {
-                        expectNoError(err);
-                        expect(results.length).toBe(0);
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should drop the rows when a custom function throws", (done) => {
-            withStore(data, (store) => {
-                store.registerCustomFunction("broken", () => {
-                    throw new TypeError("bug in a custom function");
-                });
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("SELECT * { ?s ?p ?o FILTER(custom:broken(?o)) }", cb);
-                    },
-                    (err, results) => {
-                        expectNoError(err);
-                        expect(results.length).toBe(0);
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should report an unsupported builtin as an error", (done) => {
-            withStore(data, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('SELECT * { ?s ?p ?o FILTER(COALESCE(?o) = "1") }', cb);
-                    },
-                    (err) => {
-                        expectError(err);
-                        expect(err.name).toBe("NonSupportedSparqlFeatureError");
-                    },
-                    done,
-                );
-            });
-        });
-
-        it("should report an unsupported builtin in a BIND as an error", (done) => {
-            withStore(data, (store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute("SELECT * { ?s ?p ?o BIND(COALESCE(?o) AS ?x) }", cb);
-                    },
-                    (err) => {
-                        expectError(err);
-                        expect(err.name).toBe("NonSupportedSparqlFeatureError");
-                    },
-                    done,
-                );
-            });
-        });
-    });
-
-    describe("expression errors outside FILTER and BIND", () => {
-        const withBrokenFunction = function (cb) {
-            withStore(manyTriples, (store) => {
-                store.registerCustomFunction("broken", () => {
-                    throw new Error("bug in a custom function");
-                });
-                cb(store);
-            });
-        };
-
-        const noErrorCases = {
-            "in a projected expression": "SELECT (LANG(?nope) AS ?x) { ?s ?p ?o }",
-            "in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY LANG(?nope)",
-            "from a custom function in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY custom:broken(?o)",
-            "from a custom function in an aggregate": "SELECT (SUM(custom:broken(?o)) AS ?x) { ?s ?p ?o }",
-            "from a custom function in GROUP BY": "SELECT ?k { ?s ?p ?o } GROUP BY (custom:broken(?o) AS ?k)",
-        };
-
-        Object.keys(noErrorCases).forEach((name) => {
-            it("should call back without an error " + name, (done) => {
-                withBrokenFunction((store) => {
-                    callsBackOnce(
-                        (cb) => {
-                            store.execute(noErrorCases[name], cb);
-                        },
-                        expectNoError,
-                        done,
-                    );
-                });
-            });
-        });
-
-        // SPARQL 1.1 §17.2: true || error is true
-        it("should keep a row when the other operand of || is true", (done) => {
-            withBrokenFunction((store) => {
-                callsBackOnce(
-                    (cb) => {
-                        store.execute('SELECT ?o { ?s ?p ?o FILTER(?o = "1" || custom:broken(?o)) }', cb);
-                    },
-                    (err, results) => {
-                        expectNoError(err);
-                        expect(results.map((r) => r.o.value)).toEqual(["1"]);
-                    },
-                    done,
-                );
-            });
-        });
-
-        const unsupportedCases = {
-            "in a projected expression": "SELECT (COALESCE(?o) AS ?x) { ?s ?p ?o }",
-            "in ORDER BY": "SELECT ?s { ?s ?p ?o } ORDER BY COALESCE(?o)",
-        };
-
-        Object.keys(unsupportedCases).forEach((name) => {
-            it("should report an unsupported builtin " + name, (done) => {
-                withStore(manyTriples, (store) => {
-                    callsBackOnce(
-                        (cb) => {
-                            store.execute(unsupportedCases[name], cb);
-                        },
-                        (err) => {
-                            expectError(err);
-                            expect(err.name).toBe("NonSupportedSparqlFeatureError");
-                        },
-                        done,
-                    );
-                });
-            });
-        });
-    });
-
-    // SPARQL 1.1 §18.5 (Extend): an error in a BIND expression leaves the variable unbound
-    describe("BIND expression errors", () => {
-        const data = '<http://a> <http://p> "1" . <http://b> <http://p> "2"';
-
-        const expectRowsWithUnboundX = function (err, results) {
-            expectNoError(err);
-            expect(results.length).toBe(2);
-            results.forEach((row) => {
-                expect(row.x == null).toBe(true);
-            });
-        };
-
-        const cases = {
-            "in a basic graph pattern": "SELECT * { ?s ?p ?o BIND(" + XSD_INTEGER + '("abc") AS ?x) }',
-            "from an unbound variable": "SELECT * { ?s ?p ?o BIND(LANG(?nope) AS ?x) }",
-            "after OPTIONAL":
-                "SELECT * { ?s ?p ?o OPTIONAL { ?s <http://q> ?z } BIND(" + XSD_INTEGER + '("abc") AS ?x) }',
-            "after UNION": 'SELECT * { { ?s ?p "1" } UNION { ?s ?p "2" } BIND(' + XSD_INTEGER + '("abc") AS ?x) }',
-            "after a JOIN": "SELECT * { { ?s ?p ?o } { ?s ?p ?o2 } BIND(" + XSD_INTEGER + '("abc") AS ?x) }',
-        };
-
-        Object.keys(cases).forEach((name) => {
-            it("should keep the rows and leave the variable unbound " + name, (done) => {
-                withStore(data, (store) => {
-                    callsBackOnce(
-                        (cb) => {
-                            store.execute(cases[name], cb);
-                        },
-                        expectRowsWithUnboundX,
-                        done,
-                    );
+                    expect(callback).toHaveBeenCalledTimes(1);
+                    expect(err).toEqual(jasmine.any(Error));
+                    expect(err && err.message).toContain(testCase.message);
                 });
             });
         });

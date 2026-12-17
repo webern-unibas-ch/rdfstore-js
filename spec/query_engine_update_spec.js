@@ -842,6 +842,19 @@ describe("QueryEngineUpdate", () => {
                     expect(graphs).toEqual(testCase.graphs);
                 });
             });
+
+            it("... should announce the triples it removes, and go on announcing later updates", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 2");
+                const events = await announcements(engine);
+
+                await queryResults(engine, "CLEAR DEFAULT");
+
+                expect(events).toEqual(["deleted 2"]);
+
+                await queryResults(engine, "INSERT DATA { :a :p 3 }");
+
+                expect(events).toEqual(["deleted 2", "added 1"]);
+            });
         });
     });
 
