@@ -556,10 +556,7 @@ RDFModel.Graph.prototype.forEach = function (f) {
 };
 
 RDFModel.Graph.prototype.merge = function (g) {
-    const newGraph = new RDFModel.Graph();
-    for (const triple of this.triples) newGraph.add(triple);
-
-    return newGraph;
+    return new RDFModel.Graph().addAll(this).addAll(g);
 };
 
 RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {

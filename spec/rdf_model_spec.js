@@ -660,7 +660,17 @@ describe("RDFModel", () => {
         });
 
         describe("#merge()", () => {
-            // the other graph is empty, as its triples are missing in the result (#490)
+            it("merges overlapping graphs without changing either input", () => {
+                const left = graphOf("a p b", "a p c");
+                const right = graphOf("a p c", "a p d");
+
+                const result = left.merge(right);
+
+                expect(result.triples).toEqual([triple("a p b"), triple("a p c"), triple("a p d")]);
+                expect(left.triples).toEqual([triple("a p b"), triple("a p c")]);
+                expect(right.triples).toEqual([triple("a p c"), triple("a p d")]);
+            });
+
             it("... should give a new graph with the triples of the graph", () => {
                 const graph = graphOf("a p b", "a p c");
 
