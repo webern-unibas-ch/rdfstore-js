@@ -1555,3 +1555,144 @@ describe("RDFModel", () => {
         });
     });
 });
+
+describe("RDFModel graph term identity", () => {
+    const rdf = RDFModel.rdf;
+    const subject = rdf.createNamedNode("http://example.com/s");
+    const predicate = rdf.createNamedNode("http://example.com/p");
+    const xsd = "http://www.w3.org/2001/XMLSchema#";
+    const withObject = (object) => rdf.createTriple(subject, predicate, object);
+
+    describe("#equals()", () => {
+        [
+            [
+                "should distinguish different language tags",
+                rdf.createLiteral("chat", "en"),
+                rdf.createLiteral("chat", "fr"),
+                false,
+            ],
+            [
+                "should distinguish different datatypes",
+                rdf.createLiteral("1", null, xsd + "integer"),
+                rdf.createLiteral("1", null, xsd + "string"),
+                false,
+            ],
+            [
+                "should compare language tags case-insensitively",
+                rdf.createLiteral("chat", "FR-ca"),
+                rdf.createLiteral("chat", "fr-CA"),
+                true,
+            ],
+            [
+                "should equate plain and xsd:string literals",
+                rdf.createLiteral("text"),
+                rdf.createLiteral("text", null, xsd + "string"),
+                true,
+            ],
+            [
+                "should keep lexical forms distinct even when values agree",
+                rdf.createLiteral("01", null, xsd + "integer"),
+                rdf.createLiteral("1", null, xsd + "integer"),
+                false,
+            ],
+        ].forEach(([name, left, right, expected]) => {
+            it(name, () => {
+                const result = left.equals(right);
+
+                expect(result).toBe(expected);
+            });
+        });
+    });
+
+    describe("#add()", () => {
+        it("should not conflate blank and named subjects with the same string form", () => {
+            const graph = rdf.createGraph();
+            const object = rdf.createLiteral("object");
+            const blank = rdf.createTriple(new RDFModel.BlankNode(0), predicate, object);
+            const named = rdf.createTriple(new RDFModel.NamedNode("_:0"), predicate, object);
+            graph.add(blank);
+
+            graph.add(named);
+            const triples = graph.toArray();
+
+            expect(triples).toEqual([blank, named]);
+        });
+
+        it("should deduplicate case variants and plain xsd:string forms", () => {
+            const english = withObject(rdf.createLiteral("text", "en"));
+            const plain = withObject(rdf.createLiteral("text"));
+
+            const graph = rdf.createGraph([
+                english,
+                withObject(rdf.createLiteral("text", "EN")),
+                plain,
+                withObject(rdf.createLiteral("text", null, xsd + "string")),
+            ]);
+            const result = graph.toArray();
+
+            expect(result).toEqual([english, plain]);
+        });
+    });
+
+    describe("#match()", () => {
+        it("should find only the requested language", () => {
+            const english = withObject(rdf.createLiteral("chat", "en"));
+            const french = withObject(rdf.createLiteral("chat", "fr"));
+            const graph = rdf.createGraph([english, french]);
+
+            const result = graph.match(null, null, rdf.createLiteral("chat", "FR")).toArray();
+
+            expect(result).toEqual([french]);
+        });
+    });
+
+    describe("#remove()", () => {
+        it("should remove and re-add the requested literal without changing other languages", () => {
+            const english = withObject(rdf.createLiteral("chat", "en"));
+            const french = withObject(rdf.createLiteral("chat", "fr"));
+            const graph = rdf.createGraph([english, french]);
+
+            graph.remove(withObject(rdf.createLiteral("chat", "FR")));
+            const remaining = [...graph.toArray()];
+
+            expect(remaining).toEqual([english]);
+
+            graph.add(french);
+            const restored = graph.toArray();
+
+            expect(restored).toEqual([english, french]);
+        });
+    });
+
+    describe("#removeMatches()", () => {
+        it("should remove only the requested datatype", () => {
+            const number = withObject(rdf.createLiteral("1", null, xsd + "integer"));
+            const string = withObject(rdf.createLiteral("1", null, xsd + "string"));
+            const graph = rdf.createGraph([number, string]);
+
+            graph.removeMatches(null, null, rdf.createLiteral("1"));
+            const remaining = graph.toArray();
+
+            expect(remaining).toEqual([number]);
+        });
+    });
+
+    describe("#addAction()", () => {
+        it("should rebuild duplicate keys and length after applying an action to existing triples", () => {
+            const graph = rdf.createGraph([withObject(rdf.createLiteral("one")), withObject(rdf.createLiteral("two"))]);
+            const combined = withObject(rdf.createLiteral("combined"));
+
+            graph.addAction(() => combined, true);
+            const transformed = [...graph.toArray()];
+            const length = graph.length;
+
+            expect(transformed).toEqual([combined]);
+            expect(length).toBe(1);
+
+            graph.add(combined);
+            const afterAdd = graph.toArray();
+
+            expect(afterAdd).toEqual([combined]);
+        });
+    });
+});

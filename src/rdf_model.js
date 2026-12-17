@@ -379,6 +379,29 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
     constructor: { value: RDFModel.Literal, writable: true, configurable: true },
 });
 
+// RDF 1.1 plain literals are shorthand for xsd:string, and language tags
+// have a lowercase value space. Identity uses lexical text, not valueOf().
+const literalIdentity = (literal) => [
+    String(literal.nominalValue),
+    literal.language ? String(literal.language).toLowerCase() : "",
+    literal.language ? "" : literal.datatype || literal.type || "http://www.w3.org/2001/XMLSchema#string",
+];
+
+RDFModel.Literal.prototype.equals = function (otherNode) {
+    if (otherNode == null) {
+        return false;
+    }
+    if (otherNode.interfaceName == null) {
+        return RDFModel.RDFNode.prototype.equals.call(this, otherNode);
+    }
+    if (otherNode.interfaceName !== "Literal") {
+        return false;
+    }
+
+    const otherIdentity = literalIdentity(otherNode);
+    return literalIdentity(this).every((part, i) => part === otherIdentity[i]);
+};
+
 RDFModel.Literal.prototype.toString = function () {
     let tmp = '"' + this.nominalValue + '"';
     if (this.language != null) {
@@ -451,9 +474,17 @@ RDFModel.Triple.prototype.toString = function () {
 
 // Graph interface
 
+const graphTermKey = (term) => [
+    term.interfaceName,
+    ...(term.interfaceName === "Literal" ? literalIdentity(term) : [String(term.nominalValue)]),
+];
+
+const graphTripleKey = (triple) =>
+    JSON.stringify([graphTermKey(triple.subject), graphTermKey(triple.predicate), graphTermKey(triple.object)]);
+
 RDFModel.Graph = function () {
     this.triples = [];
-    this.duplicates = {};
+    this.duplicates = Object.create(null);
     this.actions = [];
     this.length = 0;
 };
@@ -463,7 +494,7 @@ RDFModel.Graph.prototype.add = function (triple) {
         triple = action(triple);
     }
 
-    const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
+    const id = graphTripleKey(triple);
     if (!this.duplicates[id]) {
         this.duplicates[id] = true;
         this.triples.push(triple);
@@ -479,6 +510,18 @@ RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
         for (let i = 0; i < this.triples.length; i++) {
             this.triples[i] = tripleAction(this.triples[i]);
         }
+
+        this.duplicates = Object.create(null);
+        let next = 0;
+        for (const triple of this.triples) {
+            const id = graphTripleKey(triple);
+            if (!this.duplicates[id]) {
+                this.duplicates[id] = true;
+                this.triples[next++] = triple;
+            }
+        }
+        this.triples.length = next;
+        this.length = next;
     }
 
     return this;
@@ -498,7 +541,7 @@ RDFModel.Graph.prototype.remove = function (triple) {
     let toRemove = null;
     for (let i = 0; i < this.triples.length; i++) {
         if (this.triples[i].equals(triple)) {
-            const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
+            const id = graphTripleKey(this.triples[i]);
             delete this.duplicates[id];
             toRemove = i;
             break;
