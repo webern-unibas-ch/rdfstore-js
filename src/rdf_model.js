@@ -1,7 +1,6 @@
 "use strict";
 
 // imports
-const Utils = require("./utils");
 const QueryFilters = require("./query_filters").QueryFilters;
 
 const RDFModel = {};
@@ -20,7 +19,7 @@ RDFModel.defaultContext = {
     dcterms: "http://purl.org/dc/terms/",
     foaf: "http://xmlns.com/foaf/0.1/",
     cal: "http://www.w3.org/2002/12/cal/ical#",
-    vcard: "http://www.w3.org/2006/vcard/ns# ",
+    vcard: "http://www.w3.org/2006/vcard/ns#",
     geo: "http://www.w3.org/2003/01/geo/wgs84_pos#",
     cc: "http://creativecommons.org/ns#",
     sioc: "http://rdfs.org/sioc/ns#",
@@ -35,30 +34,23 @@ RDFModel.defaultContext = {
 
 RDFModel.UrisMap = function () {
     this.defaultNs = "";
-    this.interfaceProperties = ["get", "remove", "set", "setDefault", "addAll", "resolve", "shrink"];
 };
 
-RDFModel.UrisMap.prototype.values = function () {
-    const collected = {};
-    for (const p in this) {
-        if (
-            !Utils.include(this.interfaceProperties, p) &&
-            typeof this[p] !== "function" &&
-            p !== "defaultNs" &&
-            p !== "interfaceProperties"
-        ) {
-            collected[p] = this[p];
-        }
-    }
+function isMapping(map, key) {
+    return key !== "defaultNs" && Object.hasOwn(map, key);
+}
 
-    return collected;
+RDFModel.UrisMap.prototype.values = function () {
+    const values = { ...this };
+    delete values.defaultNs;
+    return values;
 };
 
 RDFModel.UrisMap.prototype.get = function (prefix) {
     if (prefix.includes(" ")) {
         throw new Error("Prefix must not contain any whitespaces");
     }
-    return this[prefix];
+    return isMapping(this, prefix) ? this[prefix] : undefined;
 };
 
 RDFModel.UrisMap.prototype.remove = function (prefix) {
@@ -84,49 +76,32 @@ RDFModel.UrisMap.prototype.setDefault = function (iri) {
 };
 
 RDFModel.UrisMap.prototype.addAll = function (prefixMap, override) {
-    for (const prefix in prefixMap) {
-        if (!Utils.include(this.interfaceProperties, prefix)) {
-            if (this[prefix] != null) {
-                if (override === true) {
-                    this[prefix] = prefixMap[prefix];
-                }
-            } else {
-                this[prefix] = prefixMap[prefix];
-            }
+    for (const [prefix, iri] of Object.entries(prefixMap)) {
+        if (prefix === "defaultNs") {
+            if (iri && (override === true || !this.defaultNs)) this.setDefault(iri);
+        } else if (override === true || this[prefix] == null) {
+            this[prefix] = iri;
         }
     }
-
     return this;
 };
 
 RDFModel.UrisMap.prototype.resolve = function (curie) {
-    const parts = curie.split(":");
-    const ns = parts[0];
-    const suffix = parts[1];
-    if (ns === "") {
-        if (this.defaultNs == null) {
-            return null;
-        } else {
-            return this.defaultNs + suffix;
-        }
-    } else if (this[ns] != null) {
-        return this[ns] + suffix;
-    } else {
-        return null;
-    }
+    const colon = curie.indexOf(":");
+    if (colon < 0) return null;
+    const prefix = curie.slice(0, colon);
+    if (prefix && !isMapping(this, prefix)) return null;
+    const iri = prefix ? this[prefix] : this.defaultNs;
+    return iri == null ? null : iri + curie.slice(colon + 1);
 };
 
 RDFModel.UrisMap.prototype.shrink = function (iri) {
-    for (const ns in this) {
+    for (const ns of Object.keys(this)) {
         const prefix = this[ns];
-        if (iri.startsWith(prefix)) {
-            if (prefix !== "" && ns != "defaultNs") {
-                const suffix = iri.split(prefix)[1];
-                return ns + ":" + suffix;
-            }
+        if (ns !== "defaultNs" && prefix && iri.startsWith(prefix)) {
+            return ns + ":" + iri.slice(prefix.length);
         }
     }
-
     return iri;
 };
 
@@ -145,11 +120,9 @@ RDFModel.Profile.prototype.importProfile = function (profile, override) {
 RDFModel.Profile.prototype.resolve = function (toResolve) {
     if (toResolve.includes(":")) {
         return this.prefixes.resolve(toResolve);
-    } else if (this.terms[toResolve] != null) {
-        return this.terms.resolve(toResolve);
-    } else {
-        return null;
     }
+    if (isMapping(this.terms, toResolve)) return this.terms[toResolve];
+    return this.terms.defaultNs ? this.terms.defaultNs + toResolve : null;
 };
 
 RDFModel.Profile.prototype.setDefaultPrefix = function (iri) {
@@ -277,15 +250,9 @@ RDFModel.RDFEnvironment.prototype.createAction = function (test, action) {
 };
 
 RDFModel.RDFEnvironment.prototype.createProfile = function (empty) {
-    // empty (opt);
-    if (empty === true) {
-        return new RDFModel.RDFEnvironment.Profile();
-    } else {
-        const profile = new RDFModel.RDFEnvironment.Profile();
-        profile.importProfile(this);
-
-        return profile;
-    }
+    const profile = new RDFModel.Profile();
+    if (empty !== true) profile.importProfile(this);
+    return profile;
 };
 
 RDFModel.RDFEnvironment.prototype.createTermMap = function (empty) {

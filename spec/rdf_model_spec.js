@@ -929,6 +929,41 @@ describe("RDFModel", () => {
         });
     });
 
+    describe("Profile resolution", () => {
+        it("creates an empty profile or an independent copy of the environment", () => {
+            const rdf = new RDFModel.RDFEnvironment();
+            rdf.setDefaultPrefix(NS.ex);
+            rdf.setTerm("knows", NS.foaf + "knows");
+            const profile = rdf.createProfile();
+            rdf.setTerm("knows", NS.ex + "knows");
+
+            expect(profile.resolve("knows")).toBe(NS.foaf + "knows");
+            expect(profile.resolve(":a")).toBe(NS.ex + "a");
+            expect(rdf.createProfile(true).resolve("foaf:name")).toBeNull();
+        });
+
+        it("prefers explicit terms over the default vocabulary", () => {
+            const profile = new RDFModel.Profile();
+            profile.setDefaultVocabulary(NS.ex);
+            profile.setTerm("knows", NS.foaf + "knows");
+
+            expect(profile.resolve("knows")).toBe(NS.foaf + "knows");
+            expect(profile.resolve("name")).toBe(NS.ex + "name");
+        });
+
+        it("keeps the default prefix when the imported profile has none", () => {
+            const profile = new RDFModel.Profile();
+            profile.setDefaultPrefix(NS.ex);
+            profile.importProfile(new RDFModel.Profile(), true);
+
+            expect(profile.resolve(":a")).toBe(NS.ex + "a");
+        });
+
+        it("resolves vCard names without whitespace", () => {
+            expect(new RDFModel.RDFEnvironment().resolve("vcard:fn")).toBe("http://www.w3.org/2006/vcard/ns#fn");
+        });
+    });
+
     describe("Profile", () => {
         it("... should start without prefixes and terms", () => {
             const profile = new RDFModel.Profile();
@@ -1379,6 +1414,23 @@ describe("RDFModel", () => {
     describe("UrisMap", () => {
         // a map of the prefixes, e.g. mapOf({ ex: NS.ex })
         const mapOf = (prefixes) => new RDFModel.UrisMap().addAll(prefixes);
+
+        it("preserves colons and repeated namespace IRIs in the local part", () => {
+            const map = mapOf({ ex: NS.ex });
+            const suffix = "a:b?u=" + NS.ex + "z";
+
+            expect(map.resolve("ex:" + suffix)).toBe(NS.ex + suffix);
+            expect(map.shrink(NS.ex + suffix)).toBe("ex:" + suffix);
+        });
+
+        it("does not resolve methods or internal fields as prefixes", () => {
+            const map = new RDFModel.UrisMap();
+            map.setDefault(NS.ex);
+
+            expect(map.resolve("get:x")).toBeNull();
+            expect(map.resolve("defaultNs:x")).toBeNull();
+            expect(map.resolve("interfaceProperties:x")).toBeNull();
+        });
 
         describe("#addAll()", () => {
             // override: the second argument; values: the prefixes of the map after the call
