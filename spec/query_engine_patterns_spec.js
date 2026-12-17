@@ -162,13 +162,11 @@ describe("QueryEnginePatterns", () => {
         describe("via a query", () => {
             it("... should join two triple patterns on their subject (SimpleJoin1)", async () => {
                 const engine = await engineWith(`
-                    <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 .
-                    <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 .
+                    :book3 :title :example ; :pages 95 .
+                    :book4 :title :example ; :pages 96 .
                 `);
-                const query =
-                    "SELECT * { ?s <http://example.com/vocab#title> ?o . ?s <http://example.com/vocab#pages> 95 }";
 
-                const rows = await queryRows(engine, query, ["s"]);
+                const rows = await queryRows(engine, "SELECT * { ?s :title ?o . ?s :pages 95 }", ["s"]);
 
                 expect(rows).toEqual(["s=book3"]);
             });
