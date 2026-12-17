@@ -28,7 +28,114 @@ describe("Store", () => {
         await store.promises.execute(prefixes + "INSERT DATA { " + data + " }");
     };
 
-    describe("execute", () => {
+    // two triples about ex:Alice; the store must map the prefix ex to http://example.org/people/
+    const aliceGraph = function (store) {
+        const graph = store.rdf.createGraph();
+        graph.add(
+            store.rdf.createTriple(
+                store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
+                store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
+                store.rdf.createLiteral("alice"),
+            ),
+        );
+
+        graph.add(
+            store.rdf.createTriple(
+                store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
+                store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
+                store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
+            ),
+        );
+        return graph;
+    };
+
+    describe("#promises.create()", () => {
+        it("should resolve to a store with promise methods", async () => {
+            const store = await Store.promises.create();
+
+            expect(store).toEqual(jasmine.any(Store.Store));
+            expect(store.promises.execute).toEqual(jasmine.any(Function));
+        });
+
+        it("should pass options to the store", async () => {
+            const store = await Store.promises.create({ unionDefaultGraph: true });
+            await store.promises.execute(
+                "INSERT DATA { GRAPH <http://example/g> { <http://example/a> <http://example/p> 1 } }",
+            );
+
+            const result = await store.promises.execute("ASK { <http://example/a> ?p ?o }");
+
+            expect(result).toBe(true);
+        });
+
+        it("should leave the caller's options unchanged", async () => {
+            const options = { treeOrder: 4 };
+
+            await Store.promises.create(options);
+
+            expect(options).toEqual({ treeOrder: 4 });
+        });
+    });
+
+    describe("#clear()", () => {
+        it("should clear the default graph (Clear)", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            store.setPrefix("ex", "http://example.org/people/");
+
+            await store.promises.insert(aliceGraph(store), "ex:alice");
+
+            let graph = await store.promises.node("ex:Alice", "ex:alice");
+            expect(graph.toArray().length).toBe(2);
+
+            await store.promises.clear("ex:alice");
+
+            graph = await store.promises.node("ex:Alice");
+            expect(graph.toArray().length).toBe(0);
+
+            await store.promises.close();
+        });
+    });
+
+    describe("#delete()", () => {
+        it("should delete a graph from the default graph (Delete1)", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            store.setPrefix("ex", "http://example.org/people/");
+
+            await store.promises.insert(aliceGraph(store));
+
+            let graph = await store.promises.node("ex:Alice");
+            expect(graph.toArray().length).toBe(2);
+
+            await store.promises.delete(graph);
+
+            graph = await store.promises.node("ex:Alice");
+            expect(graph.toArray().length).toBe(0);
+
+            await store.promises.close();
+        });
+
+        it("should delete a graph from a named graph (Delete2)", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            store.setPrefix("ex", "http://example.org/people/");
+
+            await store.promises.insert(aliceGraph(store), "ex:alice");
+
+            let graph = await store.promises.node("ex:Alice", "ex:alice");
+            expect(graph.toArray().length).toBe(2);
+
+            await store.promises.delete(graph, "ex:alice");
+
+            graph = await store.promises.node("ex:Alice");
+            expect(graph.toArray().length).toBe(0);
+
+            await store.promises.close();
+        });
+    });
+
+    describe("#execute()", () => {
         // the title of book3
         const book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
 
@@ -135,94 +242,6 @@ describe("Store", () => {
                 jasmine.objectContaining({ offset: 35, line: 2, column: 7 }),
             );
         });
-    });
-
-    describe("graphs and nodes", () => {
-        it("should return the default graph and filter it", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice");
-            await insertPerson(store, "bob");
-
-            const graph = await store.promises.graph();
-
-            const results = graph.filter(store.rdf.filters.describes("http://example.org/people/alice"));
-
-            const resultsCount = results.toArray().length;
-
-            const resultsSubject = results.filter(store.rdf.filters.s("http://example.org/people/alice"));
-            const resultsObject = results.filter(store.rdf.filters.o("http://example.org/people/alice"));
-
-            expect(resultsObject.toArray().length).toBe(1);
-            expect(resultsObject.toArray().length + resultsSubject.toArray().length).toBe(resultsCount);
-
-            await store.promises.close();
-        });
-
-        it("should return the default graph and a named graph", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice", "http://example.org/people/alice");
-            await insertPerson(store, "bob", "http://example.org/people/bob");
-
-            const graph = await store.promises.graph();
-            expect(graph.toArray().length).toBe(0);
-
-            const results = await store.promises.graph("http://example.org/people/alice");
-            expect(results.toArray().length).toBe(4);
-
-            await store.promises.close();
-        });
-
-        it("should return the triples of a node", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice");
-            await insertPerson(store, "bob");
-
-            const graph = await store.promises.node("http://example.org/people/alice");
-            expect(graph.toArray().length).toBe(4);
-
-            await store.promises.close();
-        });
-
-        it("should return the triples of a node in a named graph", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice", "http://example.org/people/alice");
-            await insertPerson(store, "bob", "http://example.org/people/bob");
-
-            const graph = await store.promises.graph();
-            expect(graph.toArray().length).toBe(0);
-
-            const results = await store.promises.node(
-                "http://example.org/people/alice",
-                "http://example.org/people/alice",
-            );
-            expect(results.toArray().length).toBe(4);
-
-            await store.promises.close();
-        });
-
-        it("should list the registered graphs (RegisteredGraph)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice", "http://example.org/people/alice");
-            await insertPerson(store, "bob", "http://example.org/people/bob");
-
-            const graphs = await store.promises.registeredGraphs();
-            expect(graphs.length).toBe(2);
-
-            const values = [];
-            for (let i = 0; i < graphs.length; i++) {
-                values.push(graphs[i].valueOf());
-            }
-            values.sort();
-            expect(values[0]).toBe("http://example.org/people/alice");
-            expect(values[1]).toBe("http://example.org/people/bob");
-
-            await store.promises.close();
-        });
 
         it("should bind GRAPH variables to the graph names", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
@@ -279,81 +298,55 @@ describe("Store", () => {
         });
     });
 
-    describe("prefixes", () => {
-        it("should resolve CURIEs with the prefixes set by setPrefix", async () => {
+    describe("#getNetworkTransport()", () => {
+        it("should be the default transport until one is set", async () => {
+            const store = await Store.promises.create();
+
+            const transport = store.getNetworkTransport();
+
+            expect(transport).toBe(NetworkTransport);
+        });
+    });
+
+    describe("#graph()", () => {
+        it("should return the default graph and filter it", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await insertPerson(store, "alice");
+            await insertPerson(store, "bob");
+
+            const graph = await store.promises.graph();
+
+            const results = graph.filter(store.rdf.filters.describes("http://example.org/people/alice"));
+
+            const resultsCount = results.toArray().length;
+
+            const resultsSubject = results.filter(store.rdf.filters.s("http://example.org/people/alice"));
+            const resultsObject = results.filter(store.rdf.filters.o("http://example.org/people/alice"));
+
+            expect(resultsObject.toArray().length).toBe(1);
+            expect(resultsObject.toArray().length + resultsSubject.toArray().length).toBe(resultsCount);
+
+            await store.promises.close();
+        });
+
+        it("should return the default graph and a named graph", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
 
             await insertPerson(store, "alice", "http://example.org/people/alice");
             await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            store.setPrefix("ex", "http://example.org/people/");
             const graph = await store.promises.graph();
             expect(graph.toArray().length).toBe(0);
 
-            const results = await store.promises.node("ex:alice", "ex:alice");
+            const results = await store.promises.graph("http://example.org/people/alice");
             expect(results.toArray().length).toBe(4);
-
-            await store.promises.close();
-        });
-
-        it("should resolve CURIEs with the default prefix", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await insertPerson(store, "alice", "http://example.org/people/alice");
-            await insertPerson(store, "bob", "http://example.org/people/bob");
-
-            store.setDefaultPrefix("http://example.org/people/");
-            const graph = await store.promises.graph();
-            expect(graph.toArray().length).toBe(0);
-
-            const results = await store.promises.node(":alice", ":alice");
-            expect(results.toArray().length).toBe(4);
-
-            await store.promises.close();
-        });
-
-        it("should register the default profile namespaces (DefaultPrefixes)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute(
-                'INSERT DATA {  <http://example/person1> <http://xmlns.com/foaf/0.1/name> "Celia" }',
-            );
-
-            let results = await store.promises.execute("SELECT * { ?s foaf:name ?name }");
-            expect(results.length).toBe(0);
-
-            store.registerDefaultProfileNamespaces();
-
-            results = await store.promises.execute("SELECT * { ?s foaf:name ?name }");
-            expect(results.length).toBe(1);
-            expect(results[0].name.value).toBe("Celia");
 
             await store.promises.close();
         });
     });
 
-    describe("insert, delete and clear", () => {
-        // two triples about ex:Alice; the store must map the prefix ex to http://example.org/people/
-        const aliceGraph = function (store) {
-            const graph = store.rdf.createGraph();
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:name")),
-                    store.rdf.createLiteral("alice"),
-                ),
-            );
-
-            graph.add(
-                store.rdf.createTriple(
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Alice")),
-                    store.rdf.createNamedNode(store.rdf.resolve("foaf:knows")),
-                    store.rdf.createNamedNode(store.rdf.resolve("ex:Bob")),
-                ),
-            );
-            return graph;
-        };
-
+    describe("#insert()", () => {
         it("should insert a graph into the default graph (Insert1)", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
 
@@ -379,63 +372,9 @@ describe("Store", () => {
 
             await store.promises.close();
         });
-
-        it("should delete a graph from the default graph (Delete1)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/people/");
-
-            await store.promises.insert(aliceGraph(store));
-
-            let graph = await store.promises.node("ex:Alice");
-            expect(graph.toArray().length).toBe(2);
-
-            await store.promises.delete(graph);
-
-            graph = await store.promises.node("ex:Alice");
-            expect(graph.toArray().length).toBe(0);
-
-            await store.promises.close();
-        });
-
-        it("should delete a graph from a named graph (Delete2)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/people/");
-
-            await store.promises.insert(aliceGraph(store), "ex:alice");
-
-            let graph = await store.promises.node("ex:Alice", "ex:alice");
-            expect(graph.toArray().length).toBe(2);
-
-            await store.promises.delete(graph, "ex:alice");
-
-            graph = await store.promises.node("ex:Alice");
-            expect(graph.toArray().length).toBe(0);
-
-            await store.promises.close();
-        });
-
-        it("should clear the default graph (Clear)", async () => {
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            store.setPrefix("ex", "http://example.org/people/");
-
-            await store.promises.insert(aliceGraph(store), "ex:alice");
-
-            let graph = await store.promises.node("ex:Alice", "ex:alice");
-            expect(graph.toArray().length).toBe(2);
-
-            await store.promises.clear("ex:alice");
-
-            graph = await store.promises.node("ex:Alice");
-            expect(graph.toArray().length).toBe(0);
-
-            await store.promises.close();
-        });
     });
 
-    describe("load", () => {
+    describe("#load()", () => {
         it("should load JSON-LD into a named graph (Load1)", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
 
@@ -628,56 +567,6 @@ describe("Store", () => {
             expect(results.length).toBe(9);
         });
 
-        // a store that has loaded the triple :s :p object through a custom parser
-        const storeWithParsedObject = async (object) => {
-            const store = await Store.promises.create();
-            store.registerParser("x-test/literal", {
-                parse: (data, graph, options, callback) => {
-                    callback(null, [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), object, graph)]);
-                },
-            });
-            await store.promises.load("x-test/literal", "data");
-            return store;
-        };
-
-        // object: the object a custom parser gives, as a string or as a token; term: the object in the store
-        describe("should store the literal of a custom parser with its tag in lower case and its datatype", () => {
-            [
-                {
-                    name: "for a string with a language tag",
-                    object: parsedLiteral('"x"@EN-GB'),
-                    term: literal("x", null, "en-gb"),
-                },
-                {
-                    name: "for a token with a language tag",
-                    object: literal("x", null, "EN"),
-                    term: literal("x", null, "en"),
-                },
-                {
-                    name: "for a token with a datatype",
-                    object: literal("1", NS.xsd + "integer"),
-                    term: literal("1", NS.xsd + "integer"),
-                },
-                { name: "for a token without either", object: literal("x"), term: literal("x") },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const store = await storeWithParsedObject(testCase.object);
-
-                    const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
-
-                    expect(results).toEqual([{ o: testCase.term }]);
-                });
-            });
-        });
-
-        it("should find the literal of a custom parser by its language tag in lower case", async () => {
-            const store = await storeWithParsedObject(parsedLiteral('"x"@EN-GB'));
-
-            const results = await store.promises.execute('SELECT ?s { ?s <http://example/p> "x"@en-gb }');
-
-            expect(results).toEqual([{ s: iri(NS.ex + "s") }]);
-        });
-
         it("should leave the caller's options unchanged", async () => {
             const store = await Store.promises.create();
             const options = { graph: NS.ex + "g", baseURI: NS.ex };
@@ -688,193 +577,68 @@ describe("Store", () => {
         });
     });
 
-    describe("network transport", () => {
-        it("should be the default transport until one is set", async () => {
-            const store = await Store.promises.create();
-
-            const transport = store.getNetworkTransport();
-
-            expect(transport).toBe(NetworkTransport);
-        });
-
-        it("should apply to that store only", async () => {
-            const store = await Store.promises.create();
-            const other = await Store.promises.create();
-            const custom = { load: () => {} };
-
-            store.setNetworkTransport(custom);
-
-            const transport = store.getNetworkTransport();
-            const otherTransport = other.getNetworkTransport();
-
-            expect(transport).toBe(custom);
-            expect(otherTransport).toBe(NetworkTransport);
-        });
-    });
-
-    describe("events API", () => {
-        it("should notify a node observer of changes (EventsAPI1)", async () => {
-            let counter = 0;
+    describe("#node()", () => {
+        it("should return the triples of a node", async () => {
             const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await insertPerson(store, "alice");
+            await insertPerson(store, "bob");
 
-            await new Promise((resolve) => {
-                store.startObservingNode("http://example/book", function observerFn(graph) {
-                    if (counter === 0) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(1);
-                        store.execute(
-                            "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
-                        );
-                    } else if (counter === 1) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(2);
-                        store.execute(
-                            "DELETE DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
-                        );
-                    } else if (counter === 2) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(1);
-                        store.stopObservingNode(observerFn);
-                        store.execute(
-                            "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> }",
-                        );
-                        store.close(resolve);
-                    } else if (counter === 3) {
-                        expect(false).toBe(true);
-                    }
-                });
-            });
-        });
-
-        it("should notify a node observer of changes in a named graph (EventsAPI2)", async () => {
-            let counter = 0;
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await store.promises.execute(
-                "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title> <http://test.com/example> } }",
-            );
-
-            await new Promise((resolve) => {
-                store.startObservingNode("http://example/book", "http://example/graph", function observerFn(graph) {
-                    if (counter === 0) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(1);
-                        store.execute(
-                            "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> } }",
-                        );
-                    } else if (counter === 1) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(2);
-                        store.execute(
-                            "DELETE DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> } }",
-                        );
-                    } else if (counter === 2) {
-                        counter++;
-                        expect(graph.toArray().length).toBe(1);
-                        store.stopObservingNode(observerFn);
-                        store.execute(
-                            "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> } }",
-                        );
-                        store.close(resolve);
-                    } else if (counter === 3) {
-                        expect(false).toBe(true);
-                    }
-                });
-            });
-        });
-
-        it("should notify a subscription of matching changes (EventsAPI3)", async () => {
-            let counter = 0;
-            const store = await Store.promises.create({ name: "test", overwrite: true });
-
-            await new Promise((resolve) => {
-                store.subscribe(
-                    "http://example/book",
-                    null,
-                    null,
-                    null,
-                    function observerFn(event, triples) {
-                        if (counter === 0) {
-                            counter++;
-                            expect(event).toBe("added");
-                            expect(triples.length).toBe(1);
-
-                            expect(triples[0].subject.valueOf()).toBe("http://example/book");
-                            expect(triples[0].object.valueOf()).toBe("http://test.com/example");
-                        } else if (counter === 1) {
-                            counter++;
-                            expect(event).toBe("added");
-                            expect(triples.length).toBe(2);
-                        } else if (counter === 2) {
-                            counter++;
-                            expect(event).toBe("deleted");
-                            expect(triples.length).toBe(1);
-                            store.unsubscribe(observerFn);
-                        } else if (counter === 3) {
-                            expect(false).toBe(true);
-                        }
-                    },
-                    resolve,
-                );
-            });
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2>.\
-                                              <http://example/book> <http://example.com/vocab#title3> <http://test.com/example3> }",
-            );
-            await store.promises.execute(
-                "DELETE DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
-            );
-            await store.promises.execute(
-                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> }",
-            );
-            expect(counter).toBe(3);
+            const graph = await store.promises.node("http://example.org/people/alice");
+            expect(graph.toArray().length).toBe(4);
 
             await store.promises.close();
         });
 
-        // the store subscribes an adapter per call: unsubscribe removes exactly the listener passed in, told apart by
-        // identity, not by its source text
-        const insertAB =
-            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . <http://example/b> <http://example/p> <http://example/o2> }";
+        it("should return the triples of a node in a named graph", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-        it("... should remove only the given listener when listeners share their source text", async () => {
-            const store = await Store.promises.create();
-            // spies are closures with the same source text
-            const listenerA = jasmine.createSpy("listenerA");
-            const listenerB = jasmine.createSpy("listenerB");
-            await subscribePromise(store, "http://example/a", listenerA);
-            await subscribePromise(store, "http://example/b", listenerB);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            store.unsubscribe(listenerA);
+            const graph = await store.promises.graph();
+            expect(graph.toArray().length).toBe(0);
 
-            await store.promises.execute(insertAB);
+            const results = await store.promises.node(
+                "http://example.org/people/alice",
+                "http://example.org/people/alice",
+            );
+            expect(results.toArray().length).toBe(4);
 
-            expect(listenerA).not.toHaveBeenCalled();
-            expect(listenerB).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
-        });
-
-        it("... should remove a listener of several patterns from all of them", async () => {
-            const store = await Store.promises.create();
-            const listener = jasmine.createSpy("listener");
-            await subscribePromise(store, "http://example/a", listener);
-            await subscribePromise(store, "http://example/b", listener);
-
-            store.unsubscribe(listener);
-
-            await store.promises.execute(insertAB);
-
-            expect(listener).not.toHaveBeenCalled();
+            await store.promises.close();
         });
     });
 
-    describe("custom functions", () => {
+    describe("#promises", () => {
+        it("should be built once per store", async () => {
+            const store = await Store.promises.create();
+            const other = await Store.promises.create();
+
+            const first = store.promises;
+            const second = store.promises;
+
+            expect(second).toBe(first);
+            expect(other.promises).not.toBe(first);
+        });
+
+        it("should leave the callback methods working", (done) => {
+            Store.create((err, store) => {
+                expect(err).toBe(null);
+                expect(store.promises.execute).toEqual(jasmine.any(Function));
+                store.load("text/turtle", "<http://example/a> <http://example/p> 1 .", (loadErr, count) => {
+                    expect(loadErr).toBe(null);
+                    expect(count).toBe(1);
+                    store.execute("ASK { <http://example/a> ?p ?o }", (askErr, result) => {
+                        expect(askErr).toBe(null);
+                        expect(result).toBe(true);
+                        done();
+                    });
+                });
+            });
+        });
+    });
+
+    describe("#registerCustomFunction()", () => {
         // functionName: the name the function is registered under; call: how the FILTER calls it
         [
             {
@@ -1033,58 +797,316 @@ describe("Store", () => {
         });
     });
 
-    describe("promises", () => {
-        it("should resolve to a store with promise methods", async () => {
-            const store = await Store.promises.create();
+    describe("#registerDefaultProfileNamespaces()", () => {
+        it("should register the default profile namespaces (DefaultPrefixes)", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            expect(store).toEqual(jasmine.any(Store.Store));
-            expect(store.promises.execute).toEqual(jasmine.any(Function));
-        });
-
-        it("should pass options to the store", async () => {
-            const store = await Store.promises.create({ unionDefaultGraph: true });
             await store.promises.execute(
-                "INSERT DATA { GRAPH <http://example/g> { <http://example/a> <http://example/p> 1 } }",
+                'INSERT DATA {  <http://example/person1> <http://xmlns.com/foaf/0.1/name> "Celia" }',
             );
 
-            const result = await store.promises.execute("ASK { <http://example/a> ?p ?o }");
+            let results = await store.promises.execute("SELECT * { ?s foaf:name ?name }");
+            expect(results.length).toBe(0);
 
-            expect(result).toBe(true);
+            store.registerDefaultProfileNamespaces();
+
+            results = await store.promises.execute("SELECT * { ?s foaf:name ?name }");
+            expect(results.length).toBe(1);
+            expect(results[0].name.value).toBe("Celia");
+
+            await store.promises.close();
         });
+    });
 
-        it("should leave the caller's options unchanged", async () => {
-            const options = { treeOrder: 4 };
+    describe("#registeredGraphs()", () => {
+        it("should list the registered graphs (RegisteredGraph)", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
 
-            await Store.promises.create(options);
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
 
-            expect(options).toEqual({ treeOrder: 4 });
+            const graphs = await store.promises.registeredGraphs();
+            expect(graphs.length).toBe(2);
+
+            const values = [];
+            for (let i = 0; i < graphs.length; i++) {
+                values.push(graphs[i].valueOf());
+            }
+            values.sort();
+            expect(values[0]).toBe("http://example.org/people/alice");
+            expect(values[1]).toBe("http://example.org/people/bob");
+
+            await store.promises.close();
         });
+    });
 
-        it("should be built once per store", async () => {
+    describe("#registerParser()", () => {
+        // a store that has loaded the triple :s :p object through a custom parser
+        const storeWithParsedObject = async (object) => {
             const store = await Store.promises.create();
-            const other = await Store.promises.create();
+            store.registerParser("x-test/literal", {
+                parse: (data, graph, options, callback) => {
+                    callback(null, [quad(iri(NS.ex + "s"), iri(NS.ex + "p"), object, graph)]);
+                },
+            });
+            await store.promises.load("x-test/literal", "data");
+            return store;
+        };
 
-            const first = store.promises;
-            const second = store.promises;
+        // object: the object a custom parser gives, as a string or as a token; term: the object in the store
+        describe("should store the literal of a custom parser with its tag in lower case and its datatype", () => {
+            [
+                {
+                    name: "for a string with a language tag",
+                    object: parsedLiteral('"x"@EN-GB'),
+                    term: literal("x", null, "en-gb"),
+                },
+                {
+                    name: "for a token with a language tag",
+                    object: literal("x", null, "EN"),
+                    term: literal("x", null, "en"),
+                },
+                {
+                    name: "for a token with a datatype",
+                    object: literal("1", NS.xsd + "integer"),
+                    term: literal("1", NS.xsd + "integer"),
+                },
+                { name: "for a token without either", object: literal("x"), term: literal("x") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await storeWithParsedObject(testCase.object);
 
-            expect(second).toBe(first);
-            expect(other.promises).not.toBe(first);
-        });
+                    const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
 
-        it("should leave the callback methods working", (done) => {
-            Store.create((err, store) => {
-                expect(err).toBe(null);
-                expect(store.promises.execute).toEqual(jasmine.any(Function));
-                store.load("text/turtle", "<http://example/a> <http://example/p> 1 .", (loadErr, count) => {
-                    expect(loadErr).toBe(null);
-                    expect(count).toBe(1);
-                    store.execute("ASK { <http://example/a> ?p ?o }", (askErr, result) => {
-                        expect(askErr).toBe(null);
-                        expect(result).toBe(true);
-                        done();
-                    });
+                    expect(results).toEqual([{ o: testCase.term }]);
                 });
             });
+        });
+
+        it("should find the literal of a custom parser by its language tag in lower case", async () => {
+            const store = await storeWithParsedObject(parsedLiteral('"x"@EN-GB'));
+
+            const results = await store.promises.execute('SELECT ?s { ?s <http://example/p> "x"@en-gb }');
+
+            expect(results).toEqual([{ s: iri(NS.ex + "s") }]);
+        });
+    });
+
+    describe("#setDefaultPrefix()", () => {
+        it("should resolve CURIEs with the default prefix", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
+
+            store.setDefaultPrefix("http://example.org/people/");
+            const graph = await store.promises.graph();
+            expect(graph.toArray().length).toBe(0);
+
+            const results = await store.promises.node(":alice", ":alice");
+            expect(results.toArray().length).toBe(4);
+
+            await store.promises.close();
+        });
+    });
+
+    describe("#setNetworkTransport()", () => {
+        it("should apply to that store only", async () => {
+            const store = await Store.promises.create();
+            const other = await Store.promises.create();
+            const custom = { load: () => {} };
+
+            store.setNetworkTransport(custom);
+
+            const transport = store.getNetworkTransport();
+            const otherTransport = other.getNetworkTransport();
+
+            expect(transport).toBe(custom);
+            expect(otherTransport).toBe(NetworkTransport);
+        });
+    });
+
+    describe("#setPrefix()", () => {
+        it("should resolve CURIEs with the prefixes set by setPrefix", async () => {
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await insertPerson(store, "alice", "http://example.org/people/alice");
+            await insertPerson(store, "bob", "http://example.org/people/bob");
+
+            store.setPrefix("ex", "http://example.org/people/");
+            const graph = await store.promises.graph();
+            expect(graph.toArray().length).toBe(0);
+
+            const results = await store.promises.node("ex:alice", "ex:alice");
+            expect(results.toArray().length).toBe(4);
+
+            await store.promises.close();
+        });
+    });
+
+    describe("#startObservingNode()", () => {
+        it("should notify a node observer of changes (EventsAPI1)", async () => {
+            let counter = 0;
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await store.promises.execute(
+                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title> <http://test.com/example> }",
+            );
+
+            await new Promise((resolve) => {
+                store.startObservingNode("http://example/book", function observerFn(graph) {
+                    if (counter === 0) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(1);
+                        store.execute(
+                            "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
+                        );
+                    } else if (counter === 1) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(2);
+                        store.execute(
+                            "DELETE DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
+                        );
+                    } else if (counter === 2) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(1);
+                        store.stopObservingNode(observerFn);
+                        store.execute(
+                            "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> }",
+                        );
+                        store.close(resolve);
+                    } else if (counter === 3) {
+                        expect(false).toBe(true);
+                    }
+                });
+            });
+        });
+
+        it("should notify a node observer of changes in a named graph (EventsAPI2)", async () => {
+            let counter = 0;
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await store.promises.execute(
+                "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title> <http://test.com/example> } }",
+            );
+
+            await new Promise((resolve) => {
+                store.startObservingNode("http://example/book", "http://example/graph", function observerFn(graph) {
+                    if (counter === 0) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(1);
+                        store.execute(
+                            "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> } }",
+                        );
+                    } else if (counter === 1) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(2);
+                        store.execute(
+                            "DELETE DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> } }",
+                        );
+                    } else if (counter === 2) {
+                        counter++;
+                        expect(graph.toArray().length).toBe(1);
+                        store.stopObservingNode(observerFn);
+                        store.execute(
+                            "INSERT DATA { GRAPH <http://example/graph> { <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> } }",
+                        );
+                        store.close(resolve);
+                    } else if (counter === 3) {
+                        expect(false).toBe(true);
+                    }
+                });
+            });
+        });
+    });
+
+    describe("#subscribe()", () => {
+        it("should notify a subscription of matching changes (EventsAPI3)", async () => {
+            let counter = 0;
+            const store = await Store.promises.create({ name: "test", overwrite: true });
+
+            await new Promise((resolve) => {
+                store.subscribe(
+                    "http://example/book",
+                    null,
+                    null,
+                    null,
+                    function observerFn(event, triples) {
+                        if (counter === 0) {
+                            counter++;
+                            expect(event).toBe("added");
+                            expect(triples.length).toBe(1);
+
+                            expect(triples[0].subject.valueOf()).toBe("http://example/book");
+                            expect(triples[0].object.valueOf()).toBe("http://test.com/example");
+                        } else if (counter === 1) {
+                            counter++;
+                            expect(event).toBe("added");
+                            expect(triples.length).toBe(2);
+                        } else if (counter === 2) {
+                            counter++;
+                            expect(event).toBe("deleted");
+                            expect(triples.length).toBe(1);
+                            store.unsubscribe(observerFn);
+                        } else if (counter === 3) {
+                            expect(false).toBe(true);
+                        }
+                    },
+                    resolve,
+                );
+            });
+            await store.promises.execute(
+                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title> <http://test.com/example> }",
+            );
+            await store.promises.execute(
+                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2>.\
+                                              <http://example/book> <http://example.com/vocab#title3> <http://test.com/example3> }",
+            );
+            await store.promises.execute(
+                "DELETE DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example2> }",
+            );
+            await store.promises.execute(
+                "INSERT DATA {  <http://example/book> <http://example.com/vocab#title2> <http://test.com/example3> }",
+            );
+            expect(counter).toBe(3);
+
+            await store.promises.close();
+        });
+    });
+
+    describe("#unsubscribe()", () => {
+        // the store subscribes an adapter per call: unsubscribe removes exactly the listener passed in, told apart by
+        // identity, not by its source text
+        const insertAB =
+            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . <http://example/b> <http://example/p> <http://example/o2> }";
+
+        it("... should remove only the given listener when listeners share their source text", async () => {
+            const store = await Store.promises.create();
+            // spies are closures with the same source text
+            const listenerA = jasmine.createSpy("listenerA");
+            const listenerB = jasmine.createSpy("listenerB");
+            await subscribePromise(store, "http://example/a", listenerA);
+            await subscribePromise(store, "http://example/b", listenerB);
+
+            store.unsubscribe(listenerA);
+
+            await store.promises.execute(insertAB);
+
+            expect(listenerA).not.toHaveBeenCalled();
+            expect(listenerB).toHaveBeenCalledOnceWith("added", [jasmine.any(Object)]);
+        });
+
+        it("... should remove a listener of several patterns from all of them", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, "http://example/a", listener);
+            await subscribePromise(store, "http://example/b", listener);
+
+            store.unsubscribe(listener);
+
+            await store.promises.execute(insertAB);
+
+            expect(listener).not.toHaveBeenCalled();
         });
     });
 });
