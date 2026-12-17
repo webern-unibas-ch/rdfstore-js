@@ -1,5 +1,4 @@
 const LexiconModule = require("../src/lexicon");
-const Utils = require("../src/utils");
 
 const { createEngine } = require("./helpers/engine_helper");
 const {
@@ -13,6 +12,7 @@ const {
 } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { blank, iri, literal, NS, quad } = require("./helpers/term_helper");
+const { synchronously } = require("./helpers/utils_helper");
 
 const Lexicon = LexiconModule.Lexicon;
 
@@ -23,16 +23,6 @@ const DEFAULT_GRAPH_TERM = { token: "uri", prefix: null, suffix: null, value: DE
 const UNKNOWN_OID = 9999;
 
 const createLexicon = async () => (await createEngine()).lexicon;
-
-// runs the function with every step of the iteration helpers at once, so that its work is done on return
-const synchronously = (run) => {
-    Utils.yieldFrequency(Number.POSITIVE_INFINITY);
-    try {
-        return run();
-    } finally {
-        Utils.yieldFrequency(100);
-    }
-};
 
 // the quad GRAPH :g { :s :p "o" }; registerQuad adds a reference to each of its terms and its graph, and resolves with
 // their OIDs, the key of the quad

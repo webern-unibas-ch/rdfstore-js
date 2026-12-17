@@ -679,22 +679,23 @@ describe("AbstractQueryTree", () => {
         });
 
         // not as a syntax error
-        describe("... should reject VALUES as unsupported", () => {
+        describe("... should reject VALUES after a query as unsupported", () => {
             [
                 {
-                    name: "for a variable after a query",
+                    name: "for a variable",
+                    query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }",
+                },
+                {
+                    name: "for a variable and a line break at the end",
                     query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
                 },
                 {
-                    name: "for a list of variables after a query",
+                    name: "for a list of variables",
                     query: "SELECT * { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
                 },
+                { name: "for a variable and a prefixed IRI", query: "SELECT * { ?s ?p ?o } VALUES ?s { :a }" },
                 {
-                    name: "for a variable and a prefixed IRI after a query",
-                    query: "SELECT * { ?s ?p ?o } VALUES ?s { :a }",
-                },
-                {
-                    name: "for a list of variables and a prefixed IRI after a query",
+                    name: "for a list of variables and a prefixed IRI",
                     query: "SELECT * { ?s ?p ?o } VALUES (?s) { (:a) }",
                 },
             ].forEach((testCase) => {

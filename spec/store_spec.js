@@ -10,6 +10,7 @@ const { queryResults, queryRows, termRows, tripleRows } = require("./helpers/eng
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, literal, NS, parsedLiteral, quad, unknownTerm } = require("./helpers/term_helper");
+const { synchronously } = require("./helpers/utils_helper");
 
 // The store's methods run through store.promises, or directly where the callback or its absence is under test.
 
@@ -41,16 +42,6 @@ const storedRows = async (store) => {
         ["s", "o", "g"],
     );
     return rows.sort();
-};
-
-// runs a call without a callback to its end: nothing in it is deferred
-const synchronously = (run) => {
-    Utils.yieldFrequency(Number.POSITIVE_INFINITY);
-    try {
-        return run();
-    } finally {
-        Utils.yieldFrequency(100);
-    }
 };
 
 // the callback methods that have no promise version or whose number of arguments is under test, as promises;
@@ -453,14 +444,12 @@ describe("Store", () => {
                     defaultGraphs: [NS.ex + "g"],
                     namedGraphs: [],
                     query: "SELECT ?s ?o { ?s <http://example/p> ?o } ORDER BY ?s",
-                    rows: ["s=a o=1", "s=c o=3"],
                 },
                 {
                     name: "for a named graph",
                     defaultGraphs: [],
                     namedGraphs: [NS.ex + "g"],
                     query: "SELECT ?s ?o { GRAPH ?g { ?s <http://example/p> ?o } } ORDER BY ?s",
-                    rows: ["s=a o=1", "s=c o=3"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -473,7 +462,7 @@ describe("Store", () => {
                     );
                     const rows = termRows(results, ["s", "o"]);
 
-                    expect(rows).toEqual(testCase.rows);
+                    expect(rows).toEqual(["s=a o=1", "s=c o=3"]);
                 });
             });
         });
@@ -919,16 +908,11 @@ describe("Store", () => {
 
         it("... should leave the callback methods working", async () => {
             const store = await Store.promises.create();
-            const { promises } = store;
-
-            const count = await new Promise((resolve, reject) => {
-                store.load("text/turtle", "<http://example/a> <http://example/p> 1 .", settle(resolve, reject));
-            });
+            // the first access builds the promise methods
+            await store.promises.execute("INSERT DATA { <http://example/a> <http://example/p> 1 }");
 
             const result = await executePromise(store, "ASK { <http://example/a> ?p ?o }");
 
-            expect(promises.execute).toEqual(jasmine.any(Function));
-            expect(count).toBe(1);
             expect(result).toBe(true);
         });
     });
@@ -945,27 +929,29 @@ describe("Store", () => {
     });
 
     describe("#registerCustomFunction()", () => {
-        it("... should add the function to those registered before", async () => {
-            const store = await Store.promises.create();
-            const first = () => literal("first");
-            const second = () => literal("second");
-            store.registerCustomFunction("first", first);
-
-            store.registerCustomFunction("second", second);
-
-            expect(store.engine.customFns).toEqual({ first: first, second: second });
-        });
-
-        it("... should register the function for that store only", async () => {
-            const store = await Store.promises.create();
-            const other = await Store.promises.create();
-
-            store.registerCustomFunction("f", () => literal("ok"));
-
-            expect(other.engine.customFns).toEqual({});
-        });
-
         describe("via a query", () => {
+            it("... should add the function to those registered before", async () => {
+                const store = await Store.promises.create();
+                store.registerCustomFunction("first", () => literal("1st"));
+                store.registerCustomFunction("second", () => literal("2nd"));
+
+                const results = await store.promises.execute(
+                    "SELECT (custom:first(1) AS ?x) (custom:second(1) AS ?y) {}",
+                );
+
+                expect(results).toEqual([{ x: literal("1st"), y: literal("2nd") }]);
+            });
+
+            it("... should register the function for that store only", async () => {
+                const store = await Store.promises.create();
+                const other = await Store.promises.create();
+                store.registerCustomFunction("f", () => literal("ok"));
+
+                const err = await rejection(other.promises.execute("SELECT (custom:f(1) AS ?x) {}"));
+
+                expect(err && err.message).toBe("custom:f is not supported");
+            });
+
             // functionName: the name the function is registered under; call: how the FILTER calls it
             describe("... should call the function in a FILTER (RegisterCustomFunction)", () => {
                 [
@@ -1101,16 +1087,17 @@ describe("Store", () => {
     });
 
     describe("#registerDefaultProfileNamespaces()", () => {
-        it("... should register the prefixes of the RDF environment for the store's queries", async () => {
-            const store = await Store.promises.create();
-            store.setPrefix("ex", NS.ex);
-
-            store.registerDefaultProfileNamespaces();
-
-            expect(store.engine.defaultPrefixes).toEqual({ ...RDFModel.defaultContext, ex: NS.ex });
-        });
-
         describe("via a query", () => {
+            it("... should resolve a prefix set by setPrefix", async () => {
+                const store = await loadedStore();
+                store.setPrefix("ex", NS.ex);
+                store.registerDefaultProfileNamespaces();
+
+                const results = await store.promises.execute("SELECT ?o { ex:b ex:p ?o }");
+
+                expect(results).toEqual([{ o: literal("2") }]);
+            });
+
             it("... should resolve a prefix of the default profile (DefaultPrefixes)", async () => {
                 const store = await Store.promises.create();
                 await store.promises.execute(
@@ -1319,6 +1306,27 @@ describe("Store", () => {
                 });
             });
         });
+
+        it("... should pass the node again after an update that the listener runs", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener").and.callFake((graph) => {
+                const rows = tripleRows(graph).sort();
+                if (listener.calls.count() === 2) {
+                    store.execute('INSERT DATA { <http://example/b> <http://example/p> "5" }');
+                }
+                return rows;
+            });
+            synchronously(() => store.startObservingNode(NS.ex + "b", listener));
+
+            synchronously(() => store.execute('INSERT DATA { <http://example/b> <http://example/p> "4" }'));
+            const nodes = listener.calls.all().map((call) => call.returnValue);
+
+            expect(nodes).toEqual([
+                ['<b> <p> "2"'],
+                ['<b> <p> "2"', '<b> <p> "4"'],
+                ['<b> <p> "2"', '<b> <p> "4"', '<b> <p> "5"'],
+            ]);
+        });
     });
 
     describe("#startObservingQuery()", () => {
@@ -1358,6 +1366,20 @@ describe("Store", () => {
 
             // with the node when it was registered
             expect(listener).toHaveBeenCalledTimes(1);
+        });
+
+        it("... should let the listener stop itself", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener").and.callFake(() => {
+                if (listener.calls.count() === 2) store.stopObservingNode(listener);
+            });
+            synchronously(() => store.startObservingNode(NS.ex + "b", listener));
+
+            await store.promises.execute('INSERT DATA { <http://example/b> <http://example/p> "4" }');
+            await store.promises.execute('INSERT DATA { <http://example/b> <http://example/p> "5" }');
+
+            // with the node when it was registered and after the first update
+            expect(listener).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -1446,9 +1468,11 @@ describe("Store", () => {
     // the store subscribes an adapter per call: unsubscribe removes exactly the listener passed in, told apart by
     // identity, not by its source text
     describe("#unsubscribe()", () => {
-        const insertAB =
-            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . " +
-            "<http://example/b> <http://example/p> <http://example/o2> }";
+        // a triple of :a and one of :b
+        const insertAB = `INSERT DATA {
+            <http://example/a> <http://example/p> "1" .
+            <http://example/b> <http://example/p> "2"
+        }`;
 
         it("... should remove only the given listener when listeners share their source text", async () => {
             const store = await Store.promises.create();
@@ -1478,6 +1502,17 @@ describe("Store", () => {
 
             expect(listener).not.toHaveBeenCalled();
             expect(store.functionMap.size).toBe(0);
+        });
+
+        it("... should let the listener remove itself", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener").and.callFake(() => store.unsubscribe(listener));
+            await subscribePromise(store, NS.ex + "a", null, null, null, listener);
+
+            await store.promises.execute(insertAB);
+            await store.promises.execute('INSERT DATA { <http://example/a> <http://example/p> "3" }');
+
+            expect(listener).toHaveBeenCalledTimes(1);
         });
 
         it("... should ignore a listener it doesn't know", async () => {

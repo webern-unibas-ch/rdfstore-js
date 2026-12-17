@@ -308,6 +308,11 @@ describe("SparqlParser", () => {
                     start: { line: 4, column: 1 },
                 },
                 {
+                    name: "should report a missing object after a comment and an empty line",
+                    query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
+                    start: { offset: 35, line: 3, column: 25 },
+                },
+                {
                     // LENGTH is no SPARQL builtin
                     name: "should report an unknown function at its name",
                     query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",

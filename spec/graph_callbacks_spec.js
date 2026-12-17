@@ -6,6 +6,7 @@ const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { synchronously } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
 // it is written
@@ -410,17 +411,11 @@ describe("CallbacksBackend", () => {
             const error = new Error("thrown by the listener");
             const listener = jasmine.createSpy("listener").and.throwError(error);
             const ready = jasmine.createSpy("ready");
-            // every step of the iteration helpers runs at once, so that the exception reaches this call
-            Utils.yieldFrequency(Number.POSITIVE_INFINITY);
 
-            try {
-                const observe = () => backend.observeQuery(OBSERVED_A, listener, ready);
+            const observe = () => synchronously(() => backend.observeQuery(OBSERVED_A, listener, ready));
 
-                expect(observe).toThrow(error);
-                expect(ready).toHaveBeenCalledOnceWith(null);
-            } finally {
-                Utils.yieldFrequency(100);
-            }
+            expect(observe).toThrow(error);
+            expect(ready).toHaveBeenCalledOnceWith(null);
         });
 
         it("... should pass the error of the initial query to the ready callback", async () => {
@@ -880,13 +875,8 @@ describe("CallbacksBackend", () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            // every step of the iteration helpers runs at once, so that the subscription is set up on return
-            Utils.yieldFrequency(Number.POSITIVE_INFINITY);
-            try {
-                backend.subscribe(NS.ex + "a", null, null, null, listener);
-            } finally {
-                Utils.yieldFrequency(100);
-            }
+
+            synchronously(() => backend.subscribe(NS.ex + "a", null, null, null, listener));
 
             await queryResults(engine, "INSERT DATA { :a :p :o }");
 
