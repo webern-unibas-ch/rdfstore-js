@@ -141,13 +141,15 @@ describe("QueryEngineGroupPlan", () => {
 
                 const results = await queryResults(
                     engine,
-                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (GROUP_CONCAT(?v) AS ?all) {  ?s :p ?v . }",
+                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) " +
+                        "(GROUP_CONCAT(STR(?v)) AS ?all) (GROUP_CONCAT(?v) AS ?numbers) { ?s :p ?v . }",
                 );
                 const rows = termRows(results, ["count", "sum"]);
                 const all = results[0].all.value.split(" ").sort();
 
                 expect(rows).toEqual(["count=3^^integer sum=6^^integer"]);
                 expect(all).toEqual(["1", "2", "3"]);
+                expect(results[0].numbers).toBeUndefined();
             });
         });
     });

@@ -157,7 +157,6 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // ?v + 1 is an error for the IRI and unbound for the solution without ?v; the value is computed, a number (#529)
         describe("... should skip unbound values and errors", () => {
             const group = [{}, { v: iri(NS.ex + "i") }, { v: literal("1", NS.xsd + "integer") }, {}];
             [
@@ -175,7 +174,7 @@ describe("QueryFiltersAggregates", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(literal(2, NS.xsd + "integer"));
+                    expect(result).toEqual(literal("2", NS.xsd + "integer"));
                 });
             });
         });
@@ -368,12 +367,11 @@ describe("QueryFiltersAggregates", () => {
                     group: [{ v: literal("a") }, { v: literal("a", null, "en") }],
                     expected: "a a",
                 },
-                // the current behaviour: SPARQL concatenates only strings, a number makes GROUP_CONCAT an error (#528)
                 {
-                    name: "by their lexical form, also for a language tag or a datatype",
+                    name: "with a language tag, an unbound value and an xsd:string",
                     aggregate: "(GROUP_CONCAT(?v) AS ?x)",
-                    group: [{ v: literal("a", null, "en") }, { v: literal("1", NS.xsd + "integer") }],
-                    expected: "a 1",
+                    group: [{ v: literal("a", null, "en") }, {}, { v: literal("b", NS.xsd + "string") }],
+                    expected: "a b",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -390,12 +388,11 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // the current behaviour: SPARQL concatenates only strings, an IRI or a blank node makes GROUP_CONCAT an error (#528)
-        describe("... should skip values that are no literals in GROUP_CONCAT", () => {
+        describe("... should reject non-string values in GROUP_CONCAT", () => {
             [
+                { name: "for an integer", value: literal("1", NS.xsd + "integer") },
                 { name: "for an IRI", value: iri(NS.ex + "i") },
                 { name: "for a blank node", value: blank("_:b1") },
-                { name: "for an unbound value", value: undefined },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const group = [{ v: literal("a") }, { v: testCase.value }, { v: literal("b") }];
@@ -408,7 +405,7 @@ describe("QueryFiltersAggregates", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(literal("a b"));
+                    expect(result).toEqual(QueryFilters.ebvError());
                 });
             });
         });
