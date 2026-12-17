@@ -6,14 +6,16 @@ const { termRows } = require("./helpers/engine_helper");
 // store is not resolved again. The specs check this through the store; the resolution itself (RFC 3986) is checked in
 // utils_spec.js. The IRIs start with http://base.example/, as termRows would remove http://example/ from the rows.
 
-const DATA = `
-    <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/o> .
-    GRAPH <http://base.example/dir/g.ttl> { <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/dir/sub/o#f> }
-`;
-
 const loadedStore = async () => {
     const store = await rdfstore.promises.create();
-    await store.promises.execute("INSERT DATA { " + DATA + " }");
+    await store.promises.execute(`
+        INSERT DATA {
+            <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/o> .
+            GRAPH <http://base.example/dir/g.ttl> {
+                <http://base.example/dir/s> <http://base.example/dir/p> <http://base.example/dir/sub/o#f>
+            }
+        }
+    `);
     return store;
 };
 
@@ -122,11 +124,11 @@ describe("Relative IRIs", () => {
         expect(rows).toEqual(["p=my_ns:p"]);
     });
 
-    // expression: over ?o, bound to the stored relative IRI <a/../c>
+    // argument: of xsd:string(); ?o is bound to the stored relative IRI <a/../c>
     describe("... should give xsd:string() of an IRI", () => {
         [
-            { name: "for a stored IRI, as stored", expression: "xsd:string(?o)", value: "a/../c" },
-            { name: "for an IRI of the query, resolved", expression: "xsd:string(<rel>)", value: "http://other/rel" },
+            { name: "for a stored IRI, as stored", argument: "?o", rows: ["v=a/../c^^string"] },
+            { name: "for an IRI of the query, resolved", argument: "<rel>", rows: ["v=http://other/rel^^string"] },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const store = await rdfstore.promises.create();
@@ -134,15 +136,15 @@ describe("Relative IRIs", () => {
                     "INSERT DATA { <http://base.example/s> <http://base.example/p> <a/../c> }",
                 );
 
-                const results = await store.promises.execute(
-                    "BASE <http://other/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " +
-                        "SELECT (" +
-                        testCase.expression +
-                        " AS ?v) { <http://base.example/s> <http://base.example/p> ?o }",
-                );
+                const results = await store.promises.execute(`
+                    BASE <http://other/>
+                    PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+                    SELECT (xsd:string(${testCase.argument}) AS ?v)
+                    { <http://base.example/s> <http://base.example/p> ?o }
+                `);
                 const rows = termRows(results, ["v"]);
 
-                expect(rows).toEqual(["v=" + testCase.value + "^^string"]);
+                expect(rows).toEqual(testCase.rows);
             });
         });
     });

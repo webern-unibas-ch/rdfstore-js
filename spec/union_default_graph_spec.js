@@ -4,9 +4,9 @@ const { termRows, tripleRows } = require("./helpers/engine_helper");
 const { settle } = require("./helpers/promises_helper");
 const { NS } = require("./helpers/term_helper");
 
-// The default graph of a query is the merge of the graphs its dataset names. Without a dataset it is the store's default
-// graph, or with the store option unionDefaultGraph the merge of all graphs. The specs check this through the store,
-// across query forms, updates and observed queries.
+// The default graph of a query is the merge of the graphs its dataset names. Without a dataset it is the store's
+// default graph, or with the store option unionDefaultGraph the merge of all graphs. The specs check this through the
+// store, across query forms, updates and observed queries.
 
 const PREFIX = "PREFIX : <http://example/> ";
 
@@ -14,7 +14,7 @@ const load = (store, turtle, graph) =>
     store.promises.load("text/turtle", "@prefix : <http://example/> . " + turtle, graph);
 
 // a store with a triple in its default graph and two named graphs, which both hold the triple of :shared
-const layers = async (options) => {
+const loadedStore = async (options) => {
     const store = await rdfstore.promises.create(options);
     await load(store, ":d :p :x .");
     await load(store, ":w1 a :Work . :shared :p :y .", NS.ex + "g1");
@@ -29,7 +29,7 @@ const startObservingQueryPromise = (store, query, listener) =>
     });
 
 describe("Default graph", () => {
-    describe("from several graphs", () => {
+    describe("with a dataset", () => {
         // rows: the expected solutions, sorted
         describe("... should be the merge of the FROM graphs", () => {
             [
@@ -53,7 +53,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await layers();
+                    const store = await loadedStore();
 
                     const results = await store.promises.execute(PREFIX + testCase.query);
                     const sorted = termRows(results, testCase.variables).sort();
@@ -64,7 +64,7 @@ describe("Default graph", () => {
         });
 
         it("... should be the merge of the graphs passed to execute", async () => {
-            const store = await layers();
+            const store = await loadedStore();
 
             const results = await store.promises.execute(
                 PREFIX + "SELECT * { ?s :p ?o }",
@@ -89,7 +89,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await layers();
+                    const store = await loadedStore();
 
                     const answer = await store.promises.execute(PREFIX + testCase.query);
 
@@ -99,7 +99,7 @@ describe("Default graph", () => {
         });
 
         it("... should answer ASK with false for a triple outside the FROM graph", async () => {
-            const store = await layers();
+            const store = await loadedStore();
 
             const answer = await store.promises.execute(PREFIX + "ASK FROM :g1 { :d :p :x }");
 
@@ -107,9 +107,9 @@ describe("Default graph", () => {
         });
     });
 
-    describe("without the option", () => {
+    describe("without unionDefaultGraph", () => {
         it("... should be the store's default graph only", async () => {
-            const store = await layers();
+            const store = await loadedStore();
 
             const results = await store.promises.execute(PREFIX + "SELECT * { ?s :p ?o }");
             const rows = termRows(results, ["s", "o"]);
@@ -117,8 +117,9 @@ describe("Default graph", () => {
             expect(rows).toEqual(["s=d o=x"]);
         });
 
+        // whether GRAPH ?g should range over all named graphs here as well is open (#480)
         it("... should leave GRAPH ?g without graphs when the query has no FROM NAMED", async () => {
-            const store = await layers();
+            const store = await loadedStore();
 
             const results = await store.promises.execute("SELECT ?g { GRAPH ?g {} }");
 
@@ -127,7 +128,7 @@ describe("Default graph", () => {
     });
 
     describe("with unionDefaultGraph", () => {
-        const union = () => layers({ unionDefaultGraph: true });
+        const unionStore = () => loadedStore({ unionDefaultGraph: true });
 
         // rows: the expected solutions, sorted
         describe("... should be the merge of all graphs in a query without a dataset", () => {
@@ -164,7 +165,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     const results = await store.promises.execute(PREFIX + testCase.query);
                     const sorted = termRows(results, testCase.variables).sort();
@@ -175,7 +176,7 @@ describe("Default graph", () => {
         });
 
         it("... should be the merge of all graphs in ASK", async () => {
-            const store = await union();
+            const store = await unionStore();
 
             const answer = await store.promises.execute(PREFIX + "ASK { :d :p :x . :w1 :p :o1 }");
 
@@ -183,8 +184,9 @@ describe("Default graph", () => {
         });
 
         it("... should be the merge of all graphs in CONSTRUCT", async () => {
-            const store = await union();
+            const store = await unionStore();
 
+            // full IRIs, as the engine does not resolve the empty prefix in a CONSTRUCT template (#508)
             const graph = await store.promises.execute(
                 "CONSTRUCT { ?s <http://example/p> ?o } WHERE { ?s <http://example/p> ?o }",
             );
@@ -194,7 +196,7 @@ describe("Default graph", () => {
         });
 
         it("... should follow a property path across graphs", async () => {
-            const store = await union();
+            const store = await unionStore();
             await load(store, ":o1 :p :o2 .", NS.ex + "g1");
 
             const results = await store.promises.execute(PREFIX + "SELECT ?o { :w1 :p+ ?o }");
@@ -203,8 +205,8 @@ describe("Default graph", () => {
             expect(sorted).toEqual(["o=o1", "o=o2"]);
         });
 
-        it("... should find the triples of a subproperty that another graph declares", async () => {
-            const store = await union();
+        it("... should join across graphs over a variable predicate (a subproperty from another graph)", async () => {
+            const store = await unionStore();
             await load(store, ":q <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> :p .", NS.ex + "g2");
             await load(store, ":w1 :q :o3 .");
 
@@ -245,7 +247,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     const results = await store.promises.execute(PREFIX + testCase.query);
                     const sorted = termRows(results, testCase.variables).sort();
@@ -290,7 +292,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     const results = await store.promises.execute(PREFIX + testCase.query);
                     const sorted = termRows(results, testCase.variables).sort();
@@ -301,7 +303,7 @@ describe("Default graph", () => {
         });
 
         it("... should give way to the graphs passed to execute", async () => {
-            const store = await union();
+            const store = await unionStore();
 
             const results = await store.promises.execute(PREFIX + "SELECT * { ?s :p ?o }", [NS.ex + "g1"], []);
             const rows = termRows(results, ["s", "o"]);
@@ -316,7 +318,7 @@ describe("Default graph", () => {
                 { name: "for a named graph", args: [NS.ex + "g2"], rows: ["<shared> <p> <y>", "<w1> <p> <o1>"] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     const graph = await store.promises.graph(...testCase.args);
                     const sorted = tripleRows(graph).sort();
@@ -337,7 +339,7 @@ describe("Default graph", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     const graph = await store.promises.node(...testCase.args);
                     const rows = tripleRows(graph);
@@ -348,7 +350,7 @@ describe("Default graph", () => {
         });
 
         it("... should leave INSERT DATA on the store's default graph", async () => {
-            const store = await union();
+            const store = await unionStore();
 
             await store.promises.execute(PREFIX + "INSERT DATA { :n :p :z }");
 
@@ -361,7 +363,7 @@ describe("Default graph", () => {
         });
 
         it("... should leave the WHERE of an update on the store's default graph", async () => {
-            const store = await union();
+            const store = await unionStore();
 
             await store.promises.execute(PREFIX + "INSERT { ?s :copied ?o } WHERE { ?s :p ?o }");
 
@@ -377,7 +379,7 @@ describe("Default graph", () => {
                 { name: "for CLEAR DEFAULT", update: "CLEAR DEFAULT" },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const store = await union();
+                    const store = await unionStore();
 
                     await store.promises.execute(testCase.update);
 
@@ -398,7 +400,7 @@ describe("Default graph", () => {
         });
 
         it("... should notify an observed query of a change in a named graph", async () => {
-            const store = await union();
+            const store = await unionStore();
             const listener = jasmine.createSpy("listener");
             await startObservingQueryPromise(store, PREFIX + "SELECT ?o { :w1 :p ?o }", listener);
 
@@ -408,8 +410,9 @@ describe("Default graph", () => {
             expect(received).toEqual([["o=o1"], ["o=o1", "o=o4"]]);
         });
 
+        // a change in the FROM graph itself does not notify the query either (#480)
         it("... should not notify an observed query with FROM of a change in another graph", async () => {
-            const store = await union();
+            const store = await unionStore();
             const listener = jasmine.createSpy("listener");
             await startObservingQueryPromise(store, PREFIX + "SELECT ?o FROM :g2 { :w1 :p ?o }", listener);
 
