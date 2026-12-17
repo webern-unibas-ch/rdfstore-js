@@ -83,6 +83,36 @@ describe("SparqlParser", () => {
             });
         });
 
+        // path: the property path with whitespace; compact: the same path without it
+        describe("should ignore whitespace in a property path", () => {
+            [
+                { name: "for a sequence", path: ":p / :q", compact: ":p/:q" },
+                { name: "for an alternative", path: ":p | :q", compact: ":p|:q" },
+                { name: "for a sequence in brackets", path: "( :p / :q )", compact: "(:p/:q)" },
+                { name: "for an alternative in brackets", path: "( :p | :q )", compact: "(:p|:q)" },
+                { name: "for an inverse path", path: "^ :p", compact: "^:p" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse("SELECT * { ?s " + testCase.path + " ?o }").units[0];
+                    const expected = SparqlParser.parse("SELECT * { ?s " + testCase.compact + " ?o }").units[0];
+                    const predicate = result.pattern.patterns[0].triplesContext[0].predicate;
+
+                    expect(predicate.token).toBe("path");
+                    expect(result.pattern).toEqual(expected.pattern);
+                });
+            });
+        });
+
+        it("should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
+            const query = "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }";
+
+            const result = SparqlParser.parse(query).units[0];
+            const predicates = result.pattern.patterns[0].triplesContext.map((triple) => triple.predicate.token);
+
+            expect(predicates).toEqual(["uri", "uri"]);
+            expect(result.pattern.filters.length).toBe(1);
+        });
+
         it("should match keywords in any case", () => {
             const queries = [
                 'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',

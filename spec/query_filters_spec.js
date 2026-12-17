@@ -7,6 +7,7 @@ const {
     expression,
     patternInput,
     queryEnv,
+    queryResults,
     queryRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
@@ -506,6 +507,17 @@ describe("QueryFilters", () => {
                 );
 
                 expect(rows).toEqual(["s=a2", "s=a3"]);
+            });
+
+            // the EXISTS pattern is built per solution, so the query needs one to reach the path
+            it("... should reject an unsupported property path inside EXISTS (UnsupportedPropertyPaths)", async () => {
+                const engine = await engineWith(":a :p :b");
+
+                const err = await rejection(
+                    queryResults(engine, "SELECT * { ?s :p ?o FILTER EXISTS { ?o :p{2} ?x } }"),
+                );
+
+                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
 
             // preprocessExistentialFilters looks for EXISTS only in the filter itself, in ||, &&, comparisons and

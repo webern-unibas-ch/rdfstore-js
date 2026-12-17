@@ -530,6 +530,19 @@ describe("CallbacksBackend", () => {
                 expect(values).toEqual([[], [NS.ex + "o1"]]);
             });
 
+            // the new triple is not about :a, only its predicate matches
+            it("... should notify a query of a change to the predicate of its property path", async () => {
+                const engine = await engineWith(":a :p :b");
+                const listener = jasmine.createSpy("listener");
+                const query = "SELECT ?o { <http://example/a> <http://example/p>+ ?o } ORDER BY ?o";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+                await queryResults(engine, "INSERT DATA { :b :p :c }");
+                const values = objectValues(listener);
+
+                expect(values).toEqual([[NS.ex + "b"], [NS.ex + "b", NS.ex + "c"]]);
+            });
+
             // options: of createEngine; update: the change after the query's first result
             describe("... should notify the query of a change it matches", () => {
                 [
