@@ -1,7 +1,7 @@
 const SparqlParser = require("../src/parser");
 
 const { moduleNames } = require("./helpers/module_helper");
-const { NS, parsedIri, quad, variable } = require("./helpers/term_helper");
+const { blank, NS, parsedIri, quad, variable } = require("./helpers/term_helper");
 
 // an integer in an expression, as the parser gives it
 const integerExpression = (value) => ({
@@ -374,6 +374,250 @@ describe("SparqlParser", () => {
                     expressionType: "irireforfunction",
                     iriref: { token: "uri", prefix: "strlen", suffix: "f", value: null },
                     args: [A],
+                });
+            });
+        });
+
+        describe("triples", () => {
+            const S = parsedIri(NS.ex + "s");
+            const P = parsedIri(NS.ex + "p");
+            const O = parsedIri(NS.ex + "o");
+            const Q = parsedIri(NS.ex + "q");
+            const X = parsedIri(NS.ex + "x");
+            const FIRST = parsedIri(NS.rdf + "first");
+            const REST = parsedIri(NS.rdf + "rest");
+            const NIL = parsedIri(NS.rdf + "nil");
+
+            // a triple of a pattern or template, which has no graph key
+            const triple = (subject, predicate, object) => ({ subject: subject, predicate: predicate, object: object });
+
+            // data: the triples in the query; triples: the same in the syntax tree, in order. The labels of blank nodes
+            // are numbered from _:1 in each query. Each place has a grammar rule of its own.
+            describe("... should parse a list of triples", () => {
+                [
+                    {
+                        name: "for a single triple",
+                        data: "<http://example/s> <http://example/p> <http://example/o>",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for a single triple with a final dot",
+                        data: "<http://example/s> <http://example/p> <http://example/o> .",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for several triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for several triples with a final dot",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o> .`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for a predicate list",
+                        data: `<http://example/s> <http://example/p> <http://example/o> ; <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for an object list",
+                        data: `<http://example/s> <http://example/p> <http://example/o> , <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, P, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for a blank node property list as object, between two triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> [ <http://example/p> <http://example/x> ] .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [
+                            triple(S, P, O),
+                            triple(blank("_:1"), P, X),
+                            triple(S, Q, blank("_:1")),
+                            triple(X, P, O),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list as subject",
+                        data: "[ <http://example/p> <http://example/o> ] <http://example/q> <http://example/x>",
+                        triples: [triple(blank("_:1"), P, O), triple(blank("_:1"), Q, X)],
+                    },
+                    {
+                        name: "for a collection as object, between two triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> (<http://example/o> <http://example/x>) .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [
+                            triple(S, P, O),
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, blank("_:2")),
+                            triple(blank("_:2"), FIRST, X),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(S, Q, blank("_:1")),
+                            triple(X, P, O),
+                        ],
+                    },
+                    {
+                        name: "for a collection as subject",
+                        data: "(<http://example/o>) <http://example/q> <http://example/x>",
+                        triples: [
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:1"), Q, X),
+                        ],
+                    },
+                ].forEach((testCase) => {
+                    describe(testCase.name, () => {
+                        it("in WHERE", () => {
+                            const result = SparqlParser.parse("SELECT * { " + testCase.data + " }").units[0];
+
+                            expect(result.pattern.patterns).toEqual([
+                                { token: "basicgraphpattern", triplesContext: testCase.triples },
+                            ]);
+                        });
+
+                        it("in INSERT DATA", () => {
+                            const expected = testCase.triples.map((data) => ({ ...data, graph: null }));
+
+                            const result = SparqlParser.parse("INSERT DATA { " + testCase.data + " }").units[0];
+
+                            expect(result.quads).toEqual(expected);
+                        });
+
+                        it("in a CONSTRUCT template", () => {
+                            const result = SparqlParser.parse("CONSTRUCT { " + testCase.data + " } WHERE {}").units[0];
+
+                            expect(result.template).toEqual({
+                                token: "triplestemplate",
+                                triplesContext: testCase.triples,
+                            });
+                        });
+                    });
+                });
+            });
+
+            // quads: the quads in the syntax tree, in order
+            describe("... should give the triples of INSERT DATA their graph", () => {
+                [
+                    {
+                        name: "for triples before, in and after a GRAPH block",
+                        query: `INSERT DATA {
+                            <http://example/s> <http://example/p> <http://example/o> .
+                            GRAPH <http://example/g> {
+                                <http://example/s> <http://example/q> <http://example/x> .
+                                <http://example/x> <http://example/p> <http://example/o>
+                            }
+                            <http://example/x> <http://example/q> <http://example/s> .
+                            <http://example/o> <http://example/p> <http://example/s>
+                        }`,
+                        quads: [
+                            quad(S, P, O),
+                            quad(S, Q, X, parsedIri(NS.ex + "g")),
+                            quad(X, P, O, parsedIri(NS.ex + "g")),
+                            quad(X, Q, S),
+                            quad(O, P, S),
+                        ],
+                    },
+                    {
+                        name: "for two GRAPH blocks with a dot between them",
+                        query: `INSERT DATA {
+                            GRAPH <http://example/g> { <http://example/s> <http://example/p> <http://example/o> } .
+                            GRAPH <http://example/h> { <http://example/s> <http://example/p> <http://example/o> }
+                        }`,
+                        quads: [quad(S, P, O, parsedIri(NS.ex + "g")), quad(S, P, O, parsedIri(NS.ex + "h"))],
+                    },
+                    {
+                        name: "for an empty GRAPH block",
+                        query: `INSERT DATA {
+                            <http://example/s> <http://example/p> <http://example/o> .
+                            GRAPH <http://example/g> {}
+                            <http://example/s> <http://example/q> <http://example/x>
+                        }`,
+                        quads: [quad(S, P, O), quad(S, Q, X)],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const result = SparqlParser.parse(testCase.query).units[0];
+
+                        expect(result.quads).toEqual(testCase.quads);
+                    });
+                });
+            });
+
+            it("... should take the pattern of CONSTRUCT WHERE as its template", () => {
+                const query = "CONSTRUCT WHERE { ?s <http://example/p> ?o . ?o <http://example/q> ?x }";
+                const triples = [triple(variable("s"), P, variable("o")), triple(variable("o"), Q, variable("x"))];
+
+                const result = SparqlParser.parse(query).units[0];
+
+                expect(result.template).toEqual({ token: "triplestemplate", triplesContext: triples });
+                expect(result.pattern).toEqual({ token: "basicgraphpattern", triplesContext: triples });
+            });
+
+            it("... should join the triple patterns around a FILTER into one basic graph pattern", () => {
+                const query = "SELECT * { ?s <http://example/p> ?o FILTER(?o) ?o <http://example/q> ?x }";
+
+                const result = SparqlParser.parse(query).units[0];
+
+                expect(result.pattern).toEqual({
+                    token: "groupgraphpattern",
+                    patterns: [
+                        {
+                            token: "basicgraphpattern",
+                            triplesContext: [
+                                triple(variable("s"), P, variable("o")),
+                                triple(variable("o"), Q, variable("x")),
+                            ],
+                        },
+                    ],
+                    filters: [{ token: "filter", value: variableExpression("o") }],
+                });
+            });
+
+            // between: the pattern between the triple patterns; node: the same in the syntax tree
+            describe("... should split the basic graph pattern", () => {
+                [
+                    {
+                        name: "at an OPTIONAL",
+                        between: "OPTIONAL { ?s <http://example/q> ?y }",
+                        node: {
+                            token: "optionalgraphpattern",
+                            value: {
+                                token: "groupgraphpattern",
+                                patterns: [
+                                    {
+                                        token: "basicgraphpattern",
+                                        triplesContext: [triple(variable("s"), Q, variable("y"))],
+                                    },
+                                ],
+                                filters: [],
+                            },
+                        },
+                    },
+                    {
+                        name: "at a BIND",
+                        between: "BIND(?o AS ?y)",
+                        node: { token: "bind", expression: variableExpression("o"), as: variable("y") },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const query =
+                            "SELECT * { ?s <http://example/p> ?o " + testCase.between + " ?o <http://example/q> ?x }";
+
+                        const result = SparqlParser.parse(query).units[0];
+
+                        expect(result.pattern.patterns).toEqual([
+                            { token: "basicgraphpattern", triplesContext: [triple(variable("s"), P, variable("o"))] },
+                            testCase.node,
+                            { token: "basicgraphpattern", triplesContext: [triple(variable("o"), Q, variable("x"))] },
+                        ]);
+                    });
                 });
             });
         });
