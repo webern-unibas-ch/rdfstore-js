@@ -11,7 +11,7 @@ describe("SparqlParser", () => {
     });
 
     describe("#parse()", () => {
-        it("should parse URIs with unescaped blank spaces", () => {
+        it("... should parse URIs with unescaped blank spaces", () => {
             const query = "SELECT * { ?s :p <http://prauw.cs.vu.nl/foaf/Jan Top.rdf> }";
 
             const result = SparqlParser.parse(query).units[0];
@@ -20,7 +20,7 @@ describe("SparqlParser", () => {
             expect(object.value).toBe("http://prauw.cs.vu.nl/foaf/Jan Top.rdf");
         });
 
-        it("should parse a custom function", () => {
+        it("... should parse a custom function", () => {
             const query = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(custom:hey(3,?date)) }";
             const result = SparqlParser.parse(query).units[0];
             expect(result.pattern.filters[0].value.token).toBe("expression");
@@ -29,7 +29,7 @@ describe("SparqlParser", () => {
             expect(result.pattern.filters[0].value.args.length).toBe(2);
         });
 
-        it("should parse the isUri, isURI and ISURI functions", () => {
+        it("... should parse the isUri, isURI and ISURI functions", () => {
             expect(() => {
                 const query1 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isURI(?x)) }";
                 const query2 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isuri(?x)) }";
@@ -41,7 +41,7 @@ describe("SparqlParser", () => {
             }).not.toThrow();
         });
 
-        it("should parse HAVING clauses", () => {
+        it("... should parse HAVING clauses", () => {
             const query =
                 "SELECT ?s (COUNT(?o) AS ?count) { ?s ?p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) (?count < 10) ORDER BY ?count LIMIT 5";
             let result = SparqlParser.parse(query).units[0];
@@ -55,7 +55,7 @@ describe("SparqlParser", () => {
             expect(result.having.length).toBe(1);
         });
 
-        it("should parse double literals", () => {
+        it("... should parse double literals", () => {
             const doubles = ["1e0", "1.5E2", ".5e-3", "2E+1"];
             for (let i = 0; i < doubles.length; i++) {
                 const result = SparqlParser.parse("SELECT ?s { ?s ?p " + doubles[i] + " }").units[0];
@@ -66,7 +66,7 @@ describe("SparqlParser", () => {
         });
 
         // tag: the language tag in the query; lang: the language of the parsed literal
-        describe("should keep every subtag of a language tag, in lower case", () => {
+        describe("... should keep every subtag of a language tag, in lower case", () => {
             [
                 { name: "for a script and a region", tag: "sr-Latn-RS", lang: "sr-latn-rs" },
                 { name: "for a region and a variant of digits", tag: "de-CH-1901", lang: "de-ch-1901" },
@@ -84,7 +84,7 @@ describe("SparqlParser", () => {
         });
 
         // path: the property path with whitespace; compact: the same path without it
-        describe("should ignore whitespace in a property path", () => {
+        describe("... should ignore whitespace in a property path", () => {
             [
                 { name: "for a sequence", path: ":p / :q", compact: ":p/:q" },
                 { name: "for an alternative", path: ":p | :q", compact: ":p|:q" },
@@ -103,7 +103,7 @@ describe("SparqlParser", () => {
             });
         });
 
-        it("should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
+        it("... should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
             const query = "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }";
 
             const result = SparqlParser.parse(query).units[0];
@@ -113,7 +113,7 @@ describe("SparqlParser", () => {
             expect(result.pattern.filters.length).toBe(1);
         });
 
-        it("should match keywords in any case", () => {
+        it("... should match keywords in any case", () => {
             const queries = [
                 'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',
                 "prefix ex: <http://example/> Insert Data { ex:s ex:p ex:o }",
@@ -154,11 +154,11 @@ describe("SparqlParser", () => {
                 });
             };
 
-            it("should parse RAND, NOW, UUID and STRUUID without arguments", () => {
+            it("... should parse RAND, NOW, UUID and STRUUID without arguments", () => {
                 expectBuiltins(["RAND", "NOW", "UUID", "STRUUID"], []);
             });
 
-            it("should parse the builtins with one argument", () => {
+            it("... should parse the builtins with one argument", () => {
                 expectBuiltins(
                     ["STRLEN", "UCASE", "LCASE", "ENCODE_FOR_URI", "ABS", "CEIL", "FLOOR", "ROUND", "isNUMERIC"],
                     ["?o"],
@@ -167,30 +167,30 @@ describe("SparqlParser", () => {
                 expectBuiltins(["MD5", "SHA1", "SHA256", "SHA384", "SHA512"], ["?o"]);
             });
 
-            it("should parse the builtins with two arguments", () => {
+            it("... should parse the builtins with two arguments", () => {
                 expectBuiltins(["STRSTARTS", "STRENDS", "CONTAINS", "STRBEFORE", "STRAFTER"], ["?o", '"x"']);
                 expectBuiltins(["STRLANG", "STRDT"], ["?o", "?t"]);
             });
 
-            it("should parse CONCAT with any number of arguments", () => {
+            it("... should parse CONCAT with any number of arguments", () => {
                 expectBuiltins(["CONCAT"], []);
                 expectBuiltins(["CONCAT"], ["?o"]);
                 expectBuiltins(["CONCAT"], ["?o", '"-"', "?s"]);
             });
 
-            it("should parse SUBSTR and REPLACE with and without their optional argument", () => {
+            it("... should parse SUBSTR and REPLACE with and without their optional argument", () => {
                 expectBuiltins(["SUBSTR"], ["?o", "1"]);
                 expectBuiltins(["SUBSTR"], ["?o", "1", "2"]);
                 expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"']);
                 expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"', '"i"']);
             });
 
-            it("should match builtin names in any case", () => {
+            it("... should match builtin names in any case", () => {
                 expectBuiltins(["strlen", "isnumeric", "Encode_For_Uri"], ["?o"]);
                 expectBuiltins(["StrStarts"], ["?o", '"x"']);
             });
 
-            it("should parse SAMPLE with and without DISTINCT", () => {
+            it("... should parse SAMPLE with and without DISTINCT", () => {
                 const sample = firstCall(SparqlParser.parse("SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }"));
                 const distinct = firstCall(SparqlParser.parse("SELECT (sample(DISTINCT ?o) AS ?v) { ?s ?p ?o }"));
 
@@ -200,7 +200,7 @@ describe("SparqlParser", () => {
                 expect(distinct && distinct.distinct).toBe("DISTINCT");
             });
 
-            it("should parse a prefixed name that starts like a builtin as a function call", () => {
+            it("... should parse a prefixed name that starts like a builtin as a function call", () => {
                 const tree = SparqlParser.parse(
                     "PREFIX strlen: <http://example/> SELECT * { ?s ?p ?o FILTER(strlen:f(?o)) }",
                 );
@@ -286,72 +286,75 @@ describe("SparqlParser", () => {
                 }
             };
 
-            [
-                {
-                    name: "should report an unknown keyword after the prologue on its own line",
-                    query: "PREFIX ex: <http://example/>\nSELEC ?s WHERE { ?s ?p ?o }",
-                    start: { line: 2, column: 1 },
-                },
-                {
-                    name: "should report a missing closing brace at the end of the input",
-                    query: "SELECT ?s WHERE { ?s ?p ?o",
-                    start: { line: 1, column: 27 },
-                },
-                {
-                    name: "should report a missing operand at the closing parenthesis",
-                    query: "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o > ) }",
-                    start: { line: 1, column: 42 },
-                },
-                {
-                    name: "should report a missing object at the closing brace on a later line",
-                    query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
-                    start: { line: 4, column: 1 },
-                },
-                {
-                    name: "should report a missing object after a comment and an empty line",
-                    query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
-                    start: { offset: 35, line: 3, column: 25 },
-                },
-                {
-                    // LENGTH is no SPARQL builtin
-                    name: "should report an unknown function at its name",
-                    query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",
-                    start: { line: 1, column: 9 },
-                },
-                {
-                    name: "should report a builtin with too many arguments at the extra comma",
-                    query: "SELECT * WHERE { ?s ?p ?o FILTER(STRLEN(?o, 1)) }",
-                    start: { line: 1, column: 43 },
-                },
-                {
-                    name: "should report a builtin without arguments called with one at its parenthesis",
-                    query: "SELECT * WHERE { ?s ?p ?o FILTER(RAND(?o)) }",
-                    start: { line: 1, column: 38 },
-                },
-                {
-                    name: "should report an incomplete update at the end of the input",
-                    query: "INSERT DATA { <http://example/s> <http://example/p> ",
-                    start: { line: 1, column: 53 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const error = syntaxError(testCase.query);
+            // start: the position the error reports
+            describe("... should report the position of a syntax error", () => {
+                [
+                    {
+                        name: "for an unknown keyword after the prologue, on its own line",
+                        query: "PREFIX ex: <http://example/>\nSELEC ?s WHERE { ?s ?p ?o }",
+                        start: { line: 2, column: 1 },
+                    },
+                    {
+                        name: "for a missing closing brace, at the end of the input",
+                        query: "SELECT ?s WHERE { ?s ?p ?o",
+                        start: { line: 1, column: 27 },
+                    },
+                    {
+                        name: "for a missing operand, at the closing parenthesis",
+                        query: "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o > ) }",
+                        start: { line: 1, column: 42 },
+                    },
+                    {
+                        name: "for a missing object, at the closing brace on a later line",
+                        query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
+                        start: { line: 4, column: 1 },
+                    },
+                    {
+                        name: "for a missing object after a comment and an empty line",
+                        query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
+                        start: { offset: 35, line: 3, column: 25 },
+                    },
+                    {
+                        // LENGTH is no SPARQL builtin
+                        name: "for an unknown function, at its name",
+                        query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",
+                        start: { line: 1, column: 9 },
+                    },
+                    {
+                        name: "for a builtin with too many arguments, at the extra comma",
+                        query: "SELECT * WHERE { ?s ?p ?o FILTER(STRLEN(?o, 1)) }",
+                        start: { line: 1, column: 43 },
+                    },
+                    {
+                        name: "for a builtin without arguments called with one, at its parenthesis",
+                        query: "SELECT * WHERE { ?s ?p ?o FILTER(RAND(?o)) }",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for an incomplete update, at the end of the input",
+                        query: "INSERT DATA { <http://example/s> <http://example/p> ",
+                        start: { line: 1, column: 53 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
 
-                    expect(error && error.name).toBe("SyntaxError");
-                    expect(error && error.location && error.location.start).toEqual(
-                        jasmine.objectContaining(testCase.start),
-                    );
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
                 });
             });
 
-            it("should name the expected tokens, not the enclosing rule", () => {
+            it("... should name the expected tokens, not the enclosing rule", () => {
                 const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
 
                 expect(error && error.message).toContain('"}"');
                 expect(error && error.message).not.toContain("QueryUnit");
             });
 
-            it("should name the expected terms for a missing object", () => {
+            it("... should name the expected terms for a missing object", () => {
                 const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
 
                 expect(error && error.message).toContain("[93] Var");
