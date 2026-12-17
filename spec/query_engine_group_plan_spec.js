@@ -3,15 +3,7 @@ const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
 const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { variable } = require("./helpers/term_helper");
-
-// the expression of a variable, as extractAggregates puts it in place of an aggregate
-const varExpression = (name) => ({
-    token: "expression",
-    expressionType: "atomic",
-    primaryexpression: "var",
-    value: variable(name),
-});
+const { variableExpression } = require("./helpers/term_helper");
 
 describe("QueryEngineGroupPlan", () => {
     it("... should provide its functions", () => {
@@ -216,7 +208,7 @@ describe("QueryEngineGroupPlan", () => {
 
             const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
-            expect(result).toEqual(varExpression("#aggregate0"));
+            expect(result).toEqual(variableExpression("#aggregate0"));
             expect(aggregates).toEqual([{ name: "#aggregate0", key: JSON.stringify(expr), expression: expr }]);
         });
 
@@ -228,8 +220,8 @@ describe("QueryEngineGroupPlan", () => {
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
-            expect(result.factor).toEqual(varExpression("#aggregate0"));
-            expect(result.factors[0].expression).toEqual(varExpression("#aggregate1"));
+            expect(result.factor).toEqual(variableExpression("#aggregate0"));
+            expect(result.factors[0].expression).toEqual(variableExpression("#aggregate1"));
             expect(names).toEqual(["#aggregate0", "#aggregate1"]);
         });
 
@@ -239,8 +231,8 @@ describe("QueryEngineGroupPlan", () => {
 
             const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
 
-            expect(result.factor).toEqual(varExpression("#aggregate0"));
-            expect(result.factors[0].expression).toEqual(varExpression("#aggregate0"));
+            expect(result.factor).toEqual(variableExpression("#aggregate0"));
+            expect(result.factors[0].expression).toEqual(variableExpression("#aggregate0"));
             expect(aggregates.length).toBe(1);
         });
 
@@ -253,8 +245,8 @@ describe("QueryEngineGroupPlan", () => {
 
             const names = aggregates.map((aggregate) => aggregate.name);
 
-            expect(result.factor).toEqual(varExpression("#aggregate1"));
-            expect(result.factors[0].expression).toEqual(varExpression("#aggregate0"));
+            expect(result.factor).toEqual(variableExpression("#aggregate1"));
+            expect(result.factors[0].expression).toEqual(variableExpression("#aggregate0"));
             expect(names).toEqual(["#aggregate0", "#aggregate1"]);
         });
 
@@ -331,7 +323,7 @@ describe("QueryEngineGroupPlan", () => {
             const names = plan.aggregates.map((aggregate) => aggregate.name);
 
             expect(plan.projection[1].name).toBe("d");
-            expect(plan.projection[1].expression.factor).toEqual(varExpression("#aggregate0"));
+            expect(plan.projection[1].expression.factor).toEqual(variableExpression("#aggregate0"));
             expect(names).toEqual(["#aggregate0"]);
         });
 
@@ -346,8 +338,8 @@ describe("QueryEngineGroupPlan", () => {
 
             expect(names).toEqual(["#aggregate0"]);
             expect(plan.having.length).toBe(1);
-            expect(plan.having[0].op1).toEqual(varExpression("#aggregate0"));
-            expect(plan.order).toEqual([{ direction: "DESC", expression: varExpression("#aggregate0") }]);
+            expect(plan.having[0].op1).toEqual(variableExpression("#aggregate0"));
+            expect(plan.order).toEqual([{ direction: "DESC", expression: variableExpression("#aggregate0") }]);
         });
 
         it("... should plan no HAVING and ORDER BY without them", () => {

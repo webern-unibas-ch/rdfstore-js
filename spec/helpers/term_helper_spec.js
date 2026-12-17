@@ -20,6 +20,7 @@ describe("TermHelper", () => {
             "quad",
             "unknownTerm",
             "variable",
+            "variableExpression",
         ]);
     });
 
@@ -194,6 +195,19 @@ describe("TermHelper", () => {
             const term = TermHelper.variable("x");
 
             expect(term).toEqual({ token: "var", value: "x" });
+        });
+    });
+
+    describe("#variableExpression()", () => {
+        it("... should give a variable in an expression as the parser gives it", () => {
+            const term = TermHelper.variableExpression("x");
+
+            expect(term).toEqual({
+                token: "expression",
+                expressionType: "atomic",
+                primaryexpression: "var",
+                value: { token: "var", value: "x" },
+            });
         });
     });
 });

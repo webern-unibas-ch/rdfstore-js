@@ -1,7 +1,7 @@
 const SparqlParser = require("../src/parser");
 
 const { moduleNames } = require("./helpers/module_helper");
-const { blank, NS, parsedIri, quad, variable } = require("./helpers/term_helper");
+const { blank, NS, parsedIri, quad, variable, variableExpression } = require("./helpers/term_helper");
 
 // an integer in an expression, as the parser gives it
 const integerExpression = (value) => ({
@@ -9,14 +9,6 @@ const integerExpression = (value) => ({
     expressionType: "atomic",
     primaryexpression: "numericliteral",
     value: { token: "literal", value: value, lang: null, type: NS.xsd + "integer" },
-});
-
-// a variable in an expression, as the parser gives it
-const variableExpression = (name) => ({
-    token: "expression",
-    expressionType: "atomic",
-    primaryexpression: "var",
-    value: variable(name),
 });
 
 describe("SparqlParser", () => {
@@ -27,6 +19,7 @@ describe("SparqlParser", () => {
     });
 
     describe("#parse()", () => {
+        // more lenient than SPARQL, whose IRIREF has no spaces
         it("... should parse URIs with unescaped blank spaces", () => {
             const query = "SELECT * { ?s :p <http://prauw.cs.vu.nl/foaf/Jan Top.rdf> }";
 
@@ -52,27 +45,6 @@ describe("SparqlParser", () => {
                     },
                 },
             ]);
-        });
-
-        describe("... should parse isURI in any case", () => {
-            [
-                { name: "for isURI", call: "isURI(?x)" },
-                { name: "for isuri", call: "isuri(?x)" },
-                { name: "for ISURI", call: "ISURI(?x)" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const query = "SELECT (" + testCase.call + " AS ?v) {}";
-
-                    const result = SparqlParser.parse(query).units[0].projection[0].expression;
-
-                    expect(result).toEqual({
-                        token: "expression",
-                        expressionType: "builtincall",
-                        builtincall: "isuri",
-                        args: [variableExpression("x")],
-                    });
-                });
-            });
         });
 
         it("... should parse several HAVING conditions before ORDER BY and LIMIT", () => {
@@ -243,7 +215,7 @@ describe("SparqlParser", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const query = "SELECT * { ?s ?p ?o } GROUP BY " + testCase.condition;
+                    const query = "SELECT (COUNT(*) AS ?c) { ?s ?p ?o } GROUP BY " + testCase.condition;
 
                     const result = SparqlParser.parse(query).units[0];
 
@@ -353,10 +325,10 @@ describe("SparqlParser", () => {
         it("... should match the keyword a only in lower case", () => {
             const call = () => SparqlParser.parse("SELECT * { ?s A ?o }");
 
-            expect(call).toThrowMatching((err) => err.name === "SyntaxError");
+            expect(call).toThrowError(SparqlParser.SyntaxError);
         });
 
-        describe("SPARQL 1.1 builtins", () => {
+        describe("builtins", () => {
             // the variables ?a to ?d as arguments
             const A = variableExpression("a");
             const B = variableExpression("b");
@@ -427,6 +399,9 @@ describe("SparqlParser", () => {
                         builtin: "replace",
                         args: [A, B, C, D],
                     },
+                    { name: "for isURI", call: "isURI(?a)", builtin: "isuri", args: [A] },
+                    { name: "for isuri in lower case", call: "isuri(?a)", builtin: "isuri", args: [A] },
+                    { name: "for ISURI in upper case", call: "ISURI(?a)", builtin: "isuri", args: [A] },
                     { name: "for strlen in lower case", call: "strlen(?a)", builtin: "strlen", args: [A] },
                     { name: "for isnumeric in lower case", call: "isnumeric(?a)", builtin: "isnumeric", args: [A] },
                     {
@@ -758,6 +733,7 @@ describe("SparqlParser", () => {
             });
         });
 
+        // more lenient than SPARQL, whose QuadPattern has no nested groups
         it("... should take the triple patterns of a nested group in DELETE WHERE", () => {
             const query = "DELETE WHERE { { <http://example/s> <http://example/p> ?o } }";
 

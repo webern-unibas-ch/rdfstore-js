@@ -5,7 +5,7 @@ const RDFModel = require("../../src/rdf_model");
 const EngineHelper = require("./engine_helper");
 const { registerUri, resolveUri } = require("./lexicon_helper");
 const { rejection } = require("./promises_helper");
-const { blank, iri, literal, NS, variable } = require("./term_helper");
+const { blank, iri, literal, NS, variable, variableExpression } = require("./term_helper");
 
 describe("EngineHelper", () => {
     it("... should provide its functions", () => {
@@ -143,9 +143,7 @@ describe("EngineHelper", () => {
                 token: "expression",
                 expressionType: "builtincall",
                 builtincall: "str",
-                args: [
-                    { token: "expression", expressionType: "atomic", primaryexpression: "var", value: variable("x") },
-                ],
+                args: [variableExpression("x")],
             });
         });
     });

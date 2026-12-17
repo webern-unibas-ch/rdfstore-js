@@ -98,6 +98,13 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
+/**
+ * A variable in an expression, as the parser gives it.
+ */
+function variableExpression(name) {
+    return { token: "expression", expressionType: "atomic", primaryexpression: "var", value: variable(name) };
+}
+
 module.exports = {
     blank,
     errorTerm,
@@ -110,4 +117,5 @@ module.exports = {
     quad,
     unknownTerm,
     variable,
+    variableExpression,
 };
