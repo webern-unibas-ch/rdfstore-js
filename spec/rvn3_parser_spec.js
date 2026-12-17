@@ -3,6 +3,7 @@ const path = require("node:path");
 
 const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
 
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, NS, parsedBlank, parsedLiteral, quad } = require("./helpers/term_helper");
 
@@ -27,11 +28,11 @@ describe("RVN3Parser", () => {
     });
 
     it("... should provide its functions", () => {
-        const exported = Object.keys(RVN3Parser);
-        const names = Object.keys(RVN3Parser.parser).sort();
+        const names = moduleNames(RVN3Parser);
+        const parserNames = moduleNames(RVN3Parser.parser);
 
-        expect(exported).toEqual(["parser"]);
-        expect(names).toEqual(["async", "parse", "resetBlankNodeIds"]);
+        expect(names).toEqual({ exported: ["parser"] });
+        expect(parserNames).toEqual({ exported: ["async", "parse", "resetBlankNodeIds"] });
     });
 
     describe("#parse()", () => {

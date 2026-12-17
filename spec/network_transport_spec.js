@@ -4,6 +4,7 @@ const https = require("node:https");
 const NetworkTransport = require("../src/network_transport").NetworkTransport;
 
 const { createEngine, execute, queryRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 
 // an answer that redirects to the location, or without one
@@ -56,9 +57,9 @@ const loadPromise = (uri, accept, redirect) =>
 
 describe("NetworkTransport", () => {
     it("... should provide its functions", () => {
-        const names = Object.keys(NetworkTransport);
+        const names = moduleNames(NetworkTransport);
 
-        expect(names).toEqual(["load"]);
+        expect(names).toEqual({ exported: ["load"] });
     });
 
     describe("#load()", () => {

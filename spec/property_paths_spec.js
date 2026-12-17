@@ -10,6 +10,7 @@ const {
     withPrefixes,
 } = require("./helpers/engine_helper");
 const { blankOids, resolveUri } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, variable } = require("./helpers/term_helper");
 
@@ -41,11 +42,11 @@ const executePromise = async (engine, pattern, { candidates = {}, query = "SELEC
 
 describe("PropertyPaths", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(propertyPaths);
-        const names = Object.keys(PropertyPaths);
+        const names = moduleNames(propertyPaths);
+        const pathNames = moduleNames(PropertyPaths);
 
-        expect(exported).toEqual(["PropertyPaths"]);
-        expect(names).toEqual(["execute"]);
+        expect(names).toEqual({ exported: ["PropertyPaths"] });
+        expect(pathNames).toEqual({ exported: ["execute"] });
     });
 
     describe("#execute()", () => {

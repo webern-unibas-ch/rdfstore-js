@@ -1,5 +1,6 @@
 const JSONLDParser = require("../src/jsonld_parser").JSONLDParser;
 
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, NS, parsedBlank, parsedLiteral, quad } = require("./helpers/term_helper");
 
@@ -11,11 +12,11 @@ const parsePromise = (...args) =>
 
 describe("JSONLDParser", () => {
     it("... should provide its functions", () => {
-        const exported = Object.keys(JSONLDParser);
-        const names = Object.keys(JSONLDParser.parser).sort();
+        const names = moduleNames(JSONLDParser);
+        const parserNames = moduleNames(JSONLDParser.parser);
 
-        expect(exported).toEqual(["parser"]);
-        expect(names).toEqual(["async", "parse"]);
+        expect(names).toEqual({ exported: ["parser"] });
+        expect(parserNames).toEqual({ exported: ["async", "parse"] });
     });
 
     describe("#parse()", () => {
