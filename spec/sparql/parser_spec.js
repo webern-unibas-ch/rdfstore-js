@@ -155,6 +155,29 @@ describe("SparqlParser", () => {
             });
         });
 
+        // string: the literal in the query; value: its value
+        describe("... should keep the quotes inside a long string", () => {
+            [
+                { name: "for one double quote", string: '"""a"b"""', value: 'a"b' },
+                { name: "for two double quotes in a row", string: '"""a""b"""', value: 'a""b' },
+                { name: "for a double quote at the start", string: '""""a"""', value: '"a' },
+                { name: "for single quotes between double ones", string: '"""a\'\'\'b"""', value: "a'''b" },
+                { name: "for one single quote", string: "'''a'b'''", value: "a'b" },
+                { name: "for two single quotes in a row", string: "'''a''b'''", value: "a''b" },
+                { name: "for a single quote at the start", string: "''''a'''", value: "'a" },
+                { name: "for double quotes between single ones", string: "'''a\"\"\"b'''", value: 'a"""b' },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: testCase.value, lang: null, type: null });
+                });
+            });
+        });
+
         it("... should parse a variable with $ as one with ?", () => {
             const result = SparqlParser.parse("SELECT ?s { ?s ?p $o }").units[0];
             const object = result.pattern.patterns[0].triplesContext[0].object;
@@ -916,6 +939,26 @@ describe("SparqlParser", () => {
                     { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
                     { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
                     { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                    });
+                });
+            });
+
+            describe("... should reject a string that SPARQL doesn't allow", () => {
+                [
+                    {
+                        name: "for a double quote right before the end of a long string",
+                        query: 'SELECT * { ?s ?p """a"""" }',
+                    },
+                    {
+                        name: "for a single quote right before the end of a long string",
+                        query: "SELECT * { ?s ?p '''a'''' }",
+                    },
+                    { name: "for a long string closed by two quotes", query: 'SELECT * { ?s ?p """a"" }' },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const error = syntaxError(testCase.query);
