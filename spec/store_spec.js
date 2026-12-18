@@ -349,6 +349,19 @@ describe("Store", () => {
             });
         });
 
+        it("... should delete a loaded literal with a quote, a backslash and a line break", async () => {
+            const store = await Store.promises.create();
+            await store.promises.load("text/turtle", '<http://example/a> <http://example/p> "a\\"b\\\\tc\\nd" .');
+            const triples = await store.promises.graph();
+
+            await store.promises.delete(triples);
+
+            const rows = await storedRows(store);
+
+            expect(triples.length).toBe(1);
+            expect(rows).toEqual([]);
+        });
+
         it("... should throw for no arguments", async () => {
             const store = await Store.promises.create();
 
@@ -619,6 +632,36 @@ describe("Store", () => {
             });
         });
 
+        describe("... should insert a literal with its value unchanged", () => {
+            [
+                { name: "for a quote", value: 'say "hi"' },
+                { name: "for a backslash before a t, which is no tab", value: "C:\\temp" },
+                { name: "for a backslash before a quote", value: 'a\\"b' },
+                { name: "for a backslash at the end", value: "a\\" },
+                { name: "for line breaks", value: "a\r\nb" },
+                { name: "for the text of a codepoint escape", value: "\\u00e9" },
+                { name: "for the text of a triple", value: 'x" . <http://example/b> <http://example/p> "y' },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    const { rdf } = store;
+                    const triples = rdf.createGraph([
+                        rdf.createTriple(
+                            rdf.createNamedNode(NS.ex + "a"),
+                            rdf.createNamedNode(NS.ex + "p"),
+                            rdf.createLiteral(testCase.value),
+                        ),
+                    ]);
+
+                    await store.promises.insert(triples);
+
+                    const results = await queryResults(store.engine, "SELECT ?o { ?s ?p ?o }");
+
+                    expect(results).toEqual([{ o: literal(testCase.value) }]);
+                });
+            });
+        });
+
         it("... should throw for no arguments", async () => {
             const store = await Store.promises.create();
 
@@ -756,6 +799,27 @@ describe("Store", () => {
         });
 
         // loadArgs: the arguments after the URI
+        it("... should load the N-Triples of a graph with the same values", async () => {
+            const store = await Store.promises.create();
+            const { rdf } = store;
+            const value = 'say "hi"\\\\u00e9\\n\r\n';
+            const data = rdf
+                .createGraph([
+                    rdf.createTriple(
+                        rdf.createNamedNode(NS.ex + "a"),
+                        rdf.createNamedNode(NS.ex + "p"),
+                        rdf.createLiteral(value),
+                    ),
+                ])
+                .toNT();
+
+            await store.promises.load("text/turtle", data);
+
+            const results = await queryResults(store.engine, "SELECT ?o { ?s ?p ?o }");
+
+            expect(results).toEqual([{ o: literal(value) }]);
+        });
+
         describe("... should fetch a remote document", () => {
             [
                 { name: "into the default graph", uri: NS.ex + "data", loadArgs: [], rows: ["s=a o=1 g=-"] },
@@ -1565,6 +1629,16 @@ describe("Store", () => {
                     name: "for a typed literal",
                     term: new RDFModel.Literal("1", null, NS.xsd + "integer"),
                     expected: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
+                },
+                {
+                    name: "for a literal with a quote and a line break",
+                    term: new RDFModel.Literal('a"\nb'),
+                    expected: '"a\\"\\nb"',
+                },
+                {
+                    name: "for a literal with a backslash, as codepoint escapes",
+                    term: new RDFModel.Literal("a\\b"),
+                    expected: '"a\\u005C\\u005Cb"',
                 },
                 { name: "for a blank node", term: new RDFModel.BlankNode("b0"), expected: "_:b0" },
             ].forEach((testCase) => {

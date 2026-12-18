@@ -379,19 +379,29 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
     constructor: { value: RDFModel.Literal, writable: true, configurable: true },
 });
 
-RDFModel.Literal.prototype.toString = function () {
-    let tmp = '"' + this.nominalValue + '"';
-    if (this.language != null) {
-        tmp = tmp + "@" + this.language;
-    } else if (this.datatype != null || this.type) {
-        tmp = tmp + "^^<" + (this.datatype || this.type) + ">";
+// value in quotes, with the language tag or datatype of literal
+const quotedLiteral = function (literal, value) {
+    const quoted = '"' + value + '"';
+    if (literal.language != null) {
+        return quoted + "@" + literal.language;
+    } else if (literal.datatype != null || literal.type) {
+        return quoted + "^^<" + (literal.datatype || literal.type) + ">";
     }
 
-    return tmp;
+    return quoted;
+};
+
+// the characters N-Triples doesn't allow in a string, with their escapes
+const NT_ESCAPES = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r" };
+
+// the value as it is, for reading; toNT() escapes it
+RDFModel.Literal.prototype.toString = function () {
+    return quotedLiteral(this, this.nominalValue);
 };
 
 RDFModel.Literal.prototype.toNT = function () {
-    return this.toString();
+    const escaped = String(this.nominalValue).replace(/[\\"\n\r]/g, (char) => NT_ESCAPES[char]);
+    return quotedLiteral(this, escaped);
 };
 
 RDFModel.Literal.prototype.valueOf = function () {

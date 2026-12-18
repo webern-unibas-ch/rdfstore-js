@@ -552,7 +552,9 @@ Store.prototype._nodeToQuery = function (term) {
             return "<" + term.valueOf() + ">";
         }
     } else {
-        return term.toString();
+        // an escaped backslash as codepoint escapes: execute decodes \uXXXX before it parses the query, so in
+        // "\\u00e9" it would take the second backslash for the start of an escape
+        return term.toNT().replaceAll("\\\\", "\\u005C\\u005C");
     }
 };
 

@@ -835,9 +835,43 @@ describe("RDFModel", () => {
                     });
                 });
             });
+
+            describe("... should escape the value", () => {
+                [
+                    { name: "for a quote", node: new RDFModel.Literal('a"b'), text: '"a\\"b"' },
+                    { name: "for a backslash", node: new RDFModel.Literal("a\\nb"), text: '"a\\\\nb"' },
+                    { name: "for a line feed", node: new RDFModel.Literal("a\nb"), text: '"a\\nb"' },
+                    { name: "for a carriage return", node: new RDFModel.Literal("a\rb"), text: '"a\\rb"' },
+                    { name: "for several quotes", node: new RDFModel.Literal('"a"'), text: '"\\"a\\""' },
+                    { name: "for a literal with a language", node: new RDFModel.Literal('"', "en"), text: '"\\""@en' },
+                    {
+                        name: "for a literal with a datatype",
+                        node: new RDFModel.Literal('"', null, NS.ex + "type"),
+                        text: '"\\""^^<http://example/type>',
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const text = testCase.node.toNT();
+
+                        expect(text).toBe(testCase.text);
+                    });
+                });
+            });
+
+            it("... should give a number as a string", () => {
+                const text = new RDFModel.Literal(5).toNT();
+
+                expect(text).toBe('"5"');
+            });
         });
 
         describe("#toString()", () => {
+            it("... should keep quotes, backslashes and line breaks as they are", () => {
+                const text = new RDFModel.Literal('a"b\\c\nd').toString();
+
+                expect(text).toBe('"a"b\\c\nd"');
+            });
+
             describe("... should give the literal in N-Triples", () => {
                 LITERALS.forEach((testCase) => {
                     it(testCase.name, () => {
