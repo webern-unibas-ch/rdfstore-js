@@ -89,7 +89,7 @@ Spec conventions are in [spec/test-conventions.md](spec/test-conventions.md): re
 - One spec file per `src/` module, in the folder of the same name, cross-cutting specs in `spec/topics/` (outer describe = module name, unique across files), laid out as `it("... should provide its functions")`, then `describe("#name()")` per function with direct specs first and `describe("via a query")` last.
 - Each helper in `spec/helpers/` has its own `<helper>_spec.js` next to it, in the same layout; a new helper function gets its specs in the same PR.
 - `async`/`await` (callback style only where the callback is under test), one call or query per spec, several cases from a table, no call inside an `expect`; query results via `engineWith`/`queryRows`, the `expect`s in the `it`; expected errors via `rejection()`.
-- W3C syntax suites ([spec/topics/w3c_spec.js](spec/topics/w3c_spec.js)): failing tests are listed in `KNOWN_EXCEPTIONS` and run as pending; a listed test that passes fails.
+- W3C syntax suites ([spec/topics/w3c_spec.js](spec/topics/w3c_spec.js)): every test in a manifest's `mf:entries` list runs (the others are obsolete); failing tests are listed in `KNOWN_EXCEPTIONS` or `KNOWN_SYNTAX_ERRORS` and run as pending; a listed test that passes fails.
 
 ## Repo conventions
 

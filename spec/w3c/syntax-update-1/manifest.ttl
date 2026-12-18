@@ -2,11 +2,13 @@
 @prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs:	<http://www.w3.org/2000/01/rdf-schema#> .
 @prefix mf:     <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
-@prefix mfx:    <http://jena.hpl.hp.com/2005/05/test-manifest-extra#> .
 @prefix qt:     <http://www.w3.org/2001/sw/DataAccess/tests/test-query#> .
 @prefix dawgt:  <http://www.w3.org/2001/sw/DataAccess/tests/test-dawg#> .
+@prefix sparql: <http://www.w3.org/ns/sparql#> .
 
 <>  rdf:type mf:Manifest ;
+    rdfs:label "Syntax Update 1" ;
+    mf:specVersion sparql:version-1.1 ;
     rdfs:comment "Syntax tests Syntax SPARQL Update" ;
     mf:entries
     ( 
@@ -289,25 +291,23 @@
    mf:name    "syntax-update-37.ru" ;
    mf:action  <syntax-update-37.ru> ;.
 
-# A single comment? No, thanks.
-#:test_38 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
-#   dawgt:approval dawgt:Approved ;
-#   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
-#   mf:name    "syntax-update-38.ru" ;
-#   mf:action  <syntax-update-38.ru> ;.
+:test_38 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
+   dawgt:approval dawgt:Approved ;
+   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
+   mf:name    "syntax-update-38.ru" ;
+   mf:action  <syntax-update-38.ru> ;.
 
-# Just a BASE declaration
-#:test_39 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
-#   dawgt:approval dawgt:Approved ;
-#   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
-#   mf:name    "syntax-update-39.ru" ;
-#   mf:action  <syntax-update-39.ru> ;.
+:test_39 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
+   dawgt:approval dawgt:Approved ;
+   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
+   mf:name    "syntax-update-39.ru" ;
+   mf:action  <syntax-update-39.ru> ;.
 
-#:test_40 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
-#   dawgt:approval dawgt:Approved ;
-#   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
-#   mf:name    "syntax-update-40.ru" ;
-#   mf:action  <syntax-update-40.ru> ;.
+:test_40 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
+   dawgt:approval dawgt:Approved ;
+   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2011-04-05#resolution_2> ;
+   mf:name    "syntax-update-40.ru" ;
+   mf:action  <syntax-update-40.ru> ;.
 
 :test_41 rdf:type   mf:NegativeUpdateSyntaxTest11 ;
    dawgt:approval dawgt:Approved ;
@@ -382,13 +382,14 @@
    mf:action  <syntax-update-bad-12.ru> ;.
 
 :test_53 rdf:type   mf:PositiveUpdateSyntaxTest11 ;
-    dawgt:approval dawgt:Approved ;
-    dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2012-08-07#resolution_3> ;
+   dawgt:approval dawgt:Approved ;
+   dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2012-08-07#resolution_3> ;
    mf:name    "syntax-update-53.ru" ;
    mf:action  <syntax-update-53.ru> ;.
 
 :test_54 rdf:type   mf:NegativeUpdateSyntaxTest11 ;
-    dawgt:approval  dawgt:NotClassified ;
+    dawgt:approval dawgt:Approved ;
+    dawgt:approvedBy <http://www.w3.org/2009/sparql/meeting/2012-12-11#resolution_5> ;
     # Reuse of bNode label across operations.  
     mf:name    "syntax-update-54.ru" ;
     mf:action  <syntax-update-54.ru> ;.
