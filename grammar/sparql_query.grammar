@@ -2807,10 +2807,10 @@ IRI_REF "[122] IRI_REF"
     = p:PNAME_NS s:PN_LOCAL { return [p, s] }
 
     /*
-     [125]	BLANK_NODE_LABEL	  ::=	'_:' PN_LOCAL
+     [125]	BLANK_NODE_LABEL	  ::=	'_:' ( PN_CHARS_U | [0-9] ) ((PN_CHARS|'.')* PN_CHARS)?
      */
     BLANK_NODE_LABEL "[125] BLANK_NODE_LABEL"
-    = '_:' l:PN_LOCAL { return l }
+    = '_:' l:$((PN_CHARS_U / [0-9]) (PN_CHARS / '.'+ &PN_CHARS)*) { return l }
 
     /*
      [126]	VAR1	  ::=	'?' VARNAME
@@ -3055,21 +3055,16 @@ IRI_REF "[122] IRI_REF"
      [151]	PN_PREFIX	  ::=	PN_CHARS_BASE ((PN_CHARS|'.')* PN_CHARS)?
      */
 
+    // Peggy doesn't backtrack into a repetition: a dot is taken only when the name goes on after it
     PN_PREFIX "[151] PN_PREFIX"
-    = base:PN_CHARS_BASE rest:(PN_CHARS / '.')* { if(rest[rest.length-1] == '.'){
-    throw new Error("Wrong PN_PREFIX, cannot finish with '.'")
-    } else {
-    return base + rest.join('');
-    }}
+    = $(PN_CHARS_BASE (PN_CHARS / '.'+ &PN_CHARS)*)
 
 /*
- [152]		PN_LOCAL	  ::=	( PN_CHARS_U | [0-9] ) ((PN_CHARS|'.')* PN_CHARS)?
- [169]		PN_LOCAL	  ::=	(PN_CHARS_U | ':' | [0-9] | PLX ) ((PN_CHARS | '.' | ':' | PLX)* (PN_CHARS | ':' | PLX) )?
- base:(PN_CHARS_U / [0-9] / ':' / PLX) rest:((PN_CHARS / '.' / ':' / PLX)* (PN_CHARS / ':' / PLX))? {
+ [152]		PN_LOCAL	  ::=	(PN_CHARS_U | ':' | [0-9] | PLX ) ((PN_CHARS | '.' | ':' | PLX)* (PN_CHARS | ':' | PLX) )?
 */
 PN_LOCAL "[152] PN_LOCAL"
-    = base:(PN_CHARS_U / [0-9] / ':' / PLX) rest:(PN_CHARS / '.' / ':' / PLX)* {
-  return base + (rest||[]).join('');
+    = base:(PN_CHARS_U / [0-9] / ':' / PLX) rest:(PN_CHARS / ':' / PLX / $('.'+ &(PN_CHARS / ':' / PLX)))* {
+  return base + rest.join('');
 }
 
 /*
@@ -3098,7 +3093,9 @@ HEX "[172] HEX"
  [173]		PN_LOCAL_ESC	  ::=	'\' ( '_' | '~' | '.' | '-' | '!' | '$' | '&' | "'" | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '/' | '?' | '#' | '@' | '%' )
  */
 
+// the escaped character, without the backslash. ':' too, which SPARQL leaves out: the W3C syntax tests both
+// accept it (qname-escape-01) and reject it (syn-bad-pname-06)
 PN_LOCAL_ESC "[173] PN_LOCAL_ESC"
     = '\\' c:( '_' / '~' / '.' / '-' / '!' / '$' / '&' / "'" / '(' / ')' / '*' / '+' / ',' / ';' / ':' / '=' / '/' / '?' / '#' / '@' / '%' ) {
-   return "\\"+c;
+   return c;
 }

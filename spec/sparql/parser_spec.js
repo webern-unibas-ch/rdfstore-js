@@ -179,6 +179,72 @@ describe("SparqlParser", () => {
             });
         });
 
+        // pattern: the pattern in the query; object: the object of its first triple in the syntax tree
+        describe("... should parse the name of an IRI or blank node", () => {
+            [
+                {
+                    name: "for a dot inside a local name",
+                    pattern: "?s ?p ex:a.b",
+                    object: { token: "uri", prefix: "ex", suffix: "a.b", value: null },
+                },
+                {
+                    name: "for a dot after a local name, which ends the triple",
+                    pattern: "?s ?p ex:a.",
+                    object: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                },
+                {
+                    name: "for a dot after a local name, before another triple",
+                    pattern: "?s ?p ex:a. ?s ?q ?o",
+                    object: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                },
+                {
+                    name: "for an escaped character, without the backslash",
+                    pattern: "?s ?p ex:a\\.b\\~c",
+                    object: { token: "uri", prefix: "ex", suffix: "a.b~c", value: null },
+                },
+                {
+                    // SPARQL has no escaped colon, but the W3C test qname-escape-01 asks for it
+                    name: "for an escaped colon, as a colon",
+                    pattern: "?s ?p ex:a\\:b",
+                    object: { token: "uri", prefix: "ex", suffix: "a:b", value: null },
+                },
+                {
+                    name: "for an escaped dot at the end of a local name",
+                    pattern: "?s ?p ex:a\\.",
+                    object: { token: "uri", prefix: "ex", suffix: "a.", value: null },
+                },
+                {
+                    name: "for a percent escape, as written",
+                    pattern: "?s ?p ex:a%20b",
+                    object: { token: "uri", prefix: "ex", suffix: "a%20b", value: null },
+                },
+                {
+                    name: "for a dot inside a prefix",
+                    pattern: "?s ?p ex.a:b",
+                    object: { token: "uri", prefix: "ex.a", suffix: "b", value: null },
+                },
+                {
+                    name: "for a dot inside a blank node label",
+                    pattern: "?s ?p _:a.b",
+                    object: { token: "blank", value: "a.b" },
+                },
+                {
+                    name: "for a dot after a blank node label, before another triple",
+                    pattern: "?s ?p _:b. ?s ?q ?o",
+                    object: { token: "blank", value: "b" },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { " + testCase.pattern + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual(testCase.object);
+                });
+            });
+        });
+
         // condition: the condition in the query; node: the same in the syntax tree
         describe("... should parse a GROUP BY condition", () => {
             [
@@ -841,6 +907,20 @@ describe("SparqlParser", () => {
                         expect(error && error.location && error.location.start).toEqual(
                             jasmine.objectContaining(testCase.start),
                         );
+                    });
+                });
+            });
+
+            describe("... should reject a name that SPARQL doesn't allow", () => {
+                [
+                    { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
+                    { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
+                    { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
                     });
                 });
             });
