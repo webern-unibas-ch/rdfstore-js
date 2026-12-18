@@ -684,6 +684,29 @@ describe("QueryFiltersBuiltins", () => {
                     });
                 });
             });
+
+            // pattern: the regular expression as the query writes it, with each backslash escaped
+            describe("... should evaluate a pattern with a backslash", () => {
+                [
+                    { name: "for a digit", pattern: "\\\\d", rows: ["s=digit"] },
+                    { name: "for a dot", pattern: "\\\\.", rows: ["s=dot"] },
+                    { name: "for a word boundary", pattern: "\\\\bword", rows: ["s=word"] },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(
+                            ':digit :p "a1" . :dot :p "a.b" . :word :p "a word" . :sword :p "sword"',
+                        );
+
+                        const rows = await queryRows(
+                            engine,
+                            `SELECT ?s { ?s :p ?o FILTER regex(?o, "${testCase.pattern}") }`,
+                            ["s"],
+                        );
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 

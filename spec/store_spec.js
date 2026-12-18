@@ -432,6 +432,27 @@ describe("Store", () => {
                     "who=Bob Hacker g=bob mbox=mailto:bob@oldcorp.example",
                 ]);
             });
+
+            // string: the literal in the document and in the query
+            describe("... should find a loaded literal by the same escape sequence", () => {
+                [
+                    { name: "for a tab", string: '"a\\tb"' },
+                    { name: "for a quote", string: '"a\\"b"' },
+                    { name: "for a backslash", string: '"a\\\\b"' },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const store = await Store.promises.create();
+                        await store.promises.load(
+                            "text/turtle",
+                            `<http://example/a> <http://example/p> ${testCase.string} .`,
+                        );
+
+                        const results = await executePromise(store, `SELECT ?s { ?s ?p ${testCase.string} }`);
+
+                        expect(results).toEqual([{ s: iri(NS.ex + "a") }]);
+                    });
+                });
+            });
         });
     });
 

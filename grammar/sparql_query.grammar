@@ -16,6 +16,9 @@
     }
 
 
+    // the escapes of ECHAR whose letter stands for another character
+    var ESCAPED_CHARS = { t: "\t", b: "\b", n: "\n", r: "\r", f: "\f" };
+
     var GlobalBlankNodeCounter = 0;
 
     var prefixes = {};
@@ -2967,8 +2970,9 @@ IRI_REF "[122] IRI_REF"
     /*
      [143]	ECHAR	  ::=	'\' [tbnrf\"']
      */
+    // the character the escape stands for
     ECHAR "[143] ECHAR"
-    = '\\' [tbnrf\"\']
+    = '\\' c:[tbnrf\\"'] { return ESCAPED_CHARS[c] || c }
 
     /*
      [144]	NIL	  ::=	'(' WS* ')'

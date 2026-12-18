@@ -178,6 +178,41 @@ describe("SparqlParser", () => {
             });
         });
 
+        // string: the literal in the query; value: its value
+        describe("... should decode the escape sequences of a string", () => {
+            [
+                { name: "for a tab", string: '"a\\tb"', value: "a\tb" },
+                { name: "for a backspace", string: '"a\\bb"', value: "a\bb" },
+                { name: "for a line feed", string: '"a\\nb"', value: "a\nb" },
+                { name: "for a carriage return", string: '"a\\rb"', value: "a\rb" },
+                { name: "for a form feed", string: '"a\\fb"', value: "a\fb" },
+                { name: "for a double quote", string: '"a\\"b"', value: 'a"b' },
+                { name: "for a single quote", string: "'a\\'b'", value: "a'b" },
+                { name: "for a backslash", string: '"a\\\\b"', value: "a\\b" },
+                { name: "for a backslash before an n, which is no line feed", string: '"a\\\\nb"', value: "a\\nb" },
+                { name: "for a backslash at the end", string: '"a\\\\"', value: "a\\" },
+                {
+                    name: "for a quote at the end of a long string of double quotes",
+                    string: '"""a\\""""',
+                    value: 'a"',
+                },
+                {
+                    name: "for a quote at the end of a long string of single quotes",
+                    string: "'''a\\''''",
+                    value: "a'",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: testCase.value, lang: null, type: null });
+                });
+            });
+        });
+
         it("... should parse a variable with $ as one with ?", () => {
             const result = SparqlParser.parse("SELECT ?s { ?s ?p $o }").units[0];
             const object = result.pattern.patterns[0].triplesContext[0].object;
@@ -959,6 +994,8 @@ describe("SparqlParser", () => {
                         query: "SELECT * { ?s ?p '''a'''' }",
                     },
                     { name: "for a long string closed by two quotes", query: 'SELECT * { ?s ?p """a"" }' },
+                    { name: "for an unknown escape sequence", query: 'SELECT * { ?s ?p "a\\qb" }' },
+                    { name: "for a line break in a short string", query: 'SELECT * { ?s ?p "a\nb" }' },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const error = syntaxError(testCase.query);

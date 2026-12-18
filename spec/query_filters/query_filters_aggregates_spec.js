@@ -524,6 +524,11 @@ describe("QueryFiltersAggregates", () => {
                         query: 'SELECT (group_concat(?o ; Separator=",") AS ?concat) {  ?s :p ?o . } GROUP BY ?s',
                         separator: ",",
                     },
+                    {
+                        name: "for an escaped line feed",
+                        query: 'SELECT (GROUP_CONCAT(?o ; SEPARATOR="\\n") AS ?concat) {  ?s :p ?o . } GROUP BY ?s',
+                        separator: "\n",
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(':s1 :p "1" . :s1 :p "22" . :s1 :p "333"');

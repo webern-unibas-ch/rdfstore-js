@@ -502,7 +502,7 @@ function peg$parse(input, options) {
   const peg$e189 = peg$literalExpectation("\"\"", false);
   const peg$e190 = peg$otherExpectation("[143] ECHAR");
   const peg$e191 = peg$literalExpectation("\\", false);
-  const peg$e192 = peg$classExpectation(["t", "b", "n", "r", "f", "\"", "'"], false, false, false);
+  const peg$e192 = peg$classExpectation(["t", "b", "n", "r", "f", "\\", "\"", "'"], false, false, false);
   const peg$e193 = peg$otherExpectation("[144] NIL");
   const peg$e194 = peg$otherExpectation("[145] WS");
   const peg$e195 = peg$classExpectation([["\t", "\n"], "\r", " "], false, false, false);
@@ -2469,21 +2469,22 @@ return fcall;
   function peg$f181(content) {    return flattenString(content)  }
   function peg$f182(content) {    return flattenString(content)  }
   function peg$f183(content) {    return flattenString(content)  }
-  function peg$f184() {
+  function peg$f184(c) {    return ESCAPED_CHARS[c] || c  }
+  function peg$f185() {
 
     return  {token: "triplesnodecollection",
     triplesContext:[],
     chainSubject:[{token:'uri', value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"}]};
   }
-  function peg$f185(init, rpart) {    return init+rpart.join('')  }
-  function peg$f186(base, dots, c) {    return dots + c  }
-  function peg$f187(base, rest) {
+  function peg$f186(init, rpart) {    return init+rpart.join('')  }
+  function peg$f187(base, dots, c) {    return dots + c  }
+  function peg$f188(base, rest) {
     return base + rest.join('');
   }
-  function peg$f188(h) {
+  function peg$f189(h) {
     return h.join("");
   }
-  function peg$f189(c) {
+  function peg$f190(c) {
     return c;
   }
   let peg$currPos = options.peg$currPos | 0;
@@ -13482,15 +13483,15 @@ return fcall;
     }
     if (s1 !== peg$FAILED) {
       s2 = input.charAt(peg$currPos);
-      if ((peg$charCode = s2.charCodeAt(0), peg$charCode === 116 || peg$charCode === 98 || peg$charCode === 110 || peg$charCode === 114 || peg$charCode === 102 || peg$charCode === 34 || peg$charCode === 39)) {
+      if ((peg$charCode = s2.charCodeAt(0), peg$charCode === 116 || peg$charCode === 98 || peg$charCode === 110 || peg$charCode === 114 || peg$charCode === 102 || peg$charCode === 92 || peg$charCode === 34 || peg$charCode === 39)) {
         peg$currPos++;
       } else {
         s2 = peg$FAILED;
         if (peg$silentFails === 0) { peg$fail(peg$e192); }
       }
       if (s2 !== peg$FAILED) {
-        s1 = [s1, s2];
-        s0 = s1;
+        peg$savedPos = s0;
+        s0 = peg$f184(s2);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;
@@ -13536,7 +13537,7 @@ return fcall;
       }
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
-        s0 = peg$f184();
+        s0 = peg$f185();
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;
@@ -13738,7 +13739,7 @@ return fcall;
         s2.push(s3);
       }
       peg$savedPos = s0;
-      s0 = peg$f185(s1, s2);
+      s0 = peg$f186(s1, s2);
     } else {
       peg$currPos = s0;
       s0 = peg$FAILED;
@@ -13880,7 +13881,7 @@ return fcall;
         }
         if (s5 !== peg$FAILED) {
           peg$savedPos = s3;
-          s3 = peg$f186(s1, s4, s5);
+          s3 = peg$f187(s1, s4, s5);
         } else {
           peg$currPos = s3;
           s3 = peg$FAILED;
@@ -13889,7 +13890,7 @@ return fcall;
         s2.push(s3);
       }
       peg$savedPos = s0;
-      s0 = peg$f187(s1, s2);
+      s0 = peg$f188(s1, s2);
     } else {
       peg$currPos = s0;
       s0 = peg$FAILED;
@@ -13954,7 +13955,7 @@ return fcall;
     }
     if (s1 !== peg$FAILED) {
       peg$savedPos = s0;
-      s1 = peg$f188(s1);
+      s1 = peg$f189(s1);
     }
     s0 = s1;
     peg$silentFails--;
@@ -14008,7 +14009,7 @@ return fcall;
       }
       if (s2 !== peg$FAILED) {
         peg$savedPos = s0;
-        s0 = peg$f189(s2);
+        s0 = peg$f190(s2);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;
@@ -14043,6 +14044,9 @@ return fcall;
 	return acum;
     }
 
+
+    // the escapes of ECHAR whose letter stands for another character
+    var ESCAPED_CHARS = { t: "\t", b: "\b", n: "\n", r: "\r", f: "\f" };
 
     var GlobalBlankNodeCounter = 0;
 
