@@ -3093,9 +3093,8 @@ HEX "[172] HEX"
  [173]		PN_LOCAL_ESC	  ::=	'\' ( '_' | '~' | '.' | '-' | '!' | '$' | '&' | "'" | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '/' | '?' | '#' | '@' | '%' )
  */
 
-// the escaped character, without the backslash. ':' too, which SPARQL leaves out: the W3C syntax tests both
-// accept it (qname-escape-01) and reject it (syn-bad-pname-06)
+// the escaped character, without the backslash
 PN_LOCAL_ESC "[173] PN_LOCAL_ESC"
-    = '\\' c:( '_' / '~' / '.' / '-' / '!' / '$' / '&' / "'" / '(' / ')' / '*' / '+' / ',' / ';' / ':' / '=' / '/' / '?' / '#' / '@' / '%' ) {
+    = '\\' c:( '_' / '~' / '.' / '-' / '!' / '$' / '&' / "'" / '(' / ')' / '*' / '+' / ',' / ';' / '=' / '/' / '?' / '#' / '@' / '%' ) {
    return c;
 }

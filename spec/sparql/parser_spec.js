@@ -203,9 +203,8 @@ describe("SparqlParser", () => {
                     object: { token: "uri", prefix: "ex", suffix: "a.b~c", value: null },
                 },
                 {
-                    // SPARQL has no escaped colon, but the W3C test qname-escape-01 asks for it
-                    name: "for an escaped colon, as a colon",
-                    pattern: "?s ?p ex:a\\:b",
+                    name: "for a colon inside a local name",
+                    pattern: "?s ?p ex:a:b",
                     object: { token: "uri", prefix: "ex", suffix: "a:b", value: null },
                 },
                 {
@@ -913,6 +912,7 @@ describe("SparqlParser", () => {
 
             describe("... should reject a name that SPARQL doesn't allow", () => {
                 [
+                    { name: "for an escaped colon in a local name", query: "SELECT * { ?s ?p ex:a\\:b }" },
                     { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
                     { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
                     { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },

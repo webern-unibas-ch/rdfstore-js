@@ -523,7 +523,7 @@ function peg$parse(input, options) {
   const peg$e212 = peg$otherExpectation("[172] HEX");
   const peg$e213 = peg$classExpectation([["0", "9"], ["A", "F"], ["a", "f"]], false, false, false);
   const peg$e214 = peg$otherExpectation("[173] PN_LOCAL_ESC");
-  const peg$e215 = peg$classExpectation(["!", ["#", "/"], [":", ";"], "=", ["?", "@"], "_", "~"], false, false, false);
+  const peg$e215 = peg$classExpectation(["!", ["#", "/"], ";", "=", ["?", "@"], "_", "~"], false, false, false);
 
   function peg$f0(p, q, v) {
     return {
@@ -13880,7 +13880,7 @@ return fcall;
     }
     if (s1 !== peg$FAILED) {
       s2 = input.charAt(peg$currPos);
-      if ((peg$charCode = s2.charCodeAt(0), peg$charCode === 33 || (peg$charCode >= 35 && peg$charCode <= 47) || (peg$charCode >= 58 && peg$charCode <= 59) || peg$charCode === 61 || (peg$charCode >= 63 && peg$charCode <= 64) || peg$charCode === 95 || peg$charCode === 126)) {
+      if ((peg$charCode = s2.charCodeAt(0), peg$charCode === 33 || (peg$charCode >= 35 && peg$charCode <= 47) || peg$charCode === 59 || peg$charCode === 61 || (peg$charCode >= 63 && peg$charCode <= 64) || peg$charCode === 95 || peg$charCode === 126)) {
         peg$currPos++;
       } else {
         s2 = peg$FAILED;

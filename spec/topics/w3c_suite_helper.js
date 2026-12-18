@@ -27,7 +27,6 @@ const KNOWN_EXCEPTIONS = {
     "syntax-query/syntax-SELECTscope2.rq": "subqueries are not supported",
     "syntax-query/syn-bad-01.rq": "SELECT * with GROUP BY is accepted",
     "syntax-query/syn-bad-02.rq": "an ungrouped variable in SELECT is accepted",
-    "syntax-query/syn-bad-pname-06.rq": "an escaped ':' in a local name is accepted, as qname-escape-01 asks",
     "syntax-update-1/syntax-update-bad-03.ru": "a variable in DELETE DATA is accepted",
     "syntax-update-1/syntax-update-bad-04.ru": "a variable in INSERT DATA is accepted",
     "syntax-update-1/syntax-update-bad-10.ru": "a blank node in DELETE WHERE is accepted",
@@ -35,7 +34,8 @@ const KNOWN_EXCEPTIONS = {
     "syntax-update-1/syntax-update-bad-12.ru": "a blank node in DELETE DATA is accepted",
 };
 
-// The approved syntax tests of a manifest: {file, isPositive, queryText}
+// The approved syntax tests in the mf:entries list of a manifest: {file, isPositive, queryText}. A test defined
+// but left out of the list is obsolete; one listed but commented out is skipped.
 const readManifest = function (manifestPath) {
     const dir = path.dirname(manifestPath);
     const quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
@@ -45,9 +45,16 @@ const readManifest = function (manifestPath) {
         properties[quad.predicate.value] = quad.object.value;
     });
 
+    const entries = [];
+    const list = quads.find((quad) => quad.predicate.value === MF_NS + "entries");
+    for (let node = list.object.value; node !== NS.rdf + "nil"; node = subjects[node][NS.rdf + "rest"]) {
+        entries.push(subjects[node][NS.rdf + "first"]);
+    }
+
     const tests = [];
-    Object.keys(subjects).forEach((subject) => {
+    entries.forEach((subject) => {
         const properties = subjects[subject];
+        if (properties == null) return;
         const type = properties[NS.rdf + "type"];
         if (!/SyntaxTest11$/.test(type) || properties[DAWG_NS + "approval"] !== DAWG_NS + "Approved") return;
         const file = properties[MF_NS + "action"].split("/").pop();
