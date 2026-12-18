@@ -4,6 +4,4 @@
 <>  a mf:Manifest ;
     mf:entries ( :evaluation ) .
 
-:evaluation a mf:QueryEvaluationTest ;
-    mf:name   "good.rq" ;
-    mf:action <good.rq> .
+:evaluation a mf:QueryEvaluationTest .

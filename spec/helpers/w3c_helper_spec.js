@@ -91,16 +91,17 @@ describe("W3CHelper", () => {
     });
 
     describe("#testOutcome()", () => {
-        const POSITIVE = { file: "good.rq", isPositive: true, queryText: "" };
-        const NEGATIVE = { file: "bad.rq", isPositive: false, queryText: "" };
+        const POSITIVE = { isPositive: true };
+        const NEGATIVE = { isPositive: false };
         const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
         const UNSUPPORTED = {
             name: "NonSupportedSparqlFeatureError",
             toString: () => "NonSupportedSparqlFeatureError: MINUS",
         };
         const TYPE_ERROR = new TypeError("broken");
-        const KNOWN = { reason: "a known gap", isSyntaxError: false };
-        const KNOWN_SYNTAX_ERROR = { reason: "a known syntax error", isSyntaxError: true };
+        const KNOWN_ACCEPTED = { errorName: null, reason: "accepted as known" };
+        const KNOWN_SYNTAX_ERROR = { errorName: "SyntaxError", reason: "a known syntax error" };
+        const KNOWN_UNSUPPORTED = { errorName: "NonSupportedSparqlFeatureError", reason: "a known gap" };
 
         describe("... should give passed", () => {
             [
@@ -117,9 +118,19 @@ describe("W3CHelper", () => {
 
         describe("... should give known with its reason", () => {
             [
-                { name: "for an unsupported positive test", test: POSITIVE, error: UNSUPPORTED, known: KNOWN },
-                { name: "for an accepted negative test", test: NEGATIVE, error: null, known: KNOWN },
-                { name: "for an unsupported negative test", test: NEGATIVE, error: UNSUPPORTED, known: KNOWN },
+                {
+                    name: "for an unsupported positive test",
+                    test: POSITIVE,
+                    error: UNSUPPORTED,
+                    known: KNOWN_UNSUPPORTED,
+                },
+                { name: "for an accepted negative test", test: NEGATIVE, error: null, known: KNOWN_ACCEPTED },
+                {
+                    name: "for an unsupported negative test",
+                    test: NEGATIVE,
+                    error: UNSUPPORTED,
+                    known: KNOWN_UNSUPPORTED,
+                },
                 {
                     name: "for a positive test with a known syntax error",
                     test: POSITIVE,
@@ -142,7 +153,7 @@ describe("W3CHelper", () => {
                     test: POSITIVE,
                     error: SYNTAX_ERROR,
                     known: undefined,
-                    reason: "rejected with SyntaxError: unexpected",
+                    reason: "the query is rejected with SyntaxError: unexpected",
                 },
                 {
                     name: "for an accepted negative test",
@@ -156,20 +167,20 @@ describe("W3CHelper", () => {
                     test: NEGATIVE,
                     error: UNSUPPORTED,
                     known: undefined,
-                    reason: "rejected with NonSupportedSparqlFeatureError: MINUS",
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS",
                 },
                 {
                     name: "for a known positive test that passes",
                     test: POSITIVE,
                     error: null,
-                    known: KNOWN,
+                    known: KNOWN_UNSUPPORTED,
                     reason: "passes now: remove it from the known failures",
                 },
                 {
                     name: "for a known negative test that passes",
                     test: NEGATIVE,
                     error: SYNTAX_ERROR,
-                    known: KNOWN,
+                    known: KNOWN_ACCEPTED,
                     reason: "passes now: remove it from the known failures",
                 },
                 {
@@ -183,22 +194,36 @@ describe("W3CHelper", () => {
                     name: "for a known positive test with a syntax error",
                     test: POSITIVE,
                     error: SYNTAX_ERROR,
-                    known: KNOWN,
-                    reason: "fails with SyntaxError: unexpected, not as known: a known gap",
+                    known: KNOWN_UNSUPPORTED,
+                    reason: "the query is rejected with SyntaxError: unexpected, not as known: a known gap",
+                },
+                {
+                    name: "for a test known as accepted that is only unsupported",
+                    test: NEGATIVE,
+                    error: UNSUPPORTED,
+                    known: KNOWN_ACCEPTED,
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS, not as known: accepted as known",
+                },
+                {
+                    name: "for a test known as unsupported that is accepted",
+                    test: NEGATIVE,
+                    error: null,
+                    known: KNOWN_UNSUPPORTED,
+                    reason: "the query is accepted, not as known: a known gap",
                 },
                 {
                     name: "for a known syntax error with another error",
                     test: POSITIVE,
                     error: TYPE_ERROR,
                     known: KNOWN_SYNTAX_ERROR,
-                    reason: "fails with TypeError: broken, not as known: a known syntax error",
+                    reason: "the query is rejected with TypeError: broken, not as known: a known syntax error",
                 },
                 {
                     name: "for a known syntax error that is only unsupported",
                     test: POSITIVE,
                     error: UNSUPPORTED,
                     known: KNOWN_SYNTAX_ERROR,
-                    reason: "fails with NonSupportedSparqlFeatureError: MINUS, not as known: a known syntax error",
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS, not as known: a known syntax error",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

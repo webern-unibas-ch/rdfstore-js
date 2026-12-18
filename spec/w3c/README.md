@@ -12,4 +12,4 @@ Don't edit the files. [w3c_spec.js](../topics/w3c_spec.js) runs them and lists t
 
 1. Replace the three folders with those of a newer commit, byte for byte, and delete files that are gone there. `git hash-object --no-filters <file>` gives the blob hash to compare with rdf-tests.
 2. Change the commit and date above.
-3. Run `yarn jasmine spec/topics/w3c_spec.js` and adapt the lists of known failures.
+3. Run `yarn jasmine spec/topics/w3c_spec.js` and adapt `KNOWN_FAILURES`.

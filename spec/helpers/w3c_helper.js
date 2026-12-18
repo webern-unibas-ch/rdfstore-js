@@ -67,23 +67,21 @@ function readManifest(manifestPath) {
  * Compares the error checkQuery gives for a test (or null) with what the test asks for. Returns {status, reason}:
  * "passed" (reason null), "known" if it fails as described by known, otherwise "failed".
  *
- * known, for a test that doesn't pass yet, is {reason, isSyntaxError}: the parser rejects the query of a positive test
- * with a SyntaxError (isSyntaxError true), or the query is accepted or rejected only as unsupported (false). A known
- * failure that passes is "failed", so that it gets removed from the list.
+ * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the query is rejected with, or
+ * null if it is accepted. A known failure that passes is "failed", so that it gets removed from the list.
  */
 function testOutcome(test, error, known) {
     // an unsupported feature says nothing about the syntax a negative test checks
     const isUnsupported = error?.name === "NonSupportedSparqlFeatureError";
     const passes = test.isPositive ? error == null : error != null && !isUnsupported;
 
-    if (known == null) {
-        if (passes) return { status: "passed", reason: null };
-        return { status: "failed", reason: error == null ? "the query is accepted" : "rejected with " + error };
-    }
+    if (passes && known == null) return { status: "passed", reason: null };
     if (passes) return { status: "failed", reason: "passes now: remove it from the known failures" };
-    const failsAsKnown = known.isSyntaxError ? error?.name === "SyntaxError" : error == null || isUnsupported;
-    if (failsAsKnown) return { status: "known", reason: known.reason };
-    return { status: "failed", reason: "fails with " + error + ", not as known: " + known.reason };
+
+    const failure = error == null ? "the query is accepted" : "the query is rejected with " + error;
+    if (known == null) return { status: "failed", reason: failure };
+    if ((error?.name ?? null) === known.errorName) return { status: "known", reason: known.reason };
+    return { status: "failed", reason: failure + ", not as known: " + known.reason };
 }
 
 module.exports = { checkQuery, readManifest, testOutcome };
