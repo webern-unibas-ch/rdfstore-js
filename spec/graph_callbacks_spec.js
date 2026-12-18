@@ -190,14 +190,16 @@ describe("CallbacksBackend", () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            // parses, but fails when it runs: ?o is neither grouped nor aggregated; it stays registered (#546)
-            await rejection(observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", listener));
+            await observeQueryPromise(backend, OBSERVED_A, listener);
+            listener.calls.reset();
+            spyOn(engine, "execute").and.callFake((query, done) => done(new Error("query failed")));
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
 
             await dispatchQueriesPromise(backend);
 
+            expect(engine.execute).toHaveBeenCalledOnceWith(OBSERVED_A, jasmine.any(Function));
             expect(listener).not.toHaveBeenCalled();
         });
 
@@ -431,9 +433,30 @@ describe("CallbacksBackend", () => {
             expect(err && err.message).toBe("Incompatible Group and Projection variables");
             expect(failing).not.toHaveBeenCalled();
 
+            expect(backend.queriesList).toEqual([]);
+            expect(backend.queriesInverseMap).toEqual({});
+
             await observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o }", listener);
 
             expect(listener).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps an existing observer when another registration of the same query fails", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            await observeQueryPromise(backend, OBSERVED_A, listener);
+            const execute = spyOn(engine, "execute").and.callFake((query, done) => done(new Error("failed")));
+
+            await rejection(observeQueryPromise(backend, OBSERVED_A, () => {}));
+            execute.and.callThrough();
+            await queryResults(engine, INSERT_AB);
+
+            expect(listener).toHaveBeenCalledTimes(2);
+            expect(backend.queriesList.length).toBe(1);
+            backend.stopObservingQuery(OBSERVED_A);
+            await releasePendingTermsPromise(backend);
+            expect(backend.queriesList).toEqual([]);
         });
 
         // errorName: the name of the error the ready callback receives
@@ -909,6 +932,20 @@ describe("CallbacksBackend", () => {
                 expect(count).toBe(0);
             });
 
+            it("cancels active and pending patterns but keeps a later subscription", async () => {
+                const backend = (await createEngine()).callbacksBackend;
+                const listener = jasmine.createSpy("listener");
+                await subscribePromise(backend, NS.ex + "a", null, null, null, listener);
+                const subscribe = () => subscribePromise(backend, NS.ex + "b", null, null, null, listener);
+                const pending = [subscribe(), subscribe()];
+
+                backend.unsubscribe(listener);
+                await Promise.all([...pending, subscribe()]);
+
+                expect(Object.values(backend.callbacksMap)).toEqual([listener]);
+                expect(backend.pendingSubscriptions.size).toBe(0);
+            });
+
             it("... should drop the subscription without a done callback", async () => {
                 const engine = await createEngine();
                 const backend = engine.callbacksBackend;
@@ -1014,7 +1051,7 @@ describe("CallbacksBackend", () => {
             expect(backend.termsToRelease).toEqual([]);
         });
 
-        it("... should remove only the last pattern of a listener subscribed directly more than once", async () => {
+        it("... should remove all patterns of a listener subscribed directly more than once", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
@@ -1023,10 +1060,11 @@ describe("CallbacksBackend", () => {
 
             backend.unsubscribe(listener);
 
-            // the store and observeNode pass a function of their own for each subscription (#547)
+            await releasePendingTermsPromise(backend);
+            expect(await lexiconTermCount(engine.lexicon)).toBe(0);
             await queryResults(engine, "INSERT DATA { :a :p :o . :b :p :o }");
 
-            expect(listener).toHaveBeenCalledTimes(1);
+            expect(listener).not.toHaveBeenCalled();
         });
     });
 
