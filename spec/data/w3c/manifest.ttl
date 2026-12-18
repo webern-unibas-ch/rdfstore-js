@@ -1,0 +1,19 @@
+# Test data of w3c_helper_spec.js, in the form of a manifest of w3c/rdf-tests
+@prefix :    <http://example/manifest#> .
+@prefix mf:  <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
+
+<>  a mf:Manifest ;
+    mf:entries ( :good :bad ) .
+
+:good a mf:PositiveSyntaxTest11 ;
+    mf:name   "good.rq" ;
+    mf:action <good.rq> .
+
+:bad a mf:NegativeSyntaxTest11 ;
+    mf:name   "bad.rq" ;
+    mf:action <bad.rq> .
+
+# not in the list
+:obsolete a mf:PositiveSyntaxTest11 ;
+    mf:name   "obsolete.rq" ;
+    mf:action <obsolete.rq> .
