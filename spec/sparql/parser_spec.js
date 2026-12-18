@@ -226,12 +226,12 @@ describe("SparqlParser", () => {
                 {
                     name: "for a dot inside a blank node label",
                     pattern: "?s ?p _:a.b",
-                    object: { token: "blank", value: "a.b" },
+                    object: blank("a.b"),
                 },
                 {
                     name: "for a dot after a blank node label, before another triple",
                     pattern: "?s ?p _:b. ?s ?q ?o",
-                    object: { token: "blank", value: "b" },
+                    object: blank("b"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

@@ -2810,7 +2810,7 @@ IRI_REF "[122] IRI_REF"
      [125]	BLANK_NODE_LABEL	  ::=	'_:' ( PN_CHARS_U | [0-9] ) ((PN_CHARS|'.')* PN_CHARS)?
      */
     BLANK_NODE_LABEL "[125] BLANK_NODE_LABEL"
-    = '_:' l:$((PN_CHARS_U / [0-9]) (PN_CHARS / '.'+ &PN_CHARS)*) { return l }
+    = '_:' l:$((PN_CHARS_U / [0-9]) ('.'* PN_CHARS)*) { return l }
 
     /*
      [126]	VAR1	  ::=	'?' VARNAME
@@ -3055,15 +3055,15 @@ IRI_REF "[122] IRI_REF"
      [151]	PN_PREFIX	  ::=	PN_CHARS_BASE ((PN_CHARS|'.')* PN_CHARS)?
      */
 
-    // Peggy doesn't backtrack into a repetition: a dot is taken only when the name goes on after it
+    // dots only before another character, so that a final dot is left to end the triple
     PN_PREFIX "[151] PN_PREFIX"
-    = $(PN_CHARS_BASE (PN_CHARS / '.'+ &PN_CHARS)*)
+    = $(PN_CHARS_BASE ('.'* PN_CHARS)*)
 
 /*
  [152]		PN_LOCAL	  ::=	(PN_CHARS_U | ':' | [0-9] | PLX ) ((PN_CHARS | '.' | ':' | PLX)* (PN_CHARS | ':' | PLX) )?
 */
 PN_LOCAL "[152] PN_LOCAL"
-    = base:(PN_CHARS_U / [0-9] / ':' / PLX) rest:(PN_CHARS / ':' / PLX / $('.'+ &(PN_CHARS / ':' / PLX)))* {
+    = base:(PN_CHARS_U / [0-9] / ':' / PLX) rest:(dots:$'.'* c:(PN_CHARS / ':' / PLX) { return dots + c })* {
   return base + rest.join('');
 }
 
