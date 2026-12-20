@@ -55,6 +55,73 @@
 
 	return triples;
     }
+
+    var RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+
+    var rdfTerm = function(name) {
+	return {token:'uri', prefix:null, suffix:null, value: RDF + name};
+    }
+
+    // The term that stands for a node in the triple around it: the first node of a collection (rdf:nil for an
+    // empty one), the blank node of a [ … ], or the term itself.
+    var nodeTerm = function(node) {
+	if(node.token === 'triplesnodecollection') {
+	    return node.chainSubject[0];
+	}
+	return node.triplesContext != null ? node.chainSubject : node;
+    }
+
+    // rest: [verb, whitespace, objects] for each ';', or null if nothing follows it
+    var propertyList = function(verb, objects, rest) {
+	var triplesContext = [];
+	var pairs = [];
+
+	var addPairs = function(verb, objects) {
+	    for(var i=0; i<objects.length; i++) {
+		if(objects[i].triplesContext != null) {
+		    triplesContext = triplesContext.concat(objects[i].triplesContext);
+		}
+		pairs.push([verb, nodeTerm(objects[i])]);
+	    }
+	};
+
+	addPairs(verb, objects);
+	for(var i=0; i<rest.length; i++) {
+	    if(rest[i] != null) {
+		addPairs(rest[i][0], rest[i][2]);
+	    }
+	}
+
+	return {token:'propertylist', pairs: pairs, triplesContext: triplesContext};
+    }
+
+    // _:1 rdf:first node1 ; rdf:rest _:2 . _:2 rdf:first node2 ; rdf:rest rdf:nil
+    var collection = function(nodes) {
+	var triplesContext = [];
+	var chainSubject = [];
+
+	for(var i=0; i<nodes.length; i++) {
+	    GlobalBlankNodeCounter++;
+	    var label = "_:" + GlobalBlankNodeCounter;
+	    var subject = {token:'blank', value: label};
+	    var isLast = i === nodes.length - 1;
+
+	    if(i === 0) {
+		chainSubject.push(subject);
+	    }
+	    if(nodes[i].triplesContext != null) {
+		triplesContext = triplesContext.concat(nodes[i].triplesContext);
+	    }
+	    triplesContext.push({subject: subject, predicate: rdfTerm("first"), object: nodeTerm(nodes[i])});
+	    triplesContext.push({
+		subject: {token:'blank', value: label},
+		predicate: rdfTerm("rest"),
+		object: isLast ? rdfTerm("nil") : {token:'blank', value: "_:" + (GlobalBlankNodeCounter + 1)}
+	    });
+	}
+
+	return {token:'triplesnodecollection', triplesContext: triplesContext, chainSubject: chainSubject};
+    }
 }
 
 // Display names ("[n] Name") only on terminals and on rules that are a plain choice of them (Var, IRIref, …):
@@ -1211,8 +1278,6 @@ TriplesSameSubject
 	for(var i=0; i< pairs.pairs.length; i++) {
 	    var pair = pairs.pairs[i];
 	    var triple = null;
-	    if(pair[1].length != null)
-		pair[1] = pair[1][0]
 	    if(subject.token && subject.token==='triplesnodecollection') {
 		triple = {subject: subject.chainSubject[0], predicate: pair[0], object: pair[1]}
 		triplesContext.push(triple);
@@ -1235,11 +1300,9 @@ TriplesSameSubject
     var triplesContext = tn.triplesContext;
     var subject = tn.chainSubject;
 
-    if(pairs.pairs) {
+    if(pairs != null && pairs.pairs != null) {
 	for(var i=0; i< pairs.pairs.length; i++) {
 	    var pair = pairs.pairs[i];
-	    if(pair[1].length != null)
-		pair[1] = pair[1][0]
 
 	    if(tn.token === "triplesnodecollection") {
 		for(var j=0; j<subject.length; j++) {
@@ -1268,102 +1331,21 @@ TriplesSameSubject
 }
 
 /*
-[83]	PropertyListPathNotEmpty	  ::=	( VerbPath | VerbSimple ) ObjectListPath ( ';' ( ( VerbPath | VerbSimple ) ObjectList )? )*
+[83]	PropertyListPathNotEmpty	  ::=	( VerbPath | VerbSimple ) ObjectListPath ( ';' ( ( VerbPath | VerbSimple ) ObjectListPath )? )*
+ (with the erratum errata-query-3: ObjectListPath also after ';')
 */
 
 PropertyListPathNotEmpty
-  = v:(VerbPath / VerbSimple) WS* ol:ObjectListPath rest:( WS* ';' WS* ( (VerbPath / VerbSimple) WS* ObjectList)? )* {
-    var tokenParsed = {};
-    tokenParsed.token = 'propertylist';
-    var triplesContext = [];
-    var pairs = [];
-    var test = [];
-
-    for( var i=0; i<ol.length; i++) {
-
-	if(ol[i].triplesContext != null) {
-	    triplesContext = triplesContext.concat(ol[i].triplesContext);
-	    if(ol[i].token==='triplesnodecollection' && ol[i].chainSubject.length != null) {
-		pairs.push([v, ol[i].chainSubject[0]]);
-	    } else {
-		pairs.push([v, ol[i].chainSubject]);
-	    }
-
-	} else {
-	    pairs.push([v, ol[i]])
-	}
-
-    }
-
-
-    for(var i=0; i<rest.length; i++) {
-	var tok = rest[i][3];
-	var newVerb  = tok[0];
-	var newObjsList = tok[2] || [];
-
-	for(var j=0; j<newObjsList.length; j++) {
-	    if(newObjsList[j].triplesContext != null) {
-		triplesContext = triplesContext.concat(newObjsList[j].triplesContext);
-		pairs.push([newVerb, newObjsList[j].chainSubject]);
-	    } else {
-		pairs.push([newVerb, newObjsList[j]])
-	    }
-	}
-    }
-
-    tokenParsed.pairs = pairs;
-    tokenParsed.triplesContext = triplesContext;
-
-    return tokenParsed;
+    = v:( VerbPath / VerbSimple ) WS* ol:ObjectListPath rest:( WS* ';' WS* @( ( VerbPath / VerbSimple ) WS* ObjectListPath )? )* {
+    return propertyList(v, ol, rest);
 }
+
 /*
  [67]	PropertyListNotEmpty	  ::=	Verb ObjectList ( ';' ( Verb ObjectList )? )*
  */
 PropertyListNotEmpty
-    = v:Verb WS* ol:ObjectList rest:( WS* ';' WS* ( Verb WS* ObjectList )? )* {
-    var tokenParsed = {};
-    tokenParsed.token = 'propertylist';
-    var triplesContext = [];
-    var pairs = [];
-    var test = [];
-
-    for( var i=0; i<ol.length; i++) {
-
-	if(ol[i].triplesContext != null) {
-	    triplesContext = triplesContext.concat(ol[i].triplesContext);
-	    if(ol[i].token==='triplesnodecollection' && ol[i].chainSubject.length != null) {
-		pairs.push([v, ol[i].chainSubject[0]]);
-	    } else {
-		pairs.push([v, ol[i].chainSubject]);
-	    }
-
-	} else {
-	    pairs.push([v, ol[i]])
-	}
-
-    }
-
-
-    for(var i=0; i<rest.length; i++) {
-	var tok = rest[i][3];
-	var newVerb  = tok[0];
-	var newObjsList = tok[2] || [];
-
-	for(var j=0; j<newObjsList.length; j++) {
-	    if(newObjsList[j].triplesContext != null) {
-		triplesContext = triplesContext.concat(newObjsList[j].triplesContext);
-		pairs.push([newVerb, newObjsList[j].chainSubject]);
-	    } else {
-		pairs.push([newVerb, newObjsList[j]])
-	    }
-	}
-    }
-
-    tokenParsed.pairs = pairs;
-    tokenParsed.triplesContext = triplesContext;
-
-    return tokenParsed;
-
+    = v:Verb WS* ol:ObjectList rest:( WS* ';' WS* @( Verb WS* ObjectList )? )* {
+    return propertyList(v, ol, rest);
 }
 
 /*
@@ -1440,20 +1422,18 @@ Verb
  @incomplete
  @semantics
  // support for property paths must be added
- [72]	TriplesSameSubjectPath	  ::=	VarOrTerm PropertyListNotEmptyPath |	TriplesNodePath PropertyListPath
+ [72]	TriplesSameSubjectPath	  ::=	VarOrTerm PropertyListPathNotEmpty |	TriplesNodePath PropertyListPath
  */
 TriplesSameSubjectPath
 // This was used when property paths not supported yet :(
 //  = TriplesSameSubject
-    = WS* s:VarOrTerm WS* pairs:PropertyListNotEmptyPath {
+    = WS* s:VarOrTerm WS* pairs:PropertyListPathNotEmpty {
     var triplesContext = pairs.triplesContext;
     var subject = s;
     if(pairs.pairs) {
 	for(var i=0; i< pairs.pairs.length; i++) {
 	    var pair = pairs.pairs[i];
 	    var triple = null;
-	    if(pair[1].length != null)
-		pair[1] = pair[1][0]
 	    if(subject.token && subject.token==='triplesnodecollection') {
 		triple = {subject: subject.chainSubject[0], predicate: pair[0], object: pair[1]};
 		triplesContext.push(triple);
@@ -1479,8 +1459,6 @@ TriplesSameSubjectPath
     if(pairs != null && pairs.pairs != null) {
 	for(var i=0; i< pairs.pairs.length; i++) {
 	    var pair = pairs.pairs[i];
-	    if(pair[1].length != null)
-		pair[1] = pair[1][0]
 
 	    if(tn.token === "triplesnodecollection") {
 		for(var j=0; j<subject.length; j++) {
@@ -1509,55 +1487,6 @@ TriplesSameSubjectPath
 
 }
 
-
-/*
- [73]	PropertyListNotEmptyPath	  ::=	( VerbPath | VerbSimple ) ObjectListPath ( ';' ( ( VerbPath | VerbSimple ) ObjectList )? )*
- */
-PropertyListNotEmptyPath
-    = v:( VerbPath / VerbSimple ) WS* ol:ObjectListPath rest:( WS* ';' WS* ( ( VerbPath / VerbSimple ) ObjectList)? )* {
-    var token = {}
-    token.token = 'propertylist';
-    var triplesContext = [];
-    var pairs = [];
-    var test = [];
-
-    for( var i=0; i<ol.length; i++) {
-
-	if(ol[i].triplesContext != null) {
-	    triplesContext = triplesContext.concat(ol[i].triplesContext);
-	    if(ol[i].token==='triplesnodecollection' && ol[i].chainSubject.length != null) {
-		pairs.push([v, ol[i].chainSubject[0]]);
-	    } else {
-		pairs.push([v, ol[i].chainSubject]);
-	    }
-
-	} else {
-	    pairs.push([v, ol[i]])
-	}
-
-    }
-
-
-    for(var i=0; i<rest.length; i++) {
-	var tok = rest[i][3];
-	var newVerb  = tok[0];
-	var newObjsList = tok[1] || [];
-
-	for(var j=0; j<newObjsList.length; j++) {
-	    if(newObjsList[j].triplesContext != null) {
-		triplesContext = triplesContext.concat(newObjsList[j].triplesContext);
-		pairs.push([newVerb, newObjsList[j].chainSubject]);
-	    } else {
-		pairs.push([newVerb, newObjsList[j]])
-	    }
-	}
-    }
-
-    token.pairs = pairs;
-    token.triplesContext = triplesContext;
-
-    return token;
-}
 
 /*
  [74]	PropertyListPath	  ::=	PropertyListNotEmpty?
@@ -1710,63 +1639,9 @@ Integer
  */
 TriplesNodePath
     = c:CollectionPath {
-    var triplesContext = [];
-    var chainSubject = [];
-
-    var triple = null;
-
-    // catch NIL
-    /*
-     if(c.length == 1 && c[0].token && c[0].token === 'nil') {
-     GlobalBlankNodeCounter++;
-     return  {token: "triplesnodecollection",
-     triplesContext:[{subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-     predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-     object:  {token:'blank', value:("_:"+(GlobalBlankNodeCounter+1))}}],
-     chainSubject:{token:'blank', value:("_:"+GlobalBlankNodeCounter)}};
-
-     }
-     */
-
-    // other cases
-    for(var i=0; i<c.length; i++) {
-	GlobalBlankNodeCounter++;
-	//_:b0  rdf:first  1 ;
-	//rdf:rest   _:b1 .
-	var nextObject = null;
-	if(c[i].chainSubject == null && c[i].triplesContext == null) {
-	    nextObject = c[i];
-	} else {
-	    nextObject = c[i].chainSubject;
-	    triplesContext = triplesContext.concat(c[i].triplesContext);
-	}
-	triple = {
-	    subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-	    predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#first'},
-	    object:nextObject
-	};
-
-	if(i==0) {
-	    chainSubject.push(triple.subject);
-	}
-
-	triplesContext.push(triple);
-
-	if(i===(c.length-1)) {
-	    triple = {subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-		predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-		object:   {token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil'}};
-	} else {
-	    triple = {subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-		predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-		object:  {token:'blank', value:("_:"+(GlobalBlankNodeCounter+1))} };
-	}
-
-	triplesContext.push(triple);
-    }
-
-    return {token:"triplesnodecollection", triplesContext:triplesContext, chainSubject:chainSubject};
-} / BlankNodePropertyListPath
+    return collection(c);
+}
+/ BlankNodePropertyListPath
 
 /*
  @todo
@@ -1775,60 +1650,7 @@ TriplesNodePath
  */
 TriplesNode
     = c:Collection {
-    var triplesContext = [];
-    var chainSubject = [];
-
-    var triple = null;
-
-    // catch NIL
-    /*
-     if(c.length == 1 && c[0].token && c[0].token === 'nil') {
-     GlobalBlankNodeCounter++;
-     return  {token: "triplesnodecollection",
-     triplesContext:[{subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-     predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-     object:  {token:'blank', value:("_:"+(GlobalBlankNodeCounter+1))}}],
-     chainSubject:{token:'blank', value:("_:"+GlobalBlankNodeCounter)}};
-
-     }
-     */
-
-    // other cases
-    for(var i=0; i<c.length; i++) {
-	GlobalBlankNodeCounter++;
-	//_:b0  rdf:first  1 ;
-	//rdf:rest   _:b1 .
-	var nextObject = null;
-	if(c[i].chainSubject == null && c[i].triplesContext == null) {
-	    nextObject = c[i];
-	} else {
-	    nextObject = c[i].chainSubject;
-	    triplesContext = triplesContext.concat(nextObject.triplesContext);
-	}
-	triple = {subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-	    predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#first'},
-	    object:nextObject };
-
-	if(i==0) {
-	    chainSubject.push(triple.subject);
-	}
-
-	triplesContext.push(triple);
-
-	if(i===(c.length-1)) {
-	    triple = {subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-		predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-		object:   {token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil'}};
-	} else {
-	    triple = {subject: {token:'blank', value:("_:"+GlobalBlankNodeCounter)},
-		predicate:{token:'uri', prefix:null, suffix:null, value:'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest'},
-		object:  {token:'blank', value:("_:"+(GlobalBlankNodeCounter+1))} };
-	}
-
-	triplesContext.push(triple);
-    }
-
-    return {token:"triplesnodecollection", triplesContext:triplesContext, chainSubject:chainSubject};
+    return collection(c);
 }
 / BlankNodePropertyList
 
@@ -1836,7 +1658,7 @@ TriplesNode
  [101]		BlankNodePropertyListPath	  ::=	'[' PropertyListPathNotEmpty ']'
  */
 BlankNodePropertyListPath
-  = WS* '[' WS* pl:PropertyListNotEmptyPath ']' WS* {
+  = WS* '[' WS* pl:PropertyListPathNotEmpty ']' WS* {
     GlobalBlankNodeCounter++;
     var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
      var newTriples =  [];
@@ -1846,8 +1668,6 @@ BlankNodePropertyListPath
 	var triple = {}
 	triple.subject = subject;
 	triple.predicate = pair[0];
-	if(pair[1].length != null)
-	    pair[1] = pair[1][0]
 	triple.object = pair[1];
 	newTriples.push(triple);
     }
@@ -1875,8 +1695,6 @@ BlankNodePropertyList
 	var triple = {}
 	triple.subject = subject;
 	triple.predicate = pair[0];
-	if(pair[1].length != null)
-	    pair[1] = pair[1][0]
 	triple.object = pair[1];
 	newTriples.push(triple);
     }

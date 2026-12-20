@@ -711,6 +711,87 @@ describe("SparqlParser", () => {
                             triple(blank("_:1"), Q, X),
                         ],
                     },
+                    {
+                        name: "for a predicate list with a final semicolon",
+                        data: "<http://example/s> <http://example/p> <http://example/o> ;",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for a predicate list with two semicolons in a row",
+                        data: "<http://example/s> <http://example/p> <http://example/o> ; ; <http://example/q> <http://example/x>",
+                        triples: [triple(S, P, O), triple(S, Q, X)],
+                    },
+                    {
+                        name: "for a collection after a semicolon",
+                        data: `<http://example/s> <http://example/p> <http://example/o> ;
+                            <http://example/q> (<http://example/x>)`,
+                        triples: [
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(S, P, O),
+                            triple(S, Q, blank("_:1")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list alone",
+                        data: "[ <http://example/p> <http://example/o> ]",
+                        triples: [triple(blank("_:1"), P, O)],
+                    },
+                    {
+                        name: "for a blank node property list with a final semicolon",
+                        data: "[ <http://example/p> <http://example/o> ; ]",
+                        triples: [triple(blank("_:1"), P, O)],
+                    },
+                    {
+                        name: "for a collection alone, before another triple",
+                        data: "(<http://example/o>) . <http://example/s> <http://example/p> <http://example/o>",
+                        triples: [triple(blank("_:1"), FIRST, O), triple(blank("_:1"), REST, NIL), triple(S, P, O)],
+                    },
+                    {
+                        name: "for a collection at the end of a collection",
+                        data: "<http://example/s> <http://example/p> (<http://example/o> (<http://example/x>))",
+                        triples: [
+                            triple(blank("_:2"), FIRST, O),
+                            triple(blank("_:2"), REST, blank("_:3")),
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:3"), FIRST, blank("_:1")),
+                            triple(blank("_:3"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for a collection at the start of a collection",
+                        data: "<http://example/s> <http://example/p> ((<http://example/x>) <http://example/o>)",
+                        triples: [
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:2"), FIRST, blank("_:1")),
+                            triple(blank("_:2"), REST, blank("_:3")),
+                            triple(blank("_:3"), FIRST, O),
+                            triple(blank("_:3"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for an empty collection in a collection",
+                        data: "<http://example/s> <http://example/p> (())",
+                        triples: [
+                            triple(blank("_:1"), FIRST, { token: "uri", value: NS.rdf + "nil" }),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(S, P, blank("_:1")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list in a collection",
+                        data: "<http://example/s> <http://example/p> ([ <http://example/q> <http://example/x> ])",
+                        triples: [
+                            triple(blank("_:1"), Q, X),
+                            triple(blank("_:2"), FIRST, blank("_:1")),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
                 ].forEach((testCase) => {
                     describe(testCase.name, () => {
                         it("in WHERE", () => {
@@ -739,6 +820,21 @@ describe("SparqlParser", () => {
                         });
                     });
                 });
+            });
+
+            // as the W3C erratum errata-query-3 allows
+            it("... should parse a property path in a blank node property list after a semicolon", () => {
+                const query = `SELECT * {
+                    ?s <http://example/p> ?o ; <http://example/q> [ <http://example/p>/<http://example/q> ?x ]
+                }`;
+
+                const result = SparqlParser.parse(query).units[0].pattern.patterns[0].triplesContext;
+
+                expect(result).toEqual([
+                    triple(blank("_:1"), jasmine.objectContaining({ token: "path", kind: "sequence" }), variable("x")),
+                    triple(variable("s"), P, variable("o")),
+                    triple(variable("s"), Q, blank("_:1")),
+                ]);
             });
 
             // Each place has a grammar rule of its own.

@@ -171,6 +171,14 @@ describe("QueryEnginePatterns", () => {
                 expect(rows).toEqual(["s=book3"]);
             });
 
+            it("... should match a collection in a collection", async () => {
+                const engine = await engineWith(":s1 :p (1 (2)) . :s2 :p (1 (3)) . :s3 :p (1 2)");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p (1 (2)) }", ["s"]);
+
+                expect(rows).toEqual(["s=s1"]);
+            });
+
             // a blank node in a query pattern matches like a variable that is not returned
             describe("... should match a blank node in a pattern like a variable that is not returned (BlankNodesInPatterns)", () => {
                 [
