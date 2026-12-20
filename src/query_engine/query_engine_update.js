@@ -21,9 +21,10 @@ QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
     });
 };
 
-// operations separated by ';' run one after the other; the first error stops the request
+// operations separated by ';' run one after the other; the first error stops the request. A request without operations
+// succeeds like any other update.
 QueryEngineUpdate._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
-    let lastResult;
+    let lastResult = true;
     let index = 0;
     Utils.eachSeries(
         units,

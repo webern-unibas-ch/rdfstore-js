@@ -1076,6 +1076,81 @@ describe("SparqlParser", () => {
             });
         });
 
+        // declarations: those of the prologue
+        describe("... should parse an update without operations", () => {
+            [
+                { name: "for an empty text", query: "", declarations: [] },
+                { name: "for whitespace", query: " \n", declarations: [] },
+                { name: "for a comment", query: "# comment", declarations: [] },
+                {
+                    name: "for a BASE and a comment",
+                    query: "BASE <http://example/>\n# comment\n",
+                    declarations: [{ token: "base", value: NS.ex }],
+                },
+                {
+                    name: "for a PREFIX",
+                    query: "PREFIX ex: <http://example/>",
+                    declarations: [{ token: "prefix", prefix: "ex", local: NS.ex }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const prologue = { token: "prologue", declarations: testCase.declarations };
+
+                    const result = SparqlParser.parse(testCase.query);
+
+                    expect(result).toEqual({
+                        token: "query",
+                        kind: "update",
+                        prologue: prologue,
+                        units: [],
+                        prologues: [prologue],
+                    });
+                });
+            });
+        });
+
+        // kinds: the kind of each operation; prefixes: the prefixes declared before each operation
+        describe("... should give each operation of an update its prologue", () => {
+            [
+                {
+                    name: "for a prologue before the first and the last of three operations",
+                    query: `PREFIX a: <http://example/a/>
+                        CREATE GRAPH a:g ;
+                        CLEAR DEFAULT ;
+                        PREFIX b: <http://example/b/> PREFIX c: <http://example/c/>
+                        DROP GRAPH b:g`,
+                    kinds: ["create", "clear", "drop"],
+                    prefixes: [["a"], [], ["b", "c"]],
+                },
+                {
+                    name: "for a prologue after the last operation, which applies to none",
+                    query: "CLEAR DEFAULT ; PREFIX a: <http://example/a/>",
+                    kinds: ["clear"],
+                    prefixes: [[]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const kinds = result.units.map((unit) => unit.kind);
+                    const prefixes = result.prologues.map((prologue) =>
+                        prologue.declarations.map((declaration) => declaration.prefix),
+                    );
+
+                    expect(kinds).toEqual(testCase.kinds);
+                    expect(prefixes).toEqual(testCase.prefixes);
+                });
+            });
+        });
+
+        it("... should parse 20000 update operations without a stack overflow", () => {
+            const query = Array.from({ length: 20000 }, () => "CLEAR DEFAULT").join(" ; ");
+
+            const result = SparqlParser.parse(query);
+
+            expect(result.units.length).toBe(20000);
+            expect(result.prologues.length).toBe(20000);
+        });
+
         describe("syntax errors", () => {
             // the error SparqlParser.parse throws, or null
             const syntaxError = function (query) {
@@ -1135,6 +1210,21 @@ describe("SparqlParser", () => {
                         name: "for an incomplete update, at the end of the input",
                         query: "INSERT DATA { <http://example/s> <http://example/p> ",
                         start: { line: 1, column: 53 },
+                    },
+                    {
+                        name: "for a semicolon before the first operation, at its start",
+                        query: "; CLEAR DEFAULT",
+                        start: { line: 1, column: 1 },
+                    },
+                    {
+                        name: "for a second semicolon after an operation, at its start",
+                        query: "CLEAR DEFAULT ; ; CLEAR DEFAULT",
+                        start: { line: 1, column: 17 },
+                    },
+                    {
+                        name: "for an error in a later operation, at the wrong term",
+                        query: "CLEAR DEFAULT ;\nCREATE GRAPH 1",
+                        start: { line: 2, column: 14 },
                     },
                     {
                         // SPARQL 1.1 has VALUES instead

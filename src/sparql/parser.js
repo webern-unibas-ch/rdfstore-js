@@ -847,25 +847,25 @@ return { direction: 'ASC', expression:e };
       return null;
     }
   }
-  function peg$f29(p, u, us) {
-
+  function peg$f29(p, ops) {
+    // a loop, where the SPARQL grammar recurses: a call per operation would overflow the stack on large requests
     var query = {};
-query.token = 'query';
-query.kind = 'update'
-query.prologue = p;
+    query.token = 'query';
+    query.kind = 'update';
+    query.prologue = p;
+    query.units = [];
+    // the prologue of each operation: its declarations also apply to the operations after it
+    query.prologues = [p];
 
-// the prologue of each operation: its declarations also apply to the operations after it
-var units = [u];
-var prologues = [p];
+    if(ops != null) {
+	query.units.push(ops[0]);
+	for(var i=0; i<ops[1].length; i++) {
+	    query.prologues.push(ops[1][i][0]);
+	    query.units.push(ops[1][i][1]);
+	}
+    }
 
-if(us != null && us.length != null && us[3] != null && us[3].units != null) {
-    units = units.concat(us[3].units);
-    prologues = prologues.concat(us[3].prologues);
-}
-
-query.units = units;
-query.prologues = prologues;
-return query;
+    return query;
   }
   function peg$f30(sg, dg) {
     var query = {};
@@ -3679,64 +3679,98 @@ return fcall;
   }
 
   function peg$parseUpdate() {
-    let s0, s1, s2, s3, s4, s5, s6, s7, s8;
+    let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11;
 
     s0 = peg$currPos;
     s1 = peg$parsePrologue();
-    s2 = [];
+    s2 = peg$currPos;
+    s3 = [];
     for (;;) {
-      s3 = peg$parseWS();
-      if (s3 === peg$FAILED) { break; }
-      s2.push(s3);
+      s4 = peg$parseWS();
+      if (s4 === peg$FAILED) { break; }
+      s3.push(s4);
     }
-    s3 = peg$parseUpdate1();
-    if (s3 !== peg$FAILED) {
-      s4 = peg$currPos;
+    s4 = peg$parseUpdate1();
+    if (s4 !== peg$FAILED) {
       s5 = [];
       for (;;) {
-        s6 = peg$parseWS();
-        if (s6 === peg$FAILED) { break; }
-        s5.push(s6);
-      }
-      if (input.charCodeAt(peg$currPos) === 59) {
-        s6 = peg$c24;
-        peg$currPos++;
-      } else {
-        s6 = peg$FAILED;
-        if (peg$silentFails === 0) { peg$fail(peg$e24); }
-      }
-      if (s6 !== peg$FAILED) {
+        s6 = peg$currPos;
         s7 = [];
         for (;;) {
           s8 = peg$parseWS();
           if (s8 === peg$FAILED) { break; }
           s7.push(s8);
         }
-        s8 = peg$parseUpdate();
-        if (s8 === peg$FAILED) {
-          s8 = null;
+        if (input.charCodeAt(peg$currPos) === 59) {
+          s8 = peg$c24;
+          peg$currPos++;
+        } else {
+          s8 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e24); }
         }
-        s5 = [s5, s6, s7, s8];
-        s4 = s5;
-      } else {
-        peg$currPos = s4;
-        s4 = peg$FAILED;
-      }
-      if (s4 === peg$FAILED) {
-        s4 = null;
-      }
-      s5 = [];
-      for (;;) {
-        s6 = peg$parseWS();
+        if (s8 !== peg$FAILED) {
+          s9 = peg$parsePrologue();
+          s10 = [];
+          for (;;) {
+            s11 = peg$parseWS();
+            if (s11 === peg$FAILED) { break; }
+            s10.push(s11);
+          }
+          s11 = peg$parseUpdate1();
+          if (s11 !== peg$FAILED) {
+            s6 = [ s9, s11 ];
+          } else {
+            peg$currPos = s6;
+            s6 = peg$FAILED;
+          }
+        } else {
+          peg$currPos = s6;
+          s6 = peg$FAILED;
+        }
         if (s6 === peg$FAILED) { break; }
         s5.push(s6);
       }
-      peg$savedPos = s0;
-      s0 = peg$f29(s1, s3, s4);
+      s6 = peg$currPos;
+      s7 = [];
+      for (;;) {
+        s8 = peg$parseWS();
+        if (s8 === peg$FAILED) { break; }
+        s7.push(s8);
+      }
+      if (input.charCodeAt(peg$currPos) === 59) {
+        s8 = peg$c24;
+        peg$currPos++;
+      } else {
+        s8 = peg$FAILED;
+        if (peg$silentFails === 0) { peg$fail(peg$e24); }
+      }
+      if (s8 !== peg$FAILED) {
+        s9 = peg$parsePrologue();
+        s7 = [s7, s8, s9];
+        s6 = s7;
+      } else {
+        peg$currPos = s6;
+        s6 = peg$FAILED;
+      }
+      if (s6 === peg$FAILED) {
+        s6 = null;
+      }
+      s2 = [ s4, s5 ];
     } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+      peg$currPos = s2;
+      s2 = peg$FAILED;
     }
+    if (s2 === peg$FAILED) {
+      s2 = null;
+    }
+    s3 = [];
+    for (;;) {
+      s4 = peg$parseWS();
+      if (s4 === peg$FAILED) { break; }
+      s3.push(s4);
+    }
+    peg$savedPos = s0;
+    s0 = peg$f29(s1, s2);
 
     return s0;
   }

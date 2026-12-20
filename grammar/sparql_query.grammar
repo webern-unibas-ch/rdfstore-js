@@ -633,28 +633,28 @@ UpdateUnit
     = Update
 
 /*
- [30]	Update	  ::=	Prologue Update1 ( ';' Update? )?
+ [30]	Update	  ::=	Prologue ( Update1 ( ';' Update? )? )?
  */
 Update
-    = p:Prologue WS* u:Update1 us:(WS* ';' WS* Update? )? WS* {
-
+    = p:Prologue ops:( WS* @Update1 @( WS* ';' @Prologue WS* @Update1 )* ( WS* ';' Prologue )? )? WS* {
+    // a loop, where the SPARQL grammar recurses: a call per operation would overflow the stack on large requests
     var query = {};
-query.token = 'query';
-query.kind = 'update'
-query.prologue = p;
+    query.token = 'query';
+    query.kind = 'update';
+    query.prologue = p;
+    query.units = [];
+    // the prologue of each operation: its declarations also apply to the operations after it
+    query.prologues = [p];
 
-// the prologue of each operation: its declarations also apply to the operations after it
-var units = [u];
-var prologues = [p];
+    if(ops != null) {
+	query.units.push(ops[0]);
+	for(var i=0; i<ops[1].length; i++) {
+	    query.prologues.push(ops[1][i][0]);
+	    query.units.push(ops[1][i][1]);
+	}
+    }
 
-if(us != null && us.length != null && us[3] != null && us[3].units != null) {
-    units = units.concat(us[3].units);
-    prologues = prologues.concat(us[3].prologues);
-}
-
-query.units = units;
-query.prologues = prologues;
-return query;
+    return query;
 }
 
 

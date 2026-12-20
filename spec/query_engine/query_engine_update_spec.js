@@ -4,6 +4,7 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    execute,
     queryEnv,
     queryResults,
     queryRows,
@@ -1606,6 +1607,36 @@ describe("QueryEngineUpdate", () => {
             const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
 
             expect(result).toBe(true);
+        });
+
+        it("... should call back with true for a request without operations", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("# comment");
+
+            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
+            expect(result).toBe(true);
+        });
+
+        describe("via a query", () => {
+            describe("... should accept a request without operations and change nothing", () => {
+                [
+                    { name: "for an empty text", query: "" },
+                    { name: "for a prologue", query: "PREFIX ex: <http://example/>" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const result = await execute(engine, testCase.query);
+
+                        expect(result).toBe(true);
+
+                        const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+
+                        expect(rows).toEqual(["s=a o=1^^integer"]);
+                    });
+                });
+            });
         });
     });
 

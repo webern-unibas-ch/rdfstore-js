@@ -37,9 +37,6 @@ const KNOWN_FAILURES = {
         "syn-bad-02.rq": { errorName: null, reason: "an ungrouped variable in SELECT is accepted" },
     },
     "syntax-update-1": {
-        "syntax-update-38.ru": { errorName: "SyntaxError", reason: "an empty update is rejected (#475)" },
-        "syntax-update-39.ru": { errorName: "SyntaxError", reason: "an empty update is rejected (#475)" },
-        "syntax-update-40.ru": { errorName: "SyntaxError", reason: "an empty update is rejected (#475)" },
         "syntax-update-bad-03.ru": { errorName: null, reason: "a variable in DELETE DATA is accepted" },
         "syntax-update-bad-04.ru": { errorName: null, reason: "a variable in INSERT DATA is accepted" },
         "syntax-update-bad-10.ru": { errorName: null, reason: "a blank node in DELETE WHERE is accepted" },
