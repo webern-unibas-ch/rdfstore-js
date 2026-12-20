@@ -130,7 +130,7 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE, subqueries, MINUS and VALUES.
+Not supported: DESCRIBE, SERVICE, subqueries, MINUS and VALUES.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
@@ -141,6 +141,10 @@ VALUES fails with `NonSupportedSparqlFeatureError`.
 *Since v0.9.18-alpha.27.*
 
 The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+
+DESCRIBE and SERVICE fail with `NonSupportedSparqlFeatureError`.
+
+Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, `DELETE WHERE` and a `DELETE` template, are syntax errors. To delete triples with a blank node, match it with a variable: `DELETE WHERE { ?b ex:name "Anna" ; ?p ?o }`.
 
 
 ## Installation
