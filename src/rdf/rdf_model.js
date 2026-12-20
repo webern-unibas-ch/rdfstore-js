@@ -392,7 +392,7 @@ const quotedLiteral = function (literal, value) {
 };
 
 // the characters N-Triples doesn't allow in a string, with their escapes
-const NT_ESCAPES = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r" };
+const NT_ESCAPES = { "\\": String.raw`\\`, '"': String.raw`\"`, "\n": String.raw`\n`, "\r": String.raw`\r` };
 
 // the value as it is, for reading; toNT() escapes it
 RDFModel.Literal.prototype.toString = function () {
