@@ -142,7 +142,7 @@ VALUES fails with `NonSupportedSparqlFeatureError`.
 
 The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
-DESCRIBE and SERVICE fail with `NonSupportedSparqlFeatureError`.
+DESCRIBE, SERVICE, subqueries, MINUS, VALUES and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 
 Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, `DELETE WHERE` and a `DELETE` template, are syntax errors. To delete triples with a blank node, match it with a variable: `DELETE WHERE { ?b ex:name "Anna" ; ?p ?o }`.
 

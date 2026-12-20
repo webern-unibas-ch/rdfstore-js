@@ -154,30 +154,30 @@
 	return {token:'triplesnodecollection', triplesContext: triplesContext, chainSubject: firstNode};
     }
 
-    // The terms the DATA block or DELETE being parsed must not contain (SPARQL 1.1 19.6, notes 8 and 9), or null:
-    // {clause, variables, blankNodes}. Its rule sets them with a predicate before its braces and clears them at its
-    // end. If it fails in between they stay set, but then no other rule can parse the request either.
-    var forbidden = null;
+    // The terms the DATA block or DELETE being parsed must not contain (SPARQL 1.1 19.6, notes 8 and 9):
+    // {clause, variables, blankNodes}, or {} outside them. Its rule sets them with a predicate before its braces and
+    // clears them at its end. If it fails in between they stay set, but then no other rule can parse the request either.
+    var forbidden = {};
 
-    var forbidTerms = function(clause, terms) {
-	forbidden = {clause: clause, variables: terms.variables, blankNodes: terms.blankNodes};
+    var forbidTerms = function(terms) {
+	forbidden = terms;
 	return true;
     }
 
     var allowTerms = function() {
-	forbidden = null;
+	forbidden = {};
     }
 
     // Called in the action of the term's first token, as error() reports the position where that action's match starts
     var checkVariable = function() {
-	if(forbidden != null && forbidden.variables) {
+	if(forbidden.variables) {
 	    error("Variables are not allowed in " + forbidden.clause);
 	}
     }
 
     // also for [ … ] and ( … ), which stand for blank nodes
     var checkBlankNode = function() {
-	if(forbidden != null && forbidden.blankNodes) {
+	if(forbidden.blankNodes) {
 	    error("Blank nodes are not allowed in " + forbidden.clause);
 	}
     }
@@ -754,7 +754,7 @@ Create
  [36]	InsertData	  ::=	'INSERT' <WS*> ',DATA' QuadData
  */
 InsertData
-    = 'INSERT'i WS* 'DATA'i &{ return forbidTerms("INSERT DATA", {variables: true, blankNodes: false}); } qs:QuadData {
+    = 'INSERT'i WS* 'DATA'i &{ return forbidTerms({clause: "INSERT DATA", variables: true}); } qs:QuadData {
     allowTerms();
 
     var query = {};
@@ -769,7 +769,7 @@ InsertData
  [37]	DeleteData	  ::=	'DELETE' <WS*> 'DATA' QuadData
  */
 DeleteData
-    =  'DELETE'i WS* 'DATA'i &{ return forbidTerms("DELETE DATA", {variables: true, blankNodes: true}); } qs:QuadData {
+    =  'DELETE'i WS* 'DATA'i &{ return forbidTerms({clause: "DELETE DATA", variables: true, blankNodes: true}); } qs:QuadData {
     allowTerms();
 
     var query = {};
@@ -784,7 +784,7 @@ DeleteData
  [38]	DeleteWhere	  ::=	'DELETE' <WS*> 'WHERE' QuadPattern
  */
 DeleteWhere
-    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms("DELETE WHERE", {variables: false, blankNodes: true}); } WS* p:GroupGraphPattern {
+    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } WS* p:GroupGraphPattern {
     allowTerms();
 
     var query = {};
@@ -862,7 +862,7 @@ return query;
  [40]	DeleteClause	  ::=	'DELETE' QuadPattern
  */
 DeleteClause
-    = 'DELETE'i &{ return forbidTerms("DELETE", {variables: false, blankNodes: true}); } q:QuadPattern {
+    = 'DELETE'i &{ return forbidTerms({clause: "DELETE", blankNodes: true}); } q:QuadPattern {
     allowTerms();
 
     return q;
@@ -1003,7 +1003,7 @@ GroupGraphPattern
  [51]	GroupGraphPatternSub	  ::=	TriplesBlock? ( GraphPatternNotTriples '.'? TriplesBlock? )*
  */
 GroupGraphPatternSub
-    = tb:TriplesBlock? WS* tbs:( GraphPatternNotTriples WS* '.'? WS* TriplesBlock? )* {
+    = tb:TriplesBlock? WS* tbs:( GraphPatternNotTriples WS* '.'? WS* TriplesBlock? WS* )* {
     var subpatterns = [];
     if(tb != null && tb != []) {
 	subpatterns.push(tb);
@@ -1598,7 +1598,7 @@ TriplesNode
  [101]		BlankNodePropertyListPath	  ::=	'[' PropertyListPathNotEmpty ']'
  */
 BlankNodePropertyListPath
-    = WS* ( '[' { checkBlankNode(); } ) WS* pl:PropertyListPathNotEmpty ']' WS* {
+    = WS* BlankNodePropertyListStart WS* pl:PropertyListPathNotEmpty ']' WS* {
     return blankNodePropertyList(pl);
 }
 
@@ -1606,9 +1606,12 @@ BlankNodePropertyListPath
  [88]	BlankNodePropertyList	  ::=	'[' PropertyListNotEmpty ']'
  */
 BlankNodePropertyList
-    = WS* ( '[' { checkBlankNode(); } ) WS* pl:PropertyListNotEmpty WS* ']' WS* {
+    = WS* BlankNodePropertyListStart WS* pl:PropertyListNotEmpty WS* ']' WS* {
     return blankNodePropertyList(pl);
 }
+
+BlankNodePropertyListStart
+    = '[' { checkBlankNode(); }
 
 /*
  [103]		CollectionPath	  ::=	'(' GraphNodePath+ ')'

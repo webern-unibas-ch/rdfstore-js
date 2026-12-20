@@ -2,6 +2,7 @@ const fs = require("node:fs");
 
 const abstractQueryTree = require("../../src/sparql/abstract_query_tree");
 const { AbstractQueryTree, NonSupportedSparqlFeatureError, SparqlParserError } = abstractQueryTree;
+const SparqlParser = require("../../src/sparql/parser");
 
 const {
     createEngine,
@@ -326,65 +327,6 @@ describe("AbstractQueryTree", () => {
 
             expect(call).toThrowError(SparqlParserError, "Error parsing graph pattern: '{}'");
         });
-
-        describe("via a query", () => {
-            it("... should reject a subquery inside GRAPH as unsupported", async () => {
-                const engine = await createEngine();
-
-                const err = await rejection(queryResults(engine, "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }"));
-
-                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-            });
-
-            // not as a syntax error
-            describe("... should reject VALUES inside a query as unsupported", () => {
-                [
-                    {
-                        name: "for a variable",
-                        query: "SELECT * { VALUES ?s { <http://example/a> } ?s ?p ?o }",
-                    },
-                    { name: "for a variable and a prefixed IRI", query: "SELECT * { VALUES ?s { :a } ?s ?p ?o }" },
-                    { name: "for a list of variables", query: "SELECT * { VALUES (?s) { (:a) } ?s ?p ?o }" },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-
-                        const err = await rejection(queryResults(engine, testCase.query));
-
-                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-                    });
-                });
-            });
-
-            // not as a syntax error
-            describe("... should reject SERVICE as unsupported", () => {
-                [
-                    { name: "for an IRI", query: "SELECT * { SERVICE <http://example/g> { ?s ?p ?o } }" },
-                    {
-                        name: "for an IRI without spaces around it",
-                        query: "SELECT * { SERVICE<http://example/g>{ ?s ?p ?o } }",
-                    },
-                    {
-                        name: "for a variable after a triple pattern",
-                        query: "SELECT * { ?s :p ?g SERVICE ?g { ?s ?p ?o } }",
-                    },
-                    { name: "for SILENT", query: "SELECT * { SERVICE SILENT :g { ?s ?p ?o } ?s :p ?x }" },
-                    {
-                        name: "for line breaks and a comment",
-                        query: "SELECT * {\nSERVICE # comment\n:g\n{ ?s ?p ?o }\n}",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-
-                        const err = await rejection(queryResults(engine, testCase.query));
-
-                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-                        expect(err && err.message).toContain("servicegraphpattern");
-                    });
-                });
-            });
-        });
     });
 
     describe("#collectBasicTriples()", () => {
@@ -547,9 +489,10 @@ describe("AbstractQueryTree", () => {
     });
 
     describe("#normalizePath()", () => {
-        // the predicate of the triple pattern ?s <path> ?o, as the parser gives it
+        // the predicate of the triple pattern ?s <path> ?o, as the parser gives it (parseQueryString rejects some paths)
         const predicate = (path) =>
-            selectUnit("SELECT * { ?s " + path + " ?o }").pattern.patterns[0].triplesContext[0].predicate;
+            SparqlParser.parse("SELECT * { ?s " + path + " ?o }").units[0].pattern.patterns[0].triplesContext[0]
+                .predicate;
         // the links of the paths below
         const P = { type: "link", iri: jasmine.objectContaining(iri(NS.ex + "p")) };
         const Q = { type: "link", iri: jasmine.objectContaining(iri(NS.ex + "q")) };
@@ -764,6 +707,94 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        // not as a syntax error
+        describe("... should reject VALUES inside a query as unsupported", () => {
+            [
+                { name: "for a variable", query: "SELECT * { VALUES ?s { <http://example/a> } ?s ?p ?o }" },
+                { name: "for a variable and a prefixed IRI", query: "SELECT * { VALUES ?s { :a } ?s ?p ?o }" },
+                { name: "for a list of variables", query: "SELECT * { VALUES (?s) { (:a) } ?s ?p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "VALUES is not supported");
+                });
+            });
+        });
+
+        // not as a syntax error
+        describe("... should reject SERVICE as unsupported", () => {
+            [
+                { name: "for an IRI", query: "SELECT * { SERVICE <http://example/g> { ?s ?p ?o } }" },
+                {
+                    name: "for an IRI without spaces around it",
+                    query: "SELECT * { SERVICE<http://example/g>{ ?s ?p ?o } }",
+                },
+                {
+                    name: "for a variable after a triple pattern",
+                    query: "SELECT * { ?s :p ?g SERVICE ?g { ?s ?p ?o } }",
+                },
+                { name: "for SILENT", query: "SELECT * { SERVICE SILENT :g { ?s ?p ?o } ?s :p ?x }" },
+                {
+                    name: "for line breaks and a comment",
+                    query: "SELECT * {\nSERVICE # comment\n:g\n{ ?s ?p ?o }\n}",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "SERVICE is not supported");
+                });
+            });
+        });
+
+        // feature: the feature the error names
+        describe("... should reject an unsupported pattern anywhere in the request", () => {
+            [
+                {
+                    name: "for MINUS after a triple pattern",
+                    query: "SELECT * { ?s :p ?o MINUS { ?s :q ?o } }",
+                    feature: "MINUS",
+                    message: "MINUS is not supported",
+                },
+                {
+                    name: "for a subquery inside GRAPH",
+                    query: "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }",
+                    feature: "subquery",
+                    message: "Subqueries are not supported",
+                },
+                {
+                    name: "for SERVICE inside FILTER EXISTS",
+                    query: "SELECT * { ?s :p ?o FILTER EXISTS { SERVICE :g { ?s ?p ?o } } }",
+                    feature: "SERVICE",
+                    message: "SERVICE is not supported",
+                },
+                {
+                    name: "for a negated property set inside FILTER NOT EXISTS",
+                    query: "SELECT * { ?s :p ?o FILTER NOT EXISTS { ?s :p/(!:q) ?o } }",
+                    feature: "negated property set",
+                    message: "Negated property sets (!) in property paths are not supported",
+                },
+                {
+                    name: "for VALUES in the second operation of an update",
+                    query: "CLEAR DEFAULT ; DELETE { ?s :p ?o } WHERE { VALUES ?s { :a } ?s :p ?o }",
+                    feature: "VALUES",
+                    message: "VALUES is not supported",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowMatching(
+                        (error) =>
+                            error.name === "NonSupportedSparqlFeatureError" &&
+                            error.feature === testCase.feature &&
+                            error.message === testCase.message,
+                    );
+                });
+            });
+        });
+
         it("... should reject a custom function that is not registered", () => {
             const call = () => aqt.parseQueryString("SELECT * { ?s :p ?o FILTER(custom:hey(?o)) }", {});
 
@@ -883,6 +914,33 @@ describe("AbstractQueryTree", () => {
 
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                 expect(err && err.message).toBe("COALESCE is not supported");
+            });
+
+            it("... should reject an unsupported pattern in FILTER EXISTS, also without solutions", async () => {
+                const engine = await createEngine();
+
+                const err = await rejection(
+                    queryResults(engine, "SELECT * { ?s :p ?o FILTER EXISTS { SERVICE :g { ?s ?p ?o } } }"),
+                );
+
+                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            });
+
+            it("... should run no operation of an update with an unsupported pattern in a later one", async () => {
+                const engine = await createEngine();
+
+                const err = await rejection(
+                    queryResults(
+                        engine,
+                        "INSERT DATA { :a :p 1 } ; INSERT { ?s :q 1 } WHERE { SERVICE :g { ?s ?p ?o } }",
+                    ),
+                );
+
+                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o }", ["s"]);
+
+                expect(rows).toEqual([]);
             });
         });
     });

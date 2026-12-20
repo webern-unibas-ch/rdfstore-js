@@ -45,13 +45,31 @@ const IMPLEMENTED_BUILTINS = new Set([
     "str",
 ]);
 
-// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, and,
-// given the registered custom functions, for the first custom:name call not among them, so that a query
-// using one fails whatever the data.
-const rejectUnsupportedFunctions = function (node, customFns) {
+// The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
+const UNSUPPORTED_PATTERNS = new Map([
+    ["inlineData", ["VALUES", "VALUES is not supported"]],
+    ["minusgraphpattern", ["MINUS", "MINUS is not supported"]],
+    ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
+    ["subselect", ["subquery", "Subqueries are not supported"]],
+]);
+
+// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
+// a graph pattern, property path, builtin or aggregate and, given the registered custom functions, a custom:name call
+// not among them. So a request using one fails before it runs, whatever the data.
+const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
+    if (UNSUPPORTED_PATTERNS.has(node.token)) {
+        throw new NonSupportedSparqlFeatureError(...UNSUPPORTED_PATTERNS.get(node.token));
+    }
+    if (node.token === "path") {
+        // throws for an unsupported path
+        AbstractQueryTree.normalizePath(node);
+        return;
+    }
     let name = null;
-    if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
+    if (node.kind === "describe") {
+        name = "DESCRIBE";
+    } else if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
         name = node.builtincall.toUpperCase();
     } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
         name = "SAMPLE";
@@ -62,20 +80,14 @@ const rejectUnsupportedFunctions = function (node, customFns) {
         throw new NonSupportedSparqlFeatureError(name, name + " is not supported");
     }
     for (const key in node) {
-        rejectUnsupportedFunctions(node[key], customFns);
+        rejectUnsupportedFeatures(node[key], customFns);
     }
 };
 
 // customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
 AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
     const syntaxTree = SparqlParser.parse(query_string);
-    // an update may have no units
-    if (syntaxTree.units[0]?.kind === "describe") {
-        throw new NonSupportedSparqlFeatureError("DESCRIBE", "DESCRIBE is not supported");
-    }
-    // the VALUES block after a query is parsed, but its bindings are not evaluated
-    if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
-    rejectUnsupportedFunctions(syntaxTree, customFns);
+    rejectUnsupportedFeatures(syntaxTree, customFns);
     return syntaxTree;
 };
 

@@ -470,6 +470,25 @@ describe("SparqlParser", () => {
             });
         });
 
+        // pattern: what follows the triple pattern; token: its kind in the syntax tree
+        describe("... should parse a pattern after an OPTIONAL and a triple pattern with a dot", () => {
+            [
+                { name: "for a group", pattern: "{ ?s ex:r ?x }", token: "groupgraphpattern" },
+                { name: "for a UNION", pattern: "{ ?s ex:r ?x } UNION { ?s ex:t ?x }", token: "graphunionpattern" },
+                { name: "for MINUS", pattern: "MINUS { ?s ex:r ?x }", token: "minusgraphpattern" },
+                { name: "for SERVICE", pattern: "SERVICE ex:g { ?s ex:r ?x }", token: "servicegraphpattern" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT * { OPTIONAL { ?s ex:p ?o } ?s ex:q ?r . " + testCase.pattern + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const tokens = result.pattern.patterns.map((pattern) => pattern.token);
+
+                    expect(tokens).toEqual(["optionalgraphpattern", "basicgraphpattern", testCase.token]);
+                });
+            });
+        });
+
         it("... should match the keyword a only in lower case", () => {
             const call = () => SparqlParser.parse("SELECT * { ?s A ?o }");
 
