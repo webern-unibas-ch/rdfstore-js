@@ -357,6 +357,20 @@ describe("Store", () => {
             });
         });
 
+        it("... should skip the triples with a blank node and delete the others", async () => {
+            const store = await Store.promises.create();
+            await queryResults(store.engine, "INSERT DATA { _:x :p 1 . :a :p _:x ; :q 2 }");
+            const triples = await store.promises.graph();
+
+            const result = await store.promises.delete(triples);
+
+            const rows = await storedRows(store);
+
+            expect(triples.length).toBe(3);
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=_: o=1^^integer g=-", "s=a o=_: g=-"]);
+        });
+
         it("... should delete a loaded literal with a quote, a backslash and a line break", async () => {
             const store = await Store.promises.create();
             await store.promises.load("text/turtle", '<http://example/a> <http://example/p> "a\\"b\\\\tc\\nd" .');

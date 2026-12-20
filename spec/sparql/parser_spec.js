@@ -1291,6 +1291,162 @@ describe("SparqlParser", () => {
                 });
             });
 
+            // start: the position of the variable
+            describe("... should reject a variable in a DATA block", () => {
+                [
+                    {
+                        name: "for a subject in INSERT DATA",
+                        query: "INSERT DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a predicate in INSERT DATA",
+                        query: "INSERT DATA { ex:s ?p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
+                        name: "for an object with $ in a later triple of INSERT DATA",
+                        query: "INSERT DATA {\n  ex:s ex:p 1 .\n  ex:s ex:p $o\n}",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 3, column: 13 },
+                    },
+                    {
+                        name: "for an object inside [ … ] in INSERT DATA",
+                        query: "INSERT DATA { ex:s ex:p [ ex:q ?o ] }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 32 },
+                    },
+                    {
+                        name: "for a graph in INSERT DATA",
+                        query: "INSERT DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 21 },
+                    },
+                    {
+                        name: "for a subject in DELETE DATA",
+                        query: "DELETE DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a graph in DELETE DATA after another operation",
+                        query: "CLEAR DEFAULT ; DELETE DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 37 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            // start: the position of the blank node
+            describe("... should reject a blank node in DELETE", () => {
+                [
+                    {
+                        name: "for a label in DELETE DATA",
+                        query: "DELETE DATA { _:b ex:p 1 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for [] in a GRAPH block of DELETE DATA",
+                        query: "DELETE DATA { GRAPH ex:g { ex:s ex:p [] } }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE DATA",
+                        query: "DELETE DATA { [ ex:p 1 ] ex:q 2 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a collection in DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p (1 2) }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 25 },
+                    },
+                    {
+                        name: "for a label in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p _:b }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p [ ex:q ?o ] }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for a collection in a GRAPH block of DELETE WHERE",
+                        query: "DELETE WHERE { GRAPH ?g { (?x) ex:p ?o } }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 27 },
+                    },
+                    {
+                        name: "for a label in a DELETE template",
+                        query: "DELETE { _:b ex:p ?o } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for [] in a DELETE template before an INSERT template",
+                        query: "WITH ex:g DELETE { ?s ex:p [] } INSERT { ?s ex:p 1 } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 28 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            describe("... should accept variables and blank nodes outside DATA blocks and DELETE", () => {
+                [
+                    {
+                        name: "for blank nodes in INSERT DATA",
+                        query: "INSERT DATA { _:b ex:p [], [ ex:q 1 ], (1 2) }",
+                    },
+                    {
+                        name: "for blank nodes in the INSERT template and WHERE after a DELETE template",
+                        query: "DELETE { ?s ex:p ?o } INSERT { ?s ex:p _:b, [], (1) } WHERE { ?s ex:p ?o . _:c ex:q [ ex:r (?o) ] }",
+                    },
+                    {
+                        name: "for variables and blank nodes in the operation after DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p 1 } ; INSERT { _:b ex:p ?o } WHERE { [] ex:p ?o }",
+                    },
+                    {
+                        name: "for blank nodes in the operation after DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p ?o } ; INSERT DATA { _:b ex:p 1 }",
+                    },
+                    { name: "for the empty collection in DELETE DATA", query: "DELETE DATA { () ex:p ( ) }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error).toBe(null);
+                    });
+                });
+            });
+
             // start: the position of the second operator
             describe("... should reject a second comparison without brackets", () => {
                 [

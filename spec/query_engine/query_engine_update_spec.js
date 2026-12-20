@@ -488,8 +488,8 @@ describe("QueryEngineUpdate", () => {
                         rows: ["k=keep"],
                     },
                     {
-                        name: "but not for a blank node of a DELETE template, which deletes nothing",
-                        update: "DELETE { _:t :p ?o } WHERE { ?s :p ?o }",
+                        name: "but not for a new blank node in a DELETE template, which deletes nothing",
+                        update: "DELETE { ?t :p ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?t) }",
                         query: "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o",
                         variables: ["s", "o"],
                         rows: ["s=_: o=1^^integer", "s=a o=2^^integer"],

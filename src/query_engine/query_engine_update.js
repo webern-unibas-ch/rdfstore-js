@@ -346,7 +346,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
  * with [{quad, env}]. A quad with an unbound variable is skipped. Each solution gets its own blank node map in
  * env: a data blank node it binds keeps its OID, and a blank node of the template or one from BNODE() becomes a
  * new blank node per solution, its OID added to newBlanks. Without newBlanks (DELETE) such a quad is skipped: a
- * DELETE template must not contain blank nodes, and a new blank node is in no quad.
+ * new blank node is in no quad. The parser rejects blank nodes in a DELETE template, but BNODE() can give one.
  */
 QueryEngineUpdate.instantiateTemplate = function (
     template,

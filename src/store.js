@@ -567,6 +567,8 @@ Store.prototype._nodeToQuery = function (term) {
  * If no graph URI is specified, triples will be removed from the
  * default graph.<br/>
  * <br/>
+ * Triples with a blank node are skipped: they stay in the store.<br/>
+ * <br/>
  * If the callback function is specified, it will be invoked when all the
  * triples had been removed from the store.
  *
@@ -595,6 +597,8 @@ Store.prototype.delete = function () {
 
     let query = "";
     triples.forEach((triple) => {
+        // DELETE DATA allows no blank nodes: in a query, a label doesn't stand for a blank node of the store (#598)
+        if (triple.subject.interfaceName === "BlankNode" || triple.object.interfaceName === "BlankNode") return;
         query =
             query +
             this._nodeToQuery(triple.subject) +

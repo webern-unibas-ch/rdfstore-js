@@ -37,11 +37,6 @@ const KNOWN_FAILURES = {
         "syn-bad-02.rq": { errorName: null, reason: "an ungrouped variable in SELECT is accepted" },
     },
     "syntax-update-1": {
-        "syntax-update-bad-03.ru": { errorName: null, reason: "a variable in DELETE DATA is accepted" },
-        "syntax-update-bad-04.ru": { errorName: null, reason: "a variable in INSERT DATA is accepted" },
-        "syntax-update-bad-10.ru": { errorName: null, reason: "a blank node in DELETE WHERE is accepted" },
-        "syntax-update-bad-11.ru": { errorName: null, reason: "a blank node in a DELETE template is accepted" },
-        "syntax-update-bad-12.ru": { errorName: null, reason: "a blank node in DELETE DATA is accepted" },
         "syntax-update-54.ru": { errorName: null, reason: "a blank node label shared by two operations is accepted" },
     },
     "syntax-update-2": {},
