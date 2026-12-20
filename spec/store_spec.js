@@ -34,6 +34,14 @@ const graphOf = (store) => {
     ]);
 };
 
+// a graph with the triple :a :p value, a plain literal
+const literalGraph = (store, value) => {
+    const { rdf } = store;
+    return rdf.createGraph([
+        rdf.createTriple(rdf.createNamedNode(NS.ex + "a"), rdf.createNamedNode(NS.ex + "p"), rdf.createLiteral(value)),
+    ]);
+};
+
 // the triples of the default graph (?g unbound) and of the graph :g, sorted
 const storedRows = async (store) => {
     const rows = await queryRows(
@@ -644,14 +652,7 @@ describe("Store", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
-                    const { rdf } = store;
-                    const triples = rdf.createGraph([
-                        rdf.createTriple(
-                            rdf.createNamedNode(NS.ex + "a"),
-                            rdf.createNamedNode(NS.ex + "p"),
-                            rdf.createLiteral(testCase.value),
-                        ),
-                    ]);
+                    const triples = literalGraph(store, testCase.value);
 
                     await store.promises.insert(triples);
 
@@ -798,20 +799,10 @@ describe("Store", () => {
             });
         });
 
-        // loadArgs: the arguments after the URI
         it("... should load the N-Triples of a graph with the same values", async () => {
             const store = await Store.promises.create();
-            const { rdf } = store;
             const value = 'say "hi"\\\\u00e9\\n\r\n';
-            const data = rdf
-                .createGraph([
-                    rdf.createTriple(
-                        rdf.createNamedNode(NS.ex + "a"),
-                        rdf.createNamedNode(NS.ex + "p"),
-                        rdf.createLiteral(value),
-                    ),
-                ])
-                .toNT();
+            const data = literalGraph(store, value).toNT();
 
             await store.promises.load("text/turtle", data);
 
@@ -820,6 +811,7 @@ describe("Store", () => {
             expect(results).toEqual([{ o: literal(value) }]);
         });
 
+        // loadArgs: the arguments after the URI
         describe("... should fetch a remote document", () => {
             [
                 { name: "into the default graph", uri: NS.ex + "data", loadArgs: [], rows: ["s=a o=1 g=-"] },

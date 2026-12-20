@@ -866,13 +866,13 @@ describe("RDFModel", () => {
         });
 
         describe("#toString()", () => {
-            it("... should keep quotes, backslashes and line breaks as they are", () => {
+            it("... should leave quotes, backslashes and line breaks unescaped", () => {
                 const text = new RDFModel.Literal('a"b\\c\nd').toString();
 
                 expect(text).toBe('"a"b\\c\nd"');
             });
 
-            describe("... should give the literal in N-Triples", () => {
+            describe("... should give the value in quotes with its language or datatype", () => {
                 LITERALS.forEach((testCase) => {
                     it(testCase.name, () => {
                         const text = testCase.node.toString();
