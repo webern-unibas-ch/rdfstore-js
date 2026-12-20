@@ -51,6 +51,7 @@ describe("Utils", () => {
                 "guid",
                 "hashTerm",
                 "include",
+                "isLanguageTag",
                 "isWorker",
                 "keys",
                 "lexicalFormBaseUri",
@@ -347,6 +348,37 @@ describe("Utils", () => {
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = Utils.include(testCase.xs, testCase.value);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#isLanguageTag()", () => {
+        describe("... should accept a tag", () => {
+            [
+                { name: "for a language", tag: "en" },
+                { name: "for subtags with digits", tag: "de-CH-1996" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isLanguageTag(testCase.tag);
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject other values", () => {
+            [
+                { name: "for an empty string", tag: "" },
+                { name: "for a space", tag: "e n" },
+                { name: "for a line break at the end", tag: "en\n" },
+                { name: "for a digit in the language", tag: "e1" },
+                { name: "for an empty subtag", tag: "en-" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isLanguageTag(testCase.tag);
 
                     expect(result).toBe(false);
                 });

@@ -42,6 +42,14 @@ const literalGraph = (store, value) => {
     ]);
 };
 
+// a graph with the triple :a :p object, an RDF Interfaces term
+const objectGraph = (store, object) => {
+    const { rdf } = store;
+    return rdf.createGraph([
+        rdf.createTriple(rdf.createNamedNode(NS.ex + "a"), rdf.createNamedNode(NS.ex + "p"), object),
+    ]);
+};
+
 // the triples of the default graph (?g unbound) and of the graph :g, sorted
 const storedRows = async (store) => {
     const rows = await queryRows(
@@ -114,7 +122,7 @@ describe("Store", () => {
                     "stopObservingQuery",
                     "subscribe",
                     "unsubscribe",
-                    "_nodeToQuery",
+                    "_nodeToTerm",
                 ],
             },
         });
@@ -253,6 +261,26 @@ describe("Store", () => {
             });
         });
 
+        it("... should run no SPARQL from the name of the graph", async () => {
+            const store = await loadedStore();
+            const name =
+                "http://example/g> ; INSERT DATA { <http://example/x> <http://example/p> 1 } ; CLEAR GRAPH <http://example/g";
+
+            const result = await store.promises.clear(name);
+
+            const rows = await storedRows(store);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual([
+                "s=a o=1 g=-",
+                "s=a o=1 g=g",
+                "s=a o=b g=-",
+                "s=a o=b g=g",
+                "s=b o=2 g=-",
+                "s=c o=3 g=g",
+            ]);
+        });
+
         // rows: the triples left
         describe("... should clear the graph without a callback", () => {
             [
@@ -369,6 +397,57 @@ describe("Store", () => {
             expect(triples.length).toBe(3);
             expect(result).toBe(true);
             expect(rows).toEqual(["s=_: o=1^^integer g=-", "s=a o=_: g=-"]);
+        });
+
+        // object: of the triple to delete, :a :p object; the store has the plain literal 'x"@en y'
+        describe("... should delete nothing for a term that isn't in the store", () => {
+            [
+                {
+                    name: "for an IRI with the text of a triple",
+                    object: new RDFModel.NamedNode(
+                        "http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                    ),
+                },
+                {
+                    name: "for a datatype with the text of a triple",
+                    object: new RDFModel.Literal(
+                        "x",
+                        null,
+                        "http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                    ),
+                },
+                {
+                    name: "for a language tag with the text of a triple",
+                    object: new RDFModel.Literal("x", "en . <http://example/b> <http://example/p> <http://example/o>"),
+                },
+                {
+                    name: "for a language tag that makes it look like another literal",
+                    object: new RDFModel.Literal("x", 'en y"'),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    await queryResults(store.engine, "INSERT DATA { :a :p 'x\"@en y' . :b :p :o }");
+                    const triples = objectGraph(store, testCase.object);
+
+                    const result = await store.promises.delete(triples);
+
+                    const rows = await storedRows(store);
+
+                    expect(result).toBe(true);
+                    expect(rows).toEqual(['s=a o=x"@en y g=-', "s=b o=o g=-"]);
+                });
+            });
+        });
+
+        it("... should announce the deleted triples", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, null, null, null, null, listener);
+
+            await store.promises.delete(graphOf(store));
+
+            expect(listener).toHaveBeenCalledOnceWith("deleted", graphOf(store).toArray());
         });
 
         it("... should delete a loaded literal with a quote, a backslash and a line break", async () => {
@@ -677,6 +756,142 @@ describe("Store", () => {
             });
         });
 
+        // terms: those of the invalid triple that differ from :a :p :b; it comes after two valid triples
+        describe("... should reject a graph with an invalid term and insert none of its triples", () => {
+            [
+                {
+                    name: "for an IRI with the text of a triple",
+                    terms: {
+                        object: new RDFModel.NamedNode(
+                            "http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                        ),
+                    },
+                    message: "Invalid IRI: http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                },
+                {
+                    name: "for a datatype with the text of a triple",
+                    terms: {
+                        object: new RDFModel.Literal(
+                            "x",
+                            null,
+                            "http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                        ),
+                    },
+                    message:
+                        "Invalid datatype IRI: http://example/x> . <http://example/b> <http://example/p> <http://example/o",
+                },
+                {
+                    name: "for a language tag with the text of a triple",
+                    terms: { object: new RDFModel.Literal("x", "en . <http://example/b> <http://example/p> 1") },
+                    message: "Invalid language tag: en . <http://example/b> <http://example/p> 1",
+                },
+                {
+                    name: "for an empty language tag",
+                    terms: { object: new RDFModel.Literal("x", "") },
+                    message: "Invalid language tag: ",
+                },
+                {
+                    name: "for a subject with a brace",
+                    terms: { subject: new RDFModel.NamedNode("http://example/{a}") },
+                    message: "Invalid IRI: http://example/{a}",
+                },
+                {
+                    name: "for a predicate with a backslash",
+                    terms: { predicate: new RDFModel.NamedNode("http://example/\\p") },
+                    message: "Invalid IRI: http://example/\\p",
+                },
+                {
+                    name: "for a blank node as predicate",
+                    terms: { predicate: new RDFModel.BlankNode("b0") },
+                    message: "A predicate must be an IRI",
+                },
+                {
+                    name: "for a literal as predicate",
+                    terms: { predicate: new RDFModel.Literal("p") },
+                    message: "A predicate must be an IRI",
+                },
+                {
+                    name: "for an object of another kind",
+                    terms: { object: { toString: () => "x" } },
+                    message: "A term must be a NamedNode, a Literal or a BlankNode",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    const listener = jasmine.createSpy("listener");
+                    await subscribePromise(store, null, null, null, null, listener);
+                    const terms = {
+                        subject: new RDFModel.NamedNode(NS.ex + "a"),
+                        predicate: new RDFModel.NamedNode(NS.ex + "p"),
+                        object: new RDFModel.NamedNode(NS.ex + "b"),
+                        ...testCase.terms,
+                    };
+                    const triples = graphOf(store);
+                    triples.add(new RDFModel.Triple(terms.subject, terms.predicate, terms.object));
+
+                    const err = await rejection(store.promises.insert(triples));
+
+                    const rows = await storedRows(store);
+
+                    expect(err && err.message).toBe(testCase.message);
+                    expect(rows).toEqual([]);
+                    expect(listener).not.toHaveBeenCalled();
+                });
+            });
+        });
+
+        it("... should reject a graph name with the text of a triple", async () => {
+            const store = await Store.promises.create();
+            const name = "http://example/g> { <http://example/b> <http://example/p> 1 } GRAPH <http://example/g";
+
+            const err = await rejection(store.promises.insert(graphOf(store), name));
+
+            const rows = await storedRows(store);
+
+            expect(err && err.message).toBe("Invalid IRI: " + name);
+            expect(rows).toEqual([]);
+        });
+
+        it("... should insert an IRI with a space and a relative IRI", async () => {
+            const store = await Store.promises.create();
+            const triples = objectGraph(store, new RDFModel.NamedNode(NS.ex + "b c"));
+            triples.addAll(objectGraph(store, new RDFModel.NamedNode("d")));
+
+            await store.promises.insert(triples);
+
+            const rows = await storedRows(store);
+
+            expect(rows).toEqual(["s=a o=b c g=-", "s=a o=d g=-"]);
+        });
+
+        it("... should give a blank node that two triples share one new blank node", async () => {
+            const store = await Store.promises.create();
+            const { rdf } = store;
+            const node = rdf.createBlankNode();
+            const predicate = rdf.createNamedNode(NS.ex + "p");
+            const triples = rdf.createGraph([
+                rdf.createTriple(rdf.createNamedNode(NS.ex + "a"), predicate, node),
+                rdf.createTriple(node, predicate, rdf.createLiteral("1")),
+            ]);
+
+            await store.promises.insert(triples);
+
+            const results = await queryResults(store.engine, "SELECT ?o { :a :p ?b . ?b :p ?o }");
+
+            expect(results).toEqual([{ o: literal("1") }]);
+        });
+
+        it("... should announce the inserted triples, a datatype as its IRI", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, null, null, null, null, listener);
+            const triples = objectGraph(store, new RDFModel.Literal("1", null, NS.xsd + "integer"));
+
+            await store.promises.insert(triples);
+
+            expect(listener).toHaveBeenCalledOnceWith("added", triples.toArray());
+        });
+
         it("... should throw for no arguments", async () => {
             const store = await Store.promises.create();
 
@@ -859,6 +1074,30 @@ describe("Store", () => {
             });
         });
 
+        it("... should run no SPARQL from the graph name of a remote document", async () => {
+            const store = await Store.promises.create();
+            const transport = {
+                load: (uri, accept, callback) => {
+                    callback(null, {
+                        headers: { "content-type": "text/turtle" },
+                        data: '<http://example/a> <http://example/p> "1" .',
+                    });
+                },
+            };
+            store.setNetworkTransport(transport);
+            const name =
+                "http://example/h> ; INSERT DATA { <http://example/b> <http://example/p> 1 } ; CLEAR GRAPH <http://example/h";
+
+            await store.promises.load("remote", NS.ex + "data", name);
+
+            const rows = await storedRows(store);
+            const graph = await store.promises.graph(name);
+            const loaded = tripleRows(graph);
+
+            expect(rows).toEqual([]);
+            expect(loaded).toEqual(['<a> <p> "1"']);
+        });
+
         it("... should load a local file given as a file:// URL", async () => {
             const store = await Store.promises.create();
             const file = path.join(__dirname, "data", "with_comments.n3");
@@ -974,6 +1213,17 @@ describe("Store", () => {
                     expect(call).not.toThrow();
                 });
             });
+        });
+
+        it("... should give the triples of a node in a graph whose name a query can't hold", async () => {
+            const store = await Store.promises.create();
+            const data = '<http://example/a> <http://example/p> "1" .';
+            await store.promises.load("text/turtle", data, NS.ex + "g>h");
+
+            const graph = await store.promises.node(NS.ex + "a", NS.ex + "g>h");
+            const rows = tripleRows(graph);
+
+            expect(rows).toEqual(['<a> <p> "1"']);
         });
 
         it("... should throw for a node alone", async () => {
@@ -1619,44 +1869,52 @@ describe("Store", () => {
         });
     });
 
-    describe("#_nodeToQuery()", () => {
-        // term: an RDF Interfaces term; a NamedNode built directly keeps its CURIE
-        describe("... should write the term as SPARQL", () => {
+    describe("#_nodeToTerm()", () => {
+        // node: an RDF Interfaces node; a NamedNode built directly keeps its CURIE
+        describe("... should give the term of the engine", () => {
             [
-                { name: "for an IRI", term: new RDFModel.NamedNode(NS.ex + "a"), expected: "<http://example/a>" },
-                { name: "for a CURIE", term: new RDFModel.NamedNode("ex:a"), expected: "<http://example/a>" },
-                { name: "for a plain literal", term: new RDFModel.Literal("x"), expected: '"x"' },
+                { name: "for an IRI", node: new RDFModel.NamedNode(NS.ex + "a"), expected: iri(NS.ex + "a") },
+                { name: "for a CURIE", node: new RDFModel.NamedNode("ex:a"), expected: iri(NS.ex + "a") },
+                { name: "for a plain literal", node: new RDFModel.Literal('a"\\\n'), expected: literal('a"\\\n') },
+                { name: "for a literal with a number", node: new RDFModel.Literal(5), expected: literal("5") },
                 {
-                    name: "for a literal with a language tag",
-                    term: new RDFModel.Literal("x", "en"),
-                    expected: '"x"@en',
+                    name: "for a literal with a language tag, in lower case",
+                    node: new RDFModel.Literal("x", "en-GB"),
+                    expected: { token: "literal", value: "x", lang: "en-gb" },
                 },
                 {
                     name: "for a typed literal",
-                    term: new RDFModel.Literal("1", null, NS.xsd + "integer"),
-                    expected: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
+                    node: new RDFModel.Literal("1", null, NS.xsd + "integer"),
+                    expected: literal("1", NS.xsd + "integer"),
                 },
                 {
-                    name: "for a literal with a quote and a line break",
-                    term: new RDFModel.Literal('a"\nb'),
-                    expected: '"a\\"\\nb"',
+                    name: "for a literal with a term as datatype, as in the events of INSERT DATA",
+                    node: new RDFModel.Literal("1", null, iri(NS.xsd + "integer")),
+                    expected: literal("1", NS.xsd + "integer"),
                 },
                 {
-                    name: "for a literal with a backslash, as codepoint escapes",
-                    term: new RDFModel.Literal("a\\b"),
-                    expected: '"a\\u005C\\u005Cb"',
+                    name: "for a blank node",
+                    node: new RDFModel.BlankNode("b0"),
+                    expected: { token: "blank", value: "_:b0" },
                 },
-                { name: "for a blank node", term: new RDFModel.BlankNode("b0"), expected: "_:b0" },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
                     store.setPrefix("ex", NS.ex);
 
-                    const result = store._nodeToQuery(testCase.term);
+                    const term = store._nodeToTerm(testCase.node);
 
-                    expect(result).toBe(testCase.expected);
+                    expect(term).toEqual(testCase.expected);
                 });
             });
+        });
+
+        it("... should give null for an object of another kind", async () => {
+            const store = await Store.promises.create();
+
+            const term = store._nodeToTerm({});
+
+            expect(term).toBe(null);
         });
     });
 });

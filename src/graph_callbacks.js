@@ -348,11 +348,10 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         callback = arguments[1];
         doneCallback = arguments[2];
     }
-    const query = "CONSTRUCT { <" + uri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + uri + "> ?p ?o } }";
     const queryEnv = { blanks: {}, outCache: {} };
     this.engine.registerNsInEnvironment(null, queryEnv);
     const bindings = [];
-    this.engine.execute(query, (err, graph) => {
+    this.engine.tripleGraph(uri, graphUri, (err, graph) => {
         if (!err) {
             const node = graph;
             let mustFlush = false;

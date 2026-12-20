@@ -6,12 +6,13 @@ const {
     execute,
     queryEnv,
     queryRows,
+    syntaxTree,
     termRows,
     withPrefixes,
 } = require("../helpers/engine_helper");
 const { mixinSetup } = require("../helpers/module_helper");
-const { rejection } = require("../helpers/promises_helper");
-const { NS } = require("../helpers/term_helper");
+const { rejection, settle } = require("../helpers/promises_helper");
+const { iri, literal, NS, quad } = require("../helpers/term_helper");
 
 // the mixin modules query_engine_*.js that query_engine.js copies onto its prototype, with their checks and the
 // methods query_engine.js defines itself (core); query_engine_group_plan.js holds plain functions, not methods
@@ -24,6 +25,12 @@ const prologue = (...declarations) => ({ token: "prologue", declarations: declar
 const base = (value) => ({ token: "base", value: value });
 const prefix = (name, local) => ({ token: "prefix", prefix: name, local: local });
 
+// the callback method as a promise
+const executeTreePromise = (engine, tree, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeTree(tree, settle(resolve, reject), defaultDataset, namedDataset);
+    });
+
 describe("QueryEngine", () => {
     it("... should provide its functions", () => {
         const mixinNames = new Set(mixins.modules.flatMap((mixin) => mixin.names));
@@ -33,6 +40,7 @@ describe("QueryEngine", () => {
 
         expect(names).toEqual([
             "execute",
+            "executeTree",
             "registerDefaultNamespace",
             "registerNsInEnvironment",
             "resolveNsInEnvironment",
@@ -76,60 +84,6 @@ describe("QueryEngine", () => {
             await execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }");
 
             expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
-        });
-
-        // update: how executeUpdate fails
-        describe("... should cancel the graph modification of an update", () => {
-            [
-                {
-                    name: "for an update that fails",
-                    update: (syntaxTree, callback) => callback(new Error("update failed")),
-                    message: "update failed",
-                },
-                {
-                    name: "for an update that throws",
-                    update: () => {
-                        throw new Error("update threw");
-                    },
-                    message: "update threw",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
-                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
-                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
-
-                    const err = await rejection(
-                        execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }"),
-                    );
-
-                    expect(err && err.message).toBe(testCase.message);
-                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
-                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
-                });
-            });
-        });
-
-        // syntaxTree: what the parser gives (the AQT never gives these)
-        describe("... should reject a syntax tree it can't run", () => {
-            [
-                { name: "for no syntax tree", syntaxTree: null, message: "Error parsing query string" },
-                {
-                    name: "for a query of another kind",
-                    syntaxTree: { token: "query", kind: "other" },
-                    message: "Cannot execute query of kind other",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(testCase.syntaxTree);
-
-                    const err = await rejection(execute(engine, "SELECT * {}"));
-
-                    expect(err && err.message).toBe(testCase.message);
-                });
-            });
         });
 
         it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
@@ -209,6 +163,103 @@ describe("QueryEngine", () => {
         });
     });
 
+    describe("#executeTree()", () => {
+        // the trees as the parser gives them, without a prologue
+        const insertTree = () => ({
+            token: "query",
+            kind: "update",
+            units: [
+                {
+                    token: "executableunit",
+                    kind: "insertdata",
+                    quads: [quad(iri(NS.ex + "a>b"), iri(NS.ex + "p"), literal("1"))],
+                },
+            ],
+        });
+
+        it("... should run an update, with a term that a query can't hold", async () => {
+            const engine = await createEngine();
+
+            const result = await executeTreePromise(engine, insertTree());
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=a>b p=p o=1"]);
+        });
+
+        it("... should run a query on the given datasets", async () => {
+            const engine = await engineWith(":a :p 1 . GRAPH :g { :a :p 2 }");
+            const tree = syntaxTree("SELECT ?o { ?s ?p ?o }");
+
+            const results = await executeTreePromise(engine, tree, [iri(NS.ex + "g")], []);
+            const rows = termRows(results, ["o"]);
+
+            expect(rows).toEqual(["o=2^^integer"]);
+        });
+
+        // update: how executeUpdate fails
+        describe("... should cancel the graph modification of an update", () => {
+            [
+                {
+                    name: "for an update that fails",
+                    update: (tree, callback) => callback(new Error("update failed")),
+                    message: "update failed",
+                },
+                {
+                    name: "for an update that throws",
+                    update: () => {
+                        throw new Error("update threw");
+                    },
+                    message: "update threw",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
+                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
+                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
+
+                    const err = await rejection(executeTreePromise(engine, insertTree()));
+
+                    expect(err && err.message).toBe(testCase.message);
+                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
+                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
+                });
+            });
+        });
+
+        describe("... should reject a syntax tree it can't run", () => {
+            [
+                { name: "for no syntax tree", tree: null, message: "Error parsing query string" },
+                {
+                    name: "for a query of another kind",
+                    tree: { token: "query", kind: "other" },
+                    message: "Cannot execute query of kind other",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(executeTreePromise(engine, testCase.tree));
+
+                    expect(err && err.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
+            const engine = await createEngine();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+
+            const call = () => engine.executeTree(null, callback);
+
+            expect(call).toThrow(thrown);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("#registerDefaultNamespace()", () => {
         it("... should add the prefix to the default prefixes", async () => {
             const engine = await createEngine();
@@ -279,8 +330,8 @@ describe("QueryEngine", () => {
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const engine = await createEngine();
-                Object.entries(testCase.defaults).forEach(([name, iri]) => {
-                    engine.registerDefaultNamespace(name, iri);
+                Object.entries(testCase.defaults).forEach(([name, ns]) => {
+                    engine.registerDefaultNamespace(name, ns);
                 });
                 const env = { ...testCase.env };
 

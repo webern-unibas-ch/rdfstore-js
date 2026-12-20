@@ -379,13 +379,13 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
     constructor: { value: RDFModel.Literal, writable: true, configurable: true },
 });
 
-// value in quotes, with the language tag or datatype of literal
-const quotedLiteral = function (literal, value) {
+// value in quotes, with the language tag or the datatype, which is given in angle brackets
+const quotedLiteral = function (value, language, datatype) {
     const quoted = '"' + value + '"';
-    if (literal.language != null) {
-        return quoted + "@" + literal.language;
-    } else if (literal.datatype != null || literal.type) {
-        return quoted + "^^<" + (literal.datatype || literal.type) + ">";
+    if (language != null) {
+        return quoted + "@" + language;
+    } else if (datatype) {
+        return quoted + "^^" + datatype;
     }
 
     return quoted;
@@ -394,14 +394,29 @@ const quotedLiteral = function (literal, value) {
 // the characters N-Triples doesn't allow in a string, with their escapes
 const NT_ESCAPES = { "\\": String.raw`\\`, '"': String.raw`\"`, "\n": String.raw`\n`, "\r": String.raw`\r` };
 
-// the value as it is, for reading; toNT() escapes it
-RDFModel.Literal.prototype.toString = function () {
-    return quotedLiteral(this, this.nominalValue);
+// an IRI in N-Triples; the characters it doesn't allow there (up to the space, and <>"{}|^`\) as \uXXXX
+const iriToNT = function (iri) {
+    const escaped = String(iri).replace(
+        /[^!-\uFFFF]|[<>"{}|^`\\]/g,
+        (char) => String.raw`\u` + char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+    );
+    return "<" + escaped + ">";
 };
 
+// the value as it is, for reading; toNT() escapes it
+RDFModel.Literal.prototype.toString = function () {
+    const datatype = this.datatype || this.type;
+    return quotedLiteral(this.nominalValue, this.language, datatype && "<" + datatype + ">");
+};
+
+// throws for an invalid language tag, which N-Triples has no escape for
 RDFModel.Literal.prototype.toNT = function () {
+    if (this.language != null && !Utils.isLanguageTag(this.language)) {
+        throw new Error("Invalid language tag: " + this.language);
+    }
     const escaped = String(this.nominalValue).replace(/[\\"\n\r]/g, (char) => NT_ESCAPES[char]);
-    return quotedLiteral(this, escaped);
+    const datatype = this.datatype || this.type;
+    return quotedLiteral(escaped, this.language, datatype && iriToNT(datatype));
 };
 
 RDFModel.Literal.prototype.valueOf = function () {
@@ -433,7 +448,7 @@ RDFModel.NamedNode.prototype.toString = function () {
 };
 
 RDFModel.NamedNode.prototype.toNT = function () {
-    return "<" + this.toString() + ">";
+    return iriToNT(this.nominalValue);
 };
 
 RDFModel.NamedNode.prototype.valueOf = function () {

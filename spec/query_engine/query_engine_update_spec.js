@@ -107,6 +107,10 @@ const batchLoadQuadsPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
         engine._batchLoadQuads(quads, settle(resolve, reject));
     });
+const deleteGraphTriplesPromise = (engine, graph) =>
+    inModification(engine, (callback) => {
+        engine._deleteGraphTriples(graph, callback);
+    });
 const executeClearGraphPromise = (engine, destinyGraph) =>
     inModification(engine, (callback) => {
         engine._executeClearGraph(destinyGraph, queryEnv(), callback);
@@ -114,10 +118,6 @@ const executeClearGraphPromise = (engine, destinyGraph) =>
 const executeModifyQueryPromise = (engine, unit) =>
     inModification(engine, (callback) => {
         engine._executeModifyQuery(unit, queryEnv(), callback);
-    });
-const executeNestedUpdatePromise = (engine, query) =>
-    inModification(engine, (callback) => {
-        engine._executeNestedUpdate(query, callback);
     });
 const executeQuadDeletePromise = (engine, quadToDelete, env, deletedBlanks) =>
     inModification(engine, (callback) => {
@@ -168,9 +168,9 @@ describe("QueryEngineUpdate", () => {
                 "instantiateTemplate",
                 "_batchLoadQuads",
                 "_blankOids",
+                "_deleteGraphTriples",
                 "_executeClearGraph",
                 "_executeModifyQuery",
-                "_executeNestedUpdate",
                 "_executeQuadDelete",
                 "_executeQuadInsert",
                 "_executeUpdateUnit",
@@ -682,6 +682,53 @@ describe("QueryEngineUpdate", () => {
         });
     });
 
+    describe("#_deleteGraphTriples()", () => {
+        // graph: the argument; values: the values of :a :p left
+        describe("... should delete the triples of the graph and call back with true", () => {
+            [
+                {
+                    name: "for null, the default graph",
+                    graph: null,
+                    values: { default: [], named: ["g=g1 o=2^^integer", "g=g2 o=3^^integer"] },
+                },
+                {
+                    name: "for a named graph",
+                    graph: iri(NS.ex + "g1"),
+                    values: { default: ["o=1^^integer"], named: ["g=g2 o=3^^integer"] },
+                },
+                {
+                    name: "for a graph the store doesn't have, which deletes nothing",
+                    graph: iri(NS.ex + "none"),
+                    values: { default: ["o=1^^integer"], named: ["g=g1 o=2^^integer", "g=g2 o=3^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+
+                    const result = await deleteGraphTriplesPromise(engine, testCase.graph);
+
+                    const values = await graphValues(engine);
+
+                    expect(result).toBe(true);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should leave announcing its changes to the update around it", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2");
+            const events = await announcements(engine);
+            engine.callbacksBackend.startGraphModification();
+
+            await new Promise((resolve, reject) => {
+                engine._deleteGraphTriples(null, settle(resolve, reject));
+            });
+            engine.callbacksBackend.cancelGraphModification();
+
+            expect(events).toEqual([]);
+        });
+    });
+
     describe("#_executeClearGraph()", () => {
         const data = ":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }";
 
@@ -750,7 +797,7 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
-                    const nested = spyOn(engine, "_executeNestedUpdate").and.callFake((query, callback) =>
+                    const nested = spyOn(engine, "_deleteGraphTriples").and.callFake((graph, callback) =>
                         callback(new Error("failed")),
                     );
 
@@ -841,6 +888,27 @@ describe("QueryEngineUpdate", () => {
 
                     expect(left).toEqual(testCase.left);
                     expect(graphs).toEqual(testCase.graphs);
+                });
+            });
+
+            // the name would end the GRAPH clause of a query early
+            describe("... should clear a graph whose name a query can't hold", () => {
+                [
+                    { name: "for CLEAR NAMED", update: "CLEAR NAMED" },
+                    { name: "for CLEAR ALL", update: "CLEAR ALL" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        await batchLoadPromise(engine, [loadedQuad("1", NS.ex + "g>h")]);
+
+                        await queryResults(engine, testCase.update);
+
+                        const graphs = await registeredGraphs(engine.lexicon);
+                        const terms = await lexiconTermCount(engine.lexicon);
+
+                        expect(graphs).toEqual([]);
+                        expect(terms).toBe(0);
+                    });
                 });
             });
 
@@ -1051,41 +1119,6 @@ describe("QueryEngineUpdate", () => {
                     expect(rows).toEqual(testCase.rows);
                 });
             });
-        });
-    });
-
-    describe("#_executeNestedUpdate()", () => {
-        it("... should run the update and call back with true", async () => {
-            const engine = await engineWith(":a :p 1 . :b :p 2");
-
-            const result = await executeNestedUpdatePromise(engine, "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
-
-            expect(result).toBe(true);
-
-            const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
-
-            expect(rows).toEqual([]);
-        });
-
-        it("... should leave announcing its changes to the update around it", async () => {
-            const engine = await engineWith(":a :p 1 . :b :p 2");
-            const events = await announcements(engine);
-            engine.callbacksBackend.startGraphModification();
-
-            await new Promise((resolve, reject) => {
-                engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", settle(resolve, reject));
-            });
-            engine.callbacksBackend.cancelGraphModification();
-
-            expect(events).toEqual([]);
-        });
-
-        it("... should reject an update it can't parse", async () => {
-            const engine = await createEngine();
-
-            const err = await rejection(executeNestedUpdatePromise(engine, "DELETE {"));
-
-            expect(err).toEqual(jasmine.any(Error));
         });
     });
 

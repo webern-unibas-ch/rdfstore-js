@@ -863,6 +863,27 @@ describe("RDFModel", () => {
 
                 expect(text).toBe('"5"');
             });
+
+            it("... should escape the characters a datatype IRI can't have", () => {
+                const text = new RDFModel.Literal("x", null, NS.ex + "a> . <b").toNT();
+
+                expect(text).toBe('"x"^^<http://example/a\\u003E\\u0020.\\u0020\\u003Cb>');
+            });
+
+            describe("... should throw for an invalid language tag", () => {
+                [
+                    { name: "for the text of a triple", tag: "en . <http://example/a> <http://example/p> 1" },
+                    { name: "for an empty tag", tag: "" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const tagged = new RDFModel.Literal("x", testCase.tag);
+
+                        const call = () => tagged.toNT();
+
+                        expect(call).toThrowError("Invalid language tag: " + testCase.tag);
+                    });
+                });
+            });
         });
 
         describe("#toString()", () => {
@@ -943,6 +964,14 @@ describe("RDFModel", () => {
                 const text = node("a").toNT();
 
                 expect(text).toBe("<http://example/a>");
+            });
+
+            it("... should escape the characters an IRI can't have", () => {
+                const text = node('é\t <>"{}|^`\\').toNT();
+
+                expect(text).toBe(
+                    "<http://example/é\\u0009\\u0020\\u003C\\u003E\\u0022\\u007B\\u007D\\u007C\\u005E\\u0060\\u005C>",
+                );
             });
         });
 

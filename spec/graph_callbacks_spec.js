@@ -305,13 +305,28 @@ describe("CallbacksBackend", () => {
             });
         });
 
+        it("... should pass on the node of a graph whose name a query can't hold", async () => {
+            const engine = await createEngine();
+            const listener = jasmine.createSpy("listener");
+            const triple = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o1"), iri(NS.ex + "g>h"));
+            await new Promise((resolve) => {
+                engine.batchLoad([triple], resolve);
+            });
+
+            const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", NS.ex + "g>h", listener);
+            const objects = nodeObjects(listener);
+
+            expect(result).toBe(true);
+            expect(objects).toEqual([NS.ex + "o1"]);
+        });
+
         it("... should call back false and register nothing when the node's query fails", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(new Error("failed")));
 
-            // not an IRI the CONSTRUCT query of the node can hold
-            const result = await observeNodePromise(backend, NS.ex + "a>b", listener);
+            const result = await observeNodePromise(backend, NS.ex + "a", listener);
 
             expect(result).toBe(false);
             expect(listener).not.toHaveBeenCalled();

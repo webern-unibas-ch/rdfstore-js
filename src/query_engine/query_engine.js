@@ -72,12 +72,28 @@ QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
 };
 
 QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
-    const done = Utils.once(callback);
-    let modificationStarted = false;
     let normalized = queryString;
+    let syntaxTree;
     try {
         normalized = Utils.normalizeUnicodeLiterals(queryString);
-        const syntaxTree = this.abstractQueryTree.parseQueryString(normalized, this.customFns);
+        syntaxTree = this.abstractQueryTree.parseQueryString(normalized, this.customFns);
+    } catch (e) {
+        // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
+        if (e?.location != null && normalized !== queryString) {
+            e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
+            e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
+        }
+        return callback(Utils.toError(e));
+    }
+    this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);
+};
+
+// Runs a parsed query or update. To run one with terms that come from outside, put them into the tree: in a query text,
+// a term could end early and add SPARQL of its own.
+QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDataset, namedDataset) {
+    const done = Utils.once(callback);
+    let modificationStarted = false;
+    try {
         if (syntaxTree == null) {
             done(new Error("Error parsing query string"));
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
@@ -104,11 +120,6 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
         // an exception from the caller's own callback is not a query error: let it propagate
         if (done.called) throw e;
         if (modificationStarted) this.callbacksBackend.cancelGraphModification();
-        // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
-        if (e?.location != null && normalized !== queryString) {
-            e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
-            e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
-        }
         done(Utils.toError(e));
     }
 };

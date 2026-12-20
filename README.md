@@ -476,6 +476,10 @@ store.load('remote', remoteGraphUri, function(err, results) {});
 store.registerParser("application/rdf+xml", rdXmlParser);
 ```
 
+*Since v0.9.18-alpha.27.*
+
+`store.insert` calls back with an error and inserts nothing if a term is invalid: an IRI with one of the characters `<>"{}|^\` or a backtick, a malformed language tag, or a predicate that is no IRI. `toNT()` writes the characters that N-Triples doesn't allow in an IRI as `\uXXXX` and throws an error for a malformed language tag.
+
 ### RDF Interface API
 
 The store object includes a 'rdf' object implementing a RDF environment as described in the [RDF Interfaces 1.0](http://www.w3.org/TR/rdf-interfaces/) W3C's working draft.

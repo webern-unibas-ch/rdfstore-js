@@ -596,15 +596,12 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
     );
 };
 
-// Runs an update inside the update that is already in progress: unlike execute(), it neither starts
-// nor ends a graph modification, so its changes are announced together with the surrounding update.
-QueryEngineUpdate._executeNestedUpdate = function (queryString, callback) {
-    let syntaxTree;
-    try {
-        syntaxTree = this.abstractQueryTree.parseQueryString(queryString, this.customFns);
-    } catch (e) {
-        return callback(Utils.toError(e));
-    }
+// Deletes the triples of a graph, given as a term (null: the default graph), inside the update that is already in
+// progress: unlike execute(), it neither starts nor ends a graph modification, so its changes are announced together
+// with the surrounding update.
+QueryEngineUpdate._deleteGraphTriples = function (graph, callback) {
+    const syntaxTree = this.abstractQueryTree.parseQueryString("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
+    if (graph != null) syntaxTree.units[0].with = graph;
     this.executeUpdate(syntaxTree, callback);
 };
 
@@ -614,7 +611,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
         else callback(null, true);
     };
     if (destinyGraph === "default") {
-        this._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", finish);
+        this._deleteGraphTriples(null, finish);
     } else if (destinyGraph === "named") {
         this.lexicon.registeredGraphs(true, (graphs) => {
             if (graphs != null) {
@@ -623,30 +620,23 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                     graphs,
                     (graph, k) => {
                         if (foundErrorDeleting == null) {
-                            this._executeNestedUpdate(
-                                "DELETE { GRAPH <" +
-                                    graph +
-                                    "> { ?s ?p ?o } } WHERE { GRAPH <" +
-                                    graph +
-                                    "> { ?s ?p ?o } }",
-                                (err) => {
-                                    if (!err) {
-                                        this.lexicon.resolveUri(graph, (oid) => {
-                                            if (oid != -1) {
-                                                this.lexicon.knownGraphs.delete(oid, () => {
-                                                    k();
-                                                });
-                                            } else {
-                                                // its last quad took the IRI, and the known graph, out of the lexicon
+                            this._deleteGraphTriples({ token: "uri", value: graph }, (err) => {
+                                if (!err) {
+                                    this.lexicon.resolveUri(graph, (oid) => {
+                                        if (oid != -1) {
+                                            this.lexicon.knownGraphs.delete(oid, () => {
                                                 k();
-                                            }
-                                        });
-                                    } else {
-                                        foundErrorDeleting = err;
-                                        k();
-                                    }
-                                },
-                            );
+                                            });
+                                        } else {
+                                            // its last quad took the IRI, and the known graph, out of the lexicon
+                                            k();
+                                        }
+                                    });
+                                } else {
+                                    foundErrorDeleting = err;
+                                    k();
+                                }
+                            });
                         } else {
                             k();
                         }
@@ -670,10 +660,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
     } else if (destinyGraph.token == "uri") {
         const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
         if (graphUri != null) {
-            this._executeNestedUpdate(
-                "DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }",
-                finish,
-            );
+            this._deleteGraphTriples({ token: "uri", value: graphUri }, finish);
         } else {
             finish(new Error("wrong graph URI"));
         }

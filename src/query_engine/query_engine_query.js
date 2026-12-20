@@ -107,6 +107,21 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
     }
 };
 
+// Calls back with the triples of a graph, or only those of a subject (null: all), as an RDFModel.Graph. Both are IRIs.
+QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
+    const syntaxTree = this.abstractQueryTree.parseQueryString(
+        "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <graph> { ?s ?p ?o } }",
+    );
+    const unit = syntaxTree.units[0];
+    const graphPattern = unit.pattern.patterns[0];
+    graphPattern.graph = { token: "uri", value: graph };
+    if (subject != null) {
+        unit.template.triplesContext[0].subject = { token: "uri", value: subject };
+        graphPattern.value.patterns[0].triplesContext[0].subject = { token: "uri", value: subject };
+    }
+    this.executeTree(syntaxTree, callback);
+};
+
 QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
     if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
         const projection = unit.projection;

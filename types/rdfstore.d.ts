@@ -54,6 +54,7 @@ export interface RDFNode {
     /** Compares interfaceName and nominalValue; a plain value is compared with `valueOf()`. */
     equals(other: RDFNode | string): boolean;
     toString(): string;
+    /** The term in N-Triples syntax. Throws for a literal with an invalid language tag. */
     toNT(): string;
 }
 

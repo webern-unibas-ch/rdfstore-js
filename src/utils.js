@@ -216,6 +216,11 @@ const resultTerm = function (term) {
     return copy;
 };
 
+// SPARQL [128] LANGTAG without its @
+const isLanguageTag = function (tag) {
+    return /^[a-z]+(-[a-z0-9]+)*$/i.test(tag);
+};
+
 const lexicalFormLiteral = function (term, env) {
     const value = term.value;
     const lang = term.lang;
@@ -513,6 +518,7 @@ const isWorker = function () {
 };
 
 module.exports = {
+    isLanguageTag: isLanguageTag,
     isWorker: isWorker,
     nextTick: nextTick,
     lexicalFormBaseUri: lexicalFormBaseUri,

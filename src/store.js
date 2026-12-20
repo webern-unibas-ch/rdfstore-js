@@ -10,6 +10,44 @@ const RDFModel = require("./rdf/rdf_model");
 const Utils = require("./utils");
 const createStorePromises = require("./store_promises").createStorePromises;
 
+// What makes a term of the engine invalid in a SPARQL query, as an error message; null for a valid term.
+// Like the parser, it accepts an IRI with spaces and a relative IRI.
+const termProblem = function (term) {
+    const isIri = (value) => !/[<>"{}|^`\\]/.test(value);
+    if (term == null) {
+        return "A term must be a NamedNode, a Literal or a BlankNode";
+    } else if (term.token === "uri" && !isIri(term.value)) {
+        return "Invalid IRI: " + term.value;
+    } else if (term.lang != null && !Utils.isLanguageTag(term.lang)) {
+        return "Invalid language tag: " + term.lang;
+    } else if (term.type != null && !isIri(term.type)) {
+        return "Invalid datatype IRI: " + term.type;
+    }
+    return null;
+};
+
+// Runs an update operation given as the parser gives it: its kind and the terms it needs
+const executeUnit = function (store, unit, callback) {
+    store.engine.executeTree(
+        { token: "query", kind: "update", units: [{ token: "executableunit", ...unit }] },
+        callback,
+    );
+};
+
+// The triples of an RDF Interfaces graph as quads of the engine in a graph (a NamedNode; undefined: the default graph)
+const quadsOf = function (store, triples, graph) {
+    const quads = [];
+    triples.forEach((triple) => {
+        quads.push({
+            subject: store._nodeToTerm(triple.subject),
+            predicate: store._nodeToTerm(triple.predicate),
+            object: store._nodeToTerm(triple.object),
+            graph: graph == null ? null : store._nodeToTerm(graph),
+        });
+    });
+    return quads;
+};
+
 /**
  * Creates a new store.<br/>
  * <br/>
@@ -250,11 +288,7 @@ Store.prototype.graph = function () {
         throw new Error("An optional graph URI and a callback function must be provided");
     }
 
-    if (this.rdf.resolve(graphUri) != null) {
-        graphUri = this.rdf.resolve(graphUri);
-    }
-
-    this.engine.execute("CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }", callback);
+    this.engine.tripleGraph(null, this.rdf.resolve(graphUri) ?? graphUri, callback);
 };
 
 /**
@@ -293,18 +327,7 @@ Store.prototype.node = function () {
         throw new Error("An optional graph URI, node URI and a callback function must be provided");
     }
 
-    if (this.rdf.resolve(graphUri) != null) {
-        graphUri = this.rdf.resolve(graphUri);
-    }
-
-    if (this.rdf.resolve(nodeUri) != null) {
-        nodeUri = this.rdf.resolve(nodeUri);
-    }
-
-    this.engine.execute(
-        "CONSTRUCT { <" + nodeUri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + nodeUri + "> ?p ?o } }",
-        callback,
-    );
+    this.engine.tripleGraph(this.rdf.resolve(nodeUri) ?? nodeUri, this.rdf.resolve(graphUri) ?? graphUri, callback);
 };
 
 /**
@@ -500,6 +523,9 @@ Store.prototype.setDefaultPrefix = function (uri) {
  * <br/>
  * If the callback function is specified, it will be invoked when all the
  * triples had been inserted into the store.<br/>
+ * <br/>
+ * If a term is invalid (an IRI with one of the characters <code>&lt;&gt;"{}|^`\</code>, a malformed language tag, a
+ * predicate that is no IRI), the callback gets an error and no triple is inserted.
  *
  * @arguments
  * @param {RDFModel.Graph} triples a RDF JS Interface <code>Graph</code> object
@@ -524,38 +550,39 @@ Store.prototype.insert = function () {
         throw new Error("The triples to insert, an optional graph and callback must be provided");
     }
 
-    let query = "";
-    triples.forEach((triple) => {
-        query =
-            query +
-            this._nodeToQuery(triple.subject) +
-            this._nodeToQuery(triple.predicate) +
-            this._nodeToQuery(triple.object) +
-            ".";
-    });
-
-    if (graph != null) {
-        query = "INSERT DATA { GRAPH " + this._nodeToQuery(graph) + " { " + query + " } }";
-    } else {
-        query = "INSERT DATA { " + query + " }";
+    const quads = quadsOf(this, triples, graph);
+    for (const quad of quads) {
+        const problem =
+            quad.predicate?.token === "uri"
+                ? termProblem(quad.subject) || termProblem(quad.predicate) || termProblem(quad.object)
+                : "A predicate must be an IRI";
+        if (problem != null) return callback(new Error(problem));
     }
+    const graphProblem = graph == null ? null : termProblem(this._nodeToTerm(graph));
+    if (graphProblem != null) return callback(new Error(graphProblem));
 
-    this.engine.execute(query, callback);
+    executeUnit(this, { kind: "insertdata", quads: quads }, callback);
 };
 
-Store.prototype._nodeToQuery = function (term) {
-    if (term.interfaceName === "NamedNode") {
-        const resolvedUri = this.rdf.resolve(term.valueOf());
-        if (resolvedUri != null) {
-            return "<" + resolvedUri + ">";
-        } else {
-            return "<" + term.valueOf() + ">";
+// The term of the engine for an RDF Interfaces node (a NamedNode with a CURIE resolved), null for anything else
+Store.prototype._nodeToTerm = function (node) {
+    if (node.interfaceName === "NamedNode") {
+        const value = String(node.valueOf());
+        return { token: "uri", value: this.rdf.resolve(value) ?? value };
+    } else if (node.interfaceName === "BlankNode") {
+        return { token: "blank", value: node.valueOf() };
+    } else if (node.interfaceName === "Literal") {
+        const term = { token: "literal", value: String(node.nominalValue) };
+        const datatype = node.datatype || node.type;
+        if (node.language != null) {
+            term.lang = String(node.language).toLowerCase();
+        } else if (datatype != null) {
+            // a string, or the term in the literals that events give (INSERT DATA)
+            term.type = String(datatype.value ?? datatype);
         }
-    } else {
-        // an escaped backslash as codepoint escapes: execute decodes \uXXXX before it parses the query, so in
-        // "\\u00e9" it would take the second backslash for the start of an escape
-        return term.toNT().replaceAll(String.raw`\\`, String.raw`\u005C\u005C`);
+        return term;
     }
+    return null;
 };
 
 /**
@@ -595,25 +622,15 @@ Store.prototype.delete = function () {
         throw new Error("The triples to delete, an optional graph and callback must be provided");
     }
 
-    let query = "";
-    triples.forEach((triple) => {
-        // DELETE DATA allows no blank nodes: in a query, a label doesn't stand for a blank node of the store (#598)
-        if (triple.subject.interfaceName === "BlankNode" || triple.object.interfaceName === "BlankNode") return;
-        query =
-            query +
-            this._nodeToQuery(triple.subject) +
-            this._nodeToQuery(triple.predicate) +
-            this._nodeToQuery(triple.object) +
-            ".";
-    });
+    // a blank node is skipped: its label doesn't tell which store it is from. An invalid literal is never in the store,
+    // but the lexicon could take it for another one.
+    const isDeletable = (term) =>
+        term != null && term.token !== "blank" && (term.token !== "literal" || termProblem(term) == null);
+    const quads = quadsOf(this, triples, graph).filter(
+        (quad) => isDeletable(quad.subject) && isDeletable(quad.predicate) && isDeletable(quad.object),
+    );
 
-    if (graph != null) {
-        query = "DELETE DATA { GRAPH " + this._nodeToQuery(graph) + " { " + query + " } }";
-    } else {
-        query = "DELETE DATA { " + query + " }";
-    }
-
-    this.engine.execute(query, callback);
+    executeUnit(this, { kind: "deletedata", quads: quads }, callback);
 };
 
 /**
@@ -646,8 +663,7 @@ Store.prototype.clear = function () {
         throw new Error("The optional graph and a callback must be provided");
     }
 
-    const query = "CLEAR GRAPH " + this._nodeToQuery(graph);
-    this.engine.execute(query, callback);
+    executeUnit(this, { kind: "clear", destinyGraph: this._nodeToTerm(graph) }, callback);
 };
 
 /**
@@ -744,9 +760,9 @@ Store.prototype.load = function () {
     }
 
     if (mediaType === "remote") {
-        data = this.rdf.createNamedNode(data);
-        const query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
-        this.engine.execute(query, callback);
+        const source = { token: "uri", value: this.rdf.createNamedNode(data).valueOf() };
+        const destination = { token: "uri", value: graph.valueOf() };
+        executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: destination }, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];
 

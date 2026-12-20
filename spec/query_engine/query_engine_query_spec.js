@@ -15,7 +15,7 @@ const {
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS } = require("../helpers/term_helper");
+const { iri, NS, quad } = require("../helpers/term_helper");
 
 // CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
 // a template (#508)
@@ -34,12 +34,16 @@ const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
         engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
     });
+const tripleGraphPromise = (engine, subject, graph) =>
+    new Promise((resolve, reject) => {
+        engine.tripleGraph(subject, graph, settle(resolve, reject));
+    });
 
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
         const names = moduleNames(QueryEngineQuery);
 
-        expect(names).toEqual({ exported: ["executeQuery", "executeSelect"] });
+        expect(names).toEqual({ exported: ["executeQuery", "executeSelect", "tripleGraph"] });
     });
 
     describe("#executeQuery()", () => {
@@ -479,6 +483,61 @@ describe("QueryEngineQuery", () => {
 
                         expect(rows).toEqual(testCase.rows);
                     });
+                });
+            });
+        });
+    });
+
+    describe("#tripleGraph()", () => {
+        // subject, graph: the arguments, "default" for the IRI of the default graph
+        describe("... should give the triples of the graph", () => {
+            [
+                {
+                    name: "for a named graph",
+                    subject: null,
+                    graph: NS.ex + "g",
+                    rows: ["<a> <p> <o2>", "<b> <p> <o3>"],
+                },
+                { name: "for the default graph", subject: null, graph: "default", rows: ["<a> <p> <o1>"] },
+                { name: "for a subject", subject: NS.ex + "b", graph: NS.ex + "g", rows: ["<b> <p> <o3>"] },
+                {
+                    name: "for a graph name a query can't hold",
+                    subject: null,
+                    graph: NS.ex + "g>h",
+                    rows: ["<s>t> <p> <o4>"],
+                },
+                {
+                    name: "for a subject a query can't hold",
+                    subject: NS.ex + "s>t",
+                    graph: NS.ex + "g>h",
+                    rows: ["<s>t> <p> <o4>"],
+                },
+                {
+                    name: "for a graph name with the text of a pattern, which names no graph",
+                    subject: null,
+                    graph: "http://example/x> { ?x ?y ?z } } UNION { GRAPH <http://example/g",
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :o1 . GRAPH :g { :a :p :o2 . :b :p :o3 }");
+                    const unusual = quad(iri(NS.ex + "s>t"), iri(NS.ex + "p"), iri(NS.ex + "o4"), iri(NS.ex + "g>h"));
+                    await new Promise((resolve, reject) => {
+                        engine.batchLoad([unusual], settle(resolve, reject));
+                    });
+                    const graph = testCase.graph === "default" ? engine.lexicon.defaultGraphUri : testCase.graph;
+
+                    const result = await tripleGraphPromise(engine, testCase.subject, graph);
+                    const rows = result
+                        .toArray()
+                        .map((triple) =>
+                            [triple.subject, triple.predicate, triple.object]
+                                .map((term) => "<" + term.nominalValue.replace(NS.ex, "") + ">")
+                                .join(" "),
+                        )
+                        .sort();
+
+                    expect(rows).toEqual(testCase.rows);
                 });
             });
         });
