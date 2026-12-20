@@ -102,6 +102,31 @@ describe("SparqlParser", () => {
             ]);
         });
 
+        it("... should parse a comparison in brackets as an operand of another", () => {
+            const query = "SELECT * { ?s ?p ?o FILTER((?o < 5) = ?v) }";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.pattern.filters).toEqual([
+                {
+                    token: "filter",
+                    value: {
+                        token: "expression",
+                        expressionType: "relationalexpression",
+                        operator: "=",
+                        op1: {
+                            token: "expression",
+                            expressionType: "relationalexpression",
+                            operator: "<",
+                            op1: variableExpression("o"),
+                            op2: integerExpression("5"),
+                        },
+                        op2: variableExpression("v"),
+                    },
+                },
+            ]);
+        });
+
         // number: the literal in the query, kept as its value
         describe("... should parse a numeric literal", () => {
             [
@@ -1001,6 +1026,41 @@ describe("SparqlParser", () => {
                         const error = syntaxError(testCase.query);
 
                         expect(error && error.name).toBe("SyntaxError");
+                    });
+                });
+            });
+
+            // start: the position of the second operator
+            describe("... should reject a second comparison without brackets", () => {
+                [
+                    {
+                        name: "for = after <",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o < 5 = false) }",
+                        start: { line: 1, column: 35 },
+                    },
+                    {
+                        name: "for = after IN",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o IN (1) = true) }",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for = after NOT IN",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o NOT IN (1) = true) }",
+                        start: { line: 1, column: 42 },
+                    },
+                    {
+                        name: "for IN after =",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o = 1 IN (1)) }",
+                        start: { line: 1, column: 35 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
                     });
                 });
             });

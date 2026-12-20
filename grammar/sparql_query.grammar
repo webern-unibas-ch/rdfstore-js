@@ -2083,13 +2083,13 @@ RelationalExpression
 	WS* '>=' WS* NumericExpression /
 	WS* 'IN'i WS* ExpressionList /
 	WS* 'NOT'i WS* 'IN'i WS* ExpressionList
-   )* {
-    if(op2.length === 0) {
+   )? {
+    if(op2 === null) {
 	return op1;
-    } else if(op2[0][1].toUpperCase() === 'IN' || op2[0][1].toUpperCase() === 'NOT'){
+    } else if(op2[1].toUpperCase() === 'IN' || op2[1].toUpperCase() === 'NOT'){
 	var exp = {};
 
-	if(op2[0][1].toUpperCase() === 'IN') {
+	if(op2[1].toUpperCase() === 'IN') {
 	    var operator = "=";
 	    exp.expressionType = "conditionalor"
 	} else {
@@ -2098,9 +2098,9 @@ RelationalExpression
 	}
 	var lop = op1;
 	var rops = []
-	for(var opi=0; opi<op2[0].length; opi++) {
-	    if(op2[0][opi].token ==="args") {
-		rops = op2[0][opi].value;
+	for(var opi=0; opi<op2.length; opi++) {
+	    if(op2[opi].token ==="args") {
+		rops = op2[opi].value;
 		break;
 	    }
 	}
@@ -2121,9 +2121,9 @@ RelationalExpression
     } else {
 	var exp = {};
 	exp.expressionType = "relationalexpression"
-	exp.operator = op2[0][1];
+	exp.operator = op2[1];
 	exp.op1 = op1;
-	exp.op2 = op2[0][3];
+	exp.op2 = op2[3];
 	exp.token = "expression";
 
 	return exp;
