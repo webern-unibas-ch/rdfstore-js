@@ -1876,24 +1876,20 @@ return {token:'triplestemplate',
   function peg$f101(op1, op2) {
     if(op2 === null) {
 	return op1;
-    } else if(op2[1].toUpperCase() === 'IN' || op2[1].toUpperCase() === 'NOT'){
+    }
+
+    var keyword = op2[1].toUpperCase();
+    if(keyword === 'IN' || keyword === 'NOT') {
 	var exp = {};
 
-	if(op2[1].toUpperCase() === 'IN') {
+	if(keyword === 'IN') {
 	    var operator = "=";
 	    exp.expressionType = "conditionalor"
 	} else {
 	    var operator = "!=";
 	    exp.expressionType = "conditionaland"
 	}
-	var lop = op1;
-	var rops = []
-	for(var opi=0; opi<op2.length; opi++) {
-	    if(op2[opi].token ==="args") {
-		rops = op2[opi].value;
-		break;
-	    }
-	}
+	var rops = op2[op2.length - 1].value;
 
 	exp.token = "expression";
 	exp.operands = [];
@@ -1902,7 +1898,7 @@ return {token:'triplestemplate',
 	    nextOperand.token = "expression";
 	    nextOperand.expressionType = "relationalexpression";
 	    nextOperand.operator = operator;
-	    nextOperand.op1 = lop;
+	    nextOperand.op1 = op1;
 	    nextOperand.op2 = rops[i];
 
 	    exp.operands.push(nextOperand);
