@@ -450,6 +450,11 @@ describe("CallbacksBackend", () => {
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
+                    name: "for DESCRIBE",
+                    query: "DESCRIBE <http://example/a>",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
                     name: "for an unregistered custom function",
                     query: "SELECT ?o { ?s ?p ?o FILTER(custom:missing(?o)) }",
                     errorName: "NonSupportedSparqlFeatureError",

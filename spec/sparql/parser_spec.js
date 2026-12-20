@@ -1227,6 +1227,16 @@ describe("SparqlParser", () => {
                         start: { line: 2, column: 14 },
                     },
                     {
+                        name: "for a DESCRIBE without a term, at the end of the input",
+                        query: "DESCRIBE ",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for a SERVICE without an endpoint, at the brace",
+                        query: "SELECT * { SERVICE { ?s ?p ?o } }",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
                         // SPARQL 1.1 has VALUES instead
                         name: "for the draft keyword BINDINGS, at its start",
                         query: "SELECT * { ?s ?p ?o } BINDINGS ?o { (1) }",

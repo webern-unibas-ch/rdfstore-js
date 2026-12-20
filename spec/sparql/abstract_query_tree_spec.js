@@ -355,6 +355,35 @@ describe("AbstractQueryTree", () => {
                     });
                 });
             });
+
+            // not as a syntax error
+            describe("... should reject SERVICE as unsupported", () => {
+                [
+                    { name: "for an IRI", query: "SELECT * { SERVICE <http://example/g> { ?s ?p ?o } }" },
+                    {
+                        name: "for an IRI without spaces around it",
+                        query: "SELECT * { SERVICE<http://example/g>{ ?s ?p ?o } }",
+                    },
+                    {
+                        name: "for a variable after a triple pattern",
+                        query: "SELECT * { ?s :p ?g SERVICE ?g { ?s ?p ?o } }",
+                    },
+                    { name: "for SILENT", query: "SELECT * { SERVICE SILENT :g { ?s ?p ?o } ?s :p ?x }" },
+                    {
+                        name: "for line breaks and a comment",
+                        query: "SELECT * {\nSERVICE # comment\n:g\n{ ?s ?p ?o }\n}",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                        expect(err && err.message).toContain("servicegraphpattern");
+                    });
+                });
+            });
         });
     });
 
@@ -676,6 +705,34 @@ describe("AbstractQueryTree", () => {
 
             expect(result.units[0].kind).toBe("select");
             expect(result.units[0].pattern.token).toBe("groupgraphpattern");
+        });
+
+        // not as a syntax error
+        describe("... should reject DESCRIBE as unsupported", () => {
+            [
+                { name: "for an IRI", query: "DESCRIBE <http://example/a>" },
+                { name: "for an IRI without a space before it", query: "DESCRIBE<http://example/a>" },
+                { name: "for several terms", query: "DESCRIBE ?s <http://example/a> :b WHERE { ?s ?p ?o }" },
+                { name: "for * and a group without WHERE", query: "DESCRIBE * { ?s ?p ?o }" },
+                {
+                    name: "for a prologue, a dataset and a solution modifier",
+                    query: `PREFIX ex: <http://example/>
+                        DESCRIBE ?s
+                        FROM ex:g
+                        FROM NAMED ex:h
+                        WHERE { ?s ?p ?o }
+                        ORDER BY ?s
+                        LIMIT 1
+                    `,
+                },
+                { name: "for VALUES after the query", query: "DESCRIBE ?s VALUES ?s { <http://example/a> }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "DESCRIBE is not supported");
+                });
+            });
         });
 
         // not as a syntax error

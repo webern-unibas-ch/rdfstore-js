@@ -69,6 +69,10 @@ const rejectUnsupportedFunctions = function (node, customFns) {
 // customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
 AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
     const syntaxTree = SparqlParser.parse(query_string);
+    // an update may have no units
+    if (syntaxTree.units[0]?.kind === "describe") {
+        throw new NonSupportedSparqlFeatureError("DESCRIBE", "DESCRIBE is not supported");
+    }
     // the VALUES block after a query is parsed, but its bindings are not evaluated
     if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
     rejectUnsupportedFunctions(syntaxTree, customFns);

@@ -416,7 +416,10 @@ ConstructQuery
  [10]	DescribeQuery	  ::=	'DESCRIBE' ( VarOrIRIref+ | '*' ) DatasetClause* WhereClause? SolutionModifier
  */
 DescribeQuery
-    = 'DESCRIBE'i ( VarOrIRIref+ / '*' ) DatasetClause* WhereClause? SolutionModifier
+    = WS* 'DESCRIBE'i WS* ( ( VarOrIRIref WS* )+ / '*' WS* ) DatasetClause* WhereClause? SolutionModifier {
+    // parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString)
+    return { kind: 'describe', token: 'executableunit' };
+}
 
     /*
      [11]	AskQuery	  ::=	'ASK' DatasetClause* WhereClause
@@ -1073,10 +1076,10 @@ GraphGraphPattern
 }
 
 /*
- [56]	ServiceGraphPattern	  ::=	'SERVICE' VarOrIRIref GroupGraphPattern
+ [56]	ServiceGraphPattern	  ::=	'SERVICE' 'SILENT'? VarOrIRIref GroupGraphPattern
  */
 ServiceGraphPattern
-    = 'SERVICE'i v:VarOrIRIref ts:GroupGraphPattern {
+    = 'SERVICE'i WS* ( 'SILENT'i WS* )? v:VarOrIRIref WS* ts:GroupGraphPattern {
     return {token: 'servicegraphpattern',
 	status: 'todo',
 	value: [v,ts] }
