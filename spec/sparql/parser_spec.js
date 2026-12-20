@@ -631,7 +631,7 @@ describe("SparqlParser", () => {
             const triple = (subject, predicate, object) => ({ subject: subject, predicate: predicate, object: object });
 
             // data: the triples in the query; triples: the same in the syntax tree, in order. The labels of blank nodes
-            // are numbered from _:1 in each query. Each place has a grammar rule of its own.
+            // are numbered from _:1 in each query. WHERE has grammar rules of its own, with property paths.
             describe("... should parse a list of triples", () => {
                 [
                     {
@@ -709,6 +709,26 @@ describe("SparqlParser", () => {
                             triple(blank("_:1"), FIRST, O),
                             triple(blank("_:1"), REST, NIL),
                             triple(blank("_:1"), Q, X),
+                        ],
+                    },
+                    {
+                        name: "for a collection as subject and object",
+                        data: "(<http://example/o>) <http://example/q> (<http://example/x>)",
+                        triples: [
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:2"), FIRST, X),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(blank("_:1"), Q, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list as subject and object",
+                        data: "[ <http://example/p> <http://example/o> ] <http://example/q> [ <http://example/p> <http://example/x> ]",
+                        triples: [
+                            triple(blank("_:1"), P, O),
+                            triple(blank("_:2"), P, X),
+                            triple(blank("_:1"), Q, blank("_:2")),
                         ],
                     },
                     {
@@ -837,7 +857,6 @@ describe("SparqlParser", () => {
                 ]);
             });
 
-            // Each place has a grammar rule of its own.
             describe("... should parse 20000 triples without a stack overflow", () => {
                 const data = Array.from(
                     { length: 20000 },

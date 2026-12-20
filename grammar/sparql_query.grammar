@@ -43,31 +43,31 @@
 	return tmp.toUpperCase();
     }
 
-    // The triples of a list of triple blocks, in one array. The rules for such lists repeat with ( … )*, where
-    // the SPARQL grammar recurses: a call per block would overflow the stack on large data.
+    // in place, as a concat per list takes quadratic time
+    var appendTriples = function(target, triples) {
+	for(var i=0; i<triples.length; i++) {
+	    target.push(triples[i]);
+	}
+    }
+
+    // The triples of a list of triple blocks. The rules for such lists repeat with ( … )*, where the SPARQL
+    // grammar recurses: a call per block would overflow the stack on large data.
     var collectTriples = function(first, rest) {
-	var triples = first.triplesContext;
+	var triples = first;
 	for(var i=0; i<rest.length; i++) {
-	    for(var j=0; j<rest[i].triplesContext.length; j++) {
-		triples.push(rest[i].triplesContext[j]);
-	    }
+	    appendTriples(triples, rest[i]);
 	}
 
 	return triples;
     }
 
-    var RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-
     var rdfTerm = function(name) {
-	return {token:'uri', prefix:null, suffix:null, value: RDF + name};
+	return {token:'uri', prefix:null, suffix:null, value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#" + name};
     }
 
-    // The term that stands for a node in the triple around it: the first node of a collection (rdf:nil for an
+    // The term that stands for a node in the triples around it: the first node of a collection (rdf:nil for an
     // empty one), the blank node of a [ … ], or the term itself.
     var nodeTerm = function(node) {
-	if(node.token === 'triplesnodecollection') {
-	    return node.chainSubject[0];
-	}
 	return node.triplesContext != null ? node.chainSubject : node;
     }
 
@@ -79,7 +79,7 @@
 	var addPairs = function(verb, objects) {
 	    for(var i=0; i<objects.length; i++) {
 		if(objects[i].triplesContext != null) {
-		    triplesContext = triplesContext.concat(objects[i].triplesContext);
+		    appendTriples(triplesContext, objects[i].triplesContext);
 		}
 		pairs.push([verb, nodeTerm(objects[i])]);
 	    }
@@ -95,24 +95,55 @@
 	return {token:'propertylist', pairs: pairs, triplesContext: triplesContext};
     }
 
+    // The triples of a subject and its property list (null after a [ … ] or collection without one): those of the
+    // subject, those of the objects, then one per pair.
+    var sameSubject = function(node, list) {
+	var triples = [];
+	if(node.triplesContext != null) {
+	    appendTriples(triples, node.triplesContext);
+	}
+	if(list != null) {
+	    appendTriples(triples, list.triplesContext);
+	    for(var i=0; i<list.pairs.length; i++) {
+		triples.push({subject: nodeTerm(node), predicate: list.pairs[i][0], object: list.pairs[i][1]});
+	    }
+	}
+
+	return triples;
+    }
+
+    var blankNodePropertyList = function(list) {
+	GlobalBlankNodeCounter++;
+	var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
+
+	return {
+	    token: 'triplesnode',
+	    kind: 'blanknodepropertylist',
+	    triplesContext: sameSubject(subject, list),
+	    chainSubject: subject
+	};
+    }
+
     // _:1 rdf:first node1 ; rdf:rest _:2 . _:2 rdf:first node2 ; rdf:rest rdf:nil
     var collection = function(nodes) {
 	var triplesContext = [];
-	var chainSubject = [];
+	// The same object as in the triple around the collection: CONSTRUCT keeps the new label of a template's
+	// blank node on the term object (#602).
+	var firstNode = {token:'blank', value: "_:" + (GlobalBlankNodeCounter + 1)};
 
 	for(var i=0; i<nodes.length; i++) {
 	    GlobalBlankNodeCounter++;
 	    var label = "_:" + GlobalBlankNodeCounter;
-	    var subject = {token:'blank', value: label};
 	    var isLast = i === nodes.length - 1;
 
-	    if(i === 0) {
-		chainSubject.push(subject);
-	    }
 	    if(nodes[i].triplesContext != null) {
-		triplesContext = triplesContext.concat(nodes[i].triplesContext);
+		appendTriples(triplesContext, nodes[i].triplesContext);
 	    }
-	    triplesContext.push({subject: subject, predicate: rdfTerm("first"), object: nodeTerm(nodes[i])});
+	    triplesContext.push({
+		subject: i === 0 ? firstNode : {token:'blank', value: label},
+		predicate: rdfTerm("first"),
+		object: nodeTerm(nodes[i])
+	    });
 	    triplesContext.push({
 		subject: {token:'blank', value: label},
 		predicate: rdfTerm("rest"),
@@ -120,7 +151,7 @@
 	    });
 	}
 
-	return {token:'triplesnodecollection', triplesContext: triplesContext, chainSubject: chainSubject};
+	return {token:'triplesnodecollection', triplesContext: triplesContext, chainSubject: firstNode};
     }
 }
 
@@ -339,7 +370,7 @@ ConstructQuery
     }
     return query
 
-} / WS* 'CONSTRUCT'i WS* gs:DatasetClause* WS* 'WHERE'i WS* '{' WS* t:TriplesTemplate? WS* '}' WS* sm:SolutionModifier {
+} / WS* 'CONSTRUCT'i WS* gs:DatasetClause* WS* 'WHERE'i WS* t:ConstructTemplate WS* sm:SolutionModifier {
     var dataset = {'named':[], 'implicit':[]};
     for(var i=0; i<gs.length; i++) {
 	var g = gs[i];
@@ -355,12 +386,11 @@ ConstructQuery
     query.kind = 'construct';
     query.token = 'executableunit'
     query.dataset = dataset;
-    if(t != null) {
-	query.template = t;
+    query.template = t;
+    if(t.triplesContext.length > 0) {
 	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
     } else {
 	// the empty group, as in SELECT * {}
-	query.template = {token: 'triplestemplate', triplesContext: []};
 	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
     }
 
@@ -1243,19 +1273,11 @@ ExpressionList
 
 /*
  [64]	ConstructTemplate	  ::=	'{' ConstructTriples? '}'
+ [65]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?	(the same as TriplesTemplate)
  */
 ConstructTemplate
-    = '{' WS* ts:ConstructTriples? WS* '}' {
+    = '{' WS* ts:TriplesTemplate? WS* '}' {
     return ts || {token:'triplestemplate', triplesContext: []};
-}
-
-
-/*
- [65]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?
- */
-ConstructTriples
-    = first:TriplesSameSubject rest:( WS* '.' WS* @TriplesSameSubject )* ( WS* '.' )? {
-    return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};
 }
 
 /*
@@ -1263,62 +1285,10 @@ ConstructTriples
  */
 TriplesSameSubject
     = WS* s:VarOrTerm WS* pairs:PropertyListNotEmpty {
-    var triplesContext = pairs.triplesContext;
-    var subject = s;
-    if(pairs.pairs) {
-	for(var i=0; i< pairs.pairs.length; i++) {
-	    var pair = pairs.pairs[i];
-	    var triple = null;
-	    if(subject.token && subject.token==='triplesnodecollection') {
-		triple = {subject: subject.chainSubject[0], predicate: pair[0], object: pair[1]}
-		triplesContext.push(triple);
-		triplesContext = triplesContext.concat(subject.triplesContext);
-	    } else {
-		triple = {subject: subject, predicate: pair[0], object: pair[1]}
-		triplesContext.push(triple);
-	    }
-	}
-    }
-
-    var token = {};
-    token.token = "triplessamesubject";
-    token.triplesContext = triplesContext;
-    token.chainSubject = subject;
-
-    return token;
+    return sameSubject(s, pairs);
 }
 / WS* tn:TriplesNode WS* pairs:PropertyList {
-    var triplesContext = tn.triplesContext;
-    var subject = tn.chainSubject;
-
-    if(pairs != null && pairs.pairs != null) {
-	for(var i=0; i< pairs.pairs.length; i++) {
-	    var pair = pairs.pairs[i];
-
-	    if(tn.token === "triplesnodecollection") {
-		for(var j=0; j<subject.length; j++) {
-		    var subj = subject[j];
-		    if(subj.triplesContext != null) {
-			var triple = {subject: subj.chainSubject, predicate: pair[0], object: pair[1]}
-			triplesContext.concat(subj.triplesContext);
-		    } else {
-			var triple = {subject: subject[j], predicate: pair[0], object: pair[1]}
-			triplesContext.push(triple);
-		    }
-		}
-	    } else {
-		var triple = {subject: subject, predicate: pair[0], object: pair[1]}
-		triplesContext.push(triple);
-	    }
-	}
-    }
-
-    var token = {};
-    token.token = "triplessamesubject";
-    token.triplesContext = triplesContext;
-    token.chainSubject = subject;
-
-    return token;
+    return sameSubject(tn, pairs);
 }
 
 /*
@@ -1409,78 +1379,18 @@ Verb
 }
 
 /*
- @todo
- @incomplete
- @semantics
- // support for property paths must be added
  [72]	TriplesSameSubjectPath	  ::=	VarOrTerm PropertyListPathNotEmpty |	TriplesNodePath PropertyListPath
  */
 TriplesSameSubjectPath
-// This was used when property paths not supported yet :(
-//  = TriplesSameSubject
     = WS* s:VarOrTerm WS* pairs:PropertyListPathNotEmpty {
-    var triplesContext = pairs.triplesContext;
-    var subject = s;
-    if(pairs.pairs) {
-	for(var i=0; i< pairs.pairs.length; i++) {
-	    var pair = pairs.pairs[i];
-	    var triple = null;
-	    if(subject.token && subject.token==='triplesnodecollection') {
-		triple = {subject: subject.chainSubject[0], predicate: pair[0], object: pair[1]};
-		triplesContext.push(triple);
-		triplesContext = triplesContext.concat(subject.triplesContext);
-	    } else {
-		triple = {subject: subject, predicate: pair[0], object: pair[1]}
-		triplesContext.push(triple);
-	    }
-	}
-    }
-
-    var tokenParsed = {};
-    tokenParsed.token = "triplessamesubject";
-    tokenParsed.triplesContext = triplesContext;
-    tokenParsed.chainSubject = subject;
-
-    return tokenParsed;
+    return sameSubject(s, pairs);
 }
 / WS* tn:TriplesNodePath WS* pairs:PropertyListPath {
-    var triplesContext = tn.triplesContext;
-    var subject = tn.chainSubject;
-
-    if(pairs != null && pairs.pairs != null) {
-	for(var i=0; i< pairs.pairs.length; i++) {
-	    var pair = pairs.pairs[i];
-
-	    if(tn.token === "triplesnodecollection") {
-		for(var j=0; j<subject.length; j++) {
-		    var subj = subject[j];
-		    if(subj.triplesContext != null) {
-			var triple = {subject: subj.chainSubject, predicate: pair[0], object: pair[1]}
-			triplesContext.concat(subj.triplesContext);
-		    } else {
-			var triple = {subject: subject[j], predicate: pair[0], object: pair[1]}
-			triplesContext.push(triple);
-		    }
-		}
-	    } else {
-		var triple = {subject: subject, predicate: pair[0], object: pair[1]}
-		triplesContext.push(triple);
-	    }
-	}
-    }
-
-    var tokenParsed = {};
-    tokenParsed.token = "triplessamesubject";
-    tokenParsed.triplesContext = triplesContext;
-    tokenParsed.chainSubject = subject;
-
-    return tokenParsed;
-
+    return sameSubject(tn, pairs);
 }
 
-
 /*
- [74]	PropertyListPath	  ::=	PropertyListNotEmpty?
+ [74]	PropertyListPath	  ::=	PropertyListPathNotEmpty?
  */
 PropertyListPath
     = PropertyListPathNotEmpty?
@@ -1649,26 +1559,8 @@ TriplesNode
  [101]		BlankNodePropertyListPath	  ::=	'[' PropertyListPathNotEmpty ']'
  */
 BlankNodePropertyListPath
-  = WS* '[' WS* pl:PropertyListPathNotEmpty ']' WS* {
-    GlobalBlankNodeCounter++;
-    var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
-     var newTriples =  [];
-
-    for(var i=0; i< pl.pairs.length; i++) {
-	var pair = pl.pairs[i];
-	var triple = {}
-	triple.subject = subject;
-	triple.predicate = pair[0];
-	triple.object = pair[1];
-	newTriples.push(triple);
-    }
-
-    return {
-	token: 'triplesnode',
-	kind: 'blanknodepropertylist',
-	triplesContext: pl.triplesContext.concat(newTriples),
-	chainSubject: subject
-    };
+    = WS* '[' WS* pl:PropertyListPathNotEmpty ']' WS* {
+    return blankNodePropertyList(pl);
 }
 
 /*
@@ -1676,26 +1568,7 @@ BlankNodePropertyListPath
  */
 BlankNodePropertyList
     = WS* '[' WS* pl:PropertyListNotEmpty WS* ']' WS* {
-
-    GlobalBlankNodeCounter++;
-    var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
-    var newTriples =  [];
-
-    for(var i=0; i< pl.pairs.length; i++) {
-	var pair = pl.pairs[i];
-	var triple = {}
-	triple.subject = subject;
-	triple.predicate = pair[0];
-	triple.object = pair[1];
-	newTriples.push(triple);
-    }
-
-    return {
-	token: 'triplesnode',
-	kind: 'blanknodepropertylist',
-	triplesContext: pl.triplesContext.concat(newTriples),
-	chainSubject: subject
-    };
+    return blankNodePropertyList(pl);
 }
 
 /*
@@ -2768,7 +2641,7 @@ IRI_REF "[122] IRI_REF"
 
     return  {token: "triplesnodecollection",
     triplesContext:[],
-    chainSubject:[{token:'uri', value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"}]};
+    chainSubject:{token:'uri', value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"}};
     }
 
     /*
