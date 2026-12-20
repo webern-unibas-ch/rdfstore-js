@@ -199,10 +199,10 @@ PrefixDecl
  @todo
  @incomplete
  @semantics
- [6]	SelectQuery	  ::=	SelectClause DatasetClause* WhereClause SolutionModifier BindingsClause
+ [6]	SelectQuery	  ::=	SelectClause DatasetClause* WhereClause SolutionModifier
  */
 SelectQuery
-    = s:SelectClause WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier WS* BindingsClause {
+    = s:SelectClause WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier WS* {
 
     var dataset = {'named':[], 'implicit':[]};
     for(var i=0; i<gs.length; i++) {
@@ -583,18 +583,6 @@ OffsetClause
     = 'OFFSET'i WS* i:INTEGER WS* {
     return { offset:parseInt(i.value) };
 }
-
-/*
- [27]	BindingsClause	  ::=	( 'BINDINGS' Var* '{' ( '(' BindingValue+ ')' | NIL )* '}' )?
- */
-BindingsClause
-    = ( 'BINDINGS'i Var* '{' ( '(' BindingValue+ ')' / NIL )* '}' )?
-
-/*
- [28]	BindingValue	  ::=	IRIref |	RDFLiteral |	NumericLiteral |	BooleanLiteral |	'UNDEF'
-*/
-BindingValue
-    = IRIref / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i
 
 /*
     [28]	ValuesClause	  ::=	( 'VALUES' DataBlock )?

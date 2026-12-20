@@ -1117,6 +1117,12 @@ describe("SparqlParser", () => {
                         query: "INSERT DATA { <http://example/s> <http://example/p> ",
                         start: { line: 1, column: 53 },
                     },
+                    {
+                        // SPARQL 1.1 has VALUES instead
+                        name: "for the draft keyword BINDINGS, at its start",
+                        query: "SELECT * { ?s ?p ?o } BINDINGS ?o { (1) }",
+                        start: { line: 1, column: 23 },
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const error = syntaxError(testCase.query);
