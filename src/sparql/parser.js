@@ -1055,20 +1055,8 @@ return query;
 return {token:'quadsnottriples',
     quadsContext: quads}
   }
-  function peg$f50(b, bs) {
-    var triples = b.triplesContext;
-    if(bs != null && typeof(bs) === 'object') {
-       if(bs.length != null) {
-	  if(bs[3] != null && bs[3].triplesContext!=null) {
-	      triples = triples.concat(bs[3].triplesContext);
-	  }
-       }
-    }
-
-    return {
-	token:'triplestemplate',
-	triplesContext: triples
-    };
+  function peg$f50(first, rest) {
+    return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};
   }
   function peg$f51(p) {
     return p;
@@ -1140,18 +1128,8 @@ return {token:'quadsnottriples',
     }
 //      }
   }
-  function peg$f54(b, bs) {
-    var triples = b.triplesContext;
-if(bs != null && typeof(bs) === 'object') {
-    if(bs != null && bs.length != null) {
-	if(bs[2] != null && bs[2].triplesContext!=null) {
-	    triples = triples.concat(bs[2].triplesContext);
-	}
-    }
-}
-
-return {token:'triplespattern',
-    triplesContext: triples}
+  function peg$f54(first, rest) {
+    return {token:'triplespattern', triplesContext: collectTriples(first, rest)};
   }
   function peg$f55(v) {
     return { token: 'optionalgraphpattern',
@@ -1285,19 +1263,8 @@ return {token:'triplespattern',
   function peg$f71(ts) {
     return ts;
   }
-  function peg$f72(b, bs) {
-    var triples = b.triplesContext;
-var toTest = null;
-if(bs != null && typeof(bs) === 'object') {
-    if(bs.length != null) {
-	if(bs[3] != null && bs[3].triplesContext!=null) {
-	    triples = triples.concat(bs[3].triplesContext);
-	}
-    }
-}
-
-return {token:'triplestemplate',
-    triplesContext: triples}
+  function peg$f72(first, rest) {
+    return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};
   }
   function peg$f73(s, pairs) {
     var triplesContext = pairs.triplesContext;
@@ -5322,44 +5289,71 @@ return fcall;
   }
 
   function peg$parseTriplesTemplate() {
-    let s0, s1, s2, s3, s4, s5, s6;
+    let s0, s1, s2, s3, s4, s5, s6, s7;
 
     s0 = peg$currPos;
     s1 = peg$parseTriplesSameSubject();
     if (s1 !== peg$FAILED) {
-      s2 = peg$currPos;
-      s3 = [];
+      s2 = [];
       for (;;) {
-        s4 = peg$parseWS();
-        if (s4 === peg$FAILED) { break; }
-        s3.push(s4);
+        s3 = peg$currPos;
+        s4 = [];
+        for (;;) {
+          s5 = peg$parseWS();
+          if (s5 === peg$FAILED) { break; }
+          s4.push(s5);
+        }
+        if (input.charCodeAt(peg$currPos) === 46) {
+          s5 = peg$c43;
+          peg$currPos++;
+        } else {
+          s5 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e43); }
+        }
+        if (s5 !== peg$FAILED) {
+          s6 = [];
+          for (;;) {
+            s7 = peg$parseWS();
+            if (s7 === peg$FAILED) { break; }
+            s6.push(s7);
+          }
+          s7 = peg$parseTriplesSameSubject();
+          if (s7 !== peg$FAILED) {
+            s3 = s7;
+          } else {
+            peg$currPos = s3;
+            s3 = peg$FAILED;
+          }
+        } else {
+          peg$currPos = s3;
+          s3 = peg$FAILED;
+        }
+        if (s3 === peg$FAILED) { break; }
+        s2.push(s3);
+      }
+      s3 = peg$currPos;
+      s4 = [];
+      for (;;) {
+        s5 = peg$parseWS();
+        if (s5 === peg$FAILED) { break; }
+        s4.push(s5);
       }
       if (input.charCodeAt(peg$currPos) === 46) {
-        s4 = peg$c43;
+        s5 = peg$c43;
         peg$currPos++;
       } else {
-        s4 = peg$FAILED;
+        s5 = peg$FAILED;
         if (peg$silentFails === 0) { peg$fail(peg$e43); }
       }
-      if (s4 !== peg$FAILED) {
-        s5 = [];
-        for (;;) {
-          s6 = peg$parseWS();
-          if (s6 === peg$FAILED) { break; }
-          s5.push(s6);
-        }
-        s6 = peg$parseTriplesTemplate();
-        if (s6 === peg$FAILED) {
-          s6 = null;
-        }
-        s3 = [s3, s4, s5, s6];
-        s2 = s3;
+      if (s5 !== peg$FAILED) {
+        s4 = [s4, s5];
+        s3 = s4;
       } else {
-        peg$currPos = s2;
-        s2 = peg$FAILED;
+        peg$currPos = s3;
+        s3 = peg$FAILED;
       }
-      if (s2 === peg$FAILED) {
-        s2 = null;
+      if (s3 === peg$FAILED) {
+        s3 = null;
       }
       peg$savedPos = s0;
       s0 = peg$f50(s1, s2);
@@ -5526,38 +5520,71 @@ return fcall;
   }
 
   function peg$parseTriplesBlock() {
-    let s0, s1, s2, s3, s4, s5;
+    let s0, s1, s2, s3, s4, s5, s6, s7;
 
     s0 = peg$currPos;
     s1 = peg$parseTriplesSameSubjectPath();
     if (s1 !== peg$FAILED) {
-      s2 = peg$currPos;
-      s3 = [];
+      s2 = [];
       for (;;) {
-        s4 = peg$parseWS();
-        if (s4 === peg$FAILED) { break; }
-        s3.push(s4);
+        s3 = peg$currPos;
+        s4 = [];
+        for (;;) {
+          s5 = peg$parseWS();
+          if (s5 === peg$FAILED) { break; }
+          s4.push(s5);
+        }
+        if (input.charCodeAt(peg$currPos) === 46) {
+          s5 = peg$c43;
+          peg$currPos++;
+        } else {
+          s5 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e43); }
+        }
+        if (s5 !== peg$FAILED) {
+          s6 = [];
+          for (;;) {
+            s7 = peg$parseWS();
+            if (s7 === peg$FAILED) { break; }
+            s6.push(s7);
+          }
+          s7 = peg$parseTriplesSameSubjectPath();
+          if (s7 !== peg$FAILED) {
+            s3 = s7;
+          } else {
+            peg$currPos = s3;
+            s3 = peg$FAILED;
+          }
+        } else {
+          peg$currPos = s3;
+          s3 = peg$FAILED;
+        }
+        if (s3 === peg$FAILED) { break; }
+        s2.push(s3);
+      }
+      s3 = peg$currPos;
+      s4 = [];
+      for (;;) {
+        s5 = peg$parseWS();
+        if (s5 === peg$FAILED) { break; }
+        s4.push(s5);
       }
       if (input.charCodeAt(peg$currPos) === 46) {
-        s4 = peg$c43;
+        s5 = peg$c43;
         peg$currPos++;
       } else {
-        s4 = peg$FAILED;
+        s5 = peg$FAILED;
         if (peg$silentFails === 0) { peg$fail(peg$e43); }
       }
-      if (s4 !== peg$FAILED) {
-        s5 = peg$parseTriplesBlock();
-        if (s5 === peg$FAILED) {
-          s5 = null;
-        }
-        s3 = [s3, s4, s5];
-        s2 = s3;
+      if (s5 !== peg$FAILED) {
+        s4 = [s4, s5];
+        s3 = s4;
       } else {
-        peg$currPos = s2;
-        s2 = peg$FAILED;
+        peg$currPos = s3;
+        s3 = peg$FAILED;
       }
-      if (s2 === peg$FAILED) {
-        s2 = null;
+      if (s3 === peg$FAILED) {
+        s3 = null;
       }
       peg$savedPos = s0;
       s0 = peg$f54(s1, s2);
@@ -6590,44 +6617,71 @@ return fcall;
   }
 
   function peg$parseConstructTriples() {
-    let s0, s1, s2, s3, s4, s5, s6;
+    let s0, s1, s2, s3, s4, s5, s6, s7;
 
     s0 = peg$currPos;
     s1 = peg$parseTriplesSameSubject();
     if (s1 !== peg$FAILED) {
-      s2 = peg$currPos;
-      s3 = [];
+      s2 = [];
       for (;;) {
-        s4 = peg$parseWS();
-        if (s4 === peg$FAILED) { break; }
-        s3.push(s4);
+        s3 = peg$currPos;
+        s4 = [];
+        for (;;) {
+          s5 = peg$parseWS();
+          if (s5 === peg$FAILED) { break; }
+          s4.push(s5);
+        }
+        if (input.charCodeAt(peg$currPos) === 46) {
+          s5 = peg$c43;
+          peg$currPos++;
+        } else {
+          s5 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e43); }
+        }
+        if (s5 !== peg$FAILED) {
+          s6 = [];
+          for (;;) {
+            s7 = peg$parseWS();
+            if (s7 === peg$FAILED) { break; }
+            s6.push(s7);
+          }
+          s7 = peg$parseTriplesSameSubject();
+          if (s7 !== peg$FAILED) {
+            s3 = s7;
+          } else {
+            peg$currPos = s3;
+            s3 = peg$FAILED;
+          }
+        } else {
+          peg$currPos = s3;
+          s3 = peg$FAILED;
+        }
+        if (s3 === peg$FAILED) { break; }
+        s2.push(s3);
+      }
+      s3 = peg$currPos;
+      s4 = [];
+      for (;;) {
+        s5 = peg$parseWS();
+        if (s5 === peg$FAILED) { break; }
+        s4.push(s5);
       }
       if (input.charCodeAt(peg$currPos) === 46) {
-        s4 = peg$c43;
+        s5 = peg$c43;
         peg$currPos++;
       } else {
-        s4 = peg$FAILED;
+        s5 = peg$FAILED;
         if (peg$silentFails === 0) { peg$fail(peg$e43); }
       }
-      if (s4 !== peg$FAILED) {
-        s5 = [];
-        for (;;) {
-          s6 = peg$parseWS();
-          if (s6 === peg$FAILED) { break; }
-          s5.push(s6);
-        }
-        s6 = peg$parseConstructTriples();
-        if (s6 === peg$FAILED) {
-          s6 = null;
-        }
-        s3 = [s3, s4, s5, s6];
-        s2 = s3;
+      if (s5 !== peg$FAILED) {
+        s4 = [s4, s5];
+        s3 = s4;
       } else {
-        peg$currPos = s2;
-        s2 = peg$FAILED;
+        peg$currPos = s3;
+        s3 = peg$FAILED;
       }
-      if (s2 === peg$FAILED) {
-        s2 = null;
+      if (s3 === peg$FAILED) {
+        s3 = null;
       }
       peg$savedPos = s0;
       s0 = peg$f72(s1, s2);
@@ -14064,6 +14118,19 @@ return fcall;
 	}
 
 	return tmp.toUpperCase();
+    }
+
+    // The triples of a list of triple blocks, in one array. The rules for such lists repeat with ( … )*, where
+    // the SPARQL grammar recurses: a call per block would overflow the stack on large data.
+    var collectTriples = function(first, rest) {
+	var triples = first.triplesContext;
+	for(var i=0; i<rest.length; i++) {
+	    for(var j=0; j<rest[i].triplesContext.length; j++) {
+		triples.push(rest[i].triplesContext[j]);
+	    }
+	}
+
+	return triples;
     }
 
   peg$result = peg$startRuleFunction();

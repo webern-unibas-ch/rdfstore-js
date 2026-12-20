@@ -741,6 +741,32 @@ describe("SparqlParser", () => {
                 });
             });
 
+            // Each place has a grammar rule of its own.
+            describe("... should parse 20000 triples without a stack overflow", () => {
+                const data = Array.from(
+                    { length: 20000 },
+                    (_, i) => "<http://example/s" + i + "> <http://example/p> <http://example/o>",
+                ).join(" . ");
+
+                it("in WHERE", () => {
+                    const result = SparqlParser.parse("SELECT * { " + data + " }").units[0];
+
+                    expect(result.pattern.patterns[0].triplesContext.length).toBe(20000);
+                });
+
+                it("in INSERT DATA", () => {
+                    const result = SparqlParser.parse("INSERT DATA { " + data + " }").units[0];
+
+                    expect(result.quads.length).toBe(20000);
+                });
+
+                it("in a CONSTRUCT template", () => {
+                    const result = SparqlParser.parse("CONSTRUCT { " + data + " } WHERE {}").units[0];
+
+                    expect(result.template.triplesContext.length).toBe(20000);
+                });
+            });
+
             // quads: the quads in the syntax tree, in order
             describe("... should give the triples of INSERT DATA their graph", () => {
                 [

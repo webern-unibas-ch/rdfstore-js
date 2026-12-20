@@ -42,6 +42,19 @@
 
 	return tmp.toUpperCase();
     }
+
+    // The triples of a list of triple blocks, in one array. The rules for such lists repeat with ( … )*, where
+    // the SPARQL grammar recurses: a call per block would overflow the stack on large data.
+    var collectTriples = function(first, rest) {
+	var triples = first.triplesContext;
+	for(var i=0; i<rest.length; i++) {
+	    for(var j=0; j<rest[i].triplesContext.length; j++) {
+		triples.push(rest[i].triplesContext[j]);
+	    }
+	}
+
+	return triples;
+    }
 }
 
 // Display names ("[n] Name") only on terminals and on rules that are a plain choice of them (Var, IRIref, …):
@@ -842,20 +855,8 @@ return {token:'quadsnottriples',
  [49]	TriplesTemplate	  ::=	TriplesSameSubject ( '.' TriplesTemplate? )?
  */
 TriplesTemplate
-    = b:TriplesSameSubject bs:(WS* '.' WS* TriplesTemplate? )? {
-    var triples = b.triplesContext;
-    if(bs != null && typeof(bs) === 'object') {
-       if(bs.length != null) {
-	  if(bs[3] != null && bs[3].triplesContext!=null) {
-	      triples = triples.concat(bs[3].triplesContext);
-	  }
-       }
-    }
-
-    return {
-	token:'triplestemplate',
-	triplesContext: triples
-    };
+    = first:TriplesSameSubject rest:( WS* '.' WS* @TriplesSameSubject )* ( WS* '.' )? {
+    return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};
 }
 
 /*
@@ -946,18 +947,8 @@ GroupGraphPatternSub
  [52]	TriplesBlock	  ::=	TriplesSameSubjectPath ( '.' TriplesBlock? )?
  */
 TriplesBlock
-    = b:TriplesSameSubjectPath bs:(WS*  '.' TriplesBlock? )? {
-    var triples = b.triplesContext;
-if(bs != null && typeof(bs) === 'object') {
-    if(bs != null && bs.length != null) {
-	if(bs[2] != null && bs[2].triplesContext!=null) {
-	    triples = triples.concat(bs[2].triplesContext);
-	}
-    }
-}
-
-return {token:'triplespattern',
-    triplesContext: triples}
+    = first:TriplesSameSubjectPath rest:( WS* '.' WS* @TriplesSameSubjectPath )* ( WS* '.' )? {
+    return {token:'triplespattern', triplesContext: collectTriples(first, rest)};
 }
 
 /*
@@ -1205,19 +1196,8 @@ ConstructTemplate
  [65]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?
  */
 ConstructTriples
-    = b:TriplesSameSubject bs:( WS* '.' WS* ConstructTriples? )? {
-    var triples = b.triplesContext;
-var toTest = null;
-if(bs != null && typeof(bs) === 'object') {
-    if(bs.length != null) {
-	if(bs[3] != null && bs[3].triplesContext!=null) {
-	    triples = triples.concat(bs[3].triplesContext);
-	}
-    }
-}
-
-return {token:'triplestemplate',
-    triplesContext: triples}
+    = first:TriplesSameSubject rest:( WS* '.' WS* @TriplesSameSubject )* ( WS* '.' )? {
+    return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};
 }
 
 /*

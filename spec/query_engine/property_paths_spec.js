@@ -1037,16 +1037,8 @@ describe("PropertyPaths", () => {
             // Several queries in one spec, as the chain takes most of its time. The joined paths start only at the values
             // the triple pattern binds; from every node they would take quadratic time in the length of the chain.
             it("... should follow a chain of 20000 steps without a stack overflow, also joined", async () => {
-                const steps = 20000;
-                const engine = await engineWith(":start :q :n0 . :i a :n0", { treeOrder: 15 });
-                // in portions, as the parser overflows the stack on a single INSERT DATA of this size
-                for (let first = 0; first < steps; first += 1000) {
-                    const triples = Array.from({ length: 1000 }, (_, i) => {
-                        const n = first + i;
-                        return ":n" + n + " :p :n" + (n + 1);
-                    });
-                    await queryResults(engine, "INSERT DATA { " + triples.join(" . ") + " }");
-                }
+                const steps = Array.from({ length: 20000 }, (_, n) => ":n" + n + " :p :n" + (n + 1));
+                const engine = await engineWith(":start :q :n0 . :i a :n0 . " + steps.join(" . "), { treeOrder: 15 });
 
                 const backwards = await queryRows(engine, "SELECT (COUNT(*) AS ?n) { ?a :p+ :n20000 }", ["n"]);
                 expect(backwards).toEqual(["n=20000^^integer"]);
