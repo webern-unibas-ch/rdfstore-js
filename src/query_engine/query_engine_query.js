@@ -63,10 +63,6 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                     if (denormBindings != null) {
                         const graph = new RDFModel.Graph();
 
-                        // CONSTRUCT WHERE {} case
-                        if (aqt.template == null) {
-                            aqt.template = { triplesContext: aqt.pattern };
-                        }
                         let blankIdCounter = 1;
                         const toClear = [];
                         for (const bindings of denormBindings) {

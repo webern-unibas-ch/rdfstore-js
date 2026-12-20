@@ -177,6 +177,16 @@ describe("QueryEngineQuery", () => {
                     query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],
                 },
+                {
+                    name: "... should give an empty graph for an empty template",
+                    query: "CONSTRUCT { } WHERE { ?s ex:p ?o }",
+                    triples: [],
+                },
+                {
+                    name: "... should give an empty graph for an empty CONSTRUCT WHERE",
+                    query: "CONSTRUCT WHERE { }",
+                    triples: [],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await prefixed.engineWith(':a :p "d" . :b :p "e"');

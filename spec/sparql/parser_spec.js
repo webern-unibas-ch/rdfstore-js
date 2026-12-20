@@ -921,6 +921,20 @@ describe("SparqlParser", () => {
                 expect(result.pattern).toEqual({ token: "basicgraphpattern", triplesContext: triples });
             });
 
+            describe("... should give CONSTRUCT an empty template and pattern", () => {
+                [
+                    { name: "for an empty template and WHERE", query: "CONSTRUCT {} WHERE {}" },
+                    { name: "for an empty CONSTRUCT WHERE", query: "CONSTRUCT WHERE { }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const result = SparqlParser.parse(testCase.query).units[0];
+
+                        expect(result.template).toEqual({ token: "triplestemplate", triplesContext: [] });
+                        expect(result.pattern).toEqual({ token: "groupgraphpattern", patterns: [], filters: [] });
+                    });
+                });
+            });
+
             it("... should join the triple patterns around a FILTER into one basic graph pattern", () => {
                 const query = "SELECT * { ?s <http://example/p> ?o FILTER(?o) ?o <http://example/q> ?x }";
 

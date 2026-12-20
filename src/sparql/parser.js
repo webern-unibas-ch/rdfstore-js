@@ -701,11 +701,14 @@ function peg$parse(input, options) {
     query.kind = 'construct';
     query.token = 'executableunit'
     query.dataset = dataset;
-    query.template = t;
-    query.pattern = {
-	token: "basicgraphpattern",
-	triplesContext: t.triplesContext
-    };
+    if(t != null) {
+	query.template = t;
+	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
+    } else {
+	// the empty group, as in SELECT * {}
+	query.template = {token: 'triplestemplate', triplesContext: []};
+	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
+    }
 
     if(sm!=null && sm.limit!=null) {
 	query.limit = sm.limit;
@@ -1261,7 +1264,7 @@ return {token:'quadsnottriples',
     return args;
   }
   function peg$f71(ts) {
-    return ts;
+    return ts || {token:'triplestemplate', triplesContext: []};
   }
   function peg$f72(first, rest) {
     return {token:'triplestemplate', triplesContext: collectTriples(first, rest)};

@@ -355,11 +355,14 @@ ConstructQuery
     query.kind = 'construct';
     query.token = 'executableunit'
     query.dataset = dataset;
-    query.template = t;
-    query.pattern = {
-	token: "basicgraphpattern",
-	triplesContext: t.triplesContext
-    };
+    if(t != null) {
+	query.template = t;
+	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
+    } else {
+	// the empty group, as in SELECT * {}
+	query.template = {token: 'triplestemplate', triplesContext: []};
+	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
+    }
 
     if(sm!=null && sm.limit!=null) {
 	query.limit = sm.limit;
@@ -1255,7 +1258,7 @@ ExpressionList
  */
 ConstructTemplate
     = '{' WS* ts:ConstructTriples? WS* '}' {
-    return ts;
+    return ts || {token:'triplestemplate', triplesContext: []};
 }
 
 
