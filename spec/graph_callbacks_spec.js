@@ -371,6 +371,20 @@ describe("CallbacksBackend", () => {
                 expect(deleted).toEqual([NS.ex + "o2"]);
             });
 
+            it("... should drop only the deleted literal from the node", async () => {
+                const engine = await engineWith(':a :p "x"@en, "x"@de');
+                const listener = jasmine.createSpy("listener");
+                await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                await queryResults(engine, 'DELETE DATA { <http://example/a> <http://example/p> "x"@de }');
+                const objects = listener.calls
+                    .mostRecent()
+                    .args[0].toArray()
+                    .map((triple) => triple.object.toString());
+
+                expect(objects).toEqual(['"x"@en']);
+            });
+
             it("... should not pass on the node after an update that leaves it unchanged", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");

@@ -322,21 +322,37 @@ RDFModel.RDFEnvironment.prototype.createPrefixMap = function (empty) {
 
 RDFModel.RDFNode = function (interfaceName) {
     this.interfaceName = interfaceName;
-    this.attributes = ["interfaceName", "nominalValue"];
+};
+
+const XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
+
+// the node as a string that is the same for equal nodes: kind, value, language tag in lower case or datatype,
+// with no datatype for xsd:string
+const termKey = function (node) {
+    const language = node.language == null ? null : String(node.language).toLowerCase();
+    let datatype = null;
+    if (language == null && (node.datatype || node.type)) {
+        datatype = String(node.datatype || node.type);
+    }
+    return JSON.stringify([
+        node.interfaceName,
+        String(node.nominalValue),
+        language,
+        datatype === XSD_STRING ? null : datatype,
+    ]);
+};
+
+// the keys of the terms in lines; JSON has no line breaks in its strings
+const tripleKey = function (triple) {
+    return termKey(triple.subject) + "\n" + termKey(triple.predicate) + "\n" + termKey(triple.object);
 };
 
 RDFModel.RDFNode.prototype.equals = function (otherNode) {
     if (otherNode.interfaceName == null) {
         return this.valueOf() == otherNode;
-    } else {
-        for (const attribute of this.attributes) {
-            if (this[attribute] != otherNode[attribute]) {
-                return false;
-            }
-        }
-
-        return true;
     }
+
+    return termKey(this) === termKey(otherNode);
 };
 
 // Blank node
@@ -478,9 +494,20 @@ RDFModel.Triple.prototype.toString = function () {
 
 RDFModel.Graph = function () {
     this.triples = [];
-    this.duplicates = {};
+    this.duplicates = new Set();
     this.actions = [];
     this.length = 0;
+};
+
+// adds the triple unless the graph has an equal one
+const addOnce = function (graph, triple) {
+    const key = tripleKey(triple);
+    if (!graph.duplicates.has(key)) {
+        graph.duplicates.add(key);
+        graph.triples.push(triple);
+    }
+
+    graph.length = graph.triples.length;
 };
 
 RDFModel.Graph.prototype.add = function (triple) {
@@ -488,21 +515,19 @@ RDFModel.Graph.prototype.add = function (triple) {
         triple = action(triple);
     }
 
-    const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
-    if (!this.duplicates[id]) {
-        this.duplicates[id] = true;
-        this.triples.push(triple);
-    }
-
-    this.length = this.triples.length;
+    addOnce(this, triple);
     return this;
 };
 
+// with run, the action changes the triples of the graph too; of the triples it makes equal, the first stays
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
     this.actions.push(tripleAction);
     if (run) {
-        for (let i = 0; i < this.triples.length; i++) {
-            this.triples[i] = tripleAction(this.triples[i]);
+        const triples = this.triples;
+        this.triples = [];
+        this.duplicates = new Set();
+        for (const triple of triples) {
+            addOnce(this, tripleAction(triple));
         }
     }
 
@@ -523,8 +548,7 @@ RDFModel.Graph.prototype.remove = function (triple) {
     let toRemove = null;
     for (let i = 0; i < this.triples.length; i++) {
         if (this.triples[i].equals(triple)) {
-            const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
-            delete this.duplicates[id];
+            this.duplicates.delete(tripleKey(this.triples[i]));
             toRemove = i;
             break;
         }

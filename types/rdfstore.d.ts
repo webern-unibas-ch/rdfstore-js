@@ -51,7 +51,10 @@ export type QueryResult = SelectResult | Graph | boolean | number;
 export interface RDFNode {
     readonly interfaceName: "NamedNode" | "Literal" | "BlankNode";
     readonly nominalValue: string;
-    /** Compares interfaceName and nominalValue; a plain value is compared with `valueOf()`. */
+    /**
+     * Compares interfaceName, nominalValue, the language tag (case-insensitive) and the datatype (none
+     * equals `xsd:string`); a plain value is compared with `valueOf()`.
+     */
     equals(other: RDFNode | string): boolean;
     toString(): string;
     /** The term in N-Triples syntax. Throws for a literal with an invalid language tag. */
