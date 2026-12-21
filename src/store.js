@@ -13,17 +13,21 @@ const createStorePromises = require("./store_promises").createStorePromises;
 // What makes a term of the engine invalid in a SPARQL query, as an error message; null for a valid term.
 // Like the parser, it accepts an IRI with spaces and a relative IRI.
 const termProblem = function (term) {
-    const isIri = (value) => !/[<>"{}|^`\\]/.test(value);
     if (term == null) {
         return "A term must be a NamedNode, a Literal or a BlankNode";
-    } else if (term.token === "uri" && !isIri(term.value)) {
+    } else if (term.token === "uri" && !Utils.isIri(term.value)) {
         return "Invalid IRI: " + term.value;
     } else if (term.lang != null && !Utils.isLanguageTag(term.lang)) {
         return "Invalid language tag: " + term.lang;
-    } else if (term.type != null && !isIri(term.type)) {
+    } else if (term.type != null && !Utils.isIri(term.type)) {
         return "Invalid datatype IRI: " + term.type;
     }
     return null;
+};
+
+// The IRI of a CURIE, an IRI unchanged
+const resolved = function (store, iri) {
+    return store.rdf.resolve(iri) ?? iri;
 };
 
 // Runs an update operation given as the parser gives it: its kind and the terms it needs
@@ -34,15 +38,17 @@ const executeUnit = function (store, unit, callback) {
     );
 };
 
-// The triples of an RDF Interfaces graph as quads of the engine in a graph (a NamedNode; undefined: the default graph)
+// The triples of an RDF Interfaces graph as quads of the engine in a graph (a NamedNode; undefined: the default graph),
+// which they share
 const quadsOf = function (store, triples, graph) {
+    const graphTerm = graph == null ? null : store._nodeToTerm(graph);
     const quads = [];
     triples.forEach((triple) => {
         quads.push({
             subject: store._nodeToTerm(triple.subject),
             predicate: store._nodeToTerm(triple.predicate),
             object: store._nodeToTerm(triple.object),
-            graph: graph == null ? null : store._nodeToTerm(graph),
+            graph: graphTerm,
         });
     });
     return quads;
@@ -288,7 +294,7 @@ Store.prototype.graph = function () {
         throw new Error("An optional graph URI and a callback function must be provided");
     }
 
-    this.engine.tripleGraph(null, this.rdf.resolve(graphUri) ?? graphUri, callback);
+    this.engine.tripleGraph(null, resolved(this, graphUri), callback);
 };
 
 /**
@@ -327,7 +333,7 @@ Store.prototype.node = function () {
         throw new Error("An optional graph URI, node URI and a callback function must be provided");
     }
 
-    this.engine.tripleGraph(this.rdf.resolve(nodeUri) ?? nodeUri, this.rdf.resolve(graphUri) ?? graphUri, callback);
+    this.engine.tripleGraph(resolved(this, nodeUri), resolved(this, graphUri), callback);
 };
 
 /**
@@ -567,8 +573,7 @@ Store.prototype.insert = function () {
 // The term of the engine for an RDF Interfaces node (a NamedNode with a CURIE resolved), null for anything else
 Store.prototype._nodeToTerm = function (node) {
     if (node.interfaceName === "NamedNode") {
-        const value = String(node.valueOf());
-        return { token: "uri", value: this.rdf.resolve(value) ?? value };
+        return { token: "uri", value: resolved(this, String(node.valueOf())) };
     } else if (node.interfaceName === "BlankNode") {
         return { token: "blank", value: node.valueOf() };
     } else if (node.interfaceName === "Literal") {
@@ -624,13 +629,16 @@ Store.prototype.delete = function () {
 
     // a blank node is skipped: its label doesn't tell which store it is from. An invalid literal is never in the store,
     // but the lexicon could take it for another one.
-    const isDeletable = (term) =>
-        term != null && term.token !== "blank" && (term.token !== "literal" || termProblem(term) == null);
-    const quads = quadsOf(this, triples, graph).filter(
+    const isDeletable = (term) => term.token !== "blank" && (term.token !== "literal" || termProblem(term) == null);
+    const quads = quadsOf(this, triples, graph);
+    if (quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)) {
+        return callback(new Error(termProblem(null)));
+    }
+    const deletable = quads.filter(
         (quad) => isDeletable(quad.subject) && isDeletable(quad.predicate) && isDeletable(quad.object),
     );
 
-    executeUnit(this, { kind: "deletedata", quads: quads }, callback);
+    executeUnit(this, { kind: "deletedata", quads: deletable }, callback);
 };
 
 /**
@@ -760,7 +768,7 @@ Store.prototype.load = function () {
     }
 
     if (mediaType === "remote") {
-        const source = { token: "uri", value: this.rdf.createNamedNode(data).valueOf() };
+        const source = { token: "uri", value: resolved(this, data) };
         const destination = { token: "uri", value: graph.valueOf() };
         executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: destination }, callback);
     } else {

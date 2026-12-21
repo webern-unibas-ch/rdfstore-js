@@ -504,13 +504,13 @@ describe("QueryEngineQuery", () => {
                     name: "for a graph name a query can't hold",
                     subject: null,
                     graph: NS.ex + "g>h",
-                    rows: ["<s>t> <p> <o4>"],
+                    rows: ["<s\\u003Et> <p> <o4>"],
                 },
                 {
                     name: "for a subject a query can't hold",
                     subject: NS.ex + "s>t",
                     graph: NS.ex + "g>h",
-                    rows: ["<s>t> <p> <o4>"],
+                    rows: ["<s\\u003Et> <p> <o4>"],
                 },
                 {
                     name: "for a graph name with the text of a pattern, which names no graph",
@@ -528,14 +528,7 @@ describe("QueryEngineQuery", () => {
                     const graph = testCase.graph === "default" ? engine.lexicon.defaultGraphUri : testCase.graph;
 
                     const result = await tripleGraphPromise(engine, testCase.subject, graph);
-                    const rows = result
-                        .toArray()
-                        .map((triple) =>
-                            [triple.subject, triple.predicate, triple.object]
-                                .map((term) => "<" + term.nominalValue.replace(NS.ex, "") + ">")
-                                .join(" "),
-                        )
-                        .sort();
+                    const rows = tripleRows(result).sort();
 
                     expect(rows).toEqual(testCase.rows);
                 });

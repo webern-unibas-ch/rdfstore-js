@@ -51,6 +51,7 @@ describe("Utils", () => {
                 "guid",
                 "hashTerm",
                 "include",
+                "isIri",
                 "isLanguageTag",
                 "isWorker",
                 "keys",
@@ -348,6 +349,40 @@ describe("Utils", () => {
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = Utils.include(testCase.xs, testCase.value);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#isIri()", () => {
+        describe("... should accept an IRI", () => {
+            [
+                { name: "for an absolute IRI", iri: NS.ex + "a" },
+                { name: "for a relative IRI", iri: "a#b" },
+                { name: "for a space", iri: NS.ex + "a b" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isIri(testCase.iri);
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject other values", () => {
+            [
+                { name: "for angle brackets", iri: NS.ex + "a> <b" },
+                { name: "for a quote", iri: NS.ex + 'a"b' },
+                { name: "for braces", iri: NS.ex + "{a}" },
+                { name: "for a bar", iri: NS.ex + "a|b" },
+                { name: "for a caret", iri: NS.ex + "a^b" },
+                { name: "for a backtick", iri: NS.ex + "a`b" },
+                { name: "for a backslash", iri: NS.ex + "a\\b" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isIri(testCase.iri);
 
                     expect(result).toBe(false);
                 });

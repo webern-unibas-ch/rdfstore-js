@@ -9,7 +9,7 @@ const Utils = require("../src/utils");
 const { queryResults, queryRows, termRows, tripleRows } = require("./helpers/engine_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { iri, literal, NS, parsedLiteral, quad, unknownTerm } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, parsedLiteral, quad, unknownTerm } = require("./helpers/term_helper");
 const { synchronously } = require("./helpers/utils_helper");
 
 // The store's methods run through store.promises, or directly where the callback or its absence is under test.
@@ -438,6 +438,32 @@ describe("Store", () => {
                     expect(rows).toEqual(['s=a o=x"@en y g=-', "s=b o=o g=-"]);
                 });
             });
+        });
+
+        it("... should reject a graph with a term of another kind and delete none of its triples", async () => {
+            const store = await loadedStore();
+            const triples = graphOf(store);
+            triples.add(
+                new RDFModel.Triple(
+                    new RDFModel.NamedNode(NS.ex + "b"),
+                    { termType: "NamedNode" },
+                    new RDFModel.NamedNode(NS.ex + "c"),
+                ),
+            );
+
+            const err = await rejection(store.promises.delete(triples));
+
+            const rows = await storedRows(store);
+
+            expect(err && err.message).toBe("A term must be a NamedNode, a Literal or a BlankNode");
+            expect(rows).toEqual([
+                "s=a o=1 g=-",
+                "s=a o=1 g=g",
+                "s=a o=b g=-",
+                "s=a o=b g=g",
+                "s=b o=2 g=-",
+                "s=c o=3 g=g",
+            ]);
         });
 
         it("... should announce the deleted triples", async () => {
@@ -1880,7 +1906,7 @@ describe("Store", () => {
                 {
                     name: "for a literal with a language tag, in lower case",
                     node: new RDFModel.Literal("x", "en-GB"),
-                    expected: { token: "literal", value: "x", lang: "en-gb" },
+                    expected: literal("x", null, "en-gb"),
                 },
                 {
                     name: "for a typed literal",
@@ -1895,7 +1921,7 @@ describe("Store", () => {
                 {
                     name: "for a blank node",
                     node: new RDFModel.BlankNode("b0"),
-                    expected: { token: "blank", value: "_:b0" },
+                    expected: blank("_:b0"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
