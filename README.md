@@ -523,6 +523,10 @@ new Store({name:'test', overwrite:true}, function(err,store){
 });
 ```
 
+*Since v0.9.18-alpha.27.*
+
+A query or update that uses a prefix neither declared in it nor registered as a default passes a `SyntaxError` to the callback, with the prefix in `err.message` and without `err.location`. None of its operations runs. `registerDefaultNamespace('', ns)` registers the empty prefix, as in `:a`.
+
 ### JSON-LD Support
 
 rdfstore-js implements parsers for Turtle and JSON-LD. The specification of JSON-LD is still an ongoing effort. You may expect to find some inconsistencies between this implementation and the actual specification.
