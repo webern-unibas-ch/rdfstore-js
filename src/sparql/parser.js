@@ -542,8 +542,6 @@ function peg$parse(input, options) {
 	declarations: decls }
   }
   function peg$f2(i) {
-    registerDefaultPrefix(i);
-
     var base = {};
     base.token = 'base';
     base.value = i;
@@ -551,9 +549,6 @@ function peg$parse(input, options) {
     return base;
   }
   function peg$f3(p, l) {
-
-    registerPrefix(p,l);
-
     var prefix = {};
     prefix.token = 'prefix';
     prefix.prefix = p;
@@ -1984,7 +1979,7 @@ return fcall;
   function peg$f163(l) {    checkBlankNode(); return {token:'blank', value:l}  }
   function peg$f164() {    checkBlankNode(); return newBlankNode()  }
   function peg$f165(iri_ref) {    return iri_ref.join('')  }
-  function peg$f166(p) {    return p  }
+  function peg$f166(p) {    return p == null ? '' : p  }
   function peg$f167(p, s) {    return [p, s]  }
   function peg$f168(l) {    return l  }
   function peg$f169(v) {    checkVariable(); return v  }
@@ -13601,16 +13596,6 @@ return fcall;
     var ESCAPED_CHARS = { t: "\t", b: "\b", n: "\n", r: "\r", f: "\f" };
 
     var GlobalBlankNodeCounter = 0;
-
-    var prefixes = {};
-
-    var registerPrefix = function(prefix, uri) {
-	prefixes[prefix] = uri;
-    }
-
-    var registerDefaultPrefix = function(uri) {
-	prefixes[null] = uri;
-    }
 
     var arrayToString = function(array) {
 	var tmp = "";

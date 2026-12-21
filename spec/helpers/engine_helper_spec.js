@@ -260,7 +260,7 @@ describe("EngineHelper", () => {
             const declarations = tree.prologues.map((prologue) => prologue.declarations);
 
             expect(kinds).toEqual(["insertdata", "deletedata"]);
-            expect(declarations).toEqual([[{ token: "prefix", prefix: null, local: NS.ex }], []]);
+            expect(declarations).toEqual([[{ token: "prefix", prefix: "", local: NS.ex }], []]);
         });
     });
 

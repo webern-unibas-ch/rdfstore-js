@@ -254,13 +254,22 @@ describe("QueryEngine", () => {
         });
 
         describe("via a query", () => {
-            it("... should resolve the prefix in a query that doesn't declare it", async () => {
-                const engine = await engineWith(":a :p 1");
-                engine.registerDefaultNamespace("ex", NS.ex);
+            // name: the prefix registered for http://example/; query: run as written, without the helpers' prefixes
+            describe("... should resolve the prefix in a query that doesn't declare it", () => {
+                [
+                    { name: "for a prefix", prefix: "ex", query: "SELECT ?o { ex:a ex:p ?o }" },
+                    { name: "for the empty prefix", prefix: "", query: "SELECT ?o { :a :p ?o }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+                        engine.registerDefaultNamespace(testCase.prefix, NS.ex);
 
-                const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
+                        const results = await execute(engine, testCase.query);
+                        const rows = termRows(results, ["o"]);
 
-                expect(rows).toEqual(["o=1^^integer"]);
+                        expect(rows).toEqual(["o=1^^integer"]);
+                    });
+                });
             });
         });
     });
@@ -360,6 +369,18 @@ describe("QueryEngine", () => {
                 const sorted = [...rows].sort();
 
                 expect(sorted).toEqual(["p=http://example.org/ns#p v=d:x ns:p", "p=http://example.org/x/p v=x:x x:p"]);
+            });
+
+            it("... should keep the empty prefix apart from a prefix named null", async () => {
+                const engine = await engineWith(":a :p 1");
+
+                const results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> PREFIX null: <http://other/> SELECT ?o { :a :p ?o }",
+                );
+                const rows = termRows(results, ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer"]);
             });
 
             it("... should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {

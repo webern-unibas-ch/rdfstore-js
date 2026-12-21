@@ -250,7 +250,7 @@ describe("SparqlParser", () => {
         describe("... should parse a prefixed name without a local part", () => {
             [
                 { name: "for a prefix", term: "ex:", prefix: "ex" },
-                { name: "for the empty prefix", term: ":", prefix: null },
+                { name: "for the empty prefix", term: ":", prefix: "" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const query = "SELECT ?s { ?s ?p " + testCase.term + " }";

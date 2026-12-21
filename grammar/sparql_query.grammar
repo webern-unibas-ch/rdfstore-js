@@ -21,16 +21,6 @@
 
     var GlobalBlankNodeCounter = 0;
 
-    var prefixes = {};
-
-    var registerPrefix = function(prefix, uri) {
-	prefixes[prefix] = uri;
-    }
-
-    var registerDefaultPrefix = function(uri) {
-	prefixes[null] = uri;
-    }
-
     var arrayToString = function(array) {
 	var tmp = "";
 	if(array == null)
@@ -233,8 +223,6 @@ Prologue
  */
 BaseDecl
     = WS* 'BASE'i WS* i:IRI_REF {
-    registerDefaultPrefix(i);
-
     var base = {};
     base.token = 'base';
     base.value = i;
@@ -247,9 +235,6 @@ BaseDecl
  */
 PrefixDecl
     = WS* 'PREFIX'i  WS* p:PNAME_NS  WS* l:IRI_REF {
-
-    registerPrefix(p,l);
-
     var prefix = {};
     prefix.token = 'prefix';
     prefix.prefix = p;
@@ -2505,7 +2490,7 @@ IRI_REF "[122] IRI_REF"
      [123]	PNAME_NS	  ::=	PN_PREFIX? ':'
      */
     PNAME_NS "[123] PNAME_NS"
-    = p:PN_PREFIX? ':' { return p }
+    = p:PN_PREFIX? ':' { return p == null ? '' : p }
 
     /*
      [124]	PNAME_LN	  ::=	PNAME_NS PN_LOCAL
