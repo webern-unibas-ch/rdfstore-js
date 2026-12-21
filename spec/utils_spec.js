@@ -670,9 +670,34 @@ describe("Utils", () => {
                 normalized: "😀",
             },
             {
+                name: "... should replace \\UXXXXXXXX escapes in any case with their characters",
+                string: '"\\U0001F600" "\\U000000e9"',
+                normalized: '"😀" "é"',
+            },
+            {
+                name: "... should tell \\u and \\U escapes apart",
+                string: "\\U0001F600\\u0041",
+                normalized: "😀A",
+            },
+            {
+                name: "... should not decode an escape that a decoded backslash starts",
+                string: "\\u005cU00000031 \\U0000005cu0031",
+                normalized: "\\U00000031 \\u0031",
+            },
+            {
                 name: "... should leave incomplete escapes alone",
-                string: "\\u12 \\uZZZZ",
-                normalized: "\\u12 \\uZZZZ",
+                string: "\\u12 \\uZZZZ \\U0001F60",
+                normalized: "\\u12 \\uZZZZ \\U0001F60",
+            },
+            {
+                name: "... should leave escapes of lone surrogates alone",
+                string: "\\uD800 \\uDE00 \\uDE00\\uD83D \\U0000D800",
+                normalized: "\\uD800 \\uDE00 \\uDE00\\uD83D \\U0000D800",
+            },
+            {
+                name: "... should leave escapes above 10FFFF alone",
+                string: "\\U00110000",
+                normalized: "\\U00110000",
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
@@ -740,6 +765,25 @@ describe("Utils", () => {
                 string: "\\u0061\\u0062c",
                 offset: 1,
                 location: { offset: 6, line: 1, column: 7 },
+            },
+            {
+                // the character of \U0001F600 is a surrogate pair: two code units
+                name: "... should add the length of a \\U escape before the offset",
+                string: "\\U0001F600ab",
+                offset: 3,
+                location: { offset: 11, line: 1, column: 12 },
+            },
+            {
+                name: "... should add the length of the escapes of a surrogate pair before the offset",
+                string: "\\uD83D\\uDE00a",
+                offset: 2,
+                location: { offset: 12, line: 1, column: 13 },
+            },
+            {
+                name: "... should not add the length of an escape left in place",
+                string: "\\uD800\\u0061b",
+                offset: 7,
+                location: { offset: 12, line: 1, column: 13 },
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {

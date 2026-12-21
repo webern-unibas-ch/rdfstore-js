@@ -24,15 +24,6 @@ const KNOWN_FAILURES = {
         "syn-bad-values-too-few.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported" },
         "syn-bad-values-too-many.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported" },
         "syn-group-by-values-scope-03.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported" },
-        "syn-codepoint-escape-01.rq": {
-            errorName: "SyntaxError",
-            reason: "\\UXXXXXXXX escapes are not decoded (#585)",
-        },
-        "1val1STRING_LITERAL1_with_UTF8_boundaries_escaped.rq": {
-            errorName: "SyntaxError",
-            reason: "\\UXXXXXXXX escapes are not decoded (#585)",
-        },
-        "syn-invalid-codepoint-escaped-bad-01.rq": { errorName: null, reason: "an escaped lone surrogate is accepted" },
         "syn-bad-01.rq": { errorName: null, reason: "SELECT * with GROUP BY is accepted" },
         "syn-bad-02.rq": { errorName: null, reason: "an ungrouped variable in SELECT is accepted" },
     },

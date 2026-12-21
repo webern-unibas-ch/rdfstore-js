@@ -71,18 +71,27 @@ QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
     this.defaultPrefixes[ns] = prefix;
 };
 
-QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
-    let normalized = queryString;
-    let syntaxTree;
+// The syntax tree of a query or update text, with its codepoint escapes decoded first. Throws a syntax error with its
+// position in queryString.
+QueryEngine.prototype.parseQuery = function (queryString) {
+    const normalized = Utils.normalizeUnicodeLiterals(queryString);
     try {
-        normalized = Utils.normalizeUnicodeLiterals(queryString);
-        syntaxTree = this.abstractQueryTree.parseQueryString(normalized, this.customFns);
+        return this.abstractQueryTree.parseQueryString(normalized, this.customFns);
     } catch (e) {
-        // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
+        // the parser saw the query with its escapes decoded: give the syntax error's position in the caller's text
         if (e?.location != null && normalized !== queryString) {
             e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
             e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
         }
+        throw e;
+    }
+};
+
+QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
+    let syntaxTree;
+    try {
+        syntaxTree = this.parseQuery(queryString);
+    } catch (e) {
         return callback(Utils.toError(e));
     }
     this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);

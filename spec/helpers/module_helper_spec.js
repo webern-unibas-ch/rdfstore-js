@@ -57,6 +57,7 @@ describe("ModuleHelper", () => {
                     "registerNsInEnvironment",
                     "resolveNsInEnvironment",
                     "registerDefaultNamespace",
+                    "parseQuery",
                     "execute",
                     "executeTree",
                 ]);

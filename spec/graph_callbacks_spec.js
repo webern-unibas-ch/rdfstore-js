@@ -409,6 +409,20 @@ describe("CallbacksBackend", () => {
             expect(backend.queriesList).toEqual([0]);
         });
 
+        it("... should decode the escapes of the query", async () => {
+            const engine = await engineWith(":a :p :o");
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            // OBSERVED_A with \u and \U escapes
+            const query = "SELECT ?o { <http://example/\\u0061> <http://example/\\U00000070> ?o }";
+
+            await observeQueryPromise(backend, query, listener);
+            const values = objectValues(listener);
+
+            expect(values).toEqual([[NS.ex + "o"]]);
+            expect(backend.queriesList).toEqual([0]);
+        });
+
         it("... should call the ready callback after the initial result", async () => {
             // more solutions than the iteration helpers handle without yielding
             const objects = Array.from({ length: 300 }, (_, i) => ":o" + i).join(" , ");
