@@ -52,8 +52,8 @@ export interface RDFNode {
     readonly interfaceName: "NamedNode" | "Literal" | "BlankNode";
     readonly nominalValue: string;
     /**
-     * Compares interfaceName, nominalValue, the language tag (case-insensitive) and the datatype (none
-     * equals `xsd:string`); a plain value is compared with `valueOf()`.
+     * Compares interfaceName, nominalValue, the language tag (case-insensitive) and the datatype (a plain
+     * literal differs from its `xsd:string` form); a plain value is compared with `valueOf()`.
      */
     equals(other: RDFNode | string): boolean;
     toString(): string;

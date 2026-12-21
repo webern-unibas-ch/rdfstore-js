@@ -207,6 +207,16 @@ describe("QueryEngineQuery", () => {
                 });
             });
 
+            it("... should keep a plain literal and its xsd:string form apart, as the store does", async () => {
+                const engine = await createEngine();
+                await prefixed.queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
+
+                const graph = await prefixed.queryResults(engine, "CONSTRUCT WHERE { ?s ex:p ?o }");
+                const triples = tripleRows(graph).sort();
+
+                expect(triples).toEqual(['<a> <p> "x"', `<a> <p> "x"^^<${NS.xsd}string>`]);
+            });
+
             it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
                 const engine = await prefixed.engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
 

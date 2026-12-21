@@ -324,19 +324,12 @@ RDFModel.RDFNode = function (interfaceName) {
     this.interfaceName = interfaceName;
 };
 
-const XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
-
-// the node as a string that is the same for equal nodes: kind, value, language tag in lower case or datatype,
-// with no datatype for xsd:string
+// the node as a string that is the same for equal nodes: kind, value, language tag in lower case or datatype. Like
+// the lexicon, it keeps a plain literal and its xsd:string form apart.
 const termKey = function (node) {
     const language = node.language == null ? null : String(node.language).toLowerCase();
     const datatype = language == null && (node.datatype || node.type) ? String(node.datatype || node.type) : null;
-    return JSON.stringify([
-        node.interfaceName,
-        String(node.nominalValue),
-        language,
-        datatype === XSD_STRING ? null : datatype,
-    ]);
+    return JSON.stringify([node.interfaceName, String(node.nominalValue), language, datatype]);
 };
 
 // the keys of the terms in lines; JSON has no line breaks in its strings
@@ -525,9 +518,8 @@ RDFModel.Graph.prototype.add = function (triple) {
 
 // with run, the action changes the triples of the graph too; of the triples it makes equal, the first stays
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
-    this.actions.push(tripleAction);
     if (run) {
-        // a new graph first, so that the graph stays as it is if the action throws
+        // a new graph first, so that the graph stays as it is if the action throws or gives no triple
         const changed = new RDFModel.Graph();
         for (const triple of this.triples) {
             addOnce(changed, tripleAction(triple));
@@ -537,6 +529,7 @@ RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
         this.length = changed.length;
     }
 
+    this.actions.push(tripleAction);
     return this;
 };
 
@@ -696,7 +689,7 @@ RDFModel.buildBlankNode = function (value, bindings, engine, env) {
     return new RDFModel.BlankNode(value.value);
 };
 
-// the events of an update give the datatype as a term object, a prefixed name too
+// CONSTRUCT templates and the events of an update give the datatype as a term object
 RDFModel.buildLiteral = function (value, bindings, engine, env) {
     let datatype = value.type;
     if (datatype != null && typeof datatype === "object") {

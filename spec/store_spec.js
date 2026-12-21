@@ -432,6 +432,25 @@ describe("Store", () => {
             });
         });
 
+        it("... should reject a literal whose datatype is an object other than a NamedNode and keep its triple", async () => {
+            const store = await Store.promises.create();
+            await queryResults(store.engine, 'INSERT DATA { :a :p "1"^^xsd:integer }');
+            const triples = store.rdf.createGraph([
+                new RDFModel.Triple(
+                    new RDFModel.NamedNode(NS.ex + "a"),
+                    new RDFModel.NamedNode(NS.ex + "p"),
+                    new RDFModel.Literal("1", null, { value: NS.xsd + "integer" }),
+                ),
+            ]);
+
+            const err = await rejection(store.promises.delete(triples));
+
+            const rows = await storedRows(store);
+
+            expect(err && err.message).toBe("A term must be a NamedNode, a Literal or a BlankNode");
+            expect(rows).toEqual(["s=a o=1^^integer g=-"]);
+        });
+
         it("... should reject a graph with a term of another kind and delete none of its triples", async () => {
             const store = await loadedStore();
             const triples = graphOf(store);
@@ -831,6 +850,11 @@ describe("Store", () => {
                 {
                     name: "for an object of another kind",
                     terms: { object: { toString: () => "x" } },
+                    message: "A term must be a NamedNode, a Literal or a BlankNode",
+                },
+                {
+                    name: "for a literal whose datatype is an object other than a NamedNode",
+                    terms: { object: new RDFModel.Literal("1", null, { value: NS.xsd + "integer" }) },
                     message: "A term must be a NamedNode, a Literal or a BlankNode",
                 },
             ].forEach((testCase) => {
@@ -1786,7 +1810,7 @@ describe("Store", () => {
 
         it("... should pass on the datatype of a deleted literal as its IRI", async () => {
             const store = await Store.promises.create();
-            const listener = jasmine.createSpy("listener").and.callFake((event, triples) => triples[0].object.toNT());
+            const listener = jasmine.createSpy("listener");
             await store.promises.execute(
                 'INSERT DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }',
             );
@@ -1795,7 +1819,7 @@ describe("Store", () => {
             await store.promises.execute(
                 'DELETE DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }',
             );
-            const literals = listener.calls.all().map((call) => call.returnValue);
+            const literals = listener.calls.all().map((call) => call.args[1][0].object.toNT());
 
             expect(literals).toEqual([`"1"^^<${NS.xsd}integer>`]);
         });
