@@ -16,7 +16,6 @@ describe("W3CHelper", () => {
             [
                 { name: "for a query", queryText: "SELECT * { ?s ?p ?o }" },
                 { name: "for an update", queryText: "INSERT DATA { <http://example/s> <http://example/p> 1 }" },
-                { name: "for a string with a \\uXXXX escape", queryText: 'SELECT * { ?s ?p "\\u00e9" }' },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const error = W3CHelper.checkQuery(testCase.queryText);

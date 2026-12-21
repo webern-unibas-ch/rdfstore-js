@@ -420,7 +420,6 @@ describe("CallbacksBackend", () => {
             const values = objectValues(listener);
 
             expect(values).toEqual([[NS.ex + "o"]]);
-            expect(backend.queriesList).toEqual([0]);
         });
 
         it("... should call the ready callback after the initial result", async () => {

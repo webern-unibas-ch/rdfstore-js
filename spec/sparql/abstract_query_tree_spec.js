@@ -1029,6 +1029,7 @@ describe("AbstractQueryTree", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
+
                         await execute(engine, testCase.update);
 
                         const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "o"]);

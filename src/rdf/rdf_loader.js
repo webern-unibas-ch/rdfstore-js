@@ -131,7 +131,7 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
 RDFLoader.prototype.tryToParse = function (parser, graph, input, options, callback) {
     const done = Utils.once(callback);
     try {
-        // no \uXXXX pre-pass as for queries: the parsers decode escapes inside their tokens,
+        // no codepoint-escape pre-pass as for queries: the parsers decode escapes inside their tokens,
         // decoding them first turns e.g. an escaped quote into syntax
         parser.parse(input, graph, options, done);
     } catch (e) {
