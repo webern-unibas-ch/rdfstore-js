@@ -31,7 +31,7 @@ QueryFiltersValues.RDFTermEquality = function (v1, v2, queryEngine, env) {
         }
         return QueryFilters.isKnownLiteral(v1) && QueryFilters.isKnownLiteral(v2) ? false : QueryFilters.ebvError();
     } else if (v1.token === "uri" && v2.token === "uri") {
-        return Utils.lexicalFormBaseUri(v1, env) == Utils.lexicalFormBaseUri(v2, env);
+        return v1.value == v2.value;
     } else if (v1.token === "blank" && v2.token === "blank") {
         return v1.value == v2.value;
     } else {

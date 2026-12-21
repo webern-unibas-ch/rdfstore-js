@@ -83,13 +83,15 @@ QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDatas
     const done = Utils.once(callback);
     let modificationStarted = false;
     try {
-        const runnable = syntaxTree?.token === "query" && (syntaxTree.kind == "update" || syntaxTree.kind == "query");
-        const termsError = runnable ? this.resolveTerms(syntaxTree) : null;
-        if (syntaxTree == null) {
-            done(new Error("Error parsing query string"));
-        } else if (termsError != null) {
-            done(termsError);
-        } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
+        if (syntaxTree == null) return done(new Error("Error parsing query string"));
+        const kind = syntaxTree.token === "query" ? syntaxTree.kind : null;
+        if (kind !== "update" && kind !== "query") {
+            return done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+        }
+        const termsError = this.resolveTerms(syntaxTree);
+        if (termsError != null) return done(termsError);
+
+        if (kind === "update") {
             this.callbacksBackend.startGraphModification();
             modificationStarted = true;
             this.executeUpdate(syntaxTree, (err, result) => {
@@ -104,10 +106,8 @@ QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDatas
                     });
                 }
             });
-        } else if (syntaxTree.token === "query" && syntaxTree.kind == "query") {
-            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
         } else {
-            done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
         }
     } catch (e) {
         // an exception from the caller's own callback is not a query error: let it propagate

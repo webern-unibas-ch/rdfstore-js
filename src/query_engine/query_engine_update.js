@@ -6,35 +6,25 @@ const Utils = require("../utils");
 
 const QueryEngineUpdate = {};
 
+// Runs the operations of an update, its IRIs resolved (QueryEngineTerms.resolveTerms)
 QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
-    const prologue = syntaxTree.prologue;
-    const units = syntaxTree.units;
-
-    // environment for the operation -> base ns, declared ns, etc.
+    // the blank nodes of the request and the terms read from the lexicon
     const queryEnv = { blanks: {}, outCache: {} };
-    const prologues = syntaxTree.prologues || [prologue];
-    this.registerNsInEnvironment(prologues[0], queryEnv);
 
     // first the terms of stopped subscriptions and observed queries, inside this update and not alongside it
     this.callbacksBackend.releasePendingTerms(() => {
-        this._executeUpdateUnits(units, prologues, queryEnv, callback);
+        this._executeUpdateUnits(syntaxTree.units, queryEnv, callback);
     });
 };
 
 // operations separated by ';' run one after the other; the first error stops the request. A request without operations
 // succeeds like any other update.
-QueryEngineUpdate._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
+QueryEngineUpdate._executeUpdateUnits = function (units, queryEnv, callback) {
     let lastResult = true;
-    let index = 0;
     Utils.eachSeries(
         units,
         (unit, k) => {
             let aqt;
-            if (index > 0) {
-                // the declarations before this operation
-                this.registerNsInEnvironment(prologues[index], queryEnv);
-            }
-            index++;
             try {
                 aqt = this.abstractQueryTree.parseExecutableUnit(unit);
             } catch (e) {
@@ -83,9 +73,9 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
         // without INTO GRAPH, LOAD adds to the default graph (SPARQL 1.1 Update 3.1.4)
         let graph = { uri: this.lexicon.defaultGraphUri };
         if (aqt.destinyGraph != null) {
-            graph = { uri: Utils.lexicalFormBaseUri(aqt.destinyGraph, queryEnv) };
+            graph = { uri: aqt.destinyGraph.value };
         }
-        this.rdfLoader.load(Utils.lexicalFormBaseUri(aqt.sourceGraph, queryEnv), graph, (err, result) => {
+        this.rdfLoader.load(aqt.sourceGraph.value, graph, (err, result) => {
             if (err) {
                 callback(err);
             } else {
@@ -367,8 +357,6 @@ QueryEngineUpdate.instantiateTemplate = function (
             const env = {
                 blanks: {},
                 outCache: queryEnv.outCache,
-                namespaces: queryEnv.namespaces,
-                base: queryEnv.base,
             };
             for (const variable in solution) {
                 if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
@@ -469,8 +457,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
                                 k();
                             };
                             if (quad.graph?.token === "uri") {
-                                const graphUri = Utils.lexicalFormBaseUri(quad.graph, queryEnv);
-                                this.lexicon.registerGraph(normalized.graph, graphUri, announce);
+                                this.lexicon.registerGraph(normalized.graph, quad.graph.value, announce);
                             } else {
                                 announce();
                             }
@@ -658,7 +645,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
             }
         });
     } else if (destinyGraph.token == "uri") {
-        const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
+        const graphUri = destinyGraph.value;
         if (graphUri != null) {
             this._deleteGraphTriples({ token: "uri", value: graphUri }, finish);
         } else {

@@ -8,16 +8,13 @@ const Utils = require("../utils");
 
 const QueryEngineQuery = {};
 
+// Runs a query, its IRIs resolved (QueryEngineTerms.resolveTerms)
 QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, namedDataset) {
-    const prologue = syntaxTree.prologue;
-    const units = syntaxTree.units;
-
-    // environment for the operation -> base ns, declared ns, etc.
+    // the blank nodes of the query and the terms read from the lexicon
     const queryEnv = { blanks: {}, outCache: {} };
-    this.registerNsInEnvironment(prologue, queryEnv);
 
     // retrieval queries can only have 1 executable unit
-    const aqt = this.abstractQueryTree.parseExecutableUnit(units[0]);
+    const aqt = this.abstractQueryTree.parseExecutableUnit(syntaxTree.units[0]);
 
     // can be anything else but a select???
     if (aqt.kind === "select") {

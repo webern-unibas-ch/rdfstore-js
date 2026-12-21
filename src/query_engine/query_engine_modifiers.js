@@ -172,7 +172,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
         return usedResult;
     });
     this.copyDenormalizedBindings(usedBindings, env.outCache, (denormResults) => {
-        const expressionEnv = { blanks: {}, outCache: {}, namespaces: env.namespaces, base: env.base };
+        const expressionEnv = { blanks: {}, outCache: {} };
         const extended = [];
         for (let i = 0; i < results.length; i++) {
             const extendedResult = {};

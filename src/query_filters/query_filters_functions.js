@@ -30,6 +30,13 @@ const customFunctionArguments = function (ops) {
     });
 };
 
+// The result of a custom function as the engine takes it: a literal datatype given as a term ({ token: "uri", value })
+// becomes its IRI, as the engine's terms carry it.
+const customFunctionResult = function (result) {
+    const type = result?.token === "literal" ? result.type : null;
+    return type != null && typeof type === "object" ? { ...result, type: type.value } : result;
+};
+
 // A custom:name call. parseQueryString rejects unregistered names before the query runs; a name missing here
 // all the same (a tree parsed without customFns) is an expression error, like an unknown IRI function.
 QueryFiltersFunctions.runCustomFunction = function (name, args, bindings, queryEngine, dataset, env) {
@@ -42,7 +49,7 @@ QueryFiltersFunctions.runCustomFunction = function (name, args, bindings, queryE
     if (fn == null) {
         return QueryFilters.ebvError();
     }
-    return fn(QueryFilters, customFunctionArguments(ops));
+    return customFunctionResult(fn(QueryFilters, customFunctionArguments(ops)));
 };
 
 const INTEGER_TYPES = new Set(
@@ -305,20 +312,20 @@ const castToDate = function (fun, from) {
 
 QueryFiltersFunctions.runIriRefOrFunction = function (iriref, args, bindings, queryEngine, dataset, env) {
     if (args == null) {
-        // an IRI of the query, possibly prefixed or relative
-        return { token: "uri", value: Utils.lexicalFormBaseUri(iriref, env) };
+        // an IRI of the query
+        return { token: "uri", value: iriref.value };
     } else {
         const ops = [];
         for (const arg of args) {
             ops.push(QueryFilters.runFilter(arg, bindings, queryEngine, dataset, env));
         }
 
-        const fun = Utils.lexicalFormBaseUri(iriref, env);
+        const fun = iriref.value;
 
         if (CAST_TYPES.has(fun)) {
             return ops.length === 1 ? QueryFilters.runXsdCast(fun, ops[0]) : QueryFilters.ebvError();
         } else if (queryEngine.customFns[fun] != null) {
-            return queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops));
+            return customFunctionResult(queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops)));
         } else {
             // unknown function
             return QueryFilters.ebvError();

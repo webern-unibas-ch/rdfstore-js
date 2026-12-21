@@ -207,7 +207,6 @@ Callbacks.CallbacksBackend.prototype.unsubscribeEmpty = function (event, callbac
 Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback, doneCallback) {
     const quad = this._tokenizeComponents(s, p, o, g);
     const queryEnv = { blanks: {}, outCache: {} };
-    this.engine.registerNsInEnvironment(null, queryEnv);
     const pending = { cancelled: false };
     this.pendingSubscriptions.set(callback, pending);
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {

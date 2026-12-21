@@ -321,27 +321,13 @@ describe("QueryEngineTerms", () => {
     });
 
     describe("#normalizeTerm()", () => {
-        // term: the term as the query gives it; env: the overrides of queryEnv()
-        describe("... should resolve an IRI to the OID of the stored IRI", () => {
-            [
-                { name: "for a full IRI", term: iri(NS.ex + "a"), env: {} },
-                {
-                    name: "for a prefixed name",
-                    term: { token: "uri", prefix: "ex", suffix: "a", value: null },
-                    env: { namespaces: { ex: NS.ex } },
-                },
-                { name: "for a relative IRI against the base", term: iri("a"), env: { base: NS.ex } },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(":a :p :b");
-                    const env = queryEnv(testCase.env);
+        it("... should resolve an IRI to the OID of the stored IRI", async () => {
+            const engine = await engineWith(":a :p :b");
 
-                    const oid = await normalizeTermPromise(engine, testCase.term, env, false);
-                    const stored = await retrieve(engine.lexicon, oid);
+            const oid = await normalizeTermPromise(engine, iri(NS.ex + "a"), queryEnv(), false);
+            const stored = await retrieve(engine.lexicon, oid);
 
-                    expect(stored).toEqual(iri(NS.ex + "a"));
-                });
-            });
+            expect(stored).toEqual(iri(NS.ex + "a"));
         });
 
         it("... should give -1 for an IRI the store doesn't hold", async () => {
@@ -462,63 +448,47 @@ describe("QueryEngineTerms", () => {
     });
 
     describe("#resolveTerms()", () => {
-        // term: the term in the syntax tree; defaults: the prefixes registered with registerDefaultNamespace
+        // term: the term in the syntax tree
         describe("... should resolve an IRI of the syntax tree in place", () => {
             [
                 {
                     name: "for a prefixed name",
                     query: "PREFIX ex: <http://example/> SELECT ?o { ex:a ?p ?o }",
                     term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
-                    defaults: {},
                 },
                 {
                     name: "for the empty prefix",
                     query: "PREFIX : <http://example/> SELECT ?o { :a ?p ?o }",
                     term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
-                    defaults: {},
                 },
                 {
                     name: "for a relative IRI against BASE",
                     query: "BASE <http://example/> SELECT ?o { <a> ?p ?o }",
                     term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
-                    defaults: {},
-                },
-                {
-                    name: "for a default prefix",
-                    query: "SELECT ?o { ex:a ?p ?o }",
-                    term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
-                    defaults: { ex: NS.ex },
                 },
                 {
                     name: "for a step of a property path",
                     query: "PREFIX ex: <http://example/> SELECT ?o { ?s <http://example/q>/ex:a ?o }",
                     term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].predicate.value[1],
-                    defaults: {},
                 },
                 {
                     name: "for a function IRI",
                     query: "PREFIX ex: <http://example/> SELECT (ex:a(?x) AS ?y) {}",
                     term: (tree) => tree.units[0].projection[0].expression.iriref,
-                    defaults: {},
                 },
                 {
                     name: "for a CONSTRUCT template",
                     query: "PREFIX ex: <http://example/> CONSTRUCT { ex:a ?p ?o } { ?s ?p ?o }",
                     term: (tree) => tree.units[0].template.triplesContext[0].subject,
-                    defaults: {},
                 },
                 {
                     name: "for an operation with the prologue of its own",
                     query: "INSERT DATA { <http://example/b> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 2 }",
                     term: (tree) => tree.units[1].quads[0].subject,
-                    defaults: {},
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
-                    Object.entries(testCase.defaults).forEach(([name, ns]) => {
-                        engine.registerDefaultNamespace(name, ns);
-                    });
                     const tree = syntaxTree(testCase.query);
 
                     const result = engine.resolveTerms(tree);
@@ -528,6 +498,18 @@ describe("QueryEngineTerms", () => {
                     expect(term).toEqual(parsedIri(NS.ex + "a"));
                 });
             });
+        });
+
+        it("... should resolve a prefix registered as a default", async () => {
+            const engine = await createEngine();
+            engine.registerDefaultNamespace("ex", NS.ex);
+            const tree = syntaxTree("SELECT ?o { ex:a ?p ?o }");
+
+            const result = engine.resolveTerms(tree);
+            const term = tree.units[0].pattern.patterns[0].triplesContext[0].subject;
+
+            expect(result).toBe(null);
+            expect(term).toEqual(parsedIri(NS.ex + "a"));
         });
 
         // the literal is the object of the first triple pattern

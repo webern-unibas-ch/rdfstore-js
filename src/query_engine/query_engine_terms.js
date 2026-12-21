@@ -6,7 +6,7 @@ const QueryEngineTerms = {};
 
 QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
     if (term.token === "uri") {
-        const uri = Utils.lexicalFormBaseUri(term, env);
+        const uri = term.value;
         if (uri == null) {
             callback(null);
         } else if (shouldIndex) {

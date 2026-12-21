@@ -220,23 +220,15 @@ const isIri = function (iri) {
 
 // The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
 const lexicalFormLiteral = function (term) {
-    const value = term.value;
-    const lang = term.lang;
-    const type = term.type;
-
-    let indexedValue = null;
-    if (lang == null && type == null) {
-        indexedValue = '"' + value + '"';
-    } else if (type == null) {
-        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-    } else if (type.includes("hexBinary")) {
+    const { value, lang, type } = term;
+    if (type != null) {
         // normalization: hexBinary values in lower case
-        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-    } else {
-        indexedValue = '"' + term.value + '"^^<' + type + ">";
+        return '"' + (type.includes("hexBinary") ? value.toLowerCase() : value) + '"^^<' + type + ">";
+    } else if (lang != null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        return '"' + value + '"@' + lang.toLowerCase();
     }
-    return indexedValue;
+    return '"' + value + '"';
 };
 
 // The codepoint escapes of SPARQL (§19.2): a surrogate pair of two \uXXXX escapes, one \uXXXX, one \UXXXXXXXX

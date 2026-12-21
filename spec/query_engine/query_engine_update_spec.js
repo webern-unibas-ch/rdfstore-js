@@ -131,9 +131,9 @@ const executeUpdateUnitPromise = (engine, unit) =>
     inModification(engine, (callback) => {
         engine._executeUpdateUnit(unit, queryEnv(), callback);
     });
-const executeUpdateUnitsPromise = (engine, units, prologues) =>
+const executeUpdateUnitsPromise = (engine, units) =>
     inModification(engine, (callback) => {
-        engine._executeUpdateUnits(units, prologues, queryEnv(), callback);
+        engine._executeUpdateUnits(units, queryEnv(), callback);
     });
 const releaseBlanksPromise = (engine, oids) =>
     new Promise((resolve) => {
@@ -234,28 +234,6 @@ describe("QueryEngineUpdate", () => {
     describe("#executeUpdate()", () => {
         // prologues: whether the syntax tree keeps the prologue of each operation (as the parser gives it), or only
         // the prologue of the request
-        describe("... should declare the prefixes of the update", () => {
-            [
-                { name: "for a syntax tree with the prologues of its operations", prologues: true },
-                { name: "for a syntax tree with only a prologue", prologues: false },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const tree = syntaxTree("PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 1 }");
-                    if (!testCase.prologues) {
-                        tree.prologue = tree.prologues[0];
-                        delete tree.prologues;
-                    }
-
-                    await executeUpdatePromise(engine, tree);
-
-                    const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
-
-                    expect(rows).toEqual(["s=a o=1^^integer"]);
-                });
-            });
-        });
-
         it("... should first release the terms of a stopped subscription", async () => {
             const engine = await createEngine();
             await stopSubscription(engine, NS.ex + "watched");
@@ -1585,24 +1563,11 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_executeUpdateUnits()", () => {
-        it("... should declare the prefixes of each later operation before it", async () => {
-            const engine = await createEngine();
-            const tree = syntaxTree(
-                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:b ex:p 2 }",
-            );
-
-            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
-
-            const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o", ["s", "o"]);
-
-            expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
-        });
-
         it("... should go on with the operations after a CLEAR", async () => {
             const engine = await engineWith(":a :p 1");
             const tree = syntaxTree("CLEAR DEFAULT ; INSERT DATA { <http://example/a> <http://example/p> 2 }");
 
-            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            await executeUpdateUnitsPromise(engine, tree.units);
 
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
 
@@ -1616,7 +1581,7 @@ describe("QueryEngineUpdate", () => {
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );
 
-            const err = await rejection(executeUpdateUnitsPromise(engine, tree.units, tree.prologues));
+            const err = await rejection(executeUpdateUnitsPromise(engine, tree.units));
 
             expect(err && err.message).toBe("unreachable");
 
@@ -1628,7 +1593,7 @@ describe("QueryEngineUpdate", () => {
         it("... should reject an operation it can't turn into an executable unit", async () => {
             const engine = await createEngine();
 
-            const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }], [null]));
+            const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }]));
 
             expect(err && err.message).toBe("unknown executable unit: move");
         });
@@ -1637,7 +1602,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             const tree = syntaxTree("CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
 
-            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            const result = await executeUpdateUnitsPromise(engine, tree.units);
 
             expect(result).toBe(true);
         });
@@ -1646,7 +1611,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             const tree = syntaxTree("# comment");
 
-            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            const result = await executeUpdateUnitsPromise(engine, tree.units);
 
             expect(result).toBe(true);
         });
