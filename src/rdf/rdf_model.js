@@ -660,17 +660,19 @@ RDFModel.Graph.prototype.toNT = function () {
 
 // Builders for the query engine
 
-RDFModel.buildRDFResource = function (value, bindings, engine, env) {
+// The node of a term of a CONSTRUCT template or an update event, its IRIs resolved (QueryEngineTerms.resolveTerms); a
+// variable gives the node of its value in bindings
+RDFModel.buildRDFResource = function (value, bindings) {
     if (value.token === "blank") {
-        return RDFModel.buildBlankNode(value, bindings, engine, env);
+        return RDFModel.buildBlankNode(value);
     } else if (value.token === "literal") {
-        return RDFModel.buildLiteral(value, bindings, engine, env);
+        return RDFModel.buildLiteral(value);
     } else if (value.token === "uri") {
-        return RDFModel.buildNamedNode(value, bindings, engine, env);
+        return RDFModel.buildNamedNode(value);
     } else if (value.token === "var") {
         const result = bindings[value.value];
         if (result != null) {
-            return RDFModel.buildRDFResource(result, bindings, engine, env);
+            return RDFModel.buildRDFResource(result, bindings);
         } else {
             return null;
         }
@@ -679,7 +681,7 @@ RDFModel.buildRDFResource = function (value, bindings, engine, env) {
     }
 };
 
-RDFModel.buildBlankNode = function (value, bindings, engine, env) {
+RDFModel.buildBlankNode = function (value) {
     if (value.valuetmp != null) {
         value.value = value.valuetmp;
     }
@@ -689,25 +691,12 @@ RDFModel.buildBlankNode = function (value, bindings, engine, env) {
     return new RDFModel.BlankNode(value.value);
 };
 
-// CONSTRUCT templates and the events of an update give the datatype as a term object
-RDFModel.buildLiteral = function (value, bindings, engine, env) {
-    let datatype = value.type;
-    if (datatype != null && typeof datatype === "object") {
-        datatype = RDFModel.buildNamedNode(datatype, bindings, engine, env).nominalValue;
-    }
-    return new RDFModel.Literal(value.value, value.lang, datatype);
+RDFModel.buildLiteral = function (value) {
+    return new RDFModel.Literal(value.value, value.lang, value.type);
 };
 
-RDFModel.buildNamedNode = function (value, bindings, engine, env) {
-    if (value.value != null) {
-        return new RDFModel.NamedNode(value);
-    } else if (value.prefix != null) {
-        const prefix = engine.resolveNsInEnvironment(value.prefix, env);
-        value.value = prefix + value.suffix;
-        return new RDFModel.NamedNode(value);
-    } else {
-        return new RDFModel.NamedNode(value);
-    }
+RDFModel.buildNamedNode = function (value) {
+    return new RDFModel.NamedNode(value);
 };
 
 RDFModel.rdf = new RDFModel.RDFEnvironment();

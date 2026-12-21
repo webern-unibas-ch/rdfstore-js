@@ -454,13 +454,12 @@ Store.prototype.stopObservingQuery = function (query) {
 Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
     const adapterCb = (event, triples) => {
         const acum = [];
-        const queryEnv = { blanks: {}, outCache: {} };
         const bindings = [];
 
         Utils.each(triples, (triple) => {
-            const subject = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
-            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
-            const object = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
+            const subject = RDFModel.buildRDFResource(triple.subject, bindings);
+            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings);
+            const object = RDFModel.buildRDFResource(triple.object, bindings);
             if (subject != null && predicate != null && object != null) {
                 triple = new RDFModel.Triple(subject, predicate, object);
                 acum.push(triple);

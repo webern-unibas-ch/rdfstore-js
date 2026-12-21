@@ -348,8 +348,6 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         callback = arguments[1];
         doneCallback = arguments[2];
     }
-    const queryEnv = { blanks: {}, outCache: {} };
-    this.engine.registerNsInEnvironment(null, queryEnv);
     const bindings = [];
     this.engine.tripleGraph(uri, graphUri, (err, graph) => {
         if (!err) {
@@ -366,9 +364,9 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                 } else if (event !== "eventsFlushed") {
                     mustFlush = true;
                     for (const quad of triples) {
-                        const s = RDFModel.buildRDFResource(quad.subject, bindings, this.engine, queryEnv);
-                        const p = RDFModel.buildRDFResource(quad.predicate, bindings, this.engine, queryEnv);
-                        const o = RDFModel.buildRDFResource(quad.object, bindings, this.engine, queryEnv);
+                        const s = RDFModel.buildRDFResource(quad.subject, bindings);
+                        const p = RDFModel.buildRDFResource(quad.predicate, bindings);
+                        const o = RDFModel.buildRDFResource(quad.object, bindings);
                         if (s != null && p != null && o != null) {
                             const triple = new RDFModel.Triple(s, p, o);
                             if (event === Callbacks["added"]) {
@@ -427,9 +425,8 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         endCallback(Utils.toError(e));
         return;
     }
+    // the patterns have their IRIs resolved
     const queryEnv = { blanks: {}, outCache: {} };
-    // the query's PREFIX and BASE, so that its patterns are registered under the IRIs that change
-    this.engine.registerNsInEnvironment(queryParsed.prologue, queryEnv);
     const counter = this.queryCounter;
     this.queryCounter++;
     this.queriesMap[counter] = query;

@@ -405,7 +405,7 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     const key =
                         entry.term.token === "uri"
                             ? "u" + entry.term.value
-                            : "l" + Utils.lexicalFormLiteral(entry.term, env);
+                            : "l" + Utils.lexicalFormLiteral(entry.term);
                     const replace = function (oid) {
                         if (oid != null && oid !== -1) {
                             entry.solution[entry.variable] = oid;

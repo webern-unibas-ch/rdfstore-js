@@ -55,7 +55,6 @@ describe("ModuleHelper", () => {
                 expect(checks.core).toEqual([
                     "setCustomFunctions",
                     "registerNsInEnvironment",
-                    "resolveNsInEnvironment",
                     "registerDefaultNamespace",
                     "execute",
                     "executeTree",

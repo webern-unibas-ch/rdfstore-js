@@ -540,13 +540,8 @@ describe("Utils", () => {
                 form: '"A"@en-us',
             },
             {
-                name: "... should add a datatype given as a string",
+                name: "... should add the datatype",
                 term: literal("AB", NS.xsd + "string"),
-                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should add a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "string")),
                 form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
             },
             {
@@ -555,29 +550,16 @@ describe("Utils", () => {
                 form: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
             },
             {
-                name: "... should put a hexBinary value in lower case for a datatype given as a string",
+                name: "... should put a hexBinary value in lower case",
                 term: literal("AB", NS.xsd + "hexBinary"),
-                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case for a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "hexBinary")),
                 form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
-                const form = Utils.lexicalFormLiteral(testCase.term, { namespaces: {} });
+                const form = Utils.lexicalFormLiteral(testCase.term);
 
                 expect(form).toBe(testCase.form);
             });
-        });
-
-        it("... should resolve a prefixed datatype", () => {
-            const term = literal("1", { token: "uri", prefix: "xsd", suffix: "integer", value: null });
-
-            const form = Utils.lexicalFormLiteral(term, { namespaces: { xsd: NS.xsd } });
-
-            expect(form).toBe('"1"^^<http://www.w3.org/2001/XMLSchema#integer>');
         });
     });
 

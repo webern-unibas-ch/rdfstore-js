@@ -65,7 +65,7 @@ const resolveEndpoint = function (ctx, term, callback) {
             } else if (term.token === "uri") {
                 callback({ node: { token: "uri", value: Utils.lexicalFormBaseUri(term, ctx.env) } });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term, ctx.env)) });
+                callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term)) });
             }
         });
     }

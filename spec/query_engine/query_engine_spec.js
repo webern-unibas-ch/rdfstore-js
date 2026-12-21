@@ -4,7 +4,6 @@ const {
     createEngine,
     engineWith,
     execute,
-    queryEnv,
     queryRows,
     syntaxTree,
     termRows,
@@ -43,7 +42,6 @@ describe("QueryEngine", () => {
             "executeTree",
             "registerDefaultNamespace",
             "registerNsInEnvironment",
-            "resolveNsInEnvironment",
             "setCustomFunctions",
         ]);
     });
@@ -429,22 +427,6 @@ describe("QueryEngine", () => {
                         expect(rows).toEqual(["o=1^^integer"]);
                     });
                 });
-            });
-        });
-    });
-
-    describe("#resolveNsInEnvironment()", () => {
-        [
-            { name: "... should give the IRI of a declared prefix", prefix: "ex", expected: NS.ex },
-            { name: "... should give undefined for an undeclared prefix", prefix: "q", expected: undefined },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const engine = await createEngine();
-                const env = queryEnv({ namespaces: { ex: NS.ex } });
-
-                const resolved = engine.resolveNsInEnvironment(testCase.prefix, env);
-
-                expect(resolved).toBe(testCase.expected);
             });
         });
     });

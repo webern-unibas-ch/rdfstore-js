@@ -170,28 +170,12 @@ describe("RDFModel", () => {
                 term: literal("1", NS.xsd + "integer"),
                 expected: new RDFModel.Literal("1", null, NS.xsd + "integer"),
             },
-            {
-                name: "... should give a datatype given as a term as its IRI",
-                term: literal("1", iri(NS.xsd + "integer")),
-                expected: new RDFModel.Literal("1", null, NS.xsd + "integer"),
-            },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const built = RDFModel.buildLiteral(testCase.term);
 
                 expect(built).toEqual(testCase.expected);
             });
-        });
-
-        it("... should resolve a datatype given as a prefixed name in the query environment", () => {
-            const engine = { resolveNsInEnvironment: jasmine.createSpy("resolve").and.returnValue(NS.xsd) };
-            const env = {};
-            const term = literal("1", { token: "uri", value: null, prefix: "xsd", suffix: "integer" });
-
-            const built = RDFModel.buildLiteral(term, {}, engine, env);
-
-            expect(built).toEqual(new RDFModel.Literal("1", null, NS.xsd + "integer"));
-            expect(engine.resolveNsInEnvironment).toHaveBeenCalledOnceWith("xsd", env);
         });
     });
 
@@ -200,17 +184,6 @@ describe("RDFModel", () => {
             const built = RDFModel.buildNamedNode(iri(NS.ex + "a"));
 
             expect(built).toEqual(node("a"));
-        });
-
-        it("... should resolve a prefixed name in the query environment", () => {
-            const engine = { resolveNsInEnvironment: jasmine.createSpy("resolve").and.returnValue(NS.ex) };
-            const env = {};
-            const term = { token: "uri", value: null, prefix: "ex", suffix: "a" };
-
-            const built = RDFModel.buildNamedNode(term, {}, engine, env);
-
-            expect(built).toEqual(node("a"));
-            expect(engine.resolveNsInEnvironment).toHaveBeenCalledOnceWith("ex", env);
         });
     });
 
@@ -259,17 +232,6 @@ describe("RDFModel", () => {
 
                 expect(built).toEqual(testCase.expected);
             });
-        });
-
-        it("... should resolve the prefixed name a variable is bound to", () => {
-            const engine = { resolveNsInEnvironment: jasmine.createSpy("resolve").and.returnValue(NS.ex) };
-            const env = {};
-            const bindings = { x: { token: "uri", value: null, prefix: "ex", suffix: "a" } };
-
-            const built = RDFModel.buildRDFResource(variable("x"), bindings, engine, env);
-
-            expect(built).toEqual(node("a"));
-            expect(engine.resolveNsInEnvironment).toHaveBeenCalledOnceWith("ex", env);
         });
     });
 

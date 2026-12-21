@@ -374,14 +374,8 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
             if (filterExpr.primaryexpression == "var") {
                 // lookup the var in the bindings
                 return bindings[filterExpr.value.value];
-            } else if (typeof filterExpr.value != "object") {
-                // numeric, literal, etc...
-                return filterExpr.value;
-            } else if (filterExpr.value.type == null || typeof filterExpr.value.type != "object") {
-                return filterExpr.value;
             } else {
-                // type can be parsed as a hash using namespaces
-                filterExpr.value.type = Utils.lexicalFormBaseUri(filterExpr.value.type, env);
+                // a constant, its IRI or datatype resolved (QueryEngineTerms.resolveTerms)
                 return filterExpr.value;
             }
         } else {

@@ -62,11 +62,6 @@ QueryEngine.prototype.registerNsInEnvironment = function (prologue, env) {
     env.base = base;
 };
 
-QueryEngine.prototype.resolveNsInEnvironment = function (prefix, env) {
-    const namespaces = env.namespaces;
-    return namespaces[prefix];
-};
-
 QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
     this.defaultPrefixes[ns] = prefix;
 };

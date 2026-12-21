@@ -218,30 +218,14 @@ const isIri = function (iri) {
     return !/[<>"{}|^`\\]/.test(iri);
 };
 
-const lexicalFormLiteral = function (term, env) {
+// The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
+const lexicalFormLiteral = function (term) {
     const value = term.value;
     const lang = term.lang;
     const type = term.type;
 
     let indexedValue = null;
-    if (value != null && type != null && typeof type != "string") {
-        let typeValue = type.value;
-
-        if (typeValue == null) {
-            const typePrefix = type.prefix;
-            const typeSuffix = type.suffix;
-
-            const resolvedPrefix = env.namespaces[typePrefix];
-            term.type = resolvedPrefix + typeSuffix;
-            typeValue = resolvedPrefix + typeSuffix;
-        }
-        // normalization
-        if (typeValue.includes("hexBinary")) {
-            indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
-        } else {
-            indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
-        }
-    } else if (lang == null && type == null) {
+    if (lang == null && type == null) {
         indexedValue = '"' + value + '"';
     } else if (type == null) {
         // language tags are case-insensitive: one term per tag, in lower case like the query grammar

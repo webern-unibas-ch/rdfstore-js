@@ -81,14 +81,9 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
                                         }
                                     }
                                 }
-                                const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings, this, queryEnv);
-                                const pred = RDFModel.buildRDFResource(
-                                    tripleTemplate.predicate,
-                                    bindings,
-                                    this,
-                                    queryEnv,
-                                );
-                                const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings, this, queryEnv);
+                                const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings);
+                                const pred = RDFModel.buildRDFResource(tripleTemplate.predicate, bindings);
+                                const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings);
                                 if (s != null && pred != null && o != null) {
                                     const triple = new RDFModel.Triple(s, pred, o);
                                     graph.add(triple);

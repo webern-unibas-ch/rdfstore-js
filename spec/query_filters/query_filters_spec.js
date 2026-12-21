@@ -591,11 +591,6 @@ describe("QueryFilters", () => {
                     text: '"x"',
                     expected: { token: "literal", value: "x", lang: null, type: null },
                 },
-                {
-                    name: "for a literal with a type IRI, its type resolved",
-                    text: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
-                    expected: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
-                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const filterExpr = expression(testCase.text);
@@ -605,15 +600,6 @@ describe("QueryFilters", () => {
                     expect(result).toEqual(testCase.expected);
                 });
             });
-        });
-
-        it("... should resolve a prefixed type of a literal", () => {
-            const filterExpr = expression('"1"^^xsd:integer');
-            const env = queryEnv({ namespaces: { xsd: NS.xsd } });
-
-            const result = QueryFilters.runExpression(filterExpr, bindings, null, null, env);
-
-            expect(result).toEqual({ token: "literal", value: "1", lang: null, type: NS.xsd + "integer" });
         });
 
         it("... should give the value of a custom function", async () => {

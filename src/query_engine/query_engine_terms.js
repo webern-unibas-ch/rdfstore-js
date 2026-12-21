@@ -15,7 +15,7 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
             this.lexicon.resolveUri(uri, callback);
         }
     } else if (term.token === "literal") {
-        const lexicalFormLiteral = Utils.lexicalFormLiteral(term, env);
+        const lexicalFormLiteral = Utils.lexicalFormLiteral(term);
         if (shouldIndex) {
             this.lexicon.registerLiteral(lexicalFormLiteral, callback);
         } else {
