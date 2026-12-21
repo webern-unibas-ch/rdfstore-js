@@ -271,7 +271,7 @@ const CODEPOINT_ESCAPE =
 // The characters of a CODEPOINT_ESCAPE match, or the escape itself for a lone surrogate or a code point above 10FFFF:
 // the parser then rejects its backslash
 const decodeCodepointEscape = function (escape, high, low, short, long) {
-    if (high != null) return String.fromCharCode(Number.parseInt(high, 16), Number.parseInt(low, 16));
+    if (high != null) return String.fromCodePoint(Number.parseInt(high, 16), Number.parseInt(low, 16));
     const codePoint = Number.parseInt(short ?? long, 16);
     const isCharacter = codePoint < 0xd800 || (codePoint > 0xdfff && codePoint <= 0x10ffff);
     return isCharacter ? String.fromCodePoint(codePoint) : escape;
