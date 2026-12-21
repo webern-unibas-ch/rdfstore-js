@@ -1784,6 +1784,22 @@ describe("Store", () => {
             ]);
         });
 
+        it("... should pass on the datatype of a deleted literal as its IRI", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener").and.callFake((event, triples) => triples[0].object.toNT());
+            await store.promises.execute(
+                'INSERT DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }',
+            );
+            await subscribePromise(store, NS.ex + "a", null, null, null, listener);
+
+            await store.promises.execute(
+                'DELETE DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }',
+            );
+            const literals = listener.calls.all().map((call) => call.returnValue);
+
+            expect(literals).toEqual([`"1"^^<${NS.xsd}integer>`]);
+        });
+
         it("... should subscribe without a ready callback", async () => {
             const store = await Store.promises.create();
             const listener = jasmine.createSpy("listener");
@@ -1903,11 +1919,6 @@ describe("Store", () => {
                 {
                     name: "for a typed literal",
                     node: new RDFModel.Literal("1", null, NS.xsd + "integer"),
-                    expected: literal("1", NS.xsd + "integer"),
-                },
-                {
-                    name: "for a literal with a term as datatype, as in the events of INSERT DATA",
-                    node: new RDFModel.Literal("1", null, iri(NS.xsd + "integer")),
                     expected: literal("1", NS.xsd + "integer"),
                 },
                 {

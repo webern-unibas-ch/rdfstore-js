@@ -177,6 +177,11 @@ describe("QueryEngineQuery", () => {
                     triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
                 },
                 {
+                    name: "... should keep the datatype of a typed literal of the template",
+                    query: 'CONSTRUCT { ?s ex:q "1"^^xsd:integer } WHERE { ?s ex:p ?o }',
+                    triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
+                },
+                {
                     name: "... should leave out a template triple with an unbound variable",
                     query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],

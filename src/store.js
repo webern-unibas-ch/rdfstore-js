@@ -586,8 +586,7 @@ Store.prototype._nodeToTerm = function (node) {
         if (node.language != null) {
             term.lang = String(node.language).toLowerCase();
         } else if (datatype != null) {
-            // a string, or the term in the literals that events give (INSERT DATA)
-            term.type = String(datatype.value ?? datatype);
+            term.type = String(datatype);
         }
         return term;
     }

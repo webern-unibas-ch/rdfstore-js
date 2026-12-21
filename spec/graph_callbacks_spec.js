@@ -385,6 +385,23 @@ describe("CallbacksBackend", () => {
                 expect(objects).toEqual(['"x"@en']);
             });
 
+            it("... should drop a deleted typed literal from the node", async () => {
+                const engine = await engineWith(':a :p "1"^^xsd:integer, "1"');
+                const listener = jasmine.createSpy("listener");
+                await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                await queryResults(
+                    engine,
+                    'DELETE DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }',
+                );
+                const objects = listener.calls
+                    .mostRecent()
+                    .args[0].toArray()
+                    .map((triple) => triple.object.toString());
+
+                expect(objects).toEqual(['"1"']);
+            });
+
             it("... should not pass on the node after an update that leaves it unchanged", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");

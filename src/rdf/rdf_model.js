@@ -330,10 +330,7 @@ const XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
 // with no datatype for xsd:string
 const termKey = function (node) {
     const language = node.language == null ? null : String(node.language).toLowerCase();
-    let datatype = null;
-    if (language == null && (node.datatype || node.type)) {
-        datatype = String(node.datatype || node.type);
-    }
+    const datatype = language == null && (node.datatype || node.type) ? String(node.datatype || node.type) : null;
     return JSON.stringify([
         node.interfaceName,
         String(node.nominalValue),
@@ -352,6 +349,13 @@ RDFModel.RDFNode.prototype.equals = function (otherNode) {
         return this.valueOf() == otherNode;
     }
 
+    // most nodes differ in kind or value: only the others need their keys, for language and datatype
+    if (
+        this.interfaceName !== otherNode.interfaceName ||
+        String(this.nominalValue) !== String(otherNode.nominalValue)
+    ) {
+        return false;
+    }
     return termKey(this) === termKey(otherNode);
 };
 
@@ -523,12 +527,14 @@ RDFModel.Graph.prototype.add = function (triple) {
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
     this.actions.push(tripleAction);
     if (run) {
-        const triples = this.triples;
-        this.triples = [];
-        this.duplicates = new Set();
-        for (const triple of triples) {
-            addOnce(this, tripleAction(triple));
+        // a new graph first, so that the graph stays as it is if the action throws
+        const changed = new RDFModel.Graph();
+        for (const triple of this.triples) {
+            addOnce(changed, tripleAction(triple));
         }
+        this.triples = changed.triples;
+        this.duplicates = changed.duplicates;
+        this.length = changed.length;
     }
 
     return this;
@@ -540,7 +546,6 @@ RDFModel.Graph.prototype.addAll = function (graph) {
         this.add(triple);
     }
 
-    this.length = this.triples.length;
     return this;
 };
 
@@ -691,8 +696,13 @@ RDFModel.buildBlankNode = function (value, bindings, engine, env) {
     return new RDFModel.BlankNode(value.value);
 };
 
+// the events of an update give the datatype as a term object, a prefixed name too
 RDFModel.buildLiteral = function (value, bindings, engine, env) {
-    return new RDFModel.Literal(value.value, value.lang, value.type);
+    let datatype = value.type;
+    if (datatype != null && typeof datatype === "object") {
+        datatype = RDFModel.buildNamedNode(datatype, bindings, engine, env).nominalValue;
+    }
+    return new RDFModel.Literal(value.value, value.lang, datatype);
 };
 
 RDFModel.buildNamedNode = function (value, bindings, engine, env) {
