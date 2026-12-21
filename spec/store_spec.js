@@ -1710,6 +1710,22 @@ describe("Store", () => {
                 ['<b> <p> "2"', '<b> <p> "4"', '<b> <p> "5"'],
             ]);
         });
+
+        it("... should keep a typed literal that is inserted again after a clear", async () => {
+            const store = await Store.promises.create();
+            const insert =
+                'INSERT DATA { <http://example/a> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> }';
+            // returns the triples at the time of the call: the store goes on changing the graph it passes
+            const listener = jasmine.createSpy("listener").and.callFake((graph) => tripleRows(graph));
+            synchronously(() => store.startObservingNode(NS.ex + "a", listener));
+
+            await store.promises.execute(insert);
+            await store.promises.clear();
+            await store.promises.execute(insert);
+            const nodes = listener.calls.all().map((call) => call.returnValue);
+
+            expect(nodes).toEqual([[], [`<a> <p> "1"^^<${NS.xsd}integer>`], [], [`<a> <p> "1"^^<${NS.xsd}integer>`]]);
+        });
     });
 
     describe("#startObservingQuery()", () => {
