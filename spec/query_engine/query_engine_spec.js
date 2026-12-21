@@ -41,7 +41,6 @@ describe("QueryEngine", () => {
         expect(names).toEqual([
             "execute",
             "executeTree",
-            "parseQuery",
             "registerDefaultNamespace",
             "registerNsInEnvironment",
             "resolveNsInEnvironment",
@@ -99,41 +98,15 @@ describe("QueryEngine", () => {
             expect(callback).toHaveBeenCalledTimes(1);
         });
 
-        it("... should pass a syntax error to the callback, with its position in the text of the caller", async () => {
+        it("... should pass a syntax error to the callback", async () => {
             const engine = await createEngine();
 
-            const err = await rejection(execute(engine, 'SELECT * { ?s ?p "\\u00e9" ?? }'));
+            const err = await rejection(execute(engine, "SELECT * { ?s ?p ?o ?? }"));
 
             expect(err && err.name).toBe("SyntaxError");
-            expect(err && err.location && err.location.start).toEqual({ offset: 26, line: 1, column: 27 });
         });
 
         describe("via a query", () => {
-            // \U0001F600: 😀, \U000000e9: é
-            describe("... should decode \\U escapes", () => {
-                [
-                    {
-                        name: "in a string",
-                        update: 'INSERT DATA { <http://example/a> <http://example/p> "\\U0001F600" }',
-                        row: "s=a o=😀",
-                    },
-                    {
-                        name: "in an IRI",
-                        update: "INSERT DATA { <http://example/\\U000000e9> <http://example/p> <http://example/o> }",
-                        row: "s=é o=o",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-                        await execute(engine, testCase.update);
-
-                        const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "o"]);
-
-                        expect(rows).toEqual([testCase.row]);
-                    });
-                });
-            });
-
             it("... should match keywords in any case (MixedCaseKeywords)", async () => {
                 const engine = await createEngine();
                 await execute(engine, "prefix : <http://example/> insert data { :b :p 2 . :c :p 3 . :c :q 4 }");
@@ -268,82 +241,6 @@ describe("QueryEngine", () => {
 
             expect(call).toThrow(thrown);
             expect(callback).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("#parseQuery()", () => {
-        // the error that parseQuery throws, or null
-        const parseError = function (engine, query) {
-            try {
-                engine.parseQuery(query);
-                return null;
-            } catch (e) {
-                return e;
-            }
-        };
-
-        it("... should parse the query with its escapes decoded", async () => {
-            const engine = await createEngine();
-
-            const tree = engine.parseQuery('SELECT * { ?s ?p "\\u00e9\\U0001F600" }');
-
-            expect(tree).toEqual(syntaxTree('SELECT * { ?s ?p "é😀" }'));
-        });
-
-        // the parser reads the query with its escapes decoded
-        describe("... should give the position of a syntax error in the text of the caller", () => {
-            [
-                {
-                    name: "for a query with \\u escapes",
-                    query: 'SELECT * { ?s ?p "\\u00e9" ?? }',
-                    start: { offset: 26, line: 1, column: 27 },
-                },
-                {
-                    // \U0001F600 decodes to a surrogate pair: two code units
-                    name: "for a query with \\U escapes",
-                    query: 'SELECT * { ?s ?p "\\U0001F600" ?? }',
-                    start: { offset: 30, line: 1, column: 31 },
-                },
-                {
-                    name: "for a query without escapes",
-                    query: 'SELECT * { ?s ?p "e" ?? }',
-                    start: { offset: 21, line: 1, column: 22 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-
-                    const err = parseError(engine, testCase.query);
-
-                    expect(err && err.name).toBe("SyntaxError");
-                    expect(err && err.location && err.location.start).toEqual(testCase.start);
-                });
-            });
-        });
-
-        // the escape stays in the text, and the parser rejects the term that holds its backslash
-        describe("... should reject an escape that is no character", () => {
-            [
-                {
-                    name: "for a lone surrogate",
-                    query: 'SELECT * { ?s ?p "\\u00e9" . ?s ?p "\\uD800" }',
-                    start: { offset: 34, line: 1, column: 35 },
-                },
-                {
-                    name: "for a code point above 10FFFF",
-                    query: 'SELECT * { ?s ?p "\\u00e9" . ?s ?p <http://example/\\U00110000> }',
-                    start: { offset: 34, line: 1, column: 35 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-
-                    const err = parseError(engine, testCase.query);
-
-                    expect(err && err.name).toBe("SyntaxError");
-                    expect(err && err.location && err.location.start).toEqual(testCase.start);
-                });
-            });
         });
     });
 

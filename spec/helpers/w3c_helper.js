@@ -5,7 +5,6 @@ const path = require("node:path");
 const N3 = require("n3");
 
 const AbstractQueryTree = require("../../src/sparql/abstract_query_tree").AbstractQueryTree;
-const Utils = require("../../src/utils");
 
 const { NS } = require("./term_helper");
 
@@ -18,7 +17,7 @@ const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 function checkQuery(queryText) {
     const aqt = new AbstractQueryTree();
     try {
-        const syntaxTree = aqt.parseQueryString(Utils.normalizeUnicodeLiterals(queryText));
+        const syntaxTree = aqt.parseQueryString(queryText);
         syntaxTree.units.forEach((unit) => {
             aqt.parseExecutableUnit(unit);
         });

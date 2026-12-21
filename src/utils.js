@@ -268,14 +268,13 @@ const lexicalFormLiteral = function (term, env) {
 const CODEPOINT_ESCAPE =
     /\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})/g;
 
-const isSurrogate = (codePoint) => codePoint >= 0xd800 && codePoint <= 0xdfff;
-
 // The characters of a CODEPOINT_ESCAPE match, or the escape itself for a lone surrogate or a code point above 10FFFF:
 // the parser then rejects its backslash
 const decodeCodepointEscape = function (escape, high, low, short, long) {
     if (high != null) return String.fromCharCode(Number.parseInt(high, 16), Number.parseInt(low, 16));
     const codePoint = Number.parseInt(short ?? long, 16);
-    return isSurrogate(codePoint) || codePoint > 0x10ffff ? escape : String.fromCodePoint(codePoint);
+    const isCharacter = codePoint < 0xd800 || (codePoint > 0xdfff && codePoint <= 0x10ffff);
+    return isCharacter ? String.fromCodePoint(codePoint) : escape;
 };
 
 // Replaces the codepoint escapes with their characters in one pass, so that a decoded backslash starts no new escape;

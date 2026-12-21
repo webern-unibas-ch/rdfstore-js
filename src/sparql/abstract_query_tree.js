@@ -84,9 +84,20 @@ const rejectUnsupportedFeatures = function (node, customFns) {
     }
 };
 
-// customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
+// The syntax tree of a query or update text, parsed with its codepoint escapes decoded (SPARQL 1.1 §19.2); a syntax
+// error gives its position in query_string. customFns: the registered custom functions (QueryEngine.customFns);
+// without them, custom:name calls are not checked
 AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
-    const syntaxTree = SparqlParser.parse(query_string);
+    let syntaxTree;
+    try {
+        syntaxTree = SparqlParser.parse(Utils.normalizeUnicodeLiterals(query_string));
+    } catch (e) {
+        if (e?.location != null) {
+            e.location.start = Utils.originalLocation(query_string, e.location.start.offset);
+            e.location.end = Utils.originalLocation(query_string, e.location.end.offset);
+        }
+        throw e;
+    }
     rejectUnsupportedFeatures(syntaxTree, customFns);
     return syntaxTree;
 };
