@@ -10,7 +10,7 @@ describe("PromisesHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(PromisesHelper).sort();
 
-        expect(names).toEqual(["rejection", "settle"]);
+        expect(names).toEqual(["rejection", "settle", "thrown"]);
     });
 
     describe("#rejection()", () => {
@@ -63,6 +63,29 @@ describe("PromisesHelper", () => {
                     expect(err).toBe(testCase.err);
                 });
             });
+        });
+    });
+
+    describe("#thrown()", () => {
+        describe("... should return what the function throws", () => {
+            [
+                { name: "for an Error", value: new Error("failed") },
+                { name: "for a string", value: "failed" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const err = PromisesHelper.thrown(() => {
+                        throw testCase.value;
+                    });
+
+                    expect(err).toBe(testCase.value);
+                });
+            });
+        });
+
+        it("... should return null for a function that returns", () => {
+            const err = PromisesHelper.thrown(() => new Error("a result"));
+
+            expect(err).toBe(null);
         });
     });
 });

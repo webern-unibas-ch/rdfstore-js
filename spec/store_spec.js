@@ -34,14 +34,6 @@ const graphOf = (store) => {
     ]);
 };
 
-// a graph with the triple :a :p value, a plain literal
-const literalGraph = (store, value) => {
-    const { rdf } = store;
-    return rdf.createGraph([
-        rdf.createTriple(rdf.createNamedNode(NS.ex + "a"), rdf.createNamedNode(NS.ex + "p"), rdf.createLiteral(value)),
-    ]);
-};
-
 // a graph with the triple :a :p object, an RDF Interfaces term
 const objectGraph = (store, object) => {
     const { rdf } = store;
@@ -771,7 +763,7 @@ describe("Store", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
-                    const triples = literalGraph(store, testCase.value);
+                    const triples = objectGraph(store, store.rdf.createLiteral(testCase.value));
 
                     await store.promises.insert(triples);
 
@@ -1057,7 +1049,7 @@ describe("Store", () => {
         it("... should load the N-Triples of a graph with the same values", async () => {
             const store = await Store.promises.create();
             const value = 'say "hi"\\\\u00e9\\n\r\n';
-            const data = literalGraph(store, value).toNT();
+            const data = objectGraph(store, store.rdf.createLiteral(value)).toNT();
 
             await store.promises.load("text/turtle", data);
 

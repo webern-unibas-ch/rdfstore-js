@@ -223,10 +223,10 @@ Lexicon.prototype.resolveLiteral = function (literal, callback) {
  */
 Lexicon.prototype.parseLiteral = function (literalString) {
     let parts = literalString.lastIndexOf("@");
-    if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(literalString.substring(parts + 1))) {
+    const tag = literalString.substring(parts + 1);
+    if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(tag)) {
         const value = literalString.substring(1, parts - 1);
-        const lang = literalString.substring(parts + 1, literalString.length).toLowerCase();
-        return { token: "literal", value: value, lang: lang };
+        return { token: "literal", value: value, lang: tag.toLowerCase() };
     }
 
     parts = literalString.lastIndexOf("^^");

@@ -1323,7 +1323,7 @@ return {token:'quadsnottriples',
     return toReturn;
   }
   function peg$f83() {
-    return{token: 'uri', prefix:null, suffix:null, value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#type"}
+    return rdfTerm("type");
   }
   function peg$f84(s, pairs) {
     return sameSubject(s, pairs);
@@ -1391,7 +1391,7 @@ return {token:'quadsnottriples',
     return path;
   }
   function peg$f90() {
-    return{token: 'uri', prefix:null, suffix:null, value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#type"}
+    return rdfTerm("type");
   }
   function peg$f91(s) {
     return {token: 'path', kind: 'negatedPropertySet', value: s};
@@ -1473,15 +1473,10 @@ return {token:'quadsnottriples',
 
     var keyword = op2[1].toUpperCase();
     if(keyword === 'IN' || keyword === 'NOT') {
-	var exp = {};
-
-	if(keyword === 'IN') {
-	    var operator = "=";
-	    exp.expressionType = "conditionalor"
-	} else {
-	    var operator = "!=";
-	    exp.expressionType = "conditionaland"
-	}
+	// IN: one of the comparisons with = holds; NOT IN: all comparisons with != hold
+	var isIn = keyword === 'IN';
+	var operator = isIn ? "=" : "!=";
+	var exp = {expressionType: isIn ? "conditionalor" : "conditionaland"};
 	var rops = op2[op2.length - 1].value;
 
 	exp.token = "expression";
@@ -1987,7 +1982,7 @@ return fcall;
   function peg$f161(p) {    return {token: 'uri', prefix:p[0], suffix:p[1], value:null }  }
   function peg$f162(p) {    return {token: 'uri', prefix:p, suffix:'', value:null }  }
   function peg$f163(l) {    checkBlankNode(); return {token:'blank', value:l}  }
-  function peg$f164() {    checkBlankNode(); GlobalBlankNodeCounter++; return {token:'blank', value:'_:'+GlobalBlankNodeCounter}  }
+  function peg$f164() {    checkBlankNode(); return newBlankNode()  }
   function peg$f165(iri_ref) {    return iri_ref.join('')  }
   function peg$f166(p) {    return p  }
   function peg$f167(p, s) {    return [p, s]  }
@@ -2063,7 +2058,7 @@ return fcall;
 
     return  {token: "triplesnodecollection",
     triplesContext:[],
-    chainSubject:{token:'uri', value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"}};
+    chainSubject:rdfTerm("nil")};
   }
   function peg$f191(init, rpart) {    return init+rpart.join('')  }
   function peg$f192(base, dots, c) {    return dots + c  }
@@ -13698,9 +13693,14 @@ return fcall;
 	return triples;
     }
 
-    var blankNodePropertyList = function(list) {
+    // a blank node with a new label, as [ … ] and [] give
+    var newBlankNode = function() {
 	GlobalBlankNodeCounter++;
-	var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
+	return {token:'blank', value:'_:'+GlobalBlankNodeCounter};
+    }
+
+    var blankNodePropertyList = function(list) {
+	var subject = newBlankNode();
 
 	return {
 	    token: 'triplesnode',

@@ -38,10 +38,13 @@ const executeUnit = function (store, unit, callback) {
     );
 };
 
-// The triples of an RDF Interfaces graph as quads of the engine in a graph (a NamedNode; undefined: the default graph),
-// which they share
-const quadsOf = function (store, triples, graph) {
-    const graphTerm = graph == null ? null : store._nodeToTerm(graph);
+// The term of the engine for an optional graph (a NamedNode), null for the default graph
+const graphTermOf = function (store, graph) {
+    return graph == null ? null : store._nodeToTerm(graph);
+};
+
+// The triples of an RDF Interfaces graph as quads of the engine in a graph, given as its term, which they share
+const quadsOf = function (store, triples, graphTerm) {
     const quads = [];
     triples.forEach((triple) => {
         quads.push({
@@ -556,7 +559,8 @@ Store.prototype.insert = function () {
         throw new Error("The triples to insert, an optional graph and callback must be provided");
     }
 
-    const quads = quadsOf(this, triples, graph);
+    const graphTerm = graphTermOf(this, graph);
+    const quads = quadsOf(this, triples, graphTerm);
     for (const quad of quads) {
         const problem =
             quad.predicate?.token === "uri"
@@ -564,7 +568,7 @@ Store.prototype.insert = function () {
                 : "A predicate must be an IRI";
         if (problem != null) return callback(new Error(problem));
     }
-    const graphProblem = graph == null ? null : termProblem(this._nodeToTerm(graph));
+    const graphProblem = graphTerm == null ? null : termProblem(graphTerm);
     if (graphProblem != null) return callback(new Error(graphProblem));
 
     executeUnit(this, { kind: "insertdata", quads: quads }, callback);
@@ -630,7 +634,7 @@ Store.prototype.delete = function () {
     // a blank node is skipped: its label doesn't tell which store it is from. An invalid literal is never in the store,
     // but the lexicon could take it for another one.
     const isDeletable = (term) => term.token !== "blank" && (term.token !== "literal" || termProblem(term) == null);
-    const quads = quadsOf(this, triples, graph);
+    const quads = quadsOf(this, triples, graphTermOf(this, graph));
     if (quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)) {
         return callback(new Error(termProblem(null)));
     }
@@ -767,10 +771,10 @@ Store.prototype.load = function () {
         throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
     }
 
+    const graphTerm = { token: "uri", value: graph.valueOf() };
     if (mediaType === "remote") {
         const source = { token: "uri", value: resolved(this, data) };
-        const destination = { token: "uri", value: graph.valueOf() };
-        executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: destination }, callback);
+        executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: graphTerm }, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];
 
@@ -783,8 +787,6 @@ Store.prototype.load = function () {
                 this.engine.batchLoad(quads, callback);
             }
         };
-
-        const graphTerm = { token: "uri", value: graph.valueOf() };
 
         if (typeof data === "string" && data.startsWith("file://")) {
             this.engine.rdfLoader.loadFromFile(parser, graphTerm, data, options, cb);

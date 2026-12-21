@@ -18,4 +18,16 @@ function settle(resolve, reject) {
     return (err, result) => (err == null ? resolve(result) : reject(err));
 }
 
-module.exports = { rejection, settle };
+/**
+ * Runs the function and returns what it throws, or null if it returns: the synchronous counterpart of rejection().
+ */
+function thrown(run) {
+    try {
+        run();
+        return null;
+    } catch (e) {
+        return e;
+    }
+}
+
+module.exports = { rejection, settle, thrown };

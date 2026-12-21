@@ -112,9 +112,14 @@
 	return triples;
     }
 
-    var blankNodePropertyList = function(list) {
+    // a blank node with a new label, as [ … ] and [] give
+    var newBlankNode = function() {
 	GlobalBlankNodeCounter++;
-	var subject = {token:'blank', value:'_:'+GlobalBlankNodeCounter};
+	return {token:'blank', value:'_:'+GlobalBlankNodeCounter};
+    }
+
+    var blankNodePropertyList = function(list) {
+	var subject = newBlankNode();
 
 	return {
 	    token: 'triplesnode',
@@ -1414,7 +1419,7 @@ Object
 Verb
     = VarOrIRIref
 / 'a' {
-    return{token: 'uri', prefix:null, suffix:null, value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#type"}
+    return rdfTerm("type");
 }
 
 /*
@@ -1547,7 +1552,7 @@ PathMod
 PathPrimary
     =  IRIref
 / 'a' {
-    return{token: 'uri', prefix:null, suffix:null, value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#type"}
+    return rdfTerm("type");
 }
 / '!' s:PathNegatedPropertySet {
     return {token: 'path', kind: 'negatedPropertySet', value: s};
@@ -1798,15 +1803,10 @@ RelationalExpression
 
     var keyword = op2[1].toUpperCase();
     if(keyword === 'IN' || keyword === 'NOT') {
-	var exp = {};
-
-	if(keyword === 'IN') {
-	    var operator = "=";
-	    exp.expressionType = "conditionalor"
-	} else {
-	    var operator = "!=";
-	    exp.expressionType = "conditionaland"
-	}
+	// IN: one of the comparisons with = holds; NOT IN: all comparisons with != hold
+	var isIn = keyword === 'IN';
+	var operator = isIn ? "=" : "!=";
+	var exp = {expressionType: isIn ? "conditionalor" : "conditionaland"};
 	var rops = op2[op2.length - 1].value;
 
 	exp.token = "expression";
@@ -2491,7 +2491,7 @@ PrefixedName "[120] PrefixedName"
  */
 BlankNode "[121] BlankNode"
     = l:BLANK_NODE_LABEL { checkBlankNode(); return {token:'blank', value:l}}
-/ ANON { checkBlankNode(); GlobalBlankNodeCounter++; return {token:'blank', value:'_:'+GlobalBlankNodeCounter} }
+/ ANON { checkBlankNode(); return newBlankNode() }
 
 /*
  [122]		IRI_REF	  ::=	'<' ([^<>"{}|^`\]-[#x00-#x20])* '>'
@@ -2687,7 +2687,7 @@ IRI_REF "[122] IRI_REF"
 
     return  {token: "triplesnodecollection",
     triplesContext:[],
-    chainSubject:{token:'uri', value:"http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"}};
+    chainSubject:rdfTerm("nil")};
     }
 
     /*

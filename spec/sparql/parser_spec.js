@@ -1,6 +1,7 @@
 const SparqlParser = require("../../src/sparql/parser");
 
 const { moduleNames } = require("../helpers/module_helper");
+const { thrown } = require("../helpers/promises_helper");
 const { blank, NS, parsedIri, quad, variable, variableExpression } = require("../helpers/term_helper");
 
 // an integer in an expression, as the parser gives it
@@ -816,7 +817,7 @@ describe("SparqlParser", () => {
                         name: "for an empty collection in a collection",
                         data: "<http://example/s> <http://example/p> (())",
                         triples: [
-                            triple(blank("_:1"), FIRST, { token: "uri", value: NS.rdf + "nil" }),
+                            triple(blank("_:1"), FIRST, NIL),
                             triple(blank("_:1"), REST, NIL),
                             triple(S, P, blank("_:1")),
                         ],
@@ -1171,16 +1172,6 @@ describe("SparqlParser", () => {
         });
 
         describe("syntax errors", () => {
-            // the error SparqlParser.parse throws, or null
-            const syntaxError = function (query) {
-                try {
-                    SparqlParser.parse(query);
-                    return null;
-                } catch (e) {
-                    return e;
-                }
-            };
-
             // start: the position the error reports
             describe("... should report the position of a syntax error", () => {
                 [
@@ -1263,7 +1254,7 @@ describe("SparqlParser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                         expect(error && error.location && error.location.start).toEqual(
@@ -1281,7 +1272,7 @@ describe("SparqlParser", () => {
                     { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                     });
@@ -1303,7 +1294,7 @@ describe("SparqlParser", () => {
                     { name: "for a line break in a short string", query: 'SELECT * { ?s ?p "a\nb" }' },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                     });
@@ -1357,7 +1348,7 @@ describe("SparqlParser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                         expect(error && error.message).toBe(testCase.message);
@@ -1427,7 +1418,7 @@ describe("SparqlParser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                         expect(error && error.message).toBe(testCase.message);
@@ -1459,7 +1450,7 @@ describe("SparqlParser", () => {
                     { name: "for the empty collection in DELETE DATA", query: "DELETE DATA { () ex:p ( ) }" },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error).toBe(null);
                     });
@@ -1491,7 +1482,7 @@ describe("SparqlParser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                         expect(error && error.location && error.location.start).toEqual(
@@ -1502,14 +1493,14 @@ describe("SparqlParser", () => {
             });
 
             it("... should name the expected tokens, not the enclosing rule", () => {
-                const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
+                const error = thrown(() => SparqlParser.parse("SELECT ?s WHERE { ?s ?p ?o"));
 
                 expect(error && error.message).toContain('"}"');
                 expect(error && error.message).not.toContain("QueryUnit");
             });
 
             it("... should name the expected terms for a missing object", () => {
-                const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
+                const error = thrown(() => SparqlParser.parse("SELECT ?s WHERE { ?s ?p }"));
 
                 expect(error && error.message).toContain("[93] Var");
                 expect(error && error.message).toContain("[119] IRIref");

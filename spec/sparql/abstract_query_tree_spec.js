@@ -15,7 +15,7 @@ const {
     selectUnit,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { rejection } = require("../helpers/promises_helper");
+const { rejection, thrown } = require("../helpers/promises_helper");
 const { iri, literal, NS, quad, variable } = require("../helpers/term_helper");
 
 const aqt = new AbstractQueryTree();
@@ -658,16 +658,6 @@ describe("AbstractQueryTree", () => {
             expect(result).toEqual(expected);
         });
 
-        // the error that parseQueryString throws, or null
-        const parseError = function (query) {
-            try {
-                aqt.parseQueryString(query);
-                return null;
-            } catch (e) {
-                return e;
-            }
-        };
-
         // the parser reads the query with its escapes decoded
         describe("... should give the position of a syntax error in the text of the caller", () => {
             [
@@ -689,7 +679,7 @@ describe("AbstractQueryTree", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const err = parseError(testCase.query);
+                    const err = thrown(() => aqt.parseQueryString(testCase.query));
 
                     expect(err && err.name).toBe("SyntaxError");
                     expect(err && err.location && err.location.start).toEqual(testCase.start);
@@ -712,7 +702,7 @@ describe("AbstractQueryTree", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const err = parseError(testCase.query);
+                    const err = thrown(() => aqt.parseQueryString(testCase.query));
 
                     expect(err && err.name).toBe("SyntaxError");
                     expect(err && err.location && err.location.start).toEqual(testCase.start);
