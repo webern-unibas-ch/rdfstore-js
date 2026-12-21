@@ -731,14 +731,25 @@ describe("RDFModel", () => {
         });
 
         describe("#merge()", () => {
-            // the other graph is empty, as its triples are missing in the result (#490)
-            it("... should give a new graph with the triples of the graph", () => {
+            it("... should give a new graph with the triples of both graphs, each once, and leave both unchanged", () => {
                 const graph = graphOf("a p b", "a p c");
+                const other = graphOf("a p c", "a p d");
 
-                const result = graph.merge(graphOf());
+                const result = graph.merge(other);
 
                 expect(result).toBeInstanceOf(RDFModel.Graph);
                 expect(result).not.toBe(graph);
+                expect(result.length).toBe(3);
+                expect(result.triples).toEqual([triple("a p b"), triple("a p c"), triple("a p d")]);
+                expect(graph.triples).toEqual([triple("a p b"), triple("a p c")]);
+                expect(other.triples).toEqual([triple("a p c"), triple("a p d")]);
+            });
+
+            it("... should not pass the triples through the actions of the graph", () => {
+                const graph = graphOf("a p b").addAction(() => triple("a p x"));
+
+                const result = graph.merge(graphOf("a p c"));
+
                 expect(result.triples).toEqual([triple("a p b"), triple("a p c")]);
             });
         });
