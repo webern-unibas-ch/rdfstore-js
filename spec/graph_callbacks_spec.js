@@ -19,13 +19,8 @@ const SPOG_ORDER = ["subject", "predicate", "object", "graph"];
 const SEARCHED_QUAD = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o"));
 const SEARCHED_OIDS = { subject: 5, predicate: 6, object: 7, graph: 0 };
 
-// the update the via-a-query specs run to change the observed nodes, queries and patterns; INSERT_AB_IRIS writes it with
-// full IRIs, for the node listeners, which build terms from the quads (the events of an update carry its prefixed names
-// unresolved, #545)
+// the update the via-a-query specs run to change the observed nodes, queries and patterns
 const INSERT_AB = "INSERT DATA { :a :p :o1 . :b :p :o2 }";
-const INSERT_AB_IRIS =
-    "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . " +
-    "<http://example/b> <http://example/p> <http://example/o2> }";
 
 // a quad :a :p :o (or another object) of the default graph with its OIDs, as an update passes it on to
 // nextGraphModification; the engine must hold its terms
@@ -351,20 +346,47 @@ describe("CallbacksBackend", () => {
             expect(objects).toEqual([NS.ex + "o1", NS.ex + "o2"]);
         });
 
-        // the updates write full IRIs: the events of an update carry its prefixed names unresolved (#545)
         describe("via a query", () => {
+            // update: an INSERT DATA of :a :p :o2 with IRIs of its own prologue
+            describe("... should add the triple of an update with the IRIs resolved", () => {
+                [
+                    {
+                        name: "for a prefixed name",
+                        update: "PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p ex:o2 }",
+                    },
+                    { name: "for a relative IRI", update: "BASE <http://example/> INSERT DATA { <a> <p> <o2> }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p :o1");
+                        const listener = jasmine.createSpy("listener");
+                        await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                        await queryResults(engine, testCase.update);
+                        const triples = listener.calls
+                            .mostRecent()
+                            .args[0].toArray()
+                            .map((triple) => triple.toString().trim());
+
+                        expect(triples).toEqual([
+                            "<http://example/a> <http://example/p> <http://example/o1> .",
+                            "<http://example/a> <http://example/p> <http://example/o2> .",
+                        ]);
+                    });
+                });
+            });
+
             it("... should update the node and pass it on after each update that changes it", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");
                 await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
 
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
                 const inserted = nodeObjects(listener);
 
                 expect(listener).toHaveBeenCalledTimes(2);
                 expect(inserted).toEqual([NS.ex + "o1", NS.ex + "o2"]);
 
-                await queryResults(engine, "DELETE DATA { <http://example/a> <http://example/p> <http://example/o1> }");
+                await queryResults(engine, "DELETE DATA { :a :p :o1 }");
                 const deleted = nodeObjects(listener);
 
                 expect(listener).toHaveBeenCalledTimes(3);
@@ -387,10 +409,7 @@ describe("CallbacksBackend", () => {
                         const listener = jasmine.createSpy("listener");
                         await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
 
-                        await queryResults(
-                            engine,
-                            `DELETE DATA { <http://example/a> <http://example/p> ${testCase.deleted} }`,
-                        );
+                        await queryResults(engine, `DELETE DATA { :a :p ${testCase.deleted} }`);
                         const objects = listener.calls
                             .mostRecent()
                             .args[0].toArray()
@@ -405,7 +424,7 @@ describe("CallbacksBackend", () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");
                 await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
 
                 await queryResults(engine, "INSERT DATA { :b :p :o }");
 
@@ -418,7 +437,7 @@ describe("CallbacksBackend", () => {
                 const listener = jasmine.createSpy("listener").and.throwError(new Error("thrown by the listener"));
                 const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
 
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
 
                 expect(result).toBe(true);
                 expect(listener).toHaveBeenCalledTimes(2);
@@ -500,6 +519,11 @@ describe("CallbacksBackend", () => {
                 {
                     name: "for a syntax error",
                     query: "SELECT ?o { ?s ?p ?o",
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for an undeclared prefix",
+                    query: "SELECT ?o { ex:a ex:p ?o }",
                     errorName: "SyntaxError",
                 },
                 {
@@ -831,7 +855,7 @@ describe("CallbacksBackend", () => {
 
                 backend.stopObservingNode(listenerA);
 
-                await queryResults(engine, INSERT_AB_IRIS);
+                await queryResults(engine, INSERT_AB);
                 const objectsB = nodeObjects(listenerB);
 
                 // each listener first received its node when it was registered
@@ -849,7 +873,7 @@ describe("CallbacksBackend", () => {
 
                 backend.stopObservingNode(listener);
 
-                await queryResults(engine, INSERT_AB_IRIS);
+                await queryResults(engine, INSERT_AB);
 
                 // only the two calls with the nodes when they were registered
                 expect(listener).toHaveBeenCalledTimes(2);

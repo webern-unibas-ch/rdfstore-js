@@ -7,7 +7,6 @@ const {
     queryRows,
     solutionRows,
     tripleRows,
-    withPrefixes,
 } = require("../helpers/engine_helper");
 const { blankOids, resolveUri } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -27,9 +26,6 @@ const zeroOrOne = (path) => ({ type: "zeroOrOne", path: path });
 
 // a path of :p from :x1 to :x4
 const CHAIN = ":x1 :p :x2 . :x2 :p :x3 . :x3 :p :x4";
-
-// queryResults with ex: for the IRIs of a CONSTRUCT template, where the engine doesn't resolve the empty prefix (#508)
-const prefixed = withPrefixes("ex");
 
 // the callback method as a promise: evaluates the pattern { subject, path, object[, graph] } over the dataset of the
 // query (its FROM clauses, else the default graph)
@@ -959,7 +955,7 @@ describe("PropertyPaths", () => {
             it("... should give the solutions for a CONSTRUCT", async () => {
                 const engine = await engineWith(":a :p :b . :b :p :c");
 
-                const graph = await prefixed.queryResults(engine, "CONSTRUCT { ?a ex:r ?b } WHERE { ?a :p+ ?b }");
+                const graph = await queryResults(engine, "CONSTRUCT { ?a :r ?b } WHERE { ?a :p+ ?b }");
                 const triples = tripleRows(graph).sort();
 
                 expect(triples).toEqual(["<a> <r> <b>", "<a> <r> <c>", "<b> <r> <c>"]);

@@ -100,10 +100,10 @@ describe("EngineHelper", () => {
         it("... should run the query unchanged, without the prefixes of the other helpers", async () => {
             const engine = await EngineHelper.engineWith(":s :p :o");
 
-            // the engine matches the undeclared ":" against nothing, so the result is empty (#540)
-            const results = await EngineHelper.execute(engine, "SELECT ?o { :s :p ?o }");
+            // without the helpers' PREFIX : the query has an undeclared prefix
+            const err = await rejection(EngineHelper.execute(engine, "SELECT ?o { :s :p ?o }"));
 
-            expect(results).toEqual([]);
+            expect(err && err.message).toBe('Undeclared prefix ":"');
         });
 
         it("... should pass on the error of the query", async () => {

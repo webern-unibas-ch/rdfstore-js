@@ -493,10 +493,22 @@ describe("Utils", () => {
                 uri: "http://example/dir/sub/a",
             },
             {
-                name: "... should keep a name with an undeclared prefix as written",
+                name: "... should give null for an undeclared prefix",
                 term: { token: "uri", prefix: "ex", suffix: "a", value: null },
                 env: { base: "http://example/dir/q", namespaces: {} },
-                uri: "ex:a",
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefix named like a property of every object",
+                term: { token: "uri", prefix: "toString", suffix: "a", value: null },
+                env: { namespaces: {} },
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefixed name without an environment",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: undefined,
+                uri: null,
             },
             {
                 name: "... should resolve a relative IRI against the base",

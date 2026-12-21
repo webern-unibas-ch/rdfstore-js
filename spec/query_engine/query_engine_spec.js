@@ -182,6 +182,21 @@ describe("QueryEngine", () => {
             expect(rows).toEqual(["o=2^^integer"]);
         });
 
+        it("... should pass on the error of an undeclared prefix before any operation runs", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { ex:a ex:p 2 }",
+            );
+
+            const err = await rejection(executeTreePromise(engine, tree));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err).toEqual(jasmine.any(SyntaxError));
+            expect(err && err.message).toBe('Undeclared prefix "ex:"');
+            expect(rows).toEqual([]);
+        });
+
         // update: how executeUpdate fails
         describe("... should cancel the graph modification of an update", () => {
             [

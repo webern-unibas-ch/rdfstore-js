@@ -44,31 +44,22 @@ const hashTerm = function (term) {
 };
 
 /**
- * Returns a String with the lexical representation of a URI term.
- * @param term the URI term to be transformed into a String representation.
- * @param env Repository of the prefixes where th prefix of the URI will be resolved.
- * @returns the lexical representation of the URI term.
+ * The IRI of a URI term: a prefixed name expanded with the prefixes of env (env.namespaces), resolved against
+ * env.base. Null for a prefix env doesn't declare.
+ * @param term the URI term, prefixed ({prefix, suffix}) or not ({value})
+ * @param env the PREFIX and BASE declarations in effect (QueryEngine.registerNsInEnvironment)
+ * @returns the IRI, or null
  */
 const lexicalFormBaseUri = function (term, env) {
-    let uri = null;
     env = env || {};
-    if (term.value == null) {
-        // URI has prefix and suffix, we'll try to resolve it.
-        const prefix = term.prefix;
-        const suffix = term.suffix;
-        const resolvedPrefix = env.namespaces[prefix];
-        if (resolvedPrefix != null) {
-            uri = resolvedPrefix + suffix;
-        } else {
-            // an undeclared prefix stays as written
-            return prefix + ":" + suffix;
-        }
-    } else {
-        // URI is not prefixed
-        uri = term.value;
+    let uri = term.value;
+    if (uri == null) {
+        // own properties only: a prefix toString is not Object.prototype.toString
+        const namespaces = env.namespaces || {};
+        if (!Object.hasOwn(namespaces, term.prefix)) return null;
+        uri = namespaces[term.prefix] + term.suffix;
     }
-
-    return uri === null ? null : resolveIri(env.base, uri);
+    return resolveIri(env.base, uri);
 };
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;

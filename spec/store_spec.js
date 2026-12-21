@@ -1651,25 +1651,23 @@ describe("Store", () => {
         });
     });
 
-    // the updates of the event specs write full IRIs: the events of an update carry its prefixed names unresolved (#545)
-
     describe("#startObservingNode()", () => {
-        // args: the node, and the graph when one is given; insert, remove: the updates of the node
+        // args: the node, and the graph when one is given; insert, remove: the updates of the node, with a PREFIX or BASE
         describe("... should pass the node to the listener at first and after each change", () => {
             [
                 {
                     name: "for a node in the default graph (EventsAPI1)",
                     args: [NS.ex + "b"],
-                    insert: 'INSERT DATA { <http://example/b> <http://example/p> "4" }',
-                    remove: 'DELETE DATA { <http://example/b> <http://example/p> "4" }',
+                    insert: 'PREFIX ex: <http://example/> INSERT DATA { ex:b ex:p "4" }',
+                    remove: 'PREFIX ex: <http://example/> DELETE DATA { ex:b ex:p "4" }',
                     first: ['<b> <p> "2"'],
                     inserted: ['<b> <p> "2"', '<b> <p> "4"'],
                 },
                 {
                     name: "for a node in a given graph (EventsAPI2)",
                     args: [NS.ex + "c", NS.ex + "g"],
-                    insert: 'INSERT DATA { GRAPH <http://example/g> { <http://example/c> <http://example/p> "4" } }',
-                    remove: 'DELETE DATA { GRAPH <http://example/g> { <http://example/c> <http://example/p> "4" } }',
+                    insert: 'BASE <http://example/> INSERT DATA { GRAPH <g> { <c> <p> "4" } }',
+                    remove: 'BASE <http://example/> DELETE DATA { GRAPH <g> { <c> <p> "4" } }',
                     first: ['<c> <p> "3"'],
                     inserted: ['<c> <p> "3"', '<c> <p> "4"'],
                 },
@@ -1822,6 +1820,27 @@ describe("Store", () => {
                 ["added", '<a> <p> "1"', "<a> <q> <b>"],
                 ["deleted", '<a> <p> "1"'],
             ]);
+        });
+
+        // update: an INSERT DATA of :a :p :b with IRIs of its own prologue
+        describe("... should pass on the triples of an update with the IRIs resolved", () => {
+            [
+                { name: "for a prefixed name", update: "PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p ex:b }" },
+                { name: "for a relative IRI", update: "BASE <http://example/> INSERT DATA { <a> <p> <b> }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    const listener = jasmine.createSpy("listener");
+                    await subscribePromise(store, NS.ex + "a", null, null, null, listener);
+
+                    await store.promises.execute(testCase.update);
+                    const triples = listener.calls
+                        .all()
+                        .map((call) => call.args[1].map((triple) => triple.toString().trim()));
+
+                    expect(triples).toEqual([["<http://example/a> <http://example/p> <http://example/b> ."]]);
+                });
+            });
         });
 
         it("... should pass on the datatype of a deleted literal as its IRI", async () => {

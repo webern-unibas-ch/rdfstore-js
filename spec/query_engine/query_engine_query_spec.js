@@ -11,15 +11,10 @@ const {
     solutionRows,
     syntaxTree,
     tripleRows,
-    withPrefixes,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
 const { iri, NS, quad } = require("../helpers/term_helper");
-
-// CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
-// a template (#508)
-const prefixed = withPrefixes("ex");
 
 // the rows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = (engine, result, variables) =>
@@ -163,32 +158,37 @@ describe("QueryEngineQuery", () => {
             [
                 {
                     name: "... should build the template for each solution",
-                    query: "CONSTRUCT { ?s ex:q ?o } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q ?o } WHERE { ?s :p ?o }",
                     triples: ['<a> <q> "d"', '<b> <q> "e"'],
                 },
                 {
+                    name: "... should resolve a relative IRI of the template against BASE",
+                    query: "BASE <http://other/> CONSTRUCT { ?s <q> ?o } WHERE { ?s :p ?o }",
+                    triples: ['<a> <http://other/q> "d"', '<b> <http://other/q> "e"'],
+                },
+                {
                     name: "... should build the pattern for each solution for CONSTRUCT WHERE",
-                    query: "CONSTRUCT WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT WHERE { ?s :p ?o }",
                     triples: ['<a> <p> "d"', '<b> <p> "e"'],
                 },
                 {
                     name: "... should give each solution a new blank node for a blank node of the template",
-                    query: "CONSTRUCT { ?s ex:q _:x } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q _:x } WHERE { ?s :p ?o }",
                     triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
                 },
                 {
                     name: "... should keep the datatype of a typed literal of the template",
-                    query: 'CONSTRUCT { ?s ex:q "1"^^xsd:integer } WHERE { ?s ex:p ?o }',
+                    query: 'CONSTRUCT { ?s :q "1"^^xsd:integer } WHERE { ?s :p ?o }',
                     triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
                 },
                 {
                     name: "... should leave out a template triple with an unbound variable",
-                    query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q ?unbound . ?s :r ?o } WHERE { ?s :p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],
                 },
                 {
                     name: "... should give an empty graph for an empty template",
-                    query: "CONSTRUCT { } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { } WHERE { ?s :p ?o }",
                     triples: [],
                 },
                 {
@@ -198,9 +198,9 @@ describe("QueryEngineQuery", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const engine = await prefixed.engineWith(':a :p "d" . :b :p "e"');
+                    const engine = await engineWith(':a :p "d" . :b :p "e"');
 
-                    const graph = await prefixed.queryResults(engine, testCase.query);
+                    const graph = await queryResults(engine, testCase.query);
                     const triples = tripleRows(graph);
 
                     expect(triples).toEqual(testCase.triples);
@@ -209,20 +209,20 @@ describe("QueryEngineQuery", () => {
 
             it("... should keep a plain literal and its xsd:string form apart, as the store does", async () => {
                 const engine = await createEngine();
-                await prefixed.queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
+                await queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
 
-                const graph = await prefixed.queryResults(engine, "CONSTRUCT WHERE { ?s ex:p ?o }");
+                const graph = await queryResults(engine, "CONSTRUCT WHERE { ?s :p ?o }");
                 const triples = tripleRows(graph).sort();
 
                 expect(triples).toEqual(['<a> <p> "x"', `<a> <p> "x"^^<${NS.xsd}string>`]);
             });
 
             it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
-                const engine = await prefixed.engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
+                const engine = await engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
 
-                const graph = await prefixed.queryResults(
+                const graph = await queryResults(
                     engine,
-                    'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } FROM ex:people WHERE { ?s a ex:Person }',
+                    'CONSTRUCT { ?s :item [ a :Item ; :prop1 "Value of property 1" ; :prop2 "Value of property 2" ] } FROM :people WHERE { ?s a :Person }',
                 );
                 const triples = tripleRows(graph);
 
@@ -242,9 +242,9 @@ describe("QueryEngineQuery", () => {
             it("... should build literals from computed values without language or datatype", async () => {
                 const engine = await createEngine();
 
-                const graph = await prefixed.queryResults(
+                const graph = await queryResults(
                     engine,
-                    'CONSTRUCT { ex:A ex:str ?v . ex:A ex:const ?c } WHERE { BIND(STR("z"@en) AS ?v) BIND("c" AS ?c) }',
+                    'CONSTRUCT { :A :str ?v . :A :const ?c } WHERE { BIND(STR("z"@en) AS ?v) BIND("c" AS ?c) }',
                 );
                 const objects = graph.toArray().map((triple) => ({
                     literal: triple.object.toNT(),

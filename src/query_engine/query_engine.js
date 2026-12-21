@@ -81,14 +81,19 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
     this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);
 };
 
-// Runs a parsed query or update. To run one with terms that come from outside, put them into the tree: in a query text,
-// a term could end early and add SPARQL of its own.
+// Runs a parsed query or update, its IRIs resolved first (resolveTerms): a request with an undeclared prefix fails
+// before any of its operations runs. To run one with terms that come from outside, put them into the tree: in a query
+// text, a term could end early and add SPARQL of its own.
 QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const done = Utils.once(callback);
     let modificationStarted = false;
     try {
+        const runnable = syntaxTree?.token === "query" && (syntaxTree.kind == "update" || syntaxTree.kind == "query");
+        const termsError = runnable ? this.resolveTerms(syntaxTree) : null;
         if (syntaxTree == null) {
             done(new Error("Error parsing query string"));
+        } else if (termsError != null) {
+            done(termsError);
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
             this.callbacksBackend.startGraphModification();
             modificationStarted = true;

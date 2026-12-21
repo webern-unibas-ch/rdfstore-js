@@ -186,10 +186,7 @@ describe("Default graph", () => {
         it("... should be the merge of all graphs in CONSTRUCT", async () => {
             const store = await unionStore();
 
-            // full IRIs, as the engine does not resolve the empty prefix in a CONSTRUCT template (#508)
-            const graph = await store.promises.execute(
-                "CONSTRUCT { ?s <http://example/p> ?o } WHERE { ?s <http://example/p> ?o }",
-            );
+            const graph = await store.promises.execute(PREFIX + "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }");
             const sorted = tripleRows(graph).sort();
 
             expect(sorted).toEqual(["<d> <p> <x>", "<shared> <p> <y>", "<w1> <p> <o1>"]);
