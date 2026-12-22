@@ -1,6 +1,6 @@
 "use strict";
 
-const { QueryFilters, solutionKey } = require("./query_filters_base");
+const { QueryFilters, solutionKey, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersBuiltins = {};
 
@@ -25,7 +25,7 @@ const BUILTINS = {
         if (ops[0].token !== "literal") {
             return QueryFilters.ebvError();
         }
-        return { token: "literal", value: ops[0].lang == null ? "" : "" + ops[0].lang };
+        return { token: "literal", value: "" + (ops[0].lang ?? "") };
     },
     datatype: (ops) => {
         const lit = ops[0];
@@ -34,7 +34,7 @@ const BUILTINS = {
         } else if (lit.type != null) {
             return typeof lit.type === "string" ? datatypeIri(lit.type) : lit.type;
         } else if (lit.lang == null) {
-            return datatypeIri("http://www.w3.org/2001/XMLSchema#string");
+            return datatypeIri(xmlSchema + "string");
         }
         return QueryFilters.ebvError();
     },
@@ -123,7 +123,7 @@ const regexFrom = (pattern, flags) => {
     if (pattern?.token !== "literal" || (flags != null && flags.token !== "literal")) {
         return null;
     }
-    return new RegExp(pattern.value, flags == null ? undefined : flags.value.toLowerCase());
+    return new RegExp(pattern.value, flags?.value.toLowerCase());
 };
 
 QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryEngine, dataset, env) {
@@ -134,10 +134,11 @@ QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryE
     const patternTerm = QueryFilters.runFilter(pattern, bindings, queryEngine, dataset, env);
     const flagsTerm = flags == null ? null : QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
 
-    // checked before the regular expression is built, which throws for an invalid pattern
-    const isString =
-        textTerm?.token === "literal" && (textTerm.type == null || QueryFilters.isXsdType("string", textTerm));
-    const regex = isString ? regexFrom(patternTerm, flagsTerm) : null;
+    // the text first: regexFrom throws for an invalid pattern
+    if (textTerm?.token !== "literal" || (textTerm.type != null && !QueryFilters.isXsdType("string", textTerm))) {
+        return QueryFilters.ebvError();
+    }
+    const regex = regexFrom(patternTerm, flagsTerm);
     if (regex == null) {
         return QueryFilters.ebvError();
     }
