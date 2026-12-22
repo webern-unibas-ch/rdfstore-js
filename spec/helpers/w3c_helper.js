@@ -8,15 +8,20 @@ const AbstractQueryTree = require("../../src/sparql/abstract_query_tree").Abstra
 const rdfstore = require("../../src/store");
 
 const { thrown } = require("./promises_helper");
-const { NS } = require("./term_helper");
+const { blank, iri, literal, NS } = require("./term_helper");
 
 const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const QT_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
 
+// the parts of a query evaluation test's mf:action that evaluate runs
+const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
+
 // where the W3C tests were published; the manifests name their tests and files relative to it (`:` prefix, `<>`)
 const W3C_TESTS_BASE = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/";
 
-// the numeric XSD datatypes, whose literals are compared by value: the W3C results don't keep to the canonical forms
+// the numeric XSD datatypes, whose literals are compared by value: the W3C results don't keep to the canonical forms.
+// Kept apart from the engine's list (QueryFilters.isNumeric), so that the results aren't checked with the code under
+// test.
 const NUMERIC_TYPES = new Set(
     [
         "integer",
@@ -74,8 +79,8 @@ async function evaluate(test) {
             await store.promises.load("text/turtle", test.data.text, { baseURI: test.data.iri });
         }
         if (test.graphData != null) {
-            const { iri, text } = test.graphData;
-            await store.promises.load("text/turtle", text, { graph: iri, baseURI: iri });
+            const graphIri = test.graphData.iri;
+            await store.promises.load("text/turtle", test.graphData.text, { graph: graphIri, baseURI: graphIri });
         }
         const results = await store.promises.execute("BASE <" + test.query.iri + ">\n" + test.query.text);
         return { error: null, results: results };
@@ -90,8 +95,8 @@ async function evaluate(test) {
  * "failed".
  *
  * The results match if the booleans are the same, or the solutions are the same in any order, with one bijective
- * mapping of the blank nodes. Terms are compared by token, lexical form (as a string; literals of the same numeric XSD
- * datatype by value), language tag (case ignored) and datatype, where xsd:string is the same as none (RDF 1.1); a
+ * mapping of the blank nodes. Terms are compared by token, lexical form (literals of the same numeric XSD datatype by
+ * value), language tag (case ignored) and datatype, where xsd:string is the same as none (RDF 1.1); a
  * missing binding is the same as null.
  *
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
@@ -100,7 +105,7 @@ async function evaluate(test) {
 function evaluationOutcome(actual, expected, known) {
     const passes = actual.error == null && sameResults(expected, actual.results);
     const failure = actual.error == null ? "the results differ" : "the query is rejected with " + actual.error;
-    return knownOutcome(passes, failure, actual.error?.name ?? null, known);
+    return knownOutcome(passes, failure, actual.error, known);
 }
 
 // The blank node mapping (expected label -> actual label, and its inverse) extended so that the two solutions match,
@@ -126,27 +131,49 @@ function extendMapping(expectedSolution, actualSolution, mapping, inverse) {
     return extended;
 }
 
-// The outcome of a test that passes or fails with the failure (and the name of its error, or null), given the known
-// failure of the test or undefined; see syntaxOutcome
-function knownOutcome(passes, failure, errorName, known) {
+// Whether the manifest type is a SPARQL 1.1 syntax test (mf:PositiveSyntaxTest11, mf:NegativeSyntaxTest11, ...)
+function isSyntaxTest(type) {
+    return /SyntaxTest11$/.test(type);
+}
+
+// The outcome of a test that passes or fails with the failure (and its error, or null), given the known failure of the
+// test or undefined; see syntaxOutcome
+function knownOutcome(passes, failure, error, known) {
     if (passes && known == null) return { status: "passed", reason: null };
     if (passes) return { status: "failed", reason: "passes now: remove it from the known failures" };
 
     if (known == null) return { status: "failed", reason: failure };
-    if (errorName === known.errorName) return { status: "known", reason: known.reason };
+    if ((error?.name ?? null) === known.errorName) return { status: "known", reason: known.reason };
     return { status: "failed", reason: failure + ", not as known: " + known.reason };
 }
 
-// The manifest's subjects ({ subject: { predicate: value } }, one value per predicate) and the tests in its mf:entries
-// list ([{ subject, properties }]), relative IRIs resolved as at the W3C (W3C_TESTS_BASE + "<folder>/<file>"). Throws
-// for an empty list and for an entry that is not defined or whose type fails isType, so that no test is skipped
-// unnoticed; kind names the tests in the messages.
+// The path of the file a manifest names by its IRI, which is in the manifest's folder; throws for another IRI
+function localFile(manifestPath, fileIri) {
+    const folderIri = manifestIri(manifestPath).replace(/[^/]*$/, "");
+    const name = fileIri.slice(folderIri.length);
+    if (!fileIri.startsWith(folderIri) || name.includes("/")) {
+        throw new Error(fileIri + " is not in the folder of " + manifestPath);
+    }
+    return path.join(path.dirname(manifestPath), name);
+}
+
+// The IRI of the manifest at the W3C, which its relative IRIs resolve against: W3C_TESTS_BASE + "<folder>/<file>"
+function manifestIri(manifestPath) {
+    return W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
+}
+
+// The manifest's subjects ({ subject: { predicate: value } }) and the tests in its mf:entries list
+// ([{ subject, properties }]), relative IRIs resolved against manifestIri. Throws for a predicate with more than one
+// value, for an empty list and for an entry that is not defined or whose type fails isType, so that no test is skipped
+// or misread unnoticed; kind names the tests in the messages.
 function parseManifest(manifestPath, kind, isType) {
-    const baseIRI = W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
-    const quads = new N3.Parser({ baseIRI: baseIRI }).parse(fs.readFileSync(manifestPath, "utf8"));
+    const quads = new N3.Parser({ baseIRI: manifestIri(manifestPath) }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
     quads.forEach((quad) => {
         const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
+        if (quad.predicate.value in properties) {
+            throw new Error(quad.subject.value + " has more than one " + quad.predicate.value + " in " + manifestPath);
+        }
         properties[quad.predicate.value] = quad.object.value;
     });
 
@@ -193,13 +220,12 @@ function parseSrx(xml) {
  * - a SPARQL 1.1 syntax test (some suites have them): {kind: "syntax", name, title, isPositive, query}, for
  *   checkQuery and syntaxOutcome.
  *
- * Throws as readSyntaxManifest does, for an entry of another type too.
+ * Throws as readSyntaxManifest does, for an entry of another type, an action with other parts (qt:serviceData, ...)
+ * and a file outside the manifest's folder too.
  */
 function readEvaluationManifest(manifestPath) {
-    const dir = path.dirname(manifestPath);
-    const fileIn = (iri) => path.join(dir, iri.split("/").pop());
-    const file = (iri) => (iri == null ? null : { iri: iri, text: fs.readFileSync(fileIn(iri), "utf8") });
-    const isSyntaxTest = (type) => /SyntaxTest11$/.test(type);
+    const file = (fileIri) =>
+        fileIri == null ? null : { iri: fileIri, text: fs.readFileSync(localFile(manifestPath, fileIri), "utf8") };
     const { subjects, tests } = parseManifest(
         manifestPath,
         "query evaluation or syntax test",
@@ -221,6 +247,8 @@ function readEvaluationManifest(manifestPath) {
         }
 
         const action = subjects[properties[MF_NS + "action"]];
+        const otherPart = Object.keys(action).find((part) => !ACTION_PARTS.includes(part));
+        if (otherPart != null) throw new Error(subject + " has an action part it can't run: " + otherPart);
         return {
             kind: "evaluation",
             name: name,
@@ -228,7 +256,7 @@ function readEvaluationManifest(manifestPath) {
             query: file(action[QT_NS + "query"]),
             data: file(action[QT_NS + "data"]),
             graphData: file(action[QT_NS + "graphData"]),
-            resultFile: fileIn(properties[MF_NS + "result"]),
+            resultFile: localFile(manifestPath, properties[MF_NS + "result"]),
         };
     });
 }
@@ -246,20 +274,19 @@ function readResults(resultPath) {
 
 /**
  * The syntax tests in the mf:entries list of a manifest: {file, isPositive, queryText}. Every listed test counts as
- * approved (w3c/rdf-tests#137); a test defined but left out of the list is obsolete. Throws for an empty list and for
- * an entry that is not defined or no SPARQL 1.1 syntax test, so that no test is skipped unnoticed.
+ * approved (w3c/rdf-tests#137); a test defined but left out of the list is obsolete. Throws for an empty list, for an
+ * entry that is not defined or no SPARQL 1.1 syntax test, for a property with more than one value and for a file
+ * outside the manifest's folder, so that no test is skipped or misread unnoticed.
  */
 function readSyntaxManifest(manifestPath) {
-    const dir = path.dirname(manifestPath);
-    const { tests } = parseManifest(manifestPath, "syntax test", (type) => /SyntaxTest11$/.test(type));
+    const { tests } = parseManifest(manifestPath, "syntax test", isSyntaxTest);
 
     return tests.map(({ properties }) => {
-        const type = properties[NS.rdf + "type"];
-        const file = properties[MF_NS + "action"].split("/").pop();
+        const queryFile = localFile(manifestPath, properties[MF_NS + "action"]);
         return {
-            file: file,
-            isPositive: type.startsWith(MF_NS + "Positive"),
-            queryText: fs.readFileSync(path.join(dir, file), "utf8"),
+            file: path.basename(queryFile),
+            isPositive: properties[NS.rdf + "type"].startsWith(MF_NS + "Positive"),
+            queryText: fs.readFileSync(queryFile, "utf8"),
         };
     });
 }
@@ -271,14 +298,17 @@ function sameResults(expected, results) {
 }
 
 // Whether the solutions are the same multiset, with one bijective mapping of the blank nodes (backtracking over the
-// candidate rows)
+// candidate rows; of equal rows only the first is tried at each step, as the others lead to the same outcome)
 function sameSolutions(expected, actual) {
     if (expected.length !== actual.length) return false;
     const used = actual.map(() => false);
+    const keys = actual.map((solution) => JSON.stringify(Object.entries(solution).sort()));
     const matchFrom = (index, mapping, inverse) => {
         if (index === expected.length) return true;
+        const tried = new Set();
         return actual.some((solution, i) => {
-            if (used[i]) return false;
+            if (used[i] || tried.has(keys[i])) return false;
+            tried.add(keys[i]);
             const extended = extendMapping(expected[index], solution, mapping, inverse);
             if (extended == null) return false;
             used[i] = true;
@@ -294,9 +324,7 @@ function sameSolutions(expected, actual) {
 function sameTerm(expected, actual) {
     const datatype = (term) => (term.type == null || term.type === NS.xsd + "string" ? null : term.type);
     const isNumeric = NUMERIC_TYPES.has(datatype(expected));
-    const sameValue =
-        String(expected.value) === String(actual.value) ||
-        (isNumeric && Number(expected.value) === Number(actual.value));
+    const sameValue = expected.value === actual.value || (isNumeric && Number(expected.value) === Number(actual.value));
     return (
         expected.token === actual.token &&
         sameValue &&
@@ -319,14 +347,9 @@ function srxTerm(content) {
     }
     const value = decodeXml(text ?? "");
 
-    if (name === "literal") {
-        const term = { token: "literal", value: value };
-        if (attributes["xml:lang"] != null) term.lang = attributes["xml:lang"];
-        if (attributes.datatype != null) term.type = attributes.datatype;
-        return term;
-    }
-    if (name === "bnode") return { token: "blank", value: "_:" + value };
-    return { token: "uri", value: value };
+    if (name === "literal") return literal(value, attributes.datatype, attributes["xml:lang"]);
+    if (name === "bnode") return blank("_:" + value);
+    return iri(value);
 }
 
 /**
@@ -341,7 +364,7 @@ function syntaxOutcome(test, error, known) {
     const isUnsupported = error?.name === "NonSupportedSparqlFeatureError";
     const passes = test.isPositive ? error == null : error != null && !isUnsupported;
     const failure = error == null ? "the query is accepted" : "the query is rejected with " + error;
-    return knownOutcome(passes, failure, error?.name ?? null, known);
+    return knownOutcome(passes, failure, error, known);
 }
 
 module.exports = {

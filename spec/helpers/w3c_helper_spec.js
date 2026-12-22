@@ -1,6 +1,6 @@
 const path = require("node:path");
 
-const { NS } = require("./term_helper");
+const { blank, iri, literal, NS } = require("./term_helper");
 const W3CHelper = require("./w3c_helper");
 
 const DATA_DIR = path.join(__dirname, "../data/w3c");
@@ -79,7 +79,7 @@ describe("W3CHelper", () => {
 
             expect(actual).toEqual({
                 error: null,
-                results: [{ o: { token: "literal", value: "1", type: NS.xsd + "integer" } }],
+                results: [{ o: literal("1", NS.xsd + "integer") }],
             });
         });
 
@@ -94,7 +94,7 @@ describe("W3CHelper", () => {
 
             expect(actual).toEqual({
                 error: null,
-                results: [{ o: { token: "literal", value: "2", type: NS.xsd + "integer" } }],
+                results: [{ o: literal("2", NS.xsd + "integer") }],
             });
         });
 
@@ -147,7 +147,7 @@ describe("W3CHelper", () => {
                 it(testCase.name, async () => {
                     const actual = await W3CHelper.evaluate(testCase.test);
 
-                    expect(actual).toEqual({ error: null, results: [{ o: { token: "uri", value: testCase.value } }] });
+                    expect(actual).toEqual({ error: null, results: [{ o: iri(testCase.value) }] });
                 });
             });
         });
@@ -194,9 +194,9 @@ describe("W3CHelper", () => {
     });
 
     describe("#evaluationOutcome()", () => {
-        const ONE = { token: "literal", value: "1", type: NS.xsd + "integer" };
-        const TWO = { token: "literal", value: "2", type: NS.xsd + "integer" };
-        const IRI = { token: "uri", value: NS.ex + "a" };
+        const ONE = literal("1", NS.xsd + "integer");
+        const TWO = literal("2", NS.xsd + "integer");
+        const IRI = iri(NS.ex + "a");
         const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
         const KNOWN_WRONG_RESULTS = { errorName: null, reason: "known wrong results" };
         const KNOWN_SYNTAX_ERROR = { errorName: "SyntaxError", reason: "a known syntax error" };
@@ -212,58 +212,45 @@ describe("W3CHelper", () => {
                 },
                 {
                     name: "for blank nodes with other labels",
-                    results: [{ x: { token: "blank", value: "_:7" }, y: { token: "blank", value: "_:7" } }],
+                    results: [{ x: blank("_:7"), y: blank("_:7") }],
                     expected: {
-                        solutions: [{ x: { token: "blank", value: "_:b0" }, y: { token: "blank", value: "_:b0" } }],
+                        solutions: [{ x: blank("_:b0"), y: blank("_:b0") }],
                     },
                 },
                 {
                     // matching the first expected solution with the first result leaves no mapping for the third
                     name: "for blank nodes that match only if an earlier solution is matched with another result",
-                    results: [
-                        { x: { token: "blank", value: "_:1" } },
-                        { x: { token: "blank", value: "_:2" } },
-                        { x: { token: "blank", value: "_:3" }, y: { token: "blank", value: "_:2" } },
-                    ],
+                    results: [{ x: blank("_:1") }, { x: blank("_:2") }, { x: blank("_:3"), y: blank("_:2") }],
                     expected: {
-                        solutions: [
-                            { x: { token: "blank", value: "_:a" } },
-                            { x: { token: "blank", value: "_:b" } },
-                            { x: { token: "blank", value: "_:c" }, y: { token: "blank", value: "_:a" } },
-                        ],
+                        solutions: [{ x: blank("_:a") }, { x: blank("_:b") }, { x: blank("_:c"), y: blank("_:a") }],
                     },
                 },
                 {
                     name: "for a plain literal and its xsd:string form",
-                    results: [{ x: { token: "literal", value: "a" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "a", type: NS.xsd + "string" } }] },
+                    results: [{ x: literal("a") }],
+                    expected: { solutions: [{ x: literal("a", NS.xsd + "string") }] },
                 },
                 {
                     name: "for language tags in another case",
-                    results: [{ x: { token: "literal", value: "a", lang: "en-gb" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "a", lang: "en-GB" } }] },
+                    results: [{ x: literal("a", null, "en-gb") }],
+                    expected: { solutions: [{ x: literal("a", null, "en-GB") }] },
                 },
                 {
                     name: "for numbers of the same datatype and value in other lexical forms",
                     results: [
-                        { x: { token: "literal", value: "01", type: NS.xsd + "integer" } },
-                        { x: { token: "literal", value: "1", type: NS.xsd + "decimal" } },
-                        { x: { token: "literal", value: "-10200", type: NS.xsd + "double" } },
-                        { x: { token: "literal", value: "1", type: NS.xsd + "unsignedByte" } },
+                        { x: literal("01", NS.xsd + "integer") },
+                        { x: literal("1", NS.xsd + "decimal") },
+                        { x: literal("-10200", NS.xsd + "double") },
+                        { x: literal("1", NS.xsd + "unsignedByte") },
                     ],
                     expected: {
                         solutions: [
                             { x: ONE },
-                            { x: { token: "literal", value: "1.0", type: NS.xsd + "decimal" } },
-                            { x: { token: "literal", value: "-1.02E4", type: NS.xsd + "double" } },
-                            { x: { token: "literal", value: "+1", type: NS.xsd + "unsignedByte" } },
+                            { x: literal("1.0", NS.xsd + "decimal") },
+                            { x: literal("-1.02E4", NS.xsd + "double") },
+                            { x: literal("+1", NS.xsd + "unsignedByte") },
                         ],
                     },
-                },
-                {
-                    name: "for a lexical form given as a number",
-                    results: [{ x: { token: "literal", value: 1, type: NS.xsd + "integer" } }],
-                    expected: { solutions: [{ x: ONE }] },
                 },
                 {
                     name: "for an unbound variable given as null",
@@ -293,43 +280,54 @@ describe("W3CHelper", () => {
                     expected: { solutions: [{ x: ONE }] },
                 },
                 {
+                    // without trying each of the equal results only once, this tries all their 12! orders
+                    name: "for many equal solutions where one result differs",
+                    results: [{ x: TWO }, ...new Array(12).fill({ x: ONE })],
+                    expected: { solutions: new Array(13).fill({ x: ONE }) },
+                },
+                {
                     name: "for a duplicate instead of another solution",
                     results: [{ x: ONE }, { x: ONE }],
                     expected: { solutions: [{ x: ONE }, { x: TWO }] },
                 },
                 {
+                    name: "for a lexical form given as a number instead of a string",
+                    results: [{ x: literal(1) }],
+                    expected: { solutions: [{ x: literal("1") }] },
+                },
+                {
                     name: "for another lexical form of a literal that is no number",
-                    results: [{ x: { token: "literal", value: "01" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "1" } }] },
+                    results: [{ x: literal("01") }],
+                    expected: { solutions: [{ x: literal("1") }] },
                 },
                 {
                     name: "for another value of a number",
-                    results: [{ x: { token: "literal", value: "1.5", type: NS.xsd + "float" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "1.0E0", type: NS.xsd + "float" } }] },
+                    results: [{ x: literal("1.5", NS.xsd + "float") }],
+                    expected: { solutions: [{ x: literal("1.0E0", NS.xsd + "float") }] },
                 },
                 {
                     name: "for another datatype",
-                    results: [{ x: { token: "literal", value: "1", type: NS.xsd + "decimal" } }],
+                    results: [{ x: literal("1", NS.xsd + "decimal") }],
                     expected: { solutions: [{ x: ONE }] },
                 },
                 {
                     name: "for a plain literal instead of a typed one",
-                    results: [{ x: { token: "literal", value: "1" } }],
+                    results: [{ x: literal("1") }],
                     expected: { solutions: [{ x: ONE }] },
                 },
                 {
                     name: "for another language tag",
-                    results: [{ x: { token: "literal", value: "a", lang: "en" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "a", lang: "en-GB" } }] },
+                    results: [{ x: literal("a", null, "en") }],
+                    expected: { solutions: [{ x: literal("a", null, "en-GB") }] },
                 },
                 {
                     name: "for an IRI instead of a literal with its value",
-                    results: [{ x: { token: "uri", value: "1" } }],
-                    expected: { solutions: [{ x: { token: "literal", value: "1" } }] },
+                    results: [{ x: iri("1") }],
+                    expected: { solutions: [{ x: literal("1") }] },
                 },
                 {
                     name: "for a blank node instead of an IRI",
-                    results: [{ x: { token: "blank", value: NS.ex + "a" } }],
+                    results: [{ x: blank(NS.ex + "a") }],
                     expected: { solutions: [{ x: IRI }] },
                 },
                 {
@@ -339,16 +337,16 @@ describe("W3CHelper", () => {
                 },
                 {
                     name: "for one blank node where two are expected",
-                    results: [{ x: { token: "blank", value: "_:1" } }, { x: { token: "blank", value: "_:1" } }],
+                    results: [{ x: blank("_:1") }, { x: blank("_:1") }],
                     expected: {
-                        solutions: [{ x: { token: "blank", value: "_:a" } }, { x: { token: "blank", value: "_:b" } }],
+                        solutions: [{ x: blank("_:a") }, { x: blank("_:b") }],
                     },
                 },
                 {
                     name: "for two blank nodes where one is expected",
-                    results: [{ x: { token: "blank", value: "_:1" }, y: { token: "blank", value: "_:2" } }],
+                    results: [{ x: blank("_:1"), y: blank("_:2") }],
                     expected: {
-                        solutions: [{ x: { token: "blank", value: "_:a" }, y: { token: "blank", value: "_:a" } }],
+                        solutions: [{ x: blank("_:a"), y: blank("_:a") }],
                     },
                 },
             ].forEach((testCase) => {
@@ -497,6 +495,23 @@ describe("W3CHelper", () => {
                 file: "manifest_update_test.ttl",
                 message: /^http:\/\/example\/manifest#update is no SPARQL 1.1 query evaluation or syntax test: /,
             },
+            {
+                name: "... should throw for an action with two data files",
+                file: "manifest_repeated_data.ttl",
+                message: / has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-query#data in /,
+            },
+            {
+                name: "... should throw for an action with a part it can't run",
+                file: "manifest_other_action.ttl",
+                message:
+                    /^http:\/\/example\/manifest#service has an action part it can't run: http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-query#serviceData$/,
+            },
+            {
+                name: "... should throw for a file outside the manifest's folder",
+                file: "manifest_outside_file.ttl",
+                message:
+                    /^http:\/\/www\.w3\.org\/2009\/sparql\/docs\/tests\/data-sparql11\/other\/good\.rq is not in the folder of /,
+            },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const manifestPath = path.join(DATA_DIR, testCase.file);
@@ -514,14 +529,14 @@ describe("W3CHelper", () => {
                 variables: ["iri", "blank", "plain", "lang", "typed", "empty"],
                 solutions: [
                     {
-                        iri: { token: "uri", value: "http://example/a?x=1&y=2" },
-                        blank: { token: "blank", value: "_:b0" },
-                        plain: { token: "literal", value: " a <b> \"c\" 'd' \u00e9\u{1F600} " },
-                        lang: { token: "literal", value: "colour", lang: "en-GB" },
-                        typed: { token: "literal", value: "1", type: "http://example/t?a&b" },
-                        empty: { token: "literal", value: "" },
+                        iri: iri("http://example/a?x=1&y=2"),
+                        blank: blank("_:b0"),
+                        plain: literal(" a <b> \"c\" 'd' \u00e9\u{1F600} "),
+                        lang: literal("colour", null, "en-GB"),
+                        typed: literal("1", "http://example/t?a&b"),
+                        empty: literal(""),
                     },
-                    { iri: { token: "uri", value: "http://example/b" } },
+                    { iri: iri("http://example/b") },
                     {},
                 ],
             });
@@ -578,8 +593,19 @@ describe("W3CHelper", () => {
             },
             {
                 name: "... should throw for a listed test of another type",
-                file: "manifest_other_type.ttl",
-                message: /^http:\/\/example\/manifest#evaluation is no SPARQL 1.1 syntax test: /,
+                file: "manifest_update_test.ttl",
+                message: /^http:\/\/example\/manifest#update is no SPARQL 1.1 syntax test: /,
+            },
+            {
+                name: "... should throw for a test with two values of a property",
+                file: "manifest_repeated_data.ttl",
+                message: / has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-query#data in /,
+            },
+            {
+                name: "... should throw for a file outside the manifest's folder",
+                file: "manifest_outside_file.ttl",
+                message:
+                    /^http:\/\/www\.w3\.org\/2009\/sparql\/docs\/tests\/data-sparql11\/other\/good\.rq is not in the folder of /,
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {

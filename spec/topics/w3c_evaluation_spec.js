@@ -54,24 +54,8 @@ describe("W3C SPARQL 1.1 evaluation tests", () => {
                     throw new Error("known failure " + suite + "/" + name + " matches no test");
             });
 
-            tests
-                .filter((test) => test.kind === "evaluation")
-                .forEach((test) => {
-                    it("should give the results of " + test.title, async () => {
-                        const expected = readResults(test.resultFile);
-
-                        const actual = await evaluate(test);
-                        const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);
-
-                        if (outcome.status === "known") pending(outcome.reason);
-                        const context = JSON.stringify({ query: test.query.text, expected: expected, actual: actual });
-                        expect(outcome).withContext(context).toEqual({ status: "passed", reason: null });
-                    });
-                });
-
-            tests
-                .filter((test) => test.kind === "syntax")
-                .forEach((test) => {
+            tests.forEach((test) => {
+                if (test.kind === "syntax") {
                     it((test.isPositive ? "should accept " : "should reject ") + test.title, () => {
                         const error = checkQuery(test.query.text);
                         const outcome = syntaxOutcome(test, error, knownFailures[test.name]);
@@ -79,7 +63,20 @@ describe("W3C SPARQL 1.1 evaluation tests", () => {
                         if (outcome.status === "known") pending(outcome.reason);
                         expect(outcome).withContext(test.query.text).toEqual({ status: "passed", reason: null });
                     });
+                    return;
+                }
+
+                it("should give the results of " + test.title, async () => {
+                    const expected = readResults(test.resultFile);
+
+                    const actual = await evaluate(test);
+                    const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);
+
+                    if (outcome.status === "known") pending(outcome.reason);
+                    const context = JSON.stringify({ query: test.query.text, expected: expected, actual: actual });
+                    expect(outcome).withContext(context).toEqual({ status: "passed", reason: null });
                 });
+            });
         });
     });
 });
