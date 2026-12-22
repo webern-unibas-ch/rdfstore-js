@@ -1,16 +1,45 @@
 const path = require("node:path");
 
-const { evaluate, evaluationOutcome, readEvaluationManifest, readResults } = require("../helpers/w3c_helper");
+const {
+    checkQuery,
+    evaluate,
+    evaluationOutcome,
+    readEvaluationManifest,
+    readResults,
+    syntaxOutcome,
+} = require("../helpers/w3c_helper");
+
+const UNSUPPORTED = "NonSupportedSparqlFeatureError";
 
 // The suites to run, each with the tests the store does not pass yet, by entry name. Such a test runs as pending while
 // it fails as described, and fails once it passes, so that it is removed from this list.
-// errorName: the name of the error the test fails with, null if it gives wrong results
+// errorName: the name of the error the test fails with; null if an evaluation test gives wrong results or a syntax
+// test's query is accepted
 const KNOWN_FAILURES = {
     bind: {},
     cast: {
         "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
     },
     exists: {},
+    grouping: {
+        group03: { errorName: UNSUPPORTED, reason: "SAMPLE is not supported (#476)" },
+        group04: { errorName: UNSUPPORTED, reason: "SAMPLE is not supported (#476)" },
+        group06: {
+            errorName: null,
+            reason: "an ungrouped variable in SELECT is accepted (rejected only when it runs)",
+        },
+        group07: { errorName: UNSUPPORTED, reason: "subqueries are not supported" },
+    },
+    negation: {
+        "subset-by-exclusion-minus-1": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "subset-01": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "subset-02": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "set-equals-1": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "subset-03": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "full-minuend": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "partial-minuend": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+        "graph-minus": { errorName: UNSUPPORTED, reason: "MINUS is not supported" },
+    },
     "project-expression": {
         projexp03: { errorName: null, reason: "a SELECT expression over an earlier SELECT alias stays unbound (#542)" },
     },
@@ -25,18 +54,32 @@ describe("W3C SPARQL 1.1 evaluation tests", () => {
                     throw new Error("known failure " + suite + "/" + name + " matches no test");
             });
 
-            tests.forEach((test) => {
-                it("should give the results of " + test.title, async () => {
-                    const expected = readResults(test.resultFile);
+            tests
+                .filter((test) => test.kind === "evaluation")
+                .forEach((test) => {
+                    it("should give the results of " + test.title, async () => {
+                        const expected = readResults(test.resultFile);
 
-                    const actual = await evaluate(test);
-                    const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);
+                        const actual = await evaluate(test);
+                        const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);
 
-                    if (outcome.status === "known") pending(outcome.reason);
-                    const context = JSON.stringify({ query: test.queryText, expected: expected, actual: actual });
-                    expect(outcome).withContext(context).toEqual({ status: "passed", reason: null });
+                        if (outcome.status === "known") pending(outcome.reason);
+                        const context = JSON.stringify({ query: test.query.text, expected: expected, actual: actual });
+                        expect(outcome).withContext(context).toEqual({ status: "passed", reason: null });
+                    });
                 });
-            });
+
+            tests
+                .filter((test) => test.kind === "syntax")
+                .forEach((test) => {
+                    it((test.isPositive ? "should accept " : "should reject ") + test.title, () => {
+                        const error = checkQuery(test.query.text);
+                        const outcome = syntaxOutcome(test, error, knownFailures[test.name]);
+
+                        if (outcome.status === "known") pending(outcome.reason);
+                        expect(outcome).withContext(test.query.text).toEqual({ status: "passed", reason: null });
+                    });
+                });
         });
     });
 });
