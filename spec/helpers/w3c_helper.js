@@ -110,7 +110,8 @@ async function evaluate(test) {
  * "failed".
  *
  * The results match if the booleans are the same, or the solutions are the same in any order (in their order if the
- * expected results are ordered), with one bijective mapping of the blank nodes. Terms are compared by token, lexical
+ * expected results are ordered), or the triples of the graphs are the same (each triple compared as a solution), with
+ * one bijective mapping of the blank nodes. Terms are compared by token, lexical
  * form (literals of the same numeric XSD datatype by value), language tag (case ignored) and datatype, where
  * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
  *
@@ -213,9 +214,10 @@ function parseManifest(manifestPath, kind, isType) {
     return { tests: tests, values: values, value: value, predicates: predicates };
 }
 
-// The solutions or the boolean of a result set in RDF (Turtle, vocabulary rs:), whose relative IRIs resolve against
-// baseIri; throws if the document holds no rs:ResultSet. rs:index is not read: the solutions come in no order.
-function parseResultSet(turtle, baseIri) {
+// The results in a Turtle document, whose relative IRIs resolve against baseIri: the solutions or the boolean of a
+// result set (vocabulary rs:; rs:index is not read, so the solutions come in no order), or else the graph of a
+// CONSTRUCT query as {graph: [{subject, predicate, object}]}
+function parseTurtleResults(turtle, baseIri) {
     // blankNodePrefix "": the labels of the file, as in .srx and .srj
     const quads = new N3.Parser({ baseIRI: baseIri, blankNodePrefix: "" }).parse(turtle);
     const objects = (subject, predicate) =>
@@ -225,7 +227,15 @@ function parseResultSet(turtle, baseIri) {
     const resultSet = quads.find(
         (quad) => quad.predicate.value === NS.rdf + "type" && quad.object.value === RS_NS + "ResultSet",
     );
-    if (resultSet == null) throw new Error("no result set in " + baseIri);
+    if (resultSet == null) {
+        return {
+            graph: quads.map((quad) => ({
+                subject: rdfTerm(quad.subject),
+                predicate: rdfTerm(quad.predicate),
+                object: rdfTerm(quad.object),
+            })),
+        };
+    }
 
     const [boolean] = objects(resultSet.subject, RS_NS + "boolean");
     if (boolean != null) return { boolean: boolean.value === "true" };
@@ -324,19 +334,21 @@ function readEvaluationManifest(manifestPath) {
 
 /**
  * The expected results of an evaluation test of readEvaluationManifest, from its result file: SPARQL query results
- * in XML (.srx) or JSON (.srj), or a result set in RDF (.ttl, vocabulary rs:). Gives {variables, solutions, ordered}
- * with one { variable: term } per solution, terms as the store gives them ({token, value} with lang or type for
- * literals, "_:" before a blank node label) and unbound variables left out, ordered as the test is, or {boolean} for
- * an ASK query. Throws for other formats, for a binding it can't read and for an ordered test whose results are a
- * result set in RDF (rs:index is not read).
+ * in XML (.srx) or JSON (.srj), or Turtle (.ttl) with a result set (vocabulary rs:) or the graph of a CONSTRUCT query.
+ * Gives {variables, solutions, ordered} with one { variable: term } per solution, terms as the store gives them
+ * ({token, value} with lang or type for literals, "_:" before a blank node label) and unbound variables left out,
+ * ordered as the test is; {boolean} for an ASK query; or {graph} with one {subject, predicate, object} per triple.
+ * Throws for other formats, for a binding it can't read and for an ordered test whose results are a result set in
+ * Turtle (rs:index is not read).
  */
 function readResults(test) {
-    const parse = { ".srx": parseSrx, ".srj": parseSrj, ".ttl": parseResultSet }[path.extname(test.result.path)];
+    const parse = { ".srx": parseSrx, ".srj": parseSrj, ".ttl": parseTurtleResults }[path.extname(test.result.path)];
     if (parse == null) throw new Error("no reader for the results in " + test.result.path);
-    if (parse === parseResultSet && test.ordered) throw new Error("no order in the results in " + test.result.path);
 
     const results = parse(fs.readFileSync(test.result.path, "utf8"), test.result.iri);
-    return results.solutions == null ? results : { ...results, ordered: test.ordered };
+    if (results.solutions == null) return results;
+    if (parse === parseTurtleResults && test.ordered) throw new Error("no order in the results in " + test.result.path);
+    return { ...results, ordered: test.ordered };
 }
 
 /**
@@ -366,10 +378,27 @@ function rdfTerm(term) {
     return literal(term.value, isPlain ? null : term.datatype.value, term.language || null);
 }
 
+// The term of a node of the store's RDF model (RDFModel.NamedNode, BlankNode, Literal), as the store gives it in
+// solutions
+function modelTerm(node) {
+    if (node.interfaceName === "NamedNode") return iri(node.nominalValue);
+    if (node.interfaceName === "BlankNode") return blank(node.nominalValue);
+    return literal(node.nominalValue, node.datatype == null ? null : String(node.datatype), node.language);
+}
+
 // Whether the results the store gives are the expected ones, see evaluationOutcome
 function sameResults(expected, results) {
     if (expected.boolean != null) return results === expected.boolean;
-    return sameSolutions(expected.solutions, results, expected.ordered === true);
+    if (expected.graph != null) {
+        if (typeof results?.toArray !== "function") return false;
+        const triples = results.toArray().map((triple) => ({
+            subject: modelTerm(triple.subject),
+            predicate: modelTerm(triple.predicate),
+            object: modelTerm(triple.object),
+        }));
+        return sameSolutions(expected.graph, triples, false);
+    }
+    return Array.isArray(results) && sameSolutions(expected.solutions, results, expected.ordered === true);
 }
 
 // Whether the solutions are the same multiset (the same list if ordered), with one bijective mapping of the blank

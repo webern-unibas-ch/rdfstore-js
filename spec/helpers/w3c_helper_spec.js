@@ -1,5 +1,7 @@
 const path = require("node:path");
 
+const RDFModel = require("../../src/rdf/rdf_model");
+
 const { blank, iri, literal, NS } = require("./term_helper");
 const W3CHelper = require("./w3c_helper");
 
@@ -271,6 +273,16 @@ describe("W3CHelper", () => {
         const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
         const KNOWN_WRONG_RESULTS = { errorName: null, reason: "known wrong results" };
         const KNOWN_SYNTAX_ERROR = { errorName: "SyntaxError", reason: "a known syntax error" };
+        // a graph of the store's RDF model, as a CONSTRUCT query gives it, with one triple per [subject, object] and
+        // ex:p as predicate
+        const graphOf = (pairs) => {
+            const graph = new RDFModel.Graph();
+            pairs.forEach(([subject, object]) => {
+                graph.add(new RDFModel.Triple(subject, new RDFModel.NamedNode(NS.ex + "p"), object));
+            });
+            return graph;
+        };
+        const ONE_NODE = new RDFModel.Literal("1", null, NS.xsd + "integer");
 
         describe("... should give passed", () => {
             // results: what the store gives; expected: as readResults gives it
@@ -339,6 +351,19 @@ describe("W3CHelper", () => {
                     expected: {
                         solutions: [{ x: blank("_:a") }, { x: blank("_:b") }, { x: blank("_:a") }],
                         ordered: true,
+                    },
+                },
+                {
+                    name: "for the same graph in another order, with blank nodes with other labels",
+                    results: graphOf([
+                        [new RDFModel.BlankNode("1"), ONE_NODE],
+                        [new RDFModel.NamedNode(NS.ex + "a"), new RDFModel.BlankNode("1")],
+                    ]),
+                    expected: {
+                        graph: [
+                            { subject: IRI, predicate: iri(NS.ex + "p"), object: blank("_:b0") },
+                            { subject: blank("_:b0"), predicate: iri(NS.ex + "p"), object: ONE },
+                        ],
                     },
                 },
             ].forEach((testCase) => {
@@ -432,6 +457,27 @@ describe("W3CHelper", () => {
                     expected: {
                         solutions: [{ x: blank("_:a"), y: blank("_:a") }],
                     },
+                },
+                { name: "for solutions instead of a graph", results: [], expected: { graph: [] } },
+                {
+                    name: "for a graph instead of solutions",
+                    results: graphOf([]),
+                    expected: { solutions: [] },
+                },
+                {
+                    name: "for a graph with a triple less",
+                    results: graphOf([[new RDFModel.NamedNode(NS.ex + "a"), ONE_NODE]]),
+                    expected: {
+                        graph: [
+                            { subject: IRI, predicate: iri(NS.ex + "p"), object: ONE },
+                            { subject: IRI, predicate: iri(NS.ex + "p"), object: TWO },
+                        ],
+                    },
+                },
+                {
+                    name: "for a graph with another literal",
+                    results: graphOf([[new RDFModel.NamedNode(NS.ex + "a"), new RDFModel.Literal("1", "en")]]),
+                    expected: { graph: [{ subject: IRI, predicate: iri(NS.ex + "p"), object: literal("1") }] },
                 },
                 {
                     name: "for ordered solutions in another order",
@@ -716,6 +762,34 @@ describe("W3CHelper", () => {
             });
         });
 
+        describe("... should give the triples of the graph of a CONSTRUCT query, with the terms as the store gives them", () => {
+            // relative IRIs resolve against the IRI of the file; the order of the query doesn't matter for a graph
+            [
+                { name: "for a test whose query doesn't order the solutions", ordered: false },
+                { name: "for a test whose query orders the solutions", ordered: true },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const test = {
+                        result: { iri: W3C_DIR + "results_graph.ttl", path: path.join(DATA_DIR, "results_graph.ttl") },
+                        ordered: testCase.ordered,
+                    };
+
+                    const results = W3CHelper.readResults(test);
+
+                    const p = iri("http://example/p");
+                    expect(results).toEqual({
+                        graph: [
+                            { subject: iri(W3C_DIR + "s"), predicate: p, object: blank("_:b0") },
+                            { subject: blank("_:b0"), predicate: p, object: literal("a") },
+                            { subject: blank("_:b0"), predicate: p, object: literal("b") },
+                            { subject: blank("_:b0"), predicate: p, object: literal("colour", null, "en-gb") },
+                            { subject: blank("_:b0"), predicate: p, object: literal("1", NS.xsd + "integer") },
+                        ],
+                    });
+                });
+            });
+        });
+
         it("... should give the solutions as ordered for a test whose query orders them", () => {
             const test = {
                 result: { iri: W3C_DIR + "results_select.srx", path: path.join(DATA_DIR, "results_select.srx") },
@@ -766,13 +840,7 @@ describe("W3CHelper", () => {
                 message: /^no term in the binding {"type":"triple","value":"1"}$/,
             },
             {
-                name: "... should throw for RDF without a result set",
-                file: "results_graph.ttl",
-                ordered: false,
-                message: /^no result set in http:\/\/www\.w3\.org\/.*\/w3c\/results_graph\.ttl$/,
-            },
-            {
-                name: "... should throw for a result set in RDF of a test whose query orders the solutions",
+                name: "... should throw for a result set in Turtle of a test whose query orders the solutions",
                 file: "results_terms.ttl",
                 ordered: true,
                 message: /^no order in the results in .*results_terms\.ttl$/,

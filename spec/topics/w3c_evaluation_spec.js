@@ -42,6 +42,9 @@ const KNOWN_FAILURES = {
     cast: {
         "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
     },
+    construct: {
+        constructlist: { errorName: null, reason: "a blank node of the template gives several blank nodes (#602)" },
+    },
     exists: {},
     functions: {
         strdt01: { errorName: UNSUPPORTED, reason: "STRDT is not supported (#476)" },
