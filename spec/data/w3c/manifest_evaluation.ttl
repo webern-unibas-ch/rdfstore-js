@@ -4,7 +4,7 @@
 @prefix qt:  <http://www.w3.org/2001/sw/DataAccess/tests/test-query#> .
 
 <>  a mf:Manifest ;
-    mf:entries ( :select :graph :ask ) .
+    mf:entries ( :select :graph :syntax :ask ) .
 
 :select a mf:QueryEvaluationTest ;
     mf:name   "select - a SELECT query" ;
@@ -12,9 +12,13 @@
     mf:result <results_select.srx> .
 
 :graph a mf:QueryEvaluationTest ;
-    mf:name   "graph - a query with a named graph" ;
-    mf:action [ qt:query <evaluation_select.rq> ; qt:data <evaluation_data.ttl> ; qt:graphData <evaluation_graph.ttl> ] ;
+    mf:name   "graph - a query with a named graph only" ;
+    mf:action [ qt:query <evaluation_select.rq> ; qt:graphData <evaluation_graph.ttl> ] ;
     mf:result <results_select.srx> .
+
+:syntax a mf:NegativeSyntaxTest11 ;
+    mf:name   "syntax - a syntax test" ;
+    mf:action <bad.rq> .
 
 :ask a mf:QueryEvaluationTest ;
     mf:name   "ask - an ASK query" ;

@@ -98,6 +98,18 @@ describe("W3CHelper", () => {
             });
         });
 
+        it("... should leave the default graph empty for a test without data", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
+                data: null,
+                graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({ error: null, results: [] });
+        });
+
         describe("... should resolve relative IRIs against the IRI of their file", () => {
             // value: the IRI ?o is bound to
             [
@@ -426,6 +438,7 @@ describe("W3CHelper", () => {
 
             expect(tests).toEqual([
                 {
+                    kind: "evaluation",
                     name: "select",
                     title: "select - a SELECT query",
                     query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
@@ -434,10 +447,11 @@ describe("W3CHelper", () => {
                     resultFile: path.join(DATA_DIR, "results_select.srx"),
                 },
                 {
+                    kind: "evaluation",
                     name: "graph",
-                    title: "graph - a query with a named graph",
+                    title: "graph - a query with a named graph only",
                     query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
-                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
+                    data: null,
                     graphData: {
                         iri: W3C_DIR + "evaluation_graph.ttl",
                         text: "<http://example/s> <http://example/p> 2 .\n",
@@ -445,6 +459,14 @@ describe("W3CHelper", () => {
                     resultFile: path.join(DATA_DIR, "results_select.srx"),
                 },
                 {
+                    kind: "syntax",
+                    name: "syntax",
+                    title: "syntax - a syntax test",
+                    isPositive: false,
+                    query: { iri: W3C_DIR + "bad.rq", text: "SELECT * { ?s ?p }\n" },
+                },
+                {
+                    kind: "evaluation",
                     name: "ask",
                     title: "ask - an ASK query",
                     query: {
@@ -463,7 +485,7 @@ describe("W3CHelper", () => {
             {
                 name: "... should throw for an empty list",
                 file: "manifest_empty.ttl",
-                message: /^no query evaluation tests in /,
+                message: /^no query evaluation or syntax tests in /,
             },
             {
                 name: "... should throw for a listed test without a definition",
@@ -472,8 +494,8 @@ describe("W3CHelper", () => {
             },
             {
                 name: "... should throw for a listed test of another type",
-                file: "manifest.ttl",
-                message: /^http:\/\/example\/manifest#good is no SPARQL 1.1 query evaluation test: /,
+                file: "manifest_update_test.ttl",
+                message: /^http:\/\/example\/manifest#update is no SPARQL 1.1 query evaluation or syntax test: /,
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {

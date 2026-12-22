@@ -62,15 +62,17 @@ function decodeXml(text) {
 }
 
 /**
- * Runs an evaluation test of readEvaluationManifest through a new store: loads its data (Turtle) into the default
- * graph and its graphData, if any, into the graph named by the file's IRI, then runs its query. Relative IRIs in each
- * file resolve against the file's IRI. Resolves with { error: null, results } or, if loading or the query fails,
- * { error, results: null }.
+ * Runs an evaluation test of readEvaluationManifest through a new store: loads its data (Turtle), if any, into the
+ * default graph and its graphData, if any, into the graph named by the file's IRI, then runs its query. Relative IRIs
+ * in each file resolve against the file's IRI. Resolves with { error: null, results } or, if loading or the query
+ * fails, { error, results: null }.
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
     try {
-        await store.promises.load("text/turtle", test.data.text, { baseURI: test.data.iri });
+        if (test.data != null) {
+            await store.promises.load("text/turtle", test.data.text, { baseURI: test.data.iri });
+        }
         if (test.graphData != null) {
             const { iri, text } = test.graphData;
             await store.promises.load("text/turtle", text, { graph: iri, baseURI: iri });
@@ -182,30 +184,50 @@ function parseSrx(xml) {
 }
 
 /**
- * The query evaluation tests in the mf:entries list of a manifest: {name, title, query, data, graphData, resultFile},
- * with the entry's local name ("bind01"), its mf:name, its qt:query, qt:data and qt:graphData (null if it has none) as
- * {iri, text}, where iri is the file's IRI at the W3C (W3C_TESTS_BASE + "<folder>/<file>"), and the path of its
- * mf:result. Throws as readSyntaxManifest does, for an entry other than an mf:QueryEvaluationTest too.
+ * The tests in the mf:entries list of an evaluation manifest, each with the entry's local name ("bind01") as name, its
+ * mf:name as title and its files as {iri, text}, where iri is the file's IRI at the W3C (W3C_TESTS_BASE +
+ * "<folder>/<file>"):
+ *
+ * - a query evaluation test: {kind: "evaluation", name, title, query, data, graphData, resultFile}, with its qt:query,
+ *   qt:data and qt:graphData (data and graphData null if it has none) and the path of its mf:result;
+ * - a SPARQL 1.1 syntax test (some suites have them): {kind: "syntax", name, title, isPositive, query}, for
+ *   checkQuery and syntaxOutcome.
+ *
+ * Throws as readSyntaxManifest does, for an entry of another type too.
  */
 function readEvaluationManifest(manifestPath) {
     const dir = path.dirname(manifestPath);
     const fileIn = (iri) => path.join(dir, iri.split("/").pop());
-    const file = (iri) => ({ iri: iri, text: fs.readFileSync(fileIn(iri), "utf8") });
+    const file = (iri) => (iri == null ? null : { iri: iri, text: fs.readFileSync(fileIn(iri), "utf8") });
+    const isSyntaxTest = (type) => /SyntaxTest11$/.test(type);
     const { subjects, tests } = parseManifest(
         manifestPath,
-        "query evaluation test",
-        (type) => type === MF_NS + "QueryEvaluationTest",
+        "query evaluation or syntax test",
+        (type) => type === MF_NS + "QueryEvaluationTest" || isSyntaxTest(type),
     );
 
     return tests.map(({ subject, properties }) => {
+        const type = properties[NS.rdf + "type"];
+        const name = subject.split("#").pop();
+        const title = properties[MF_NS + "name"];
+        if (isSyntaxTest(type)) {
+            return {
+                kind: "syntax",
+                name: name,
+                title: title,
+                isPositive: type.startsWith(MF_NS + "Positive"),
+                query: file(properties[MF_NS + "action"]),
+            };
+        }
+
         const action = subjects[properties[MF_NS + "action"]];
-        const graphData = action[QT_NS + "graphData"];
         return {
-            name: subject.split("#").pop(),
-            title: properties[MF_NS + "name"],
+            kind: "evaluation",
+            name: name,
+            title: title,
             query: file(action[QT_NS + "query"]),
             data: file(action[QT_NS + "data"]),
-            graphData: graphData == null ? null : file(graphData),
+            graphData: file(action[QT_NS + "graphData"]),
             resultFile: fileIn(properties[MF_NS + "result"]),
         };
     });
