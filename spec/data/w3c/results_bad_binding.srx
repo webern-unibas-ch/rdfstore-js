@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- Test data of w3c_helper_spec.js: a binding without a term element -->
+<sparql xmlns="http://www.w3.org/2005/sparql-results#">
+  <head>
+    <variable name="x"/>
+  </head>
+  <results>
+    <result>
+      <binding name="x">1</binding>
+    </result>
+  </results>
+</sparql>

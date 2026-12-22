@@ -5,11 +5,13 @@ const path = require("node:path");
 const N3 = require("n3");
 
 const AbstractQueryTree = require("../../src/sparql/abstract_query_tree").AbstractQueryTree;
+const rdfstore = require("../../src/store");
 
 const { thrown } = require("./promises_helper");
 const { NS } = require("./term_helper");
 
 const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
+const QT_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
 
 /**
  * Parses the query and builds every executable unit with the AQT (what QueryEngine.execute does before evaluating).
@@ -25,13 +27,87 @@ function checkQuery(queryText) {
     });
 }
 
+// The text with the XML entities and character references replaced by their characters
+function decodeXml(text) {
+    const entities = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+    return text.replace(/&(?:(lt|gt|amp|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g, (match, name, decimal, hex) => {
+        if (name) return entities[name];
+        return String.fromCodePoint(decimal ? Number.parseInt(decimal, 10) : Number.parseInt(hex, 16));
+    });
+}
+
 /**
- * The syntax tests in the mf:entries list of a manifest: {file, isPositive, queryText}. Every listed test counts as
- * approved (w3c/rdf-tests#137); a test defined but left out of the list is obsolete. Throws for an empty list and for
- * an entry that is not defined or no SPARQL 1.1 syntax test, so that no test is skipped unnoticed.
+ * Runs an evaluation test of readEvaluationManifest through a new store: loads its data (Turtle) into the default
+ * graph, then runs its query. Resolves with { error: null, results } or, if loading or the query fails,
+ * { error, results: null }.
  */
-function readManifest(manifestPath) {
-    const dir = path.dirname(manifestPath);
+async function evaluate(test) {
+    const store = await rdfstore.promises.create();
+    try {
+        await store.promises.load("text/turtle", test.dataText);
+        const results = await store.promises.execute(test.queryText);
+        return { error: null, results: results };
+    } catch (error) {
+        return { error: error, results: null };
+    }
+}
+
+/**
+ * Compares what evaluate gives for a test (actual) with the results of readResults (expected). Returns
+ * {status, reason} as syntaxOutcome does: "passed" (reason null), "known" if it fails as described by known, otherwise
+ * "failed".
+ *
+ * The results match if the booleans are the same, or the solutions are the same in any order, with one bijective
+ * mapping of the blank nodes. Terms are compared by token, lexical form (as a string), language tag (case ignored) and
+ * datatype, where xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
+ *
+ * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
+ * if it gives wrong results.
+ */
+function evaluationOutcome(actual, expected, known) {
+    const passes = actual.error == null && sameResults(expected, actual.results);
+    const failure = actual.error == null ? "the results differ" : "the query is rejected with " + actual.error;
+    return knownOutcome(passes, failure, actual.error?.name ?? null, known);
+}
+
+// The blank node mapping (expected label -> actual label, and its inverse) extended so that the two solutions match,
+// or null if they don't
+function extendMapping(expectedSolution, actualSolution, mapping, inverse) {
+    const extended = { mapping: { ...mapping }, inverse: { ...inverse } };
+    const variables = new Set(Object.keys(expectedSolution).concat(Object.keys(actualSolution)));
+    for (const variable of variables) {
+        const expectedTerm = expectedSolution[variable] ?? null;
+        const actualTerm = actualSolution[variable] ?? null;
+        if (expectedTerm == null || actualTerm == null) {
+            if (expectedTerm !== actualTerm) return null;
+        } else if (expectedTerm.token === "blank" && actualTerm.token === "blank") {
+            const mapped = extended.mapping[expectedTerm.value];
+            if (mapped == null && extended.inverse[actualTerm.value] != null) return null;
+            if (mapped != null && mapped !== actualTerm.value) return null;
+            extended.mapping[expectedTerm.value] = actualTerm.value;
+            extended.inverse[actualTerm.value] = expectedTerm.value;
+        } else if (!sameTerm(expectedTerm, actualTerm)) {
+            return null;
+        }
+    }
+    return extended;
+}
+
+// The outcome of a test that passes or fails with the failure (and the name of its error, or null), given the known
+// failure of the test or undefined; see syntaxOutcome
+function knownOutcome(passes, failure, errorName, known) {
+    if (passes && known == null) return { status: "passed", reason: null };
+    if (passes) return { status: "failed", reason: "passes now: remove it from the known failures" };
+
+    if (known == null) return { status: "failed", reason: failure };
+    if (errorName === known.errorName) return { status: "known", reason: known.reason };
+    return { status: "failed", reason: failure + ", not as known: " + known.reason };
+}
+
+// The manifest's subjects ({ subject: { predicate: value } }, one value per predicate) and the tests in its mf:entries
+// list ([{ subject, properties }]). Throws for an empty list and for an entry that is not defined or whose type fails
+// isType, so that no test is skipped unnoticed; kind names the tests in the messages.
+function parseManifest(manifestPath, kind, isType) {
     const quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
     quads.forEach((quad) => {
@@ -44,13 +120,82 @@ function readManifest(manifestPath) {
     for (let node = list.object.value; node !== NS.rdf + "nil"; node = subjects[node][NS.rdf + "rest"]) {
         entries.push(subjects[node][NS.rdf + "first"]);
     }
-    if (entries.length === 0) throw new Error("no syntax tests in " + manifestPath);
+    if (entries.length === 0) throw new Error("no " + kind + "s in " + manifestPath);
 
-    return entries.map((subject) => {
+    const tests = entries.map((subject) => {
         const properties = subjects[subject];
         if (properties == null) throw new Error("test " + subject + " is not defined in " + manifestPath);
         const type = properties[NS.rdf + "type"];
-        if (!/SyntaxTest11$/.test(type)) throw new Error(subject + " is no SPARQL 1.1 syntax test: " + type);
+        if (!isType(type)) throw new Error(subject + " is no SPARQL 1.1 " + kind + ": " + type);
+        return { subject: subject, properties: properties };
+    });
+    return { subjects: subjects, tests: tests };
+}
+
+// The solutions or the boolean of SPARQL query results in XML (.srx); throws for a binding it can't read
+function parseSrx(xml) {
+    const boolean = /<boolean>\s*(true|false)\s*<\/boolean>/.exec(xml);
+    if (boolean) return { boolean: boolean[1] === "true" };
+
+    const variables = Array.from(xml.matchAll(/<variable\s+name="([^"]*)"\s*\/>/g), (match) => decodeXml(match[1]));
+    const solutions = Array.from(xml.matchAll(/<result\s*(?:\/>|>([\s\S]*?)<\/result>)/g), (result) => {
+        const solution = {};
+        for (const binding of (result[1] ?? "").matchAll(/<binding\s+name="([^"]*)"\s*>([\s\S]*?)<\/binding>/g)) {
+            solution[decodeXml(binding[1])] = srxTerm(binding[2]);
+        }
+        return solution;
+    });
+    return { variables: variables, solutions: solutions };
+}
+
+/**
+ * The query evaluation tests in the mf:entries list of a manifest: {name, title, queryText, dataText, resultFile},
+ * with the entry's local name ("bind01"), its mf:name, the texts of its qt:query and qt:data and the path of its
+ * mf:result. Throws as readSyntaxManifest does, for an entry other than an mf:QueryEvaluationTest too.
+ */
+function readEvaluationManifest(manifestPath) {
+    const dir = path.dirname(manifestPath);
+    const fileIn = (iri) => path.join(dir, iri.split("/").pop());
+    const { subjects, tests } = parseManifest(
+        manifestPath,
+        "query evaluation test",
+        (type) => type === MF_NS + "QueryEvaluationTest",
+    );
+
+    return tests.map(({ subject, properties }) => {
+        const action = subjects[properties[MF_NS + "action"]];
+        return {
+            name: subject.split("#").pop(),
+            title: properties[MF_NS + "name"],
+            queryText: fs.readFileSync(fileIn(action[QT_NS + "query"]), "utf8"),
+            dataText: fs.readFileSync(fileIn(action[QT_NS + "data"]), "utf8"),
+            resultFile: fileIn(properties[MF_NS + "result"]),
+        };
+    });
+}
+
+/**
+ * The expected results of an evaluation test, from SPARQL query results in XML (.srx): {variables, solutions} with
+ * one { variable: term } per solution, terms as the store gives them ({token, value} with lang or type for literals,
+ * "_:" before a blank node label) and unbound variables left out, or {boolean} for an ASK query. Throws for other
+ * formats and for a binding it can't read.
+ */
+function readResults(resultPath) {
+    if (path.extname(resultPath) !== ".srx") throw new Error("no reader for the results in " + resultPath);
+    return parseSrx(fs.readFileSync(resultPath, "utf8"));
+}
+
+/**
+ * The syntax tests in the mf:entries list of a manifest: {file, isPositive, queryText}. Every listed test counts as
+ * approved (w3c/rdf-tests#137); a test defined but left out of the list is obsolete. Throws for an empty list and for
+ * an entry that is not defined or no SPARQL 1.1 syntax test, so that no test is skipped unnoticed.
+ */
+function readSyntaxManifest(manifestPath) {
+    const dir = path.dirname(manifestPath);
+    const { tests } = parseManifest(manifestPath, "syntax test", (type) => /SyntaxTest11$/.test(type));
+
+    return tests.map(({ properties }) => {
+        const type = properties[NS.rdf + "type"];
         const file = properties[MF_NS + "action"].split("/").pop();
         return {
             file: file,
@@ -60,6 +205,65 @@ function readManifest(manifestPath) {
     });
 }
 
+// Whether the results the store gives are the expected ones, see evaluationOutcome
+function sameResults(expected, results) {
+    if (expected.boolean != null) return results === expected.boolean;
+    return sameSolutions(expected.solutions, results);
+}
+
+// Whether the solutions are the same multiset, with one bijective mapping of the blank nodes (backtracking over the
+// candidate rows)
+function sameSolutions(expected, actual) {
+    if (expected.length !== actual.length) return false;
+    const used = actual.map(() => false);
+    const matchFrom = (index, mapping, inverse) => {
+        if (index === expected.length) return true;
+        return actual.some((solution, i) => {
+            if (used[i]) return false;
+            const extended = extendMapping(expected[index], solution, mapping, inverse);
+            if (extended == null) return false;
+            used[i] = true;
+            if (matchFrom(index + 1, extended.mapping, extended.inverse)) return true;
+            used[i] = false;
+            return false;
+        });
+    };
+    return matchFrom(0, {}, {});
+}
+
+// Whether two terms other than blank nodes are the same, see evaluationOutcome
+function sameTerm(expected, actual) {
+    const datatype = (term) => (term.type == null || term.type === NS.xsd + "string" ? null : term.type);
+    return (
+        expected.token === actual.token &&
+        String(expected.value) === String(actual.value) &&
+        (expected.lang ?? "").toLowerCase() === (actual.lang ?? "").toLowerCase() &&
+        datatype(expected) === datatype(actual)
+    );
+}
+
+// The term of the content of a binding element in SPARQL XML results; throws if it is none
+function srxTerm(content) {
+    const element = /^\s*<(uri|literal|bnode)((?:\s+[\w:]+="[^"]*")*)\s*(?:\/>|>([^<]*)<\/\1>)\s*$/.exec(content);
+    if (element == null) throw new Error("no term in the binding " + content.trim());
+
+    const [, name, attributeText, text] = element;
+    const attributes = {};
+    for (const [, attribute, value] of attributeText.matchAll(/([\w:]+)="([^"]*)"/g)) {
+        attributes[attribute] = decodeXml(value);
+    }
+    const value = decodeXml(text ?? "");
+
+    if (name === "literal") {
+        const term = { token: "literal", value: value };
+        if (attributes["xml:lang"] != null) term.lang = attributes["xml:lang"];
+        if (attributes.datatype != null) term.type = attributes.datatype;
+        return term;
+    }
+    if (name === "bnode") return { token: "blank", value: "_:" + value };
+    return { token: "uri", value: value };
+}
+
 /**
  * Compares the error checkQuery gives for a test (or null) with what the test asks for. Returns {status, reason}:
  * "passed" (reason null), "known" if it fails as described by known, otherwise "failed".
@@ -67,18 +271,20 @@ function readManifest(manifestPath) {
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the query is rejected with, or
  * null if it is accepted. A known failure that passes is "failed", so that it gets removed from the list.
  */
-function testOutcome(test, error, known) {
+function syntaxOutcome(test, error, known) {
     // an unsupported feature says nothing about the syntax a negative test checks
     const isUnsupported = error?.name === "NonSupportedSparqlFeatureError";
     const passes = test.isPositive ? error == null : error != null && !isUnsupported;
-
-    if (passes && known == null) return { status: "passed", reason: null };
-    if (passes) return { status: "failed", reason: "passes now: remove it from the known failures" };
-
     const failure = error == null ? "the query is accepted" : "the query is rejected with " + error;
-    if (known == null) return { status: "failed", reason: failure };
-    if ((error?.name ?? null) === known.errorName) return { status: "known", reason: known.reason };
-    return { status: "failed", reason: failure + ", not as known: " + known.reason };
+    return knownOutcome(passes, failure, error?.name ?? null, known);
 }
 
-module.exports = { checkQuery, readManifest, testOutcome };
+module.exports = {
+    checkQuery,
+    evaluate,
+    evaluationOutcome,
+    readEvaluationManifest,
+    readResults,
+    readSyntaxManifest,
+    syntaxOutcome,
+};

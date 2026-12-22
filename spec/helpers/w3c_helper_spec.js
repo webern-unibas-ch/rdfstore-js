@@ -1,5 +1,6 @@
 const path = require("node:path");
 
+const { NS } = require("./term_helper");
 const W3CHelper = require("./w3c_helper");
 
 const DATA_DIR = path.join(__dirname, "../data/w3c");
@@ -8,7 +9,15 @@ describe("W3CHelper", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(W3CHelper).sort();
 
-        expect(names).toEqual(["checkQuery", "readManifest", "testOutcome"]);
+        expect(names).toEqual([
+            "checkQuery",
+            "evaluate",
+            "evaluationOutcome",
+            "readEvaluationManifest",
+            "readResults",
+            "readSyntaxManifest",
+            "syntaxOutcome",
+        ]);
     });
 
     describe("#checkQuery()", () => {
@@ -53,9 +62,356 @@ describe("W3CHelper", () => {
         });
     });
 
-    describe("#readManifest()", () => {
+    describe("#evaluate()", () => {
+        it("... should resolve with the results of the query over the data", async () => {
+            const test = {
+                dataText: "<http://example/s> <http://example/p> 1 .",
+                queryText: "SELECT ?o { <http://example/s> <http://example/p> ?o }",
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({
+                error: null,
+                results: [{ o: { token: "literal", value: "1", type: NS.xsd + "integer" } }],
+            });
+        });
+
+        describe("... should resolve with the error and no results", () => {
+            // errorName: the name of the error
+            [
+                {
+                    name: "for a query that fails",
+                    test: { dataText: "<http://example/s> <http://example/p> 1 .", queryText: "SELECT * { ?s ?p }" },
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for data that can't be loaded",
+                    test: { dataText: "<http://example/s> <http://example/p>", queryText: "SELECT * { ?s ?p ?o }" },
+                    errorName: "Error",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const actual = await W3CHelper.evaluate(testCase.test);
+
+                    expect(actual.error && actual.error.name).toBe(testCase.errorName);
+                    expect(actual.results).toBe(null);
+                });
+            });
+        });
+    });
+
+    describe("#evaluationOutcome()", () => {
+        const ONE = { token: "literal", value: "1", type: NS.xsd + "integer" };
+        const TWO = { token: "literal", value: "2", type: NS.xsd + "integer" };
+        const IRI = { token: "uri", value: NS.ex + "a" };
+        const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
+        const KNOWN_WRONG_RESULTS = { errorName: null, reason: "known wrong results" };
+        const KNOWN_SYNTAX_ERROR = { errorName: "SyntaxError", reason: "a known syntax error" };
+
+        describe("... should give passed", () => {
+            // results: what the store gives; expected: as readResults gives it
+            [
+                { name: "for the same boolean", results: false, expected: { boolean: false } },
+                {
+                    name: "for the same solutions in another order",
+                    results: [{ x: TWO }, { x: ONE }, { x: ONE }],
+                    expected: { solutions: [{ x: ONE }, { x: TWO }, { x: ONE }] },
+                },
+                {
+                    name: "for blank nodes with other labels",
+                    results: [{ x: { token: "blank", value: "_:7" }, y: { token: "blank", value: "_:7" } }],
+                    expected: {
+                        solutions: [{ x: { token: "blank", value: "_:b0" }, y: { token: "blank", value: "_:b0" } }],
+                    },
+                },
+                {
+                    // matching the first expected solution with the first result leaves no mapping for the third
+                    name: "for blank nodes that match only if an earlier solution is matched with another result",
+                    results: [
+                        { x: { token: "blank", value: "_:1" } },
+                        { x: { token: "blank", value: "_:2" } },
+                        { x: { token: "blank", value: "_:3" }, y: { token: "blank", value: "_:2" } },
+                    ],
+                    expected: {
+                        solutions: [
+                            { x: { token: "blank", value: "_:a" } },
+                            { x: { token: "blank", value: "_:b" } },
+                            { x: { token: "blank", value: "_:c" }, y: { token: "blank", value: "_:a" } },
+                        ],
+                    },
+                },
+                {
+                    name: "for a plain literal and its xsd:string form",
+                    results: [{ x: { token: "literal", value: "a" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "a", type: NS.xsd + "string" } }] },
+                },
+                {
+                    name: "for language tags in another case",
+                    results: [{ x: { token: "literal", value: "a", lang: "en-gb" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "a", lang: "en-GB" } }] },
+                },
+                {
+                    name: "for a lexical form given as a number",
+                    results: [{ x: { token: "literal", value: 1, type: NS.xsd + "integer" } }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for an unbound variable given as null",
+                    results: [{ x: ONE, y: null }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const actual = { error: null, results: testCase.results };
+
+                    const outcome = W3CHelper.evaluationOutcome(actual, testCase.expected, undefined);
+
+                    expect(outcome).toEqual({ status: "passed", reason: null });
+                });
+            });
+        });
+
+        describe("... should give failed as the results differ", () => {
+            // results: what the store gives; expected: as readResults gives it
+            [
+                { name: "for another boolean", results: true, expected: { boolean: false } },
+                { name: "for solutions instead of a boolean", results: [], expected: { boolean: false } },
+                { name: "for a boolean instead of solutions", results: true, expected: { solutions: [] } },
+                {
+                    name: "for one solution more",
+                    results: [{ x: ONE }, { x: ONE }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for a duplicate instead of another solution",
+                    results: [{ x: ONE }, { x: ONE }],
+                    expected: { solutions: [{ x: ONE }, { x: TWO }] },
+                },
+                {
+                    name: "for another lexical form",
+                    results: [{ x: { token: "literal", value: "01", type: NS.xsd + "integer" } }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for another datatype",
+                    results: [{ x: { token: "literal", value: "1", type: NS.xsd + "decimal" } }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for a plain literal instead of a typed one",
+                    results: [{ x: { token: "literal", value: "1" } }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for another language tag",
+                    results: [{ x: { token: "literal", value: "a", lang: "en" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "a", lang: "en-GB" } }] },
+                },
+                {
+                    name: "for an IRI instead of a literal with its value",
+                    results: [{ x: { token: "uri", value: "1" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "1" } }] },
+                },
+                {
+                    name: "for a blank node instead of an IRI",
+                    results: [{ x: { token: "blank", value: NS.ex + "a" } }],
+                    expected: { solutions: [{ x: IRI }] },
+                },
+                {
+                    name: "for a bound variable that is unbound in the expected solution",
+                    results: [{ x: ONE, y: IRI }],
+                    expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for one blank node where two are expected",
+                    results: [{ x: { token: "blank", value: "_:1" } }, { x: { token: "blank", value: "_:1" } }],
+                    expected: {
+                        solutions: [{ x: { token: "blank", value: "_:a" } }, { x: { token: "blank", value: "_:b" } }],
+                    },
+                },
+                {
+                    name: "for two blank nodes where one is expected",
+                    results: [{ x: { token: "blank", value: "_:1" }, y: { token: "blank", value: "_:2" } }],
+                    expected: {
+                        solutions: [{ x: { token: "blank", value: "_:a" }, y: { token: "blank", value: "_:a" } }],
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const actual = { error: null, results: testCase.results };
+
+                    const outcome = W3CHelper.evaluationOutcome(actual, testCase.expected, undefined);
+
+                    expect(outcome).toEqual({ status: "failed", reason: "the results differ" });
+                });
+            });
+        });
+
+        describe("... should give known with its reason", () => {
+            [
+                {
+                    name: "for known wrong results",
+                    actual: { error: null, results: [{ x: TWO }] },
+                    known: KNOWN_WRONG_RESULTS,
+                },
+                {
+                    name: "for a known error",
+                    actual: { error: SYNTAX_ERROR, results: null },
+                    known: KNOWN_SYNTAX_ERROR,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const outcome = W3CHelper.evaluationOutcome(
+                        testCase.actual,
+                        { solutions: [{ x: ONE }] },
+                        testCase.known,
+                    );
+
+                    expect(outcome).toEqual({ status: "known", reason: testCase.known.reason });
+                });
+            });
+        });
+
+        describe("... should give failed with the reason", () => {
+            [
+                {
+                    name: "for an error",
+                    actual: { error: SYNTAX_ERROR, results: null },
+                    known: undefined,
+                    reason: "the query is rejected with SyntaxError: unexpected",
+                },
+                {
+                    name: "for a known failure that passes",
+                    actual: { error: null, results: [{ x: ONE }] },
+                    known: KNOWN_WRONG_RESULTS,
+                    reason: "passes now: remove it from the known failures",
+                },
+                {
+                    name: "for known wrong results with an error",
+                    actual: { error: SYNTAX_ERROR, results: null },
+                    known: KNOWN_WRONG_RESULTS,
+                    reason: "the query is rejected with SyntaxError: unexpected, not as known: known wrong results",
+                },
+                {
+                    name: "for a known error with wrong results",
+                    actual: { error: null, results: [{ x: TWO }] },
+                    known: KNOWN_SYNTAX_ERROR,
+                    reason: "the results differ, not as known: a known syntax error",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const outcome = W3CHelper.evaluationOutcome(
+                        testCase.actual,
+                        { solutions: [{ x: ONE }] },
+                        testCase.known,
+                    );
+
+                    expect(outcome).toEqual({ status: "failed", reason: testCase.reason });
+                });
+            });
+        });
+    });
+
+    describe("#readEvaluationManifest()", () => {
         it("... should give the listed tests in order, without the others", () => {
-            const tests = W3CHelper.readManifest(path.join(DATA_DIR, "manifest.ttl"));
+            const tests = W3CHelper.readEvaluationManifest(path.join(DATA_DIR, "manifest_evaluation.ttl"));
+
+            expect(tests).toEqual([
+                {
+                    name: "select",
+                    title: "select - a SELECT query",
+                    queryText: "SELECT ?o { <http://example/s> <http://example/p> ?o }\n",
+                    dataText: "<http://example/s> <http://example/p> 1 .\n",
+                    resultFile: path.join(DATA_DIR, "results_select.srx"),
+                },
+                {
+                    name: "ask",
+                    title: "ask - an ASK query",
+                    queryText: "ASK { <http://example/s> <http://example/p> 1 }\n",
+                    dataText: "<http://example/s> <http://example/p> 1 .\n",
+                    resultFile: path.join(DATA_DIR, "results_ask.srx"),
+                },
+            ]);
+        });
+
+        // message: the start of the error message
+        [
+            {
+                name: "... should throw for an empty list",
+                file: "manifest_empty.ttl",
+                message: /^no query evaluation tests in /,
+            },
+            {
+                name: "... should throw for a listed test without a definition",
+                file: "manifest_undefined_test.ttl",
+                message: /^test http:\/\/example\/manifest#missing is not defined in /,
+            },
+            {
+                name: "... should throw for a listed test of another type",
+                file: "manifest.ttl",
+                message: /^http:\/\/example\/manifest#good is no SPARQL 1.1 query evaluation test: /,
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const manifestPath = path.join(DATA_DIR, testCase.file);
+
+                expect(() => W3CHelper.readEvaluationManifest(manifestPath)).toThrowError(testCase.message);
+            });
+        });
+    });
+
+    describe("#readResults()", () => {
+        it("... should give the variables and the solutions, with the terms as the store gives them", () => {
+            const results = W3CHelper.readResults(path.join(DATA_DIR, "results_terms.srx"));
+
+            expect(results).toEqual({
+                variables: ["iri", "blank", "plain", "lang", "typed", "empty"],
+                solutions: [
+                    {
+                        iri: { token: "uri", value: "http://example/a?x=1&y=2" },
+                        blank: { token: "blank", value: "_:b0" },
+                        plain: { token: "literal", value: " a <b> \"c\" 'd' \u00e9\u{1F600} " },
+                        lang: { token: "literal", value: "colour", lang: "en-GB" },
+                        typed: { token: "literal", value: "1", type: "http://example/t?a&b" },
+                        empty: { token: "literal", value: "" },
+                    },
+                    { iri: { token: "uri", value: "http://example/b" } },
+                    {},
+                ],
+            });
+        });
+
+        it("... should give the boolean of an ASK query", () => {
+            const results = W3CHelper.readResults(path.join(DATA_DIR, "results_ask.srx"));
+
+            expect(results).toEqual({ boolean: true });
+        });
+
+        // message: the start of the error message
+        [
+            {
+                name: "... should throw for a binding without a term",
+                file: "results_bad_binding.srx",
+                message: /^no term in the binding 1$/,
+            },
+            {
+                name: "... should throw for results in another format",
+                file: "results.srj",
+                message: /^no reader for the results in .*results\.srj$/,
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const resultPath = path.join(DATA_DIR, testCase.file);
+
+                expect(() => W3CHelper.readResults(resultPath)).toThrowError(testCase.message);
+            });
+        });
+    });
+
+    describe("#readSyntaxManifest()", () => {
+        it("... should give the listed tests in order, without the others", () => {
+            const tests = W3CHelper.readSyntaxManifest(path.join(DATA_DIR, "manifest.ttl"));
 
             expect(tests).toEqual([
                 { file: "good.rq", isPositive: true, queryText: "SELECT * { ?s ?p ?o }\n" },
@@ -84,12 +440,12 @@ describe("W3CHelper", () => {
             it(testCase.name, () => {
                 const manifestPath = path.join(DATA_DIR, testCase.file);
 
-                expect(() => W3CHelper.readManifest(manifestPath)).toThrowError(testCase.message);
+                expect(() => W3CHelper.readSyntaxManifest(manifestPath)).toThrowError(testCase.message);
             });
         });
     });
 
-    describe("#testOutcome()", () => {
+    describe("#syntaxOutcome()", () => {
         const POSITIVE = { isPositive: true };
         const NEGATIVE = { isPositive: false };
         const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
@@ -108,7 +464,7 @@ describe("W3CHelper", () => {
                 { name: "for a rejected negative test", test: NEGATIVE, error: SYNTAX_ERROR },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const outcome = W3CHelper.testOutcome(testCase.test, testCase.error, undefined);
+                    const outcome = W3CHelper.syntaxOutcome(testCase.test, testCase.error, undefined);
 
                     expect(outcome).toEqual({ status: "passed", reason: null });
                 });
@@ -138,7 +494,7 @@ describe("W3CHelper", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const outcome = W3CHelper.testOutcome(testCase.test, testCase.error, testCase.known);
+                    const outcome = W3CHelper.syntaxOutcome(testCase.test, testCase.error, testCase.known);
 
                     expect(outcome).toEqual({ status: "known", reason: testCase.known.reason });
                 });
@@ -226,7 +582,7 @@ describe("W3CHelper", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const outcome = W3CHelper.testOutcome(testCase.test, testCase.error, testCase.known);
+                    const outcome = W3CHelper.syntaxOutcome(testCase.test, testCase.error, testCase.known);
 
                     expect(outcome).toEqual({ status: "failed", reason: testCase.reason });
                 });

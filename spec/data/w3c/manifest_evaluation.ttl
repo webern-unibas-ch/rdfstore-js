@@ -1,0 +1,23 @@
+# Test data of w3c_helper_spec.js, in the form of an evaluation manifest of w3c/rdf-tests
+@prefix :    <http://example/manifest#> .
+@prefix mf:  <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
+@prefix qt:  <http://www.w3.org/2001/sw/DataAccess/tests/test-query#> .
+
+<>  a mf:Manifest ;
+    mf:entries ( :select :ask ) .
+
+:select a mf:QueryEvaluationTest ;
+    mf:name   "select - a SELECT query" ;
+    mf:action [ qt:query <evaluation_select.rq> ; qt:data <evaluation_data.ttl> ] ;
+    mf:result <results_select.srx> .
+
+:ask a mf:QueryEvaluationTest ;
+    mf:name   "ask - an ASK query" ;
+    mf:action [ qt:query <evaluation_ask.rq> ; qt:data <evaluation_data.ttl> ] ;
+    mf:result <results_ask.srx> .
+
+# not in the list
+:obsolete a mf:QueryEvaluationTest ;
+    mf:name   "obsolete" ;
+    mf:action [ qt:query <obsolete.rq> ; qt:data <evaluation_data.ttl> ] ;
+    mf:result <obsolete.srx> .

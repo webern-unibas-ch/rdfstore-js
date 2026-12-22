@@ -1,6 +1,6 @@
 const path = require("node:path");
 
-const { checkQuery, readManifest, testOutcome } = require("../helpers/w3c_helper");
+const { checkQuery, readSyntaxManifest, syntaxOutcome } = require("../helpers/w3c_helper");
 
 const UNSUPPORTED = "NonSupportedSparqlFeatureError";
 
@@ -36,7 +36,7 @@ const KNOWN_FAILURES = {
 describe("W3C SPARQL 1.1 syntax tests", () => {
     Object.entries(KNOWN_FAILURES).forEach(([suite, knownFailures]) => {
         describe(suite, () => {
-            const tests = readManifest(path.join(__dirname, "../w3c", suite, "manifest.ttl"));
+            const tests = readSyntaxManifest(path.join(__dirname, "../w3c", suite, "manifest.ttl"));
             Object.keys(knownFailures).forEach((file) => {
                 if (!tests.some((test) => test.file === file))
                     throw new Error("known failure " + suite + "/" + file + " matches no test");
@@ -45,7 +45,7 @@ describe("W3C SPARQL 1.1 syntax tests", () => {
             tests.forEach((test) => {
                 it((test.isPositive ? "should accept " : "should reject ") + test.file, () => {
                     const error = checkQuery(test.queryText);
-                    const outcome = testOutcome(test, error, knownFailures[test.file]);
+                    const outcome = syntaxOutcome(test, error, knownFailures[test.file]);
 
                     if (outcome.status === "known") pending(outcome.reason);
                     expect(outcome).withContext(test.queryText).toEqual({ status: "passed", reason: null });
