@@ -227,9 +227,10 @@ export declare class Store {
     startObservingNode(nodeUri: string, listener: (node: Graph) => void): void;
     startObservingNode(nodeUri: string, graphUri: string, listener: (node: Graph) => void): void;
     stopObservingNode(listener: (node: Graph) => void): void;
-    startObservingQuery(
+    /** The listener gets the query's result as `execute` gives it: pass e.g. `boolean` as type argument for ASK. */
+    startObservingQuery<R = SelectResult>(
         query: string,
-        listener: (bindings: SelectResult) => void,
+        listener: (result: R) => void,
         ready?: (err: Error | null) => void,
     ): void;
     stopObservingQuery(query: string): void;

@@ -64,6 +64,9 @@ function useCallbacks(): void {
                 if (err) console.log(err.message);
             },
         );
+        store.startObservingQuery<boolean>("ASK { ?s ?p ?o }", function (holds) {
+            console.log(holds === true);
+        });
         store.close();
     });
     rdfstore.create({ treeOrder: 4, unionDefaultGraph: true }, function (err, store) {

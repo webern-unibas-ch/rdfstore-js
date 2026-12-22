@@ -625,6 +625,18 @@ describe("CallbacksBackend", () => {
                 expect(values).toEqual([[NS.ex + "b"], [NS.ex + "b", NS.ex + "c"]]);
             });
 
+            it("... should pass an observed ASK query its boolean result and notify it of a change", async () => {
+                const engine = await createEngine();
+                const listener = jasmine.createSpy("listener");
+                const query = "ASK { <http://example/a> <http://example/p> <http://example/o1> }";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+                await queryResults(engine, INSERT_AB);
+                const results = listener.calls.allArgs();
+
+                expect(results).toEqual([[false], [true]]);
+            });
+
             // options: of createEngine; update: the change after the query's first result
             describe("... should notify the query of a change it matches", () => {
                 [

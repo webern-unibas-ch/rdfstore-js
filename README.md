@@ -616,6 +616,8 @@ The optional third argument of *startObservingQuery* is called once the initial 
 
 A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed. Without a third argument, `startObservingQuery` throws them.
 
+ASK queries can be observed too: the listener gets `true` or `false`.
+
 ### Custom Filter Functions
 
 Custom filter function can be registered into the store using the *registerCustomFunction* function. This function receives two argument, the name of the custom function and the associated implementation. This functions will be available in a SPARQL query using the prefix *custom*.

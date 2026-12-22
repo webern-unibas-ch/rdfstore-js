@@ -200,6 +200,17 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
+        it("... should bind both sides of an OPTIONAL without a filter and keep its filter", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x } }").pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a") });
+
+            expect(result.kind).toBe("LEFT_JOIN");
+            expect(result.filter).toBe(true);
+            expect(result.lvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
+            expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
+        });
+
         it("... should bind the filters and the pattern of a FILTER", () => {
             const pattern = executableUnit("SELECT * { ?s :p ?o FILTER(?o) }").pattern;
 
@@ -417,6 +428,7 @@ describe("AbstractQueryTree", () => {
                     query: "CONSTRUCT { ?s :r ?o } WHERE { ?s :p ?o }",
                     predicates: ["p"],
                 },
+                { name: "for the pattern of an ASK", query: "ASK { ?s :p ?o }", predicates: ["p"] },
                 { name: "for an empty pattern", query: "SELECT * {}", predicates: [] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

@@ -483,7 +483,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
         acum = [];
     }
 
-    if (aqt.kind === "select") {
+    if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
         acum = this.collectBasicTriples(aqt.pattern, acum);
     } else if (aqt.kind === "BGP") {
         acum = acum.concat(aqt.value);
@@ -515,8 +515,6 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
         acum = this.collectBasicTriples(aqt.rvalue, acum);
     } else if (aqt.kind === "FILTER" || aqt.kind === "EXTEND") {
         acum = this.collectBasicTriples(aqt.value, acum);
-    } else if (aqt.kind === "construct") {
-        acum = this.collectBasicTriples(aqt.pattern, acum);
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
@@ -532,14 +530,6 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
-    }
-    if (aqt.filter != null) {
-        const acum = [];
-        for (const filter of aqt.filter) {
-            filter.value = this._bindFilter(filter.value, bindings);
-            acum.push(filter);
-        }
-        aqt.filter = acum;
     }
     if (aqt.kind === "select") {
         aqt.pattern = this.bind(aqt.pattern, bindings);
@@ -573,6 +563,10 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
         aqt.lvalue = this.bind(aqt.lvalue, bindings);
         aqt.rvalue = this.bind(aqt.rvalue, bindings);
+        // an OPTIONAL without a filter has filter: true
+        if (Array.isArray(aqt.filter)) {
+            aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
+        }
     } else if (aqt.kind === "FILTER") {
         aqt.value = this.bind(aqt.value, bindings);
         aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));

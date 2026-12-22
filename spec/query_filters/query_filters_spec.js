@@ -492,6 +492,30 @@ describe("QueryFilters", () => {
                 });
             });
 
+            // :a reaches :x, which has :q; the OPTIONAL has no filter (#501)
+            describe("... should evaluate an OPTIONAL inside EXISTS", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { ?o :q ?z OPTIONAL { ?z :r ?v } } }",
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER NOT EXISTS { ?o :q ?z OPTIONAL { ?z :r ?v } } }",
+                        rows: ["s=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p :x . :b :p :y . :x :q :z . :z :r :w");
+
+                        const rows = await queryRows(engine, testCase.query, ["s"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
             it("... should apply a NOT EXISTS before a UNION to the solutions of the group", async () => {
                 const engine = await engineWith(`
                     :a :b :b1 ; :c :c1 .
