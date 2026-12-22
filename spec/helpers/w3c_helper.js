@@ -16,6 +16,28 @@ const QT_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
 // where the W3C tests were published; the manifests name their tests and files relative to it (`:` prefix, `<>`)
 const W3C_TESTS_BASE = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/";
 
+// the numeric XSD datatypes, whose literals are compared by value: the W3C results don't keep to the canonical forms
+const NUMERIC_TYPES = new Set(
+    [
+        "integer",
+        "decimal",
+        "float",
+        "double",
+        "nonPositiveInteger",
+        "negativeInteger",
+        "long",
+        "int",
+        "short",
+        "byte",
+        "nonNegativeInteger",
+        "unsignedLong",
+        "unsignedInt",
+        "unsignedShort",
+        "unsignedByte",
+        "positiveInteger",
+    ].map((name) => NS.xsd + name),
+);
+
 /**
  * Parses the query and builds every executable unit with the AQT (what QueryEngine.execute does before evaluating).
  * Returns the error, or null.
@@ -66,8 +88,9 @@ async function evaluate(test) {
  * "failed".
  *
  * The results match if the booleans are the same, or the solutions are the same in any order, with one bijective
- * mapping of the blank nodes. Terms are compared by token, lexical form (as a string), language tag (case ignored) and
- * datatype, where xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
+ * mapping of the blank nodes. Terms are compared by token, lexical form (as a string; literals of the same numeric XSD
+ * datatype by value), language tag (case ignored) and datatype, where xsd:string is the same as none (RDF 1.1); a
+ * missing binding is the same as null.
  *
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
  * if it gives wrong results.
@@ -248,9 +271,13 @@ function sameSolutions(expected, actual) {
 // Whether two terms other than blank nodes are the same, see evaluationOutcome
 function sameTerm(expected, actual) {
     const datatype = (term) => (term.type == null || term.type === NS.xsd + "string" ? null : term.type);
+    const isNumeric = NUMERIC_TYPES.has(datatype(expected));
+    const sameValue =
+        String(expected.value) === String(actual.value) ||
+        (isNumeric && Number(expected.value) === Number(actual.value));
     return (
         expected.token === actual.token &&
-        String(expected.value) === String(actual.value) &&
+        sameValue &&
         (expected.lang ?? "").toLowerCase() === (actual.lang ?? "").toLowerCase() &&
         datatype(expected) === datatype(actual)
     );

@@ -7,6 +7,13 @@ const { evaluate, evaluationOutcome, readEvaluationManifest, readResults } = req
 // errorName: the name of the error the test fails with, null if it gives wrong results
 const KNOWN_FAILURES = {
     bind: {},
+    cast: {
+        "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
+    },
+    exists: {},
+    "project-expression": {
+        projexp03: { errorName: null, reason: "a SELECT expression over an earlier SELECT alias stays unbound (#542)" },
+    },
 };
 
 describe("W3C SPARQL 1.1 evaluation tests", () => {

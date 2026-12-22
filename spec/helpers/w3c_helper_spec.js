@@ -232,6 +232,23 @@ describe("W3CHelper", () => {
                     expected: { solutions: [{ x: { token: "literal", value: "a", lang: "en-GB" } }] },
                 },
                 {
+                    name: "for numbers of the same datatype and value in other lexical forms",
+                    results: [
+                        { x: { token: "literal", value: "01", type: NS.xsd + "integer" } },
+                        { x: { token: "literal", value: "1", type: NS.xsd + "decimal" } },
+                        { x: { token: "literal", value: "-10200", type: NS.xsd + "double" } },
+                        { x: { token: "literal", value: "1", type: NS.xsd + "unsignedByte" } },
+                    ],
+                    expected: {
+                        solutions: [
+                            { x: ONE },
+                            { x: { token: "literal", value: "1.0", type: NS.xsd + "decimal" } },
+                            { x: { token: "literal", value: "-1.02E4", type: NS.xsd + "double" } },
+                            { x: { token: "literal", value: "+1", type: NS.xsd + "unsignedByte" } },
+                        ],
+                    },
+                },
+                {
                     name: "for a lexical form given as a number",
                     results: [{ x: { token: "literal", value: 1, type: NS.xsd + "integer" } }],
                     expected: { solutions: [{ x: ONE }] },
@@ -269,9 +286,14 @@ describe("W3CHelper", () => {
                     expected: { solutions: [{ x: ONE }, { x: TWO }] },
                 },
                 {
-                    name: "for another lexical form",
-                    results: [{ x: { token: "literal", value: "01", type: NS.xsd + "integer" } }],
-                    expected: { solutions: [{ x: ONE }] },
+                    name: "for another lexical form of a literal that is no number",
+                    results: [{ x: { token: "literal", value: "01" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "1" } }] },
+                },
+                {
+                    name: "for another value of a number",
+                    results: [{ x: { token: "literal", value: "1.5", type: NS.xsd + "float" } }],
+                    expected: { solutions: [{ x: { token: "literal", value: "1.0E0", type: NS.xsd + "float" } }] },
                 },
                 {
                     name: "for another datatype",
