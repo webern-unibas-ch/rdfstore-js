@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
-<!-- Test data of w3c_helper_spec.js: every kind of term, entities, an unbound variable and an empty solution -->
+<!-- Test data of w3c_helper_spec.js: every kind of term, entities, both kinds of quotes around attributes, an unbound variable and an empty solution -->
 <sparql xmlns="http://www.w3.org/2005/sparql-results#">
   <head>
     <variable name="iri"/>
     <variable name="blank"/>
     <variable name="plain"/>
     <variable name="lang"/>
-    <variable name="typed"/>
+    <variable name='typed'/>
     <variable name="empty"/>
   </head>
   <results>
@@ -14,7 +14,7 @@
       <binding name="iri"><uri>http://example/a?x=1&amp;y=2</uri></binding>
       <binding name="blank"><bnode>b0</bnode></binding>
       <binding name="plain"><literal> a &lt;b&gt; &quot;c&quot; &apos;d&apos; &#233;&#x1F600; </literal></binding>
-      <binding name="lang"><literal xml:lang="en-GB">colour</literal></binding>
+      <binding name='lang'><literal xml:lang='en-GB'>colour</literal></binding>
       <binding name="typed"><literal datatype="http://example/t?a&amp;b">1</literal></binding>
       <binding name="empty"><literal/></binding>
     </result>

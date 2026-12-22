@@ -13,6 +13,9 @@ const { NS } = require("./term_helper");
 const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const QT_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
 
+// where the W3C tests were published; the manifests name their tests and files relative to it (`:` prefix, `<>`)
+const W3C_TESTS_BASE = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/";
+
 /**
  * Parses the query and builds every executable unit with the AQT (what QueryEngine.execute does before evaluating).
  * Returns the error, or null.
@@ -38,14 +41,19 @@ function decodeXml(text) {
 
 /**
  * Runs an evaluation test of readEvaluationManifest through a new store: loads its data (Turtle) into the default
- * graph, then runs its query. Resolves with { error: null, results } or, if loading or the query fails,
+ * graph and its graphData, if any, into the graph named by the file's IRI, then runs its query. Relative IRIs in each
+ * file resolve against the file's IRI. Resolves with { error: null, results } or, if loading or the query fails,
  * { error, results: null }.
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
     try {
-        await store.promises.load("text/turtle", test.dataText);
-        const results = await store.promises.execute(test.queryText);
+        await store.promises.load("text/turtle", test.data.text, { baseURI: test.data.iri });
+        if (test.graphData != null) {
+            const { iri, text } = test.graphData;
+            await store.promises.load("text/turtle", text, { graph: iri, baseURI: iri });
+        }
+        const results = await store.promises.execute("BASE <" + test.query.iri + ">\n" + test.query.text);
         return { error: null, results: results };
     } catch (error) {
         return { error: error, results: null };
@@ -105,10 +113,12 @@ function knownOutcome(passes, failure, errorName, known) {
 }
 
 // The manifest's subjects ({ subject: { predicate: value } }, one value per predicate) and the tests in its mf:entries
-// list ([{ subject, properties }]). Throws for an empty list and for an entry that is not defined or whose type fails
-// isType, so that no test is skipped unnoticed; kind names the tests in the messages.
+// list ([{ subject, properties }]), relative IRIs resolved as at the W3C (W3C_TESTS_BASE + "<folder>/<file>"). Throws
+// for an empty list and for an entry that is not defined or whose type fails isType, so that no test is skipped
+// unnoticed; kind names the tests in the messages.
 function parseManifest(manifestPath, kind, isType) {
-    const quads = new N3.Parser({ baseIRI: "file:///" }).parse(fs.readFileSync(manifestPath, "utf8"));
+    const baseIRI = W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
+    const quads = new N3.Parser({ baseIRI: baseIRI }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
     quads.forEach((quad) => {
         const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
@@ -137,11 +147,11 @@ function parseSrx(xml) {
     const boolean = /<boolean>\s*(true|false)\s*<\/boolean>/.exec(xml);
     if (boolean) return { boolean: boolean[1] === "true" };
 
-    const variables = Array.from(xml.matchAll(/<variable\s+name="([^"]*)"\s*\/>/g), (match) => decodeXml(match[1]));
+    const variables = Array.from(xml.matchAll(/<variable\s+name=(["'])(.*?)\1\s*\/>/g), (match) => decodeXml(match[2]));
     const solutions = Array.from(xml.matchAll(/<result\s*(?:\/>|>([\s\S]*?)<\/result>)/g), (result) => {
         const solution = {};
-        for (const binding of (result[1] ?? "").matchAll(/<binding\s+name="([^"]*)"\s*>([\s\S]*?)<\/binding>/g)) {
-            solution[decodeXml(binding[1])] = srxTerm(binding[2]);
+        for (const binding of (result[1] ?? "").matchAll(/<binding\s+name=(["'])(.*?)\1\s*>([\s\S]*?)<\/binding>/g)) {
+            solution[decodeXml(binding[2])] = srxTerm(binding[3]);
         }
         return solution;
     });
@@ -149,13 +159,15 @@ function parseSrx(xml) {
 }
 
 /**
- * The query evaluation tests in the mf:entries list of a manifest: {name, title, queryText, dataText, resultFile},
- * with the entry's local name ("bind01"), its mf:name, the texts of its qt:query and qt:data and the path of its
+ * The query evaluation tests in the mf:entries list of a manifest: {name, title, query, data, graphData, resultFile},
+ * with the entry's local name ("bind01"), its mf:name, its qt:query, qt:data and qt:graphData (null if it has none) as
+ * {iri, text}, where iri is the file's IRI at the W3C (W3C_TESTS_BASE + "<folder>/<file>"), and the path of its
  * mf:result. Throws as readSyntaxManifest does, for an entry other than an mf:QueryEvaluationTest too.
  */
 function readEvaluationManifest(manifestPath) {
     const dir = path.dirname(manifestPath);
     const fileIn = (iri) => path.join(dir, iri.split("/").pop());
+    const file = (iri) => ({ iri: iri, text: fs.readFileSync(fileIn(iri), "utf8") });
     const { subjects, tests } = parseManifest(
         manifestPath,
         "query evaluation test",
@@ -164,11 +176,13 @@ function readEvaluationManifest(manifestPath) {
 
     return tests.map(({ subject, properties }) => {
         const action = subjects[properties[MF_NS + "action"]];
+        const graphData = action[QT_NS + "graphData"];
         return {
             name: subject.split("#").pop(),
             title: properties[MF_NS + "name"],
-            queryText: fs.readFileSync(fileIn(action[QT_NS + "query"]), "utf8"),
-            dataText: fs.readFileSync(fileIn(action[QT_NS + "data"]), "utf8"),
+            query: file(action[QT_NS + "query"]),
+            data: file(action[QT_NS + "data"]),
+            graphData: graphData == null ? null : file(graphData),
             resultFile: fileIn(properties[MF_NS + "result"]),
         };
     });
@@ -244,12 +258,14 @@ function sameTerm(expected, actual) {
 
 // The term of the content of a binding element in SPARQL XML results; throws if it is none
 function srxTerm(content) {
-    const element = /^\s*<(uri|literal|bnode)((?:\s+[\w:]+="[^"]*")*)\s*(?:\/>|>([^<]*)<\/\1>)\s*$/.exec(content);
+    const element = /^\s*<(uri|literal|bnode)((?:\s+[\w:]+=(?:"[^"]*"|'[^']*'))*)\s*(?:\/>|>([^<]*)<\/\1>)\s*$/.exec(
+        content,
+    );
     if (element == null) throw new Error("no term in the binding " + content.trim());
 
     const [, name, attributeText, text] = element;
     const attributes = {};
-    for (const [, attribute, value] of attributeText.matchAll(/([\w:]+)="([^"]*)"/g)) {
+    for (const [, attribute, , value] of attributeText.matchAll(/([\w:]+)=(["'])(.*?)\2/g)) {
         attributes[attribute] = decodeXml(value);
     }
     const value = decodeXml(text ?? "");

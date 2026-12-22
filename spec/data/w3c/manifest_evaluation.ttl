@@ -4,11 +4,16 @@
 @prefix qt:  <http://www.w3.org/2001/sw/DataAccess/tests/test-query#> .
 
 <>  a mf:Manifest ;
-    mf:entries ( :select :ask ) .
+    mf:entries ( :select :graph :ask ) .
 
 :select a mf:QueryEvaluationTest ;
     mf:name   "select - a SELECT query" ;
     mf:action [ qt:query <evaluation_select.rq> ; qt:data <evaluation_data.ttl> ] ;
+    mf:result <results_select.srx> .
+
+:graph a mf:QueryEvaluationTest ;
+    mf:name   "graph - a query with a named graph" ;
+    mf:action [ qt:query <evaluation_select.rq> ; qt:data <evaluation_data.ttl> ; qt:graphData <evaluation_graph.ttl> ] ;
     mf:result <results_select.srx> .
 
 :ask a mf:QueryEvaluationTest ;

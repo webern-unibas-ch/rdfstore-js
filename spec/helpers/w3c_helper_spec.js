@@ -63,10 +63,16 @@ describe("W3CHelper", () => {
     });
 
     describe("#evaluate()", () => {
+        // the files of a test, at IRIs under a base other than http://example/, so that resolved IRIs show
+        const QUERY_IRI = "http://base.example/q/query.rq";
+        const DATA_IRI = "http://base.example/d/data.ttl";
+        const GRAPH_IRI = "http://base.example/g/graph.ttl";
+
         it("... should resolve with the results of the query over the data", async () => {
             const test = {
-                dataText: "<http://example/s> <http://example/p> 1 .",
-                queryText: "SELECT ?o { <http://example/s> <http://example/p> ?o }",
+                query: { iri: QUERY_IRI, text: "SELECT ?o { <http://example/s> <http://example/p> ?o }" },
+                data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                graphData: null,
             };
 
             const actual = await W3CHelper.evaluate(test);
@@ -77,17 +83,91 @@ describe("W3CHelper", () => {
             });
         });
 
+        it("... should load the graph data into the graph named by its IRI", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?o { GRAPH <" + GRAPH_IRI + "> { ?s ?p ?o } }" },
+                data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({
+                error: null,
+                results: [{ o: { token: "literal", value: "2", type: NS.xsd + "integer" } }],
+            });
+        });
+
+        describe("... should resolve relative IRIs against the IRI of their file", () => {
+            // value: the IRI ?o is bound to
+            [
+                {
+                    name: "for the data",
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT ?o { <http://base.example/d/s> ?p ?o }" },
+                        data: { iri: DATA_IRI, text: "<s> <p> <> ." },
+                        graphData: null,
+                    },
+                    value: DATA_IRI,
+                },
+                {
+                    name: "for the graph data",
+                    test: {
+                        query: {
+                            iri: QUERY_IRI,
+                            text: "SELECT ?o { GRAPH <" + GRAPH_IRI + "> { <http://base.example/g/s> ?p ?o } }",
+                        },
+                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                        graphData: { iri: GRAPH_IRI, text: "<s> <p> <> ." },
+                    },
+                    value: GRAPH_IRI,
+                },
+                {
+                    name: "for the query",
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT ?o { <s> ?p ?o }" },
+                        data: { iri: DATA_IRI, text: "<http://base.example/q/s> <http://example/p> <x> ." },
+                        graphData: null,
+                    },
+                    value: "http://base.example/d/x",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const actual = await W3CHelper.evaluate(testCase.test);
+
+                    expect(actual).toEqual({ error: null, results: [{ o: { token: "uri", value: testCase.value } }] });
+                });
+            });
+        });
+
         describe("... should resolve with the error and no results", () => {
             // errorName: the name of the error
             [
                 {
                     name: "for a query that fails",
-                    test: { dataText: "<http://example/s> <http://example/p> 1 .", queryText: "SELECT * { ?s ?p }" },
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p }" },
+                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                        graphData: null,
+                    },
                     errorName: "SyntaxError",
                 },
                 {
                     name: "for data that can't be loaded",
-                    test: { dataText: "<http://example/s> <http://example/p>", queryText: "SELECT * { ?s ?p ?o }" },
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
+                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p>" },
+                        graphData: null,
+                    },
+                    errorName: "Error",
+                },
+                {
+                    name: "for graph data that can't be loaded",
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
+                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                        graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p>" },
+                    },
                     errorName: "Error",
                 },
             ].forEach((testCase) => {
@@ -314,6 +394,11 @@ describe("W3CHelper", () => {
     });
 
     describe("#readEvaluationManifest()", () => {
+        // the IRI of the fixtures' folder (spec/data/w3c), as at the W3C, and the files two tests share
+        const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
+        const SELECT_TEXT = "SELECT ?o { <http://example/s> <http://example/p> ?o }\n";
+        const DATA_TEXT = "<http://example/s> <http://example/p> 1 .\n";
+
         it("... should give the listed tests in order, without the others", () => {
             const tests = W3CHelper.readEvaluationManifest(path.join(DATA_DIR, "manifest_evaluation.ttl"));
 
@@ -321,15 +406,31 @@ describe("W3CHelper", () => {
                 {
                     name: "select",
                     title: "select - a SELECT query",
-                    queryText: "SELECT ?o { <http://example/s> <http://example/p> ?o }\n",
-                    dataText: "<http://example/s> <http://example/p> 1 .\n",
+                    query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
+                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
+                    graphData: null,
+                    resultFile: path.join(DATA_DIR, "results_select.srx"),
+                },
+                {
+                    name: "graph",
+                    title: "graph - a query with a named graph",
+                    query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
+                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
+                    graphData: {
+                        iri: W3C_DIR + "evaluation_graph.ttl",
+                        text: "<http://example/s> <http://example/p> 2 .\n",
+                    },
                     resultFile: path.join(DATA_DIR, "results_select.srx"),
                 },
                 {
                     name: "ask",
                     title: "ask - an ASK query",
-                    queryText: "ASK { <http://example/s> <http://example/p> 1 }\n",
-                    dataText: "<http://example/s> <http://example/p> 1 .\n",
+                    query: {
+                        iri: W3C_DIR + "evaluation_ask.rq",
+                        text: "ASK { <http://example/s> <http://example/p> 1 }\n",
+                    },
+                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
+                    graphData: null,
                     resultFile: path.join(DATA_DIR, "results_ask.srx"),
                 },
             ]);
