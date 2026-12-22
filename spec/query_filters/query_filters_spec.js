@@ -492,7 +492,7 @@ describe("QueryFilters", () => {
                 });
             });
 
-            // :a reaches :x, which has :q; the OPTIONAL has no filter (#501)
+            // :a reaches :x, which has :q
             describe("... should evaluate an OPTIONAL inside EXISTS", () => {
                 [
                     {

@@ -200,13 +200,13 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
-        it("... should bind both sides of an OPTIONAL without a filter and keep its filter", () => {
+        it("... should bind both sides of an OPTIONAL without a filter", () => {
             const pattern = executableUnit("SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x } }").pattern;
 
             const result = aqt.bind(pattern, { s: iri(NS.ex + "a") });
 
             expect(result.kind).toBe("LEFT_JOIN");
-            expect(result.filter).toBe(true);
+            expect(result.filter).toEqual([]);
             expect(result.lvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
@@ -1490,7 +1490,7 @@ describe("AbstractQueryTree", () => {
                     const result = aqt._buildGroupGraphPattern(node, {}, null);
 
                     expect(result.kind).toBe("LEFT_JOIN");
-                    expect(result.filter).toBe(true);
+                    expect(result.filter).toEqual([]);
                     expect(result.lvalue.kind).toBe(testCase.lvalue);
                     expect(result.rvalue.kind).toBe("BGP");
                 });

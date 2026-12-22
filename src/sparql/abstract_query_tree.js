@@ -387,7 +387,7 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
             if (parsedPattern.kind === "FILTER") {
                 g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern.value, filter: parsedPattern.filter };
             } else {
-                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: true };
+                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: [] };
             }
         } else {
             const parsedPattern = this.build(pattern, env, graph);
@@ -531,6 +531,9 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
     }
+    if (aqt.kind === "FILTER" || aqt.kind === "LEFT_JOIN") {
+        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
+    }
     if (aqt.kind === "select") {
         aqt.pattern = this.bind(aqt.pattern, bindings);
     } else if (aqt.kind === "BGP") {
@@ -563,13 +566,8 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
         aqt.lvalue = this.bind(aqt.lvalue, bindings);
         aqt.rvalue = this.bind(aqt.rvalue, bindings);
-        // an OPTIONAL without a filter has filter: true
-        if (Array.isArray(aqt.filter)) {
-            aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
-        }
     } else if (aqt.kind === "FILTER") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
     } else if (aqt.kind === "EXTEND") {
         aqt.value = this.bind(aqt.value, bindings);
         aqt.binds = aqt.binds.map((b) => ({
