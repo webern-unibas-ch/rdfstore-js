@@ -6,6 +6,8 @@ const { blank, iri, literal, NS } = require("./term_helper");
 const W3CHelper = require("./w3c_helper");
 
 const DATA_DIR = path.join(__dirname, "../data/w3c");
+// the IRI of the fixtures' folder (spec/data/w3c), as at the W3C
+const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
 
 describe("W3CHelper", () => {
     it("... should provide its functions", () => {
@@ -148,22 +150,16 @@ describe("W3CHelper", () => {
         });
 
         describe("... should keep the dataset the query names", () => {
-            // the query names one of the two graph data files; results: the solutions
+            // text: a query that names the second of the two graph data files only
             [
                 {
                     name: "with FROM NAMED",
                     text: "SELECT ?o FROM NAMED <" + OTHER_GRAPH_IRI + "> { GRAPH ?g { ?s ?p ?o } }",
-                    results: [{ o: THREE }],
                 },
-                {
-                    name: "with FROM",
-                    text: "SELECT ?o FROM <" + OTHER_GRAPH_IRI + "> { ?s ?p ?o }",
-                    results: [{ o: THREE }],
-                },
+                { name: "with FROM", text: "SELECT ?o FROM <" + OTHER_GRAPH_IRI + "> { ?s ?p ?o }" },
                 {
                     name: "with FROM and a prefixed name",
                     text: "PREFIX g: <http://base.example/g/> SELECT ?o from g:other.ttl { ?s ?p ?o }",
-                    results: [{ o: THREE }],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -178,7 +174,7 @@ describe("W3CHelper", () => {
 
                     const actual = await W3CHelper.evaluate(test);
 
-                    expect(actual).toEqual({ error: null, results: testCase.results });
+                    expect(actual).toEqual({ error: null, results: [{ o: THREE }] });
                 });
             });
         });
@@ -570,8 +566,7 @@ describe("W3CHelper", () => {
     });
 
     describe("#readEvaluationManifest()", () => {
-        // the IRI of the fixtures' folder (spec/data/w3c), as at the W3C, and the files two tests share
-        const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
+        // the files two tests share
         const SELECT_TEXT = "SELECT ?o { <http://example/s> <http://example/p> ?o }\n";
         const DATA = { iri: W3C_DIR + "evaluation_data.ttl", text: "<http://example/s> <http://example/p> 1 .\n" };
         const SELECT_RESULT = { iri: W3C_DIR + "results_select.srx", path: path.join(DATA_DIR, "results_select.srx") };
@@ -684,9 +679,6 @@ describe("W3CHelper", () => {
     });
 
     describe("#readResults()", () => {
-        // the IRI of the fixtures' folder (spec/data/w3c), as at the W3C
-        const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
-
         describe("... should give the variables and the solutions, with the terms as the store gives them", () => {
             // file: the result file; expected: its variables and solutions
             [

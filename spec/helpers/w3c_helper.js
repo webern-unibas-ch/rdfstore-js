@@ -18,7 +18,8 @@ const RS_NS = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
 
 // a query text that names its dataset (FROM or FROM NAMED, with an IRI or a prefixed name), and one that orders its
-// solutions; text checks, so that a query the parser rejects is still read
+// solutions. Text checks, not the parser under test, which could hide its own errors; a match in a comment or a
+// subquery takes the wrong branch. Ordered solutions are compared row by row, also rows the ORDER BY keys tie on.
 const NAMES_DATASET = /\bFROM\s+(?:NAMED\s+)?(?:<|[\w-]*:)/i;
 const ORDERS_SOLUTIONS = /\bORDER\s+BY\b/i;
 
@@ -398,7 +399,7 @@ function sameResults(expected, results) {
         }));
         return sameSolutions(expected.graph, triples, false);
     }
-    return Array.isArray(results) && sameSolutions(expected.solutions, results, expected.ordered === true);
+    return Array.isArray(results) && sameSolutions(expected.solutions, results, expected.ordered);
 }
 
 // Whether the solutions are the same multiset (the same list if ordered), with one bijective mapping of the blank
