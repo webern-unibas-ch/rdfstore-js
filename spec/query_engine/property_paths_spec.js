@@ -836,6 +836,16 @@ describe("PropertyPaths", () => {
                 expect(rows).toEqual([]);
             });
 
+            // the path between two variables gives the nodes of the graph only, then joins with the BIND (W3C
+            // property-path test values_and_path, with BIND for its VALUES)
+            it("... should not reach a value bound before the path by a path of no steps", async () => {
+                const engine = await engineWith(CHAIN);
+
+                const results = await queryResults(engine, "SELECT * { BIND(1 AS ?v) ?v :p? ?v }");
+
+                expect(results).toEqual([]);
+            });
+
             // data: two ways from :a to :b; rows: the expected results, sorted
             describe("... should keep the duplicates of an alternative, but not of a closure", () => {
                 [

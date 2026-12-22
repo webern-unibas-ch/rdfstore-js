@@ -140,6 +140,14 @@ const KNOWN_FAILURES = {
     "project-expression": {
         projexp03: { errorName: null, reason: "a SELECT expression over an earlier SELECT alias stays unbound (#542)" },
     },
+    "property-path": {
+        pp10: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        values_and_path: { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
+        nps_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_direct_and_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_a: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_a_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+    },
 };
 
 describe("W3C SPARQL 1.1 evaluation tests", () => {
