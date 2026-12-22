@@ -3,7 +3,7 @@
 Unmodified copies from [w3c/rdf-tests](https://github.com/w3c/rdf-tests), folder `sparql/sparql11/`:
 
 - Syntax suites: `syntax-query`, `syntax-update-1`, `syntax-update-2`
-- Evaluation suites: `aggregates`, `bind`, `cast`, `exists`, `grouping`, `json-res`, `negation`, `project-expression`
+- Evaluation suites: `aggregates`, `bind`, `cast`, `exists`, `functions`, `grouping`, `json-res`, `negation`, `project-expression`
 - Commit: [`ab6f47a1c81b1259d579233ec8be4afd35842e33`](https://github.com/w3c/rdf-tests/tree/ab6f47a1c81b1259d579233ec8be4afd35842e33/sparql/sparql11) (2026-12-17)
 - License: [LICENSE.md](https://github.com/w3c/rdf-tests/blob/ab6f47a1c81b1259d579233ec8be4afd35842e33/LICENSE.md) of rdf-tests
 
