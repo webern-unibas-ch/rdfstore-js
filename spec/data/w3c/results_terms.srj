@@ -1,0 +1,17 @@
+{
+  "head": { "vars": [ "iri", "blank", "plain", "lang", "typed", "old" ] },
+  "results": {
+    "bindings": [
+      {
+        "iri": { "type": "uri", "value": "http://example/a?x=1&y=2" },
+        "blank": { "type": "bnode", "value": "b0" },
+        "plain": { "type": "literal", "value": " a <b> \"c\" \u00e9\ud83d\ude00 " },
+        "lang": { "type": "literal", "value": "colour", "xml:lang": "en-GB" },
+        "typed": { "type": "literal", "value": "1", "datatype": "http://example/t" },
+        "old": { "type": "typed-literal", "value": "2", "datatype": "http://example/t" }
+      },
+      { "iri": { "type": "uri", "value": "http://example/b" } },
+      {}
+    ]
+  }
+}

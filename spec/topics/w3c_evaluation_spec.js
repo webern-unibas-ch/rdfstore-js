@@ -16,6 +16,28 @@ const UNSUPPORTED = "NonSupportedSparqlFeatureError";
 // errorName: the name of the error the test fails with; null if an evaluation test gives wrong results or a syntax
 // test's query is accepted
 const KNOWN_FAILURES = {
+    aggregates: {
+        agg08: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
+        agg09: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
+        agg10: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
+        agg11: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
+        agg12: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
+        "agg-groupconcat-01": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-02": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-03": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-04": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-05": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-06": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-sum-01": { errorName: null, reason: "the SUM of decimals is a double sum, not exact (#478)" },
+        "agg-sample-01": { errorName: UNSUPPORTED, reason: "subqueries (#627) and SAMPLE (#476) are not supported" },
+        "agg-err-02": { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
+        "agg-empty-group-count-graph": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-groupconcat-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "agg-sample-distinct": {
+            errorName: UNSUPPORTED,
+            reason: "subqueries (#627) and SAMPLE (#476) are not supported",
+        },
+    },
     bind: {},
     cast: {
         "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
@@ -30,6 +52,7 @@ const KNOWN_FAILURES = {
         },
         group07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
+    "json-res": {},
     negation: {
         "subset-by-exclusion-minus-1": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
         "subset-01": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
@@ -67,7 +90,7 @@ describe("W3C SPARQL 1.1 evaluation tests", () => {
                 }
 
                 it("should give the results of " + test.title, async () => {
-                    const expected = readResults(test.resultFile);
+                    const expected = readResults(test);
 
                     const actual = await evaluate(test);
                     const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);

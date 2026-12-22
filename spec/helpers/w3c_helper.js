@@ -12,9 +12,15 @@ const { blank, iri, literal, NS } = require("./term_helper");
 
 const MF_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#";
 const QT_NS = "http://www.w3.org/2001/sw/DataAccess/tests/test-query#";
+const RS_NS = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 
 // the parts of a query evaluation test's mf:action that evaluate runs
 const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
+
+// a query text that names its dataset (FROM or FROM NAMED, with an IRI or a prefixed name), and one that orders its
+// solutions; text checks, so that a query the parser rejects is still read
+const NAMES_DATASET = /\bFROM\s+(?:NAMED\s+)?(?:<|[\w-]*:)/i;
+const ORDERS_SOLUTIONS = /\bORDER\s+BY\b/i;
 
 // where the W3C tests were published; the manifests name their tests and files relative to it (`:` prefix, `<>`)
 const W3C_TESTS_BASE = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/";
@@ -67,22 +73,31 @@ function decodeXml(text) {
 }
 
 /**
- * Runs an evaluation test of readEvaluationManifest through a new store: loads its data (Turtle), if any, into the
- * default graph and its graphData, if any, into the graph named by the file's IRI, then runs its query. Relative IRIs
- * in each file resolve against the file's IRI. Resolves with { error: null, results } or, if loading or the query
- * fails, { error, results: null }.
+ * Runs an evaluation test of readEvaluationManifest through a new store: loads each of its data files (Turtle) into
+ * the default graph and each of its graphData files into the graph named by the file's IRI, then runs its query.
+ * Relative IRIs in each file resolve against the file's IRI. The dataset of the query is the test's (the default
+ * graph and the graphData files as named graphs), unless the query names its own (FROM, FROM NAMED). Resolves with
+ * { error: null, results } or, if loading or the query fails, { error, results: null }.
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
     try {
-        if (test.data != null) {
-            await store.promises.load("text/turtle", test.data.text, { baseURI: test.data.iri });
+        for (const data of test.data) {
+            await store.promises.load("text/turtle", data.text, { baseURI: data.iri });
         }
-        if (test.graphData != null) {
-            const graphIri = test.graphData.iri;
-            await store.promises.load("text/turtle", test.graphData.text, { graph: graphIri, baseURI: graphIri });
+        for (const graphData of test.graphData) {
+            await store.promises.load("text/turtle", graphData.text, { graph: graphData.iri, baseURI: graphData.iri });
         }
-        const results = await store.promises.execute("BASE <" + test.query.iri + ">\n" + test.query.text);
+        const query = "BASE <" + test.query.iri + ">\n" + test.query.text;
+        // without a dataset, GRAPH ?g would match no graph (#480)
+        const results =
+            test.graphData.length > 0 && !NAMES_DATASET.test(test.query.text)
+                ? await store.promises.execute(
+                      query,
+                      [store.engine.lexicon.defaultGraphUri],
+                      test.graphData.map((graphData) => graphData.iri),
+                  )
+                : await store.promises.execute(query);
         return { error: null, results: results };
     } catch (error) {
         return { error: error, results: null };
@@ -94,10 +109,10 @@ async function evaluate(test) {
  * {status, reason} as syntaxOutcome does: "passed" (reason null), "known" if it fails as described by known, otherwise
  * "failed".
  *
- * The results match if the booleans are the same, or the solutions are the same in any order, with one bijective
- * mapping of the blank nodes. Terms are compared by token, lexical form (literals of the same numeric XSD datatype by
- * value), language tag (case ignored) and datatype, where xsd:string is the same as none (RDF 1.1); a
- * missing binding is the same as null.
+ * The results match if the booleans are the same, or the solutions are the same in any order (in their order if the
+ * expected results are ordered), with one bijective mapping of the blank nodes. Terms are compared by token, lexical
+ * form (literals of the same numeric XSD datatype by value), language tag (case ignored) and datatype, where
+ * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
  *
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
  * if it gives wrong results.
@@ -162,36 +177,80 @@ function manifestIri(manifestPath) {
     return W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
 }
 
-// The manifest's subjects ({ subject: { predicate: value } }) and the tests in its mf:entries list
-// ([{ subject, properties }]), relative IRIs resolved against manifestIri. Throws for a predicate with more than one
-// value, for an empty list and for an entry that is not defined or whose type fails isType, so that no test is skipped
-// or misread unnoticed; kind names the tests in the messages.
+// The tests in the mf:entries list of a manifest ([{ subject, type }]) and readers of its subjects, relative IRIs
+// resolved against manifestIri: values(subject, predicate) gives all values ([] if none), value(subject, predicate)
+// the only one (undefined if none) and throws for more than one, predicates(subject) the predicates. Throws for an
+// empty list and for an entry that is not defined or whose type fails isType, so that no test is skipped or misread
+// unnoticed; kind names the tests in the messages.
 function parseManifest(manifestPath, kind, isType) {
     const quads = new N3.Parser({ baseIRI: manifestIri(manifestPath) }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
     quads.forEach((quad) => {
         const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
-        if (quad.predicate.value in properties) {
-            throw new Error(quad.subject.value + " has more than one " + quad.predicate.value + " in " + manifestPath);
-        }
-        properties[quad.predicate.value] = quad.object.value;
+        (properties[quad.predicate.value] = properties[quad.predicate.value] || []).push(quad.object.value);
     });
+    const values = (subject, predicate) => subjects[subject]?.[predicate] ?? [];
+    const value = (subject, predicate) => {
+        const found = values(subject, predicate);
+        if (found.length > 1) throw new Error(subject + " has more than one " + predicate + " in " + manifestPath);
+        return found[0];
+    };
+    const predicates = (subject) => Object.keys(subjects[subject] ?? {});
 
     const entries = [];
     const list = quads.find((quad) => quad.predicate.value === MF_NS + "entries");
-    for (let node = list.object.value; node !== NS.rdf + "nil"; node = subjects[node][NS.rdf + "rest"]) {
-        entries.push(subjects[node][NS.rdf + "first"]);
+    for (let node = list.object.value; node !== NS.rdf + "nil"; node = value(node, NS.rdf + "rest")) {
+        entries.push(value(node, NS.rdf + "first"));
     }
     if (entries.length === 0) throw new Error("no " + kind + "s in " + manifestPath);
 
     const tests = entries.map((subject) => {
-        const properties = subjects[subject];
-        if (properties == null) throw new Error("test " + subject + " is not defined in " + manifestPath);
-        const type = properties[NS.rdf + "type"];
+        if (subjects[subject] == null) throw new Error("test " + subject + " is not defined in " + manifestPath);
+        const type = value(subject, NS.rdf + "type");
         if (!isType(type)) throw new Error(subject + " is no SPARQL 1.1 " + kind + ": " + type);
-        return { subject: subject, properties: properties };
+        return { subject: subject, type: type };
     });
-    return { subjects: subjects, tests: tests };
+    return { tests: tests, values: values, value: value, predicates: predicates };
+}
+
+// The solutions or the boolean of a result set in RDF (Turtle, vocabulary rs:), whose relative IRIs resolve against
+// baseIri; throws if the document holds no rs:ResultSet. rs:index is not read: the solutions come in no order.
+function parseResultSet(turtle, baseIri) {
+    // blankNodePrefix "": the labels of the file, as in .srx and .srj
+    const quads = new N3.Parser({ baseIRI: baseIri, blankNodePrefix: "" }).parse(turtle);
+    const objects = (subject, predicate) =>
+        quads
+            .filter((quad) => quad.subject.equals(subject) && quad.predicate.value === predicate)
+            .map((quad) => quad.object);
+    const resultSet = quads.find(
+        (quad) => quad.predicate.value === NS.rdf + "type" && quad.object.value === RS_NS + "ResultSet",
+    );
+    if (resultSet == null) throw new Error("no result set in " + baseIri);
+
+    const [boolean] = objects(resultSet.subject, RS_NS + "boolean");
+    if (boolean != null) return { boolean: boolean.value === "true" };
+
+    const variables = objects(resultSet.subject, RS_NS + "resultVariable").map((variable) => variable.value);
+    const solutions = objects(resultSet.subject, RS_NS + "solution").map((solution) =>
+        Object.fromEntries(
+            objects(solution, RS_NS + "binding").map((binding) => [
+                objects(binding, RS_NS + "variable")[0].value,
+                rdfTerm(objects(binding, RS_NS + "value")[0]),
+            ]),
+        ),
+    );
+    return { variables: variables, solutions: solutions };
+}
+
+// The solutions or the boolean of SPARQL query results in JSON (.srj); throws for a binding it can't read
+function parseSrj(json) {
+    const results = JSON.parse(json);
+    if (typeof results.boolean === "boolean") return { boolean: results.boolean };
+
+    const solutions = results.results.bindings.map((binding) =>
+        Object.fromEntries(Object.entries(binding).map(([variable, term]) => [variable, srjTerm(term)])),
+    );
+    return { variables: results.head.vars, solutions: solutions };
 }
 
 // The solutions or the boolean of SPARQL query results in XML (.srx); throws for a binding it can't read
@@ -215,8 +274,9 @@ function parseSrx(xml) {
  * mf:name as title and its files as {iri, text}, where iri is the file's IRI at the W3C (W3C_TESTS_BASE +
  * "<folder>/<file>"):
  *
- * - a query evaluation test: {kind: "evaluation", name, title, query, data, graphData, resultFile}, with its qt:query,
- *   qt:data and qt:graphData (data and graphData null if it has none) and the path of its mf:result;
+ * - a query evaluation test: {kind: "evaluation", name, title, query, data, graphData, ordered, result}, with its
+ *   qt:query, its qt:data and qt:graphData files (lists, empty if it has none), whether its query orders the solutions
+ *   (ORDER BY) and its mf:result as {iri, path};
  * - a SPARQL 1.1 syntax test (some suites have them): {kind: "syntax", name, title, isPositive, query}, for
  *   checkQuery and syntaxOutcome.
  *
@@ -224,82 +284,98 @@ function parseSrx(xml) {
  * and a file outside the manifest's folder too.
  */
 function readEvaluationManifest(manifestPath) {
-    const file = (fileIri) =>
-        fileIri == null ? null : { iri: fileIri, text: fs.readFileSync(localFile(manifestPath, fileIri), "utf8") };
-    const { subjects, tests } = parseManifest(
+    const file = (fileIri) => ({ iri: fileIri, text: fs.readFileSync(localFile(manifestPath, fileIri), "utf8") });
+    const { tests, values, value, predicates } = parseManifest(
         manifestPath,
         "query evaluation or syntax test",
         (type) => type === MF_NS + "QueryEvaluationTest" || isSyntaxTest(type),
     );
 
-    return tests.map(({ subject, properties }) => {
-        const type = properties[NS.rdf + "type"];
+    return tests.map(({ subject, type }) => {
         const name = subject.split("#").pop();
-        const title = properties[MF_NS + "name"];
+        const title = value(subject, MF_NS + "name");
         if (isSyntaxTest(type)) {
             return {
                 kind: "syntax",
                 name: name,
                 title: title,
                 isPositive: type.startsWith(MF_NS + "Positive"),
-                query: file(properties[MF_NS + "action"]),
+                query: file(value(subject, MF_NS + "action")),
             };
         }
 
-        const action = subjects[properties[MF_NS + "action"]];
-        const otherPart = Object.keys(action).find((part) => !ACTION_PARTS.includes(part));
+        const action = value(subject, MF_NS + "action");
+        const otherPart = predicates(action).find((part) => !ACTION_PARTS.includes(part));
         if (otherPart != null) throw new Error(subject + " has an action part it can't run: " + otherPart);
+        const query = file(value(action, QT_NS + "query"));
+        const resultIri = value(subject, MF_NS + "result");
         return {
             kind: "evaluation",
             name: name,
             title: title,
-            query: file(action[QT_NS + "query"]),
-            data: file(action[QT_NS + "data"]),
-            graphData: file(action[QT_NS + "graphData"]),
-            resultFile: localFile(manifestPath, properties[MF_NS + "result"]),
+            query: query,
+            data: values(action, QT_NS + "data").map(file),
+            graphData: values(action, QT_NS + "graphData").map(file),
+            ordered: ORDERS_SOLUTIONS.test(query.text),
+            result: { iri: resultIri, path: localFile(manifestPath, resultIri) },
         };
     });
 }
 
 /**
- * The expected results of an evaluation test, from SPARQL query results in XML (.srx): {variables, solutions} with
- * one { variable: term } per solution, terms as the store gives them ({token, value} with lang or type for literals,
- * "_:" before a blank node label) and unbound variables left out, or {boolean} for an ASK query. Throws for other
- * formats and for a binding it can't read.
+ * The expected results of an evaluation test of readEvaluationManifest, from its result file: SPARQL query results
+ * in XML (.srx) or JSON (.srj), or a result set in RDF (.ttl, vocabulary rs:). Gives {variables, solutions, ordered}
+ * with one { variable: term } per solution, terms as the store gives them ({token, value} with lang or type for
+ * literals, "_:" before a blank node label) and unbound variables left out, ordered as the test is, or {boolean} for
+ * an ASK query. Throws for other formats, for a binding it can't read and for an ordered test whose results are a
+ * result set in RDF (rs:index is not read).
  */
-function readResults(resultPath) {
-    if (path.extname(resultPath) !== ".srx") throw new Error("no reader for the results in " + resultPath);
-    return parseSrx(fs.readFileSync(resultPath, "utf8"));
+function readResults(test) {
+    const parse = { ".srx": parseSrx, ".srj": parseSrj, ".ttl": parseResultSet }[path.extname(test.result.path)];
+    if (parse == null) throw new Error("no reader for the results in " + test.result.path);
+    if (parse === parseResultSet && test.ordered) throw new Error("no order in the results in " + test.result.path);
+
+    const results = parse(fs.readFileSync(test.result.path, "utf8"), test.result.iri);
+    return results.solutions == null ? results : { ...results, ordered: test.ordered };
 }
 
 /**
  * The syntax tests in the mf:entries list of a manifest: {file, isPositive, queryText}. Every listed test counts as
  * approved (w3c/rdf-tests#137); a test defined but left out of the list is obsolete. Throws for an empty list, for an
- * entry that is not defined or no SPARQL 1.1 syntax test, for a property with more than one value and for a file
- * outside the manifest's folder, so that no test is skipped or misread unnoticed.
+ * entry that is not defined or no SPARQL 1.1 syntax test, for a property it reads with more than one value and for a
+ * file outside the manifest's folder, so that no test is skipped or misread unnoticed.
  */
 function readSyntaxManifest(manifestPath) {
-    const { tests } = parseManifest(manifestPath, "syntax test", isSyntaxTest);
+    const { tests, value } = parseManifest(manifestPath, "syntax test", isSyntaxTest);
 
-    return tests.map(({ properties }) => {
-        const queryFile = localFile(manifestPath, properties[MF_NS + "action"]);
+    return tests.map(({ subject, type }) => {
+        const queryFile = localFile(manifestPath, value(subject, MF_NS + "action"));
         return {
             file: path.basename(queryFile),
-            isPositive: properties[NS.rdf + "type"].startsWith(MF_NS + "Positive"),
+            isPositive: type.startsWith(MF_NS + "Positive"),
             queryText: fs.readFileSync(queryFile, "utf8"),
         };
     });
 }
 
+// The term of an N3.js term (NamedNode, BlankNode, Literal), as the store gives it
+function rdfTerm(term) {
+    if (term.termType === "NamedNode") return iri(term.value);
+    if (term.termType === "BlankNode") return blank("_:" + term.value);
+    const isPlain = term.language !== "" || term.datatype.value === NS.xsd + "string";
+    return literal(term.value, isPlain ? null : term.datatype.value, term.language || null);
+}
+
 // Whether the results the store gives are the expected ones, see evaluationOutcome
 function sameResults(expected, results) {
     if (expected.boolean != null) return results === expected.boolean;
-    return sameSolutions(expected.solutions, results);
+    return sameSolutions(expected.solutions, results, expected.ordered === true);
 }
 
-// Whether the solutions are the same multiset, with one bijective mapping of the blank nodes (backtracking over the
-// candidate rows; of equal rows only the first is tried at each step, as the others lead to the same outcome)
-function sameSolutions(expected, actual) {
+// Whether the solutions are the same multiset (the same list if ordered), with one bijective mapping of the blank
+// nodes (backtracking over the candidate rows; of equal rows only the first is tried at each step, as the others lead
+// to the same outcome)
+function sameSolutions(expected, actual, ordered) {
     if (expected.length !== actual.length) return false;
     const used = actual.map(() => false);
     const keys = actual.map((solution) => JSON.stringify(Object.entries(solution).sort()));
@@ -307,7 +383,7 @@ function sameSolutions(expected, actual) {
         if (index === expected.length) return true;
         const tried = new Set();
         return actual.some((solution, i) => {
-            if (used[i] || tried.has(keys[i])) return false;
+            if (used[i] || tried.has(keys[i]) || (ordered && i !== index)) return false;
             tried.add(keys[i]);
             const extended = extendMapping(expected[index], solution, mapping, inverse);
             if (extended == null) return false;
@@ -331,6 +407,17 @@ function sameTerm(expected, actual) {
         (expected.lang ?? "").toLowerCase() === (actual.lang ?? "").toLowerCase() &&
         datatype(expected) === datatype(actual)
     );
+}
+
+// The term of a binding in SPARQL JSON results; throws if it is none
+function srjTerm(term) {
+    if (term.type === "uri") return iri(term.value);
+    if (term.type === "bnode") return blank("_:" + term.value);
+    // typed-literal: the type of the first version of the format
+    if (term.type === "literal" || term.type === "typed-literal") {
+        return literal(term.value, term.datatype, term["xml:lang"]);
+    }
+    throw new Error("no term in the binding " + JSON.stringify(term));
 }
 
 // The term of the content of a binding element in SPARQL XML results; throws if it is none

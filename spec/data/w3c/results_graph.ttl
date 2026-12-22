@@ -1,0 +1,2 @@
+# Test data of w3c_helper_spec.js: a graph that is no result set
+<http://example/s> <http://example/p> 1 .

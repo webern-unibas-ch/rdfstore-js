@@ -67,47 +67,118 @@ describe("W3CHelper", () => {
         const QUERY_IRI = "http://base.example/q/query.rq";
         const DATA_IRI = "http://base.example/d/data.ttl";
         const GRAPH_IRI = "http://base.example/g/graph.ttl";
+        const OTHER_GRAPH_IRI = "http://base.example/g/other.ttl";
+        const ONE = literal("1", NS.xsd + "integer");
+        const TWO = literal("2", NS.xsd + "integer");
+        const THREE = literal("3", NS.xsd + "integer");
 
         it("... should resolve with the results of the query over the data", async () => {
             const test = {
                 query: { iri: QUERY_IRI, text: "SELECT ?o { <http://example/s> <http://example/p> ?o }" },
-                data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
-                graphData: null,
+                data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({ error: null, results: [{ o: ONE }] });
+        });
+
+        it("... should load each data file into the default graph", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
+                data: [
+                    { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
+                    { iri: OTHER_GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+                ],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({ error: null, results: [{ o: ONE }, { o: TWO }] });
+        });
+
+        it("... should load each graph data file into the graph named by its IRI", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?g ?o { GRAPH ?g { ?s ?p ?o } }" },
+                data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                graphData: [
+                    { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+                    { iri: OTHER_GRAPH_IRI, text: "<http://example/s> <http://example/p> 3 ." },
+                ],
             };
 
             const actual = await W3CHelper.evaluate(test);
 
             expect(actual).toEqual({
                 error: null,
-                results: [{ o: literal("1", NS.xsd + "integer") }],
+                results: [
+                    { g: iri(GRAPH_IRI), o: TWO },
+                    { g: iri(OTHER_GRAPH_IRI), o: THREE },
+                ],
             });
         });
 
-        it("... should load the graph data into the graph named by its IRI", async () => {
+        // the default graph of the test's dataset, with named graphs: the store's, without them
+        it("... should leave the graph data out of the default graph", async () => {
             const test = {
-                query: { iri: QUERY_IRI, text: "SELECT ?o { GRAPH <" + GRAPH_IRI + "> { ?s ?p ?o } }" },
-                data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
-                graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+                query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
+                data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                graphData: [{ iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." }],
             };
 
             const actual = await W3CHelper.evaluate(test);
 
-            expect(actual).toEqual({
-                error: null,
-                results: [{ o: literal("2", NS.xsd + "integer") }],
-            });
+            expect(actual).toEqual({ error: null, results: [{ o: ONE }] });
         });
 
         it("... should leave the default graph empty for a test without data", async () => {
             const test = {
                 query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
-                data: null,
-                graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+                data: [],
+                graphData: [{ iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." }],
             };
 
             const actual = await W3CHelper.evaluate(test);
 
             expect(actual).toEqual({ error: null, results: [] });
+        });
+
+        describe("... should keep the dataset the query names", () => {
+            // the query names one of the two graph data files; results: the solutions
+            [
+                {
+                    name: "with FROM NAMED",
+                    text: "SELECT ?o FROM NAMED <" + OTHER_GRAPH_IRI + "> { GRAPH ?g { ?s ?p ?o } }",
+                    results: [{ o: THREE }],
+                },
+                {
+                    name: "with FROM",
+                    text: "SELECT ?o FROM <" + OTHER_GRAPH_IRI + "> { ?s ?p ?o }",
+                    results: [{ o: THREE }],
+                },
+                {
+                    name: "with FROM and a prefixed name",
+                    text: "PREFIX g: <http://base.example/g/> SELECT ?o from g:other.ttl { ?s ?p ?o }",
+                    results: [{ o: THREE }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const test = {
+                        query: { iri: QUERY_IRI, text: testCase.text },
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                        graphData: [
+                            { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p> 2 ." },
+                            { iri: OTHER_GRAPH_IRI, text: "<http://example/s> <http://example/p> 3 ." },
+                        ],
+                    };
+
+                    const actual = await W3CHelper.evaluate(test);
+
+                    expect(actual).toEqual({ error: null, results: testCase.results });
+                });
+            });
         });
 
         describe("... should resolve relative IRIs against the IRI of their file", () => {
@@ -117,8 +188,8 @@ describe("W3CHelper", () => {
                     name: "for the data",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT ?o { <http://base.example/d/s> ?p ?o }" },
-                        data: { iri: DATA_IRI, text: "<s> <p> <> ." },
-                        graphData: null,
+                        data: [{ iri: DATA_IRI, text: "<s> <p> <> ." }],
+                        graphData: [],
                     },
                     value: DATA_IRI,
                 },
@@ -129,8 +200,8 @@ describe("W3CHelper", () => {
                             iri: QUERY_IRI,
                             text: "SELECT ?o { GRAPH <" + GRAPH_IRI + "> { <http://base.example/g/s> ?p ?o } }",
                         },
-                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
-                        graphData: { iri: GRAPH_IRI, text: "<s> <p> <> ." },
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                        graphData: [{ iri: GRAPH_IRI, text: "<s> <p> <> ." }],
                     },
                     value: GRAPH_IRI,
                 },
@@ -138,8 +209,8 @@ describe("W3CHelper", () => {
                     name: "for the query",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT ?o { <s> ?p ?o }" },
-                        data: { iri: DATA_IRI, text: "<http://base.example/q/s> <http://example/p> <x> ." },
-                        graphData: null,
+                        data: [{ iri: DATA_IRI, text: "<http://base.example/q/s> <http://example/p> <x> ." }],
+                        graphData: [],
                     },
                     value: "http://base.example/d/x",
                 },
@@ -159,8 +230,8 @@ describe("W3CHelper", () => {
                     name: "for a query that fails",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p }" },
-                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
-                        graphData: null,
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                        graphData: [],
                     },
                     errorName: "SyntaxError",
                 },
@@ -168,8 +239,8 @@ describe("W3CHelper", () => {
                     name: "for data that can't be loaded",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
-                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p>" },
-                        graphData: null,
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p>" }],
+                        graphData: [],
                     },
                     errorName: "Error",
                 },
@@ -177,8 +248,8 @@ describe("W3CHelper", () => {
                     name: "for graph data that can't be loaded",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
-                        data: { iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." },
-                        graphData: { iri: GRAPH_IRI, text: "<http://example/s> <http://example/p>" },
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                        graphData: [{ iri: GRAPH_IRI, text: "<http://example/s> <http://example/p>" }],
                     },
                     errorName: "Error",
                 },
@@ -256,6 +327,19 @@ describe("W3CHelper", () => {
                     name: "for an unbound variable given as null",
                     results: [{ x: ONE, y: null }],
                     expected: { solutions: [{ x: ONE }] },
+                },
+                {
+                    name: "for ordered solutions in their order",
+                    results: [{ x: TWO }, { x: ONE }, { x: TWO }],
+                    expected: { solutions: [{ x: TWO }, { x: ONE }, { x: TWO }], ordered: true },
+                },
+                {
+                    name: "for ordered solutions with blank nodes with other labels",
+                    results: [{ x: blank("_:1") }, { x: blank("_:2") }, { x: blank("_:1") }],
+                    expected: {
+                        solutions: [{ x: blank("_:a") }, { x: blank("_:b") }, { x: blank("_:a") }],
+                        ordered: true,
+                    },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -349,6 +433,20 @@ describe("W3CHelper", () => {
                         solutions: [{ x: blank("_:a"), y: blank("_:a") }],
                     },
                 },
+                {
+                    name: "for ordered solutions in another order",
+                    results: [{ x: ONE }, { x: TWO }],
+                    expected: { solutions: [{ x: TWO }, { x: ONE }], ordered: true },
+                },
+                {
+                    // in any order they match (_:a is _:2); in this order _:a would be _:1 and _:2
+                    name: "for ordered solutions whose blank nodes match in another order only",
+                    results: [{ x: blank("_:1") }, { x: blank("_:2") }, { x: blank("_:2") }],
+                    expected: {
+                        solutions: [{ x: blank("_:a") }, { x: blank("_:b") }, { x: blank("_:a") }],
+                        ordered: true,
+                    },
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const actual = { error: null, results: testCase.results };
@@ -429,7 +527,8 @@ describe("W3CHelper", () => {
         // the IRI of the fixtures' folder (spec/data/w3c), as at the W3C, and the files two tests share
         const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
         const SELECT_TEXT = "SELECT ?o { <http://example/s> <http://example/p> ?o }\n";
-        const DATA_TEXT = "<http://example/s> <http://example/p> 1 .\n";
+        const DATA = { iri: W3C_DIR + "evaluation_data.ttl", text: "<http://example/s> <http://example/p> 1 .\n" };
+        const SELECT_RESULT = { iri: W3C_DIR + "results_select.srx", path: path.join(DATA_DIR, "results_select.srx") };
 
         it("... should give the listed tests in order, without the others", () => {
             const tests = W3CHelper.readEvaluationManifest(path.join(DATA_DIR, "manifest_evaluation.ttl"));
@@ -440,21 +539,23 @@ describe("W3CHelper", () => {
                     name: "select",
                     title: "select - a SELECT query",
                     query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
-                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
-                    graphData: null,
-                    resultFile: path.join(DATA_DIR, "results_select.srx"),
+                    data: [DATA],
+                    graphData: [],
+                    ordered: false,
+                    result: SELECT_RESULT,
                 },
                 {
                     kind: "evaluation",
                     name: "graph",
-                    title: "graph - a query with a named graph only",
+                    title: "graph - a query with named graphs only",
                     query: { iri: W3C_DIR + "evaluation_select.rq", text: SELECT_TEXT },
-                    data: null,
-                    graphData: {
-                        iri: W3C_DIR + "evaluation_graph.ttl",
-                        text: "<http://example/s> <http://example/p> 2 .\n",
-                    },
-                    resultFile: path.join(DATA_DIR, "results_select.srx"),
+                    data: [],
+                    graphData: [
+                        { iri: W3C_DIR + "evaluation_graph.ttl", text: "<http://example/s> <http://example/p> 2 .\n" },
+                        DATA,
+                    ],
+                    ordered: false,
+                    result: SELECT_RESULT,
                 },
                 {
                     kind: "syntax",
@@ -471,9 +572,23 @@ describe("W3CHelper", () => {
                         iri: W3C_DIR + "evaluation_ask.rq",
                         text: "ASK { <http://example/s> <http://example/p> 1 }\n",
                     },
-                    data: { iri: W3C_DIR + "evaluation_data.ttl", text: DATA_TEXT },
-                    graphData: null,
-                    resultFile: path.join(DATA_DIR, "results_ask.srx"),
+                    data: [DATA],
+                    graphData: [],
+                    ordered: false,
+                    result: { iri: W3C_DIR + "results_ask.srx", path: path.join(DATA_DIR, "results_ask.srx") },
+                },
+                {
+                    kind: "evaluation",
+                    name: "ordered",
+                    title: "ordered - a query with ORDER BY",
+                    query: {
+                        iri: W3C_DIR + "evaluation_ordered.rq",
+                        text: "SELECT ?o { <http://example/s> <http://example/p> ?o } order  by ?o\n",
+                    },
+                    data: [DATA],
+                    graphData: [],
+                    ordered: true,
+                    result: SELECT_RESULT,
                 },
             ]);
         });
@@ -496,9 +611,10 @@ describe("W3CHelper", () => {
                 message: /^http:\/\/example\/manifest#update is no SPARQL 1.1 query evaluation or syntax test: /,
             },
             {
-                name: "... should throw for an action with two data files",
-                file: "manifest_repeated_data.ttl",
-                message: / has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-query#data in /,
+                name: "... should throw for a test with two values of a property it reads",
+                file: "manifest_repeated_action.ttl",
+                message:
+                    /^http:\/\/example\/manifest#twice has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-manifest#action in /,
             },
             {
                 name: "... should throw for an action with a part it can't run",
@@ -522,49 +638,159 @@ describe("W3CHelper", () => {
     });
 
     describe("#readResults()", () => {
-        it("... should give the variables and the solutions, with the terms as the store gives them", () => {
-            const results = W3CHelper.readResults(path.join(DATA_DIR, "results_terms.srx"));
+        // the IRI of the fixtures' folder (spec/data/w3c), as at the W3C
+        const W3C_DIR = "http://www.w3.org/2009/sparql/docs/tests/data-sparql11/w3c/";
 
-            expect(results).toEqual({
-                variables: ["iri", "blank", "plain", "lang", "typed", "empty"],
-                solutions: [
-                    {
-                        iri: iri("http://example/a?x=1&y=2"),
-                        blank: blank("_:b0"),
-                        plain: literal(" a <b> \"c\" 'd' \u00e9\u{1F600} "),
-                        lang: literal("colour", null, "en-GB"),
-                        typed: literal("1", "http://example/t?a&b"),
-                        empty: literal(""),
+        describe("... should give the variables and the solutions, with the terms as the store gives them", () => {
+            // file: the result file; expected: its variables and solutions
+            [
+                {
+                    name: "from SPARQL results in XML",
+                    file: "results_terms.srx",
+                    expected: {
+                        variables: ["iri", "blank", "plain", "lang", "typed", "empty"],
+                        solutions: [
+                            {
+                                iri: iri("http://example/a?x=1&y=2"),
+                                blank: blank("_:b0"),
+                                plain: literal(" a <b> \"c\" 'd' \u00e9\u{1F600} "),
+                                lang: literal("colour", null, "en-GB"),
+                                typed: literal("1", "http://example/t?a&b"),
+                                empty: literal(""),
+                            },
+                            { iri: iri("http://example/b") },
+                            {},
+                        ],
                     },
-                    { iri: iri("http://example/b") },
-                    {},
-                ],
+                },
+                {
+                    name: "from SPARQL results in JSON",
+                    file: "results_terms.srj",
+                    expected: {
+                        variables: ["iri", "blank", "plain", "lang", "typed", "old"],
+                        solutions: [
+                            {
+                                iri: iri("http://example/a?x=1&y=2"),
+                                blank: blank("_:b0"),
+                                plain: literal(' a <b> "c" \u00e9\u{1F600} '),
+                                lang: literal("colour", null, "en-GB"),
+                                typed: literal("1", "http://example/t"),
+                                old: literal("2", "http://example/t"),
+                            },
+                            { iri: iri("http://example/b") },
+                            {},
+                        ],
+                    },
+                },
+                {
+                    // relative IRIs resolve against the IRI of the file; the solutions come in the file's order
+                    name: "from a result set in RDF",
+                    file: "results_terms.ttl",
+                    expected: {
+                        variables: ["iri", "blank", "plain", "string", "lang", "typed"],
+                        solutions: [
+                            {
+                                iri: iri(W3C_DIR + "a"),
+                                blank: blank("_:b0"),
+                                plain: literal("a"),
+                                string: literal("b"),
+                                lang: literal("colour", null, "en-gb"),
+                                typed: literal("1", NS.xsd + "integer"),
+                            },
+                            { iri: iri("http://example/b") },
+                            {},
+                        ],
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const test = {
+                        result: { iri: W3C_DIR + testCase.file, path: path.join(DATA_DIR, testCase.file) },
+                        ordered: false,
+                    };
+
+                    const results = W3CHelper.readResults(test);
+
+                    expect(results).toEqual({ ...testCase.expected, ordered: false });
+                });
             });
         });
 
-        it("... should give the boolean of an ASK query", () => {
-            const results = W3CHelper.readResults(path.join(DATA_DIR, "results_ask.srx"));
+        it("... should give the solutions as ordered for a test whose query orders them", () => {
+            const test = {
+                result: { iri: W3C_DIR + "results_select.srx", path: path.join(DATA_DIR, "results_select.srx") },
+                ordered: true,
+            };
 
-            expect(results).toEqual({ boolean: true });
+            const results = W3CHelper.readResults(test);
+
+            expect(results).toEqual({
+                variables: ["o"],
+                solutions: [{ o: literal("1", NS.xsd + "integer") }],
+                ordered: true,
+            });
         });
 
-        // message: the start of the error message
+        describe("... should give the boolean of an ASK query", () => {
+            // file: the result file; boolean: its boolean
+            [
+                { name: "from SPARQL results in XML", file: "results_ask.srx", boolean: true },
+                { name: "from SPARQL results in JSON", file: "results_ask.srj", boolean: false },
+                { name: "from a result set in RDF", file: "results_ask.ttl", boolean: true },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const test = {
+                        result: { iri: W3C_DIR + testCase.file, path: path.join(DATA_DIR, testCase.file) },
+                        ordered: false,
+                    };
+
+                    const results = W3CHelper.readResults(test);
+
+                    expect(results).toEqual({ boolean: testCase.boolean });
+                });
+            });
+        });
+
+        // ordered: whether the test's query orders the solutions; message: the error message
         [
             {
-                name: "... should throw for a binding without a term",
+                name: "... should throw for a binding without a term in SPARQL results in XML",
                 file: "results_bad_binding.srx",
+                ordered: false,
                 message: /^no term in the binding 1$/,
             },
             {
+                name: "... should throw for a binding of another type in SPARQL results in JSON",
+                file: "results_bad_binding.srj",
+                ordered: false,
+                message: /^no term in the binding {"type":"triple","value":"1"}$/,
+            },
+            {
+                name: "... should throw for RDF without a result set",
+                file: "results_graph.ttl",
+                ordered: false,
+                message: /^no result set in http:\/\/www\.w3\.org\/.*\/w3c\/results_graph\.ttl$/,
+            },
+            {
+                name: "... should throw for a result set in RDF of a test whose query orders the solutions",
+                file: "results_terms.ttl",
+                ordered: true,
+                message: /^no order in the results in .*results_terms\.ttl$/,
+            },
+            {
                 name: "... should throw for results in another format",
-                file: "results.srj",
-                message: /^no reader for the results in .*results\.srj$/,
+                file: "results.csv",
+                ordered: false,
+                message: /^no reader for the results in .*results\.csv$/,
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
-                const resultPath = path.join(DATA_DIR, testCase.file);
+                const test = {
+                    result: { iri: W3C_DIR + testCase.file, path: path.join(DATA_DIR, testCase.file) },
+                    ordered: testCase.ordered,
+                };
 
-                expect(() => W3CHelper.readResults(resultPath)).toThrowError(testCase.message);
+                expect(() => W3CHelper.readResults(test)).toThrowError(testCase.message);
             });
         });
     });
@@ -597,9 +823,10 @@ describe("W3CHelper", () => {
                 message: /^http:\/\/example\/manifest#update is no SPARQL 1.1 syntax test: /,
             },
             {
-                name: "... should throw for a test with two values of a property",
-                file: "manifest_repeated_data.ttl",
-                message: / has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-query#data in /,
+                name: "... should throw for a test with two values of a property it reads",
+                file: "manifest_repeated_action.ttl",
+                message:
+                    /^http:\/\/example\/manifest#twice has more than one http:\/\/www\.w3\.org\/2001\/sw\/DataAccess\/tests\/test-manifest#action in /,
             },
             {
                 name: "... should throw for a file outside the manifest's folder",

@@ -1,0 +1,18 @@
+# Test data of w3c_helper_spec.js: a result set in RDF with every kind of term, a relative IRI, an unbound variable
+# and an empty solution
+@prefix rs:  <http://www.w3.org/2001/sw/DataAccess/tests/result-set#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+[]  rdf:type rs:ResultSet ;
+    rs:resultVariable "iri", "blank", "plain", "string", "lang", "typed" ;
+    rs:solution [
+        rs:binding [ rs:variable "iri" ; rs:value <a> ] ;
+        rs:binding [ rs:variable "blank" ; rs:value _:b0 ] ;
+        rs:binding [ rs:variable "plain" ; rs:value "a" ] ;
+        rs:binding [ rs:variable "string" ; rs:value "b"^^xsd:string ] ;
+        rs:binding [ rs:variable "lang" ; rs:value "colour"@en-gb ] ;
+        rs:binding [ rs:variable "typed" ; rs:value 1 ]
+    ] ;
+    rs:solution [ rs:binding [ rs:variable "iri" ; rs:value <http://example/b> ] ] ;
+    rs:solution [ rdf:type rs:Solution ] .
