@@ -2,7 +2,7 @@ const JSONLDParser = require("../../src/rdf/jsonld_parser").JSONLDParser;
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS, parsedBlank, parsedLiteral, quad } = require("../helpers/term_helper");
+const { iri, literal, NS, parsedBlank, quad } = require("../helpers/term_helper");
 const { uncaughtExceptions } = require("../helpers/utils_helper");
 
 // the callback method as a promise: takes its arguments without the callback
@@ -63,11 +63,7 @@ describe("JSONLDParser", () => {
                         quad(iri(NS.ex + "book"), iri(NS.ex + "type"), iri(NS.ex + "Book")),
                         quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "book")),
                         quad(iri(NS.ex + "work"), iri(NS.ex + "realization"), iri(NS.ex + "ebook")),
-                        quad(
-                            iri(NS.ex + "work"),
-                            iri(NS.ex + "type"),
-                            parsedLiteral(`"${NS.ex}Work"^^<${NS.xsd}string>`),
-                        ),
+                        quad(iri(NS.ex + "work"), iri(NS.ex + "type"), literal(NS.ex + "Work", NS.xsd + "string")),
                     ],
                 },
             ].forEach((testCase) => {
@@ -109,11 +105,7 @@ describe("JSONLDParser", () => {
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
                         quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
-                        quad(
-                            iri(NS.ex + "s"),
-                            iri(NS.foaf + "name"),
-                            parsedLiteral(`"Manu Sporny"^^<${NS.xsd}string>`),
-                        ),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "name"), literal("Manu Sporny", NS.xsd + "string")),
                     ],
                 },
                 {
@@ -144,7 +136,7 @@ describe("JSONLDParser", () => {
                     },
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri(NS.foaf + "Person")),
-                        quad(iri(NS.ex + "s"), iri(NS.foaf + "age"), parsedLiteral(`"41"^^<${NS.xsd}integer>`)),
+                        quad(iri(NS.ex + "s"), iri(NS.foaf + "age"), literal("41", NS.xsd + "integer")),
                         quad(iri(NS.ex + "s"), iri(NS.foaf + "homepage"), iri(NS.ex + "home")),
                     ],
                 },
@@ -162,11 +154,7 @@ describe("JSONLDParser", () => {
                     data: { "@id": NS.ex + "s", "@type": "foaf:Person", "foaf:homepage": NS.ex + "home" },
                     triples: [
                         quad(iri(NS.ex + "s"), iri(NS.rdf + "type"), iri("foaf:Person")),
-                        quad(
-                            iri(NS.ex + "s"),
-                            iri("foaf:homepage"),
-                            parsedLiteral(`"${NS.ex}home"^^<${NS.xsd}string>`),
-                        ),
+                        quad(iri(NS.ex + "s"), iri("foaf:homepage"), literal(NS.ex + "home", NS.xsd + "string")),
                     ],
                 },
             ].forEach((testCase) => {
@@ -214,27 +202,28 @@ describe("JSONLDParser", () => {
             });
         });
 
-        // value: that of the property in the document; lexical: the literal of the triple
+        // value: that of the property in the document; literal: the literal of the triple, with xsd:string as jsonld.js
+        // gives it (the lexicon key drops it)
         describe("... should give the literal", () => {
             [
-                { name: "for a string", value: "v", lexical: `"v"^^<${NS.xsd}string>` },
-                { name: "for an integer", value: 1, lexical: `"1"^^<${NS.xsd}integer>` },
-                { name: "for a double", value: 1.5, lexical: `"1.5E0"^^<${NS.xsd}double>` },
-                { name: "for a boolean", value: true, lexical: `"true"^^<${NS.xsd}boolean>` },
+                { name: "for a string", value: "v", literal: literal("v", NS.xsd + "string") },
+                { name: "for an integer", value: 1, literal: literal("1", NS.xsd + "integer") },
+                { name: "for a double", value: 1.5, literal: literal("1.5E0", NS.xsd + "double") },
+                { name: "for a boolean", value: true, literal: literal("true", NS.xsd + "boolean") },
                 {
                     name: "for a value with a datatype",
                     value: { "@value": "2010-05-29T14:17:39+02:00", "@type": NS.xsd + "dateTime" },
-                    lexical: `"2010-05-29T14:17:39+02:00"^^<${NS.xsd}dateTime>`,
+                    literal: literal("2010-05-29T14:17:39+02:00", NS.xsd + "dateTime"),
                 },
                 {
                     name: "for a value with a language",
                     value: { "@value": "花澄", "@language": "ja" },
-                    lexical: '"花澄"@ja',
+                    literal: literal("花澄", null, "ja"),
                 },
                 {
                     name: "for a string with quotes, unescaped",
                     value: 'say "hi"',
-                    lexical: `"say "hi""^^<${NS.xsd}string>`,
+                    literal: literal('say "hi"', NS.xsd + "string"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -242,9 +231,7 @@ describe("JSONLDParser", () => {
 
                     const triples = await parsePromise(data, null, {});
 
-                    expect(triples).toEqual([
-                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), parsedLiteral(testCase.lexical)),
-                    ]);
+                    expect(triples).toEqual([quad(iri(NS.ex + "s"), iri(NS.ex + "p"), testCase.literal)]);
                 });
             });
         });

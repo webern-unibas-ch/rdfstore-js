@@ -674,6 +674,11 @@ describe("QueryFiltersValues", () => {
                     v1: literal("a", NS.ex + "custom"),
                     v2: literal("a", NS.ex + "custom"),
                 },
+                {
+                    name: "for a simple literal and its xsd:string form (#617)",
+                    v1: literal("a"),
+                    v2: literal("a", NS.xsd + "string"),
+                },
                 { name: "for the same IRI", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "a") },
                 { name: "for the same blank node", v1: blank("b1"), v2: blank("b1") },
             ].forEach((testCase) => {

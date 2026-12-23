@@ -218,36 +218,6 @@ Lexicon.prototype.resolveLiteral = function (literal, callback) {
 };
 
 /**
- * Transforms a literal string into a token object.
- * @param literalString
- * @returns A token object with the parsed literal.
- */
-Lexicon.prototype.parseLiteral = function (literalString) {
-    let parts = literalString.lastIndexOf("@");
-    const tag = literalString.substring(parts + 1);
-    if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(tag)) {
-        const value = literalString.substring(1, parts - 1);
-        return Terms.literal(value, null, tag.toLowerCase());
-    }
-
-    parts = literalString.lastIndexOf("^^");
-    if (
-        parts != -1 &&
-        literalString[parts - 1] === '"' &&
-        literalString[parts + 2] === "<" &&
-        literalString.endsWith(">")
-    ) {
-        const value = literalString.substring(1, parts - 1);
-        const type = literalString.substring(parts + 3, literalString.length - 1);
-
-        return Terms.literal(value, type);
-    }
-
-    const value = literalString.substring(1, literalString.length - 1);
-    return Terms.literal(value);
-};
-
-/**
  * Parses a literal URI string into a token object
  * @param uriString
  * @returns A token object with the parsed URI.
@@ -282,7 +252,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
                 if (found == null) {
                     this.oidLiterals.search("l" + oid, (maybeLiteral) => {
                         if (maybeLiteral != null) {
-                            k(null, this.parseLiteral(maybeLiteral));
+                            k(null, Terms.canonicalLiteralFromKey(maybeLiteral));
                         } else {
                             k(null, null);
                         }

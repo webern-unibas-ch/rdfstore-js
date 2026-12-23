@@ -5,7 +5,7 @@ const RVN3Parser = require("../../src/rdf/rvn3_parser").RVN3Parser;
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS, parsedBlank, parsedLiteral, quad } = require("../helpers/term_helper");
+const { iri, literal, NS, parsedBlank, quad } = require("../helpers/term_helper");
 
 // a term in the rdf: namespace, e.g. rdf("first")
 const rdf = (name) => iri(NS.rdf + name);
@@ -152,34 +152,32 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse literals",
                     data: '<a> <b> "string".',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"'))],
+                    triples: [quad(iri("a"), iri("b"), literal("string", NS.xsd + "string"))],
                 },
                 {
                     name: "... should parse numeric literals",
                     data: "<a> <b> 3.0.",
-                    triples: [
-                        quad(iri("a"), iri("b"), parsedLiteral('"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>')),
-                    ],
+                    triples: [quad(iri("a"), iri("b"), literal("3.0", NS.xsd + "decimal"))],
                 },
                 {
                     name: "... should parse literals with language tags",
                     data: '<a> <b> "string"@en.',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"@en'))],
+                    triples: [quad(iri("a"), iri("b"), literal("string", null, "en"))],
                 },
                 {
                     name: "... should parse literals with normalised language tags",
                     data: '<a> <b> "string"@EN.',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"@en'))],
+                    triples: [quad(iri("a"), iri("b"), literal("string", null, "en"))],
                 },
                 {
                     name: "... should parse a literal with a URI type",
                     data: '<a> <b> "string"^^<type>.',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"^^<type>'))],
+                    triples: [quad(iri("a"), iri("b"), literal("string", "type"))],
                 },
                 {
                     name: "... should parse a literal with a QName type",
                     data: '@prefix x: <y#>. <a> <b> "string"^^x:z.',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"^^<y#z>'))],
+                    triples: [quad(iri("a"), iri("b"), literal("string", "y#z"))],
                 },
                 {
                     name: "... should parse triples with SPARQL prefixes",
@@ -187,9 +185,9 @@ describe("RVN3Parser", () => {
                     triples: [quad(iri("#x"), iri("a#a"), iri("a#b"))],
                 },
                 {
-                    name: "... should parse a literal typed as xsd:string without its type",
+                    name: "... should parse a literal typed as xsd:string with its type, as N3.js gives it (the lexicon key drops it)",
                     data: '<a> <b> "x"^^<http://www.w3.org/2001/XMLSchema#string>.',
-                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"x"'))],
+                    triples: [quad(iri("a"), iri("b"), literal("x", NS.xsd + "string"))],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -263,7 +261,7 @@ describe("RVN3Parser", () => {
                     name: "... should parse statements with unnamed blank nodes with a string object",
                     data: '<a> <b> [<c> "x"].',
                     triples: [
-                        quad(parsedBlank("_:0"), iri("c"), parsedLiteral('"x"')),
+                        quad(parsedBlank("_:0"), iri("c"), literal("x", NS.xsd + "string")),
                         quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
@@ -425,7 +423,7 @@ describe("RVN3Parser", () => {
                     name: "... should parse blank node statements with a list of several elements as object",
                     data: '("y") <a> <b>.',
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedLiteral('"y"')),
+                        quad(parsedBlank("_:0"), rdf("first"), literal("y", NS.xsd + "string")),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
                         quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],

@@ -69,8 +69,8 @@ function parsedIri(value) {
 }
 
 /**
- * A literal, as the document parsers (Turtle, N3, JSON-LD) give it, in its lexical form with the quotes and the
- * language tag or datatype ('"a"@en').
+ * A literal in the string form a custom parser may give (Store.registerParser), with the quotes and the language tag
+ * or datatype ('"a"@en'); the built-in document parsers give term objects.
  */
 function parsedLiteral(lexical) {
     return { literal: lexical };

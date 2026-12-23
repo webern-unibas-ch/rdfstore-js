@@ -484,6 +484,10 @@ store.registerParser("application/rdf+xml", rdXmlParser);
 
 `store.insert` calls back with an error and inserts nothing if a term is invalid: an IRI with one of the characters `<>"{}|^\` or a backtick, a malformed language tag, or a predicate that is no IRI. `toNT()` writes the characters that N-Triples doesn't allow in an IRI as `\uXXXX` and throws an error for a malformed language tag.
 
+A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` and `"x"^^xsd:string` are stored once, results give a stored literal without the datatype, and DISTINCT, joins, aggregates, `sameTerm` and `equals` of the RDF Interfaces take them as one. A value computed in the query (`BIND("x"^^xsd:string AS ?v)`, `xsd:string(…)`) keeps the datatype unless the store holds the same literal. This holds for every loader: a string loaded from JSON-LD is found by `"x"` like one loaded from Turtle.
+
+A parser registered with `registerParser` calls back with quads whose `subject`, `predicate`, `object` and `graph` are term objects, as SELECT results give them (`{ token: "uri", value }`, `{ token: "literal", value, type, lang }` with `type` and `lang` only when set, `{ token: "blank", value }`), or in the string forms `{ uri: "…" }`, `{ literal: '"v"' }`, `{ literal: '"v"@lang' }`, `{ literal: '"v"^^<datatype>' }` and `{ blank: "_:label" }`. In the string form of a literal, the language tag and the datatype can't hold a `"`; term objects have no such limit.
+
 ### RDF Interface API
 
 The store object includes a 'rdf' object implementing a RDF environment as described in the [RDF Interfaces 1.0](http://www.w3.org/TR/rdf-interfaces/) W3C's working draft.
@@ -685,6 +689,10 @@ Additionally, a 'name' option can also be passed for the store. Different persis
 opened using different names.
 
 Persistence requires a native IndexedDB implementation (browser window or web worker). In Node.js, use the default in-memory store. (The SQLite-based IndexedDB emulation for Node.js was removed in v0.9.18-alpha.23.)
+
+*Since v0.9.18-alpha.27.*
+
+The persistent store keeps literals in a new form. A store written by an earlier version can't be read: open it with `overwrite: true` and load its data again.
 
 ### Controlling the frequency of function yielding
 

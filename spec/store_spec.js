@@ -432,6 +432,20 @@ describe("Store", () => {
             });
         });
 
+        it("... should delete a literal with a quote in its language tag, as a load stored it (#610)", async () => {
+            const store = await Store.promises.create();
+            const data = { "@id": NS.ex + "a", [NS.ex + "p"]: { "@value": "x", "@language": 'en y"' } };
+            await store.promises.load("application/ld+json", JSON.stringify(data));
+            const triples = objectGraph(store, new RDFModel.Literal("x", 'en y"'));
+
+            const result = await store.promises.delete(triples);
+
+            const rows = await storedRows(store);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual([]);
+        });
+
         it("... should reject a literal whose datatype is an object other than a NamedNode and keep its triple", async () => {
             const store = await Store.promises.create();
             await queryResults(store.engine, 'INSERT DATA { :a :p "1"^^xsd:integer }');
@@ -1022,11 +1036,7 @@ describe("Store", () => {
                     const rows = await storedRows(store);
 
                     expect(count).toBe(3);
-                    expect(rows).toEqual([
-                        "s=john o=41^^integer g=g",
-                        "s=john o=John Smith^^string g=g",
-                        "s=john o=home g=g",
-                    ]);
+                    expect(rows).toEqual(["s=john o=41^^integer g=g", "s=john o=John Smith g=g", "s=john o=home g=g"]);
                 });
             });
         });
@@ -1040,7 +1050,7 @@ describe("Store", () => {
 
             const rows = await storedRows(store);
 
-            expect(rows).toEqual(["s=a o=data^^string g=-"]);
+            expect(rows).toEqual(["s=a o=data g=-"]);
         });
 
         describe("... should keep the quotes inside a literal", () => {
@@ -1055,7 +1065,7 @@ describe("Store", () => {
                     name: "for JSON-LD",
                     mediaType: "application/ld+json",
                     data: '{ "@id": "http://example/a", "http://example/p": "say \\u0022hi\\u0022" }',
-                    rows: ['s=a o=say "hi"^^string g=-'],
+                    rows: ['s=a o=say "hi" g=-'],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -1217,6 +1227,33 @@ describe("Store", () => {
             expect(call).toThrowError(
                 "The mediaType of the parser, the data a callback and an optional graph must be provided",
             );
+        });
+
+        describe("via a query", () => {
+            // mediaType and data: a document with :a :p "x"; the JSON-LD parser gives the literal with xsd:string
+            describe("... should find a loaded string by its simple literal (#617)", () => {
+                [
+                    {
+                        name: "for Turtle",
+                        mediaType: "text/turtle",
+                        data: '<http://example/a> <http://example/p> "x" .',
+                    },
+                    {
+                        name: "for JSON-LD",
+                        mediaType: "application/ld+json",
+                        data: '{ "@id": "http://example/a", "http://example/p": "x" }',
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const store = await Store.promises.create();
+                        await store.promises.load(testCase.mediaType, testCase.data);
+
+                        const results = await store.promises.execute('SELECT ?s { ?s <http://example/p> "x" }');
+
+                        expect(results).toEqual([{ s: iri(NS.ex + "a") }]);
+                    });
+                });
+            });
         });
     });
 
@@ -1564,6 +1601,16 @@ describe("Store", () => {
                         term: literal("1", NS.xsd + "integer"),
                     },
                     { name: "for a token without either", object: literal("x"), term: literal("x") },
+                    {
+                        name: "for a token with xsd:string, as a simple literal (#617)",
+                        object: literal("x", NS.xsd + "string"),
+                        term: literal("x"),
+                    },
+                    {
+                        name: "for a string with xsd:string, as a simple literal (#617)",
+                        object: parsedLiteral(`"x"^^<${NS.xsd}string>`),
+                        term: literal("x"),
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const store = await storeWithParsedObject(testCase.object);

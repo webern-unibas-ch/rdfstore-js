@@ -17,13 +17,9 @@ const toTriples = async function (input, graph) {
         } else if (term.termType === "NamedNode") {
             return Terms.iri(term.value);
         } else if (term.termType === "Literal") {
-            if (term.language != null) {
-                return { literal: '"' + term.value + '"@' + term.language };
-            } else if (term.datatype !== null) {
-                return { literal: '"' + term.value + '"^^<' + term.datatype.value + ">" };
-            } else {
-                return { literal: '"' + term.value + '"' };
-            }
+            return term.language
+                ? Terms.literal(term.value, null, term.language)
+                : Terms.literal(term.value, term.datatype?.value);
         }
     };
 

@@ -50,7 +50,7 @@ const resolveEndpoint = function (ctx, term, callback) {
             } else if (term.token === "uri") {
                 callback({ node: Terms.iri(term.value) });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Terms.literalLexiconKey(term)) });
+                callback({ node: Terms.compactTerm(Terms.canonicalLiteral(term)) });
             }
         });
     }

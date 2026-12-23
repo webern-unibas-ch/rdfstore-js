@@ -89,13 +89,9 @@ function convertEntity(entity) {
                 return Terms.iri(entity.id);
 
             case "Literal":
-                if (entity.language) {
-                    return { literal: '"' + entity.value + '"@' + entity.language };
-                } else if (entity.datatype && entity.datatype.id !== "http://www.w3.org/2001/XMLSchema#string") {
-                    return { literal: '"' + entity.value + '"^^<' + entity.datatype.id + ">" };
-                } else {
-                    return { literal: '"' + entity.value + '"' };
-                }
+                return entity.language
+                    ? Terms.literal(entity.value, null, entity.language)
+                    : Terms.literal(entity.value, entity.datatype?.id);
 
             default:
                 return Terms.iri(entity.id || entity.value || entity);

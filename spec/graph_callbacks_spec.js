@@ -5,7 +5,7 @@ const { createEngine, engineWith, queryResults } = require("./helpers/engine_hel
 const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 const { synchronously } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
@@ -276,6 +276,53 @@ describe("CallbacksBackend", () => {
             backend.nextGraphModification("deleted", pair);
 
             expect(backend.updateInProgress).toEqual({ added: [], deleted: [pair] });
+        });
+
+        // object: of the quad :a :p object; collected: the object collected, as the lexicon gives it back
+        describe("... should collect a literal of the quad as the lexicon gives it back", () => {
+            [
+                {
+                    name: "for xsd:string, without it",
+                    object: literal("x", NS.xsd + "string"),
+                    collected: literal("x"),
+                },
+                {
+                    name: "for a language tag, in lower case",
+                    object: literal("x", null, "EN"),
+                    collected: literal("x", null, "en"),
+                },
+                { name: "for a literal in that form", object: literal("x"), collected: literal("x") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const backend = (await createEngine()).callbacksBackend;
+                    const collectedQuad = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), testCase.object);
+                    backend.startGraphModification();
+
+                    backend.nextGraphModification("added", [collectedQuad, SEARCHED_OIDS]);
+
+                    const [collected] = backend.updateInProgress.added;
+
+                    expect(collected).toEqual([
+                        quad(iri(NS.ex + "a"), iri(NS.ex + "p"), testCase.collected),
+                        SEARCHED_OIDS,
+                    ]);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should notify a subscriber of an inserted xsd:string literal as a simple literal (#617)", async () => {
+                const engine = await createEngine();
+                const listener = jasmine.createSpy("listener");
+                await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, listener);
+
+                await queryResults(engine, 'INSERT DATA { :a :p "x"^^xsd:string }');
+
+                const [event, quads] = listener.calls.mostRecent().args;
+
+                expect(event).toBe("added");
+                expect(quads.map((notified) => notified.object)).toEqual([literal("x")]);
+            });
         });
     });
 

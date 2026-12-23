@@ -769,11 +769,6 @@ describe("QueryFiltersAggregates", () => {
                         data: ':s :v 2 , :iri , "y" , "x"@en',
                         rows: ["min=iri max=2^^integer"],
                     },
-                    {
-                        name: "for a simple literal and an xsd:string",
-                        data: ':s :v "b" , "a"^^xsd:string',
-                        rows: ["min=a^^string max=b"],
-                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(testCase.data);
@@ -784,6 +779,17 @@ describe("QueryFiltersAggregates", () => {
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            // the store holds an xsd:string as a simple literal: a cast of a tagged literal gives the xsd:string form
+            it("... should order a simple literal and a computed xsd:string by value for MIN and MAX (MinMaxMixedTypes)", async () => {
+                const engine = await engineWith(':s :v "b" ; :w "a"@de');
+                const query =
+                    "SELECT (MIN(?o) AS ?min) (MAX(?o) AS ?max) { { :s :v ?o } UNION { :s :w ?a BIND(xsd:string(STR(?a)) AS ?o) } }";
+
+                const rows = await queryRows(engine, query, ["min", "max"]);
+
+                expect(rows).toEqual(["min=a^^string max=b"]);
             });
         });
     });

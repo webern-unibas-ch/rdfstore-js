@@ -325,10 +325,11 @@ RDFModel.RDFNode = function (interfaceName) {
 };
 
 // the node as a string that is the same for equal nodes: kind, value, language tag in lower case or datatype. Like
-// the lexicon, it keeps a plain literal and its xsd:string form apart.
+// the lexicon, it takes a simple literal and its xsd:string form as one (RDF 1.1).
 const termKey = function (node) {
     const language = node.language == null ? null : String(node.language).toLowerCase();
-    const datatype = language == null && (node.datatype || node.type) ? String(node.datatype || node.type) : null;
+    const type = node.datatype || node.type;
+    const datatype = language == null && type ? Terms.canonicalType(String(type)) : null;
     return JSON.stringify([node.interfaceName, String(node.nominalValue), language, datatype]);
 };
 

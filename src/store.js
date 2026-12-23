@@ -632,9 +632,8 @@ Store.prototype.delete = function () {
         throw new Error("The triples to delete, an optional graph and callback must be provided");
     }
 
-    // a blank node is skipped: its label doesn't tell which store it is from. An invalid literal is never in the store,
-    // but the lexicon could take it for another one.
-    const isDeletable = (term) => term.token !== "blank" && (term.token !== "literal" || termProblem(term) == null);
+    // a blank node is skipped: its label doesn't tell which store it is from
+    const isDeletable = (term) => term.token !== "blank";
     const quads = quadsOf(this, triples, graphTermOf(this, graph));
     if (quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)) {
         return callback(new Error(termProblem(null)));
@@ -804,11 +803,18 @@ Store.prototype.load = function () {
  * Parsers must implement a function *parse* accepting the data to be parsed as the
  * first parameter and the destination graph URI as the second one.
  * They must return an array of objects with properties: 'subject', 'predicate', 'object'
- * and 'graph' containing lexical representations for these values:
+ * and 'graph', each a term object as SELECT results give it:
  *<br/>
  *<ul>
+ * <li><code>{token: 'uri', value: 'uri'}</code></li>
+ * <li><code>{token: 'literal', value: 'literal', type: 'datatype', lang: 'lang'}</code>, with <code>type</code>
+ * and <code>lang</code> only when set</li>
+ * <li><code>{token: 'blank', value: '_:label'}</code></li>
+ *</ul>
+ * or in a string form, whose language tag and datatype can't hold a <code>"</code>:
+ *<ul>
  * <li><code>{literal: '"literal"'}</code></li>
- * <li><code>{literal: ''"literal"^^<datatype>'}</code></li>
+ * <li><code>{literal: '"literal"^^&lt;datatype&gt;'}</code></li>
  * <li><code>{literal: '"literal"@lang'}</code></li>
  * <li><code>{uri: 'uri'}</code></li>
  * <li><code>{blank: '_:label'}</code></li>

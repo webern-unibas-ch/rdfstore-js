@@ -11,7 +11,7 @@ const RVN3Parser = require("../../src/rdf/rvn3_parser").RVN3Parser;
 const { createEngine, execute, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS } = require("../helpers/term_helper");
+const { iri, literal, NS } = require("../helpers/term_helper");
 
 const RDFLoader = RDFLoaderModule.RDFLoader;
 
@@ -429,13 +429,13 @@ describe("RDFLoader", () => {
                     name: "for Turtle",
                     mediaType: "text/turtle",
                     input: '<http://example/s> <http://example/p> "say \\u0022hi\\u0022" .',
-                    object: { literal: '"say "hi""' },
+                    object: literal('say "hi"', NS.xsd + "string"),
                 },
                 {
                     name: "for JSON-LD",
                     mediaType: "application/ld+json",
                     input: '{ "@id": "http://example/s", "http://example/p": "say \\u0022hi\\u0022" }',
-                    object: { literal: '"say "hi""^^<http://www.w3.org/2001/XMLSchema#string>' },
+                    object: literal('say "hi"', NS.xsd + "string"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {

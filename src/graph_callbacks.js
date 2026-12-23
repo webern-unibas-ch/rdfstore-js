@@ -74,8 +74,25 @@ Callbacks.CallbacksBackend.prototype.startGraphModification = function () {
     }
 };
 
-Callbacks.CallbacksBackend.prototype.nextGraphModification = function (event, quad) {
-    this.updateInProgress[event].push(quad);
+// A quad with its literals as the lexicon gives them back (see Terms.canonicalLiteral), the quad itself if they are
+const storedForm = function (quad) {
+    let copy = null;
+    for (const component of ["subject", "predicate", "object", "graph"]) {
+        const term = quad[component];
+        if (term?.token === "literal") {
+            const canonical = Terms.canonicalLiteral(term);
+            if (canonical !== term) {
+                copy = copy ?? { ...quad };
+                copy[component] = canonical;
+            }
+        }
+    }
+    return copy ?? quad;
+};
+
+// quadPair: the quad's terms and their OIDs
+Callbacks.CallbacksBackend.prototype.nextGraphModification = function (event, quadPair) {
+    this.updateInProgress[event].push([storedForm(quadPair[0]), quadPair[1]]);
 };
 
 Callbacks.CallbacksBackend.prototype.endGraphModification = function (callback) {

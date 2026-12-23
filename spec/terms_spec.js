@@ -11,12 +11,16 @@ describe("Terms", () => {
         expect(names).toEqual({
             exported: [
                 "blank",
+                "canonicalLiteral",
+                "canonicalLiteralFromKey",
+                "canonicalLiteralKey",
+                "canonicalType",
                 "compactTerm",
                 "hashTerm",
                 "iri",
                 "lexicalForm",
                 "literal",
-                "literalLexiconKey",
+                "literalFromString",
                 "resultTerm",
                 "solutionKey",
                 "termKey",
@@ -39,6 +43,185 @@ describe("Terms", () => {
                     const term = Terms.blank("_:b1", testCase.oid);
 
                     expect(term).toEqual(testCase.expected);
+                });
+            });
+        });
+    });
+
+    describe("#canonicalLiteral()", () => {
+        // term: a literal; canonical: the form of its RDF 1.1 term
+        describe("... should give the canonical form of a literal", () => {
+            [
+                { name: "without xsd:string", term: literal("a", NS.xsd + "string"), canonical: literal("a") },
+                {
+                    name: "with the language tag in lower case",
+                    term: literal("a", null, "EN-us"),
+                    canonical: literal("a", null, "en-us"),
+                },
+                {
+                    name: "with a language tag and no datatype beside it",
+                    term: literal("a", NS.xsd + "string", "en"),
+                    canonical: literal("a", null, "en"),
+                },
+                {
+                    name: "with a hexBinary value in lower case",
+                    term: literal("AB", NS.xsd + "hexBinary"),
+                    canonical: literal("ab", NS.xsd + "hexBinary"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const before = { ...testCase.term };
+
+                    const canonical = Terms.canonicalLiteral(testCase.term);
+
+                    expect(canonical).toEqual(testCase.canonical);
+                    expect(testCase.term).toEqual(before);
+                });
+            });
+        });
+
+        describe("... should return a literal in its canonical form", () => {
+            [
+                { name: "for a simple literal", term: literal("a") },
+                { name: "for a language tag in lower case", term: literal("a", null, "en") },
+                { name: "for a datatype", term: literal("A", NS.xsd + "integer") },
+                {
+                    name: "for a literal with null fields",
+                    term: { token: "literal", value: "a", lang: null, type: null },
+                },
+                { name: "for a computed number", term: literal(1, NS.xsd + "integer") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const canonical = Terms.canonicalLiteral(testCase.term);
+
+                    expect(canonical).toBe(testCase.term);
+                });
+            });
+        });
+    });
+
+    describe("#canonicalLiteralFromKey()", () => {
+        // term: the literal whose key is read back; read: its canonical form, read back
+        describe("... should read back the canonical form of a literal from its key", () => {
+            [
+                { name: "for a simple literal", term: literal("a b"), read: literal("a b") },
+                { name: "for an empty literal", term: literal(""), read: literal("") },
+                { name: "for a language tag", term: literal("a", null, "en"), read: literal("a", null, "en") },
+                {
+                    name: "for a datatype",
+                    term: literal("1", NS.xsd + "integer"),
+                    read: literal("1", NS.xsd + "integer"),
+                },
+                { name: "for a quote in the value", term: literal('a"@en'), read: literal('a"@en') },
+                {
+                    name: "for a quote in the language tag",
+                    term: literal("x", null, 'en y"'),
+                    read: literal("x", null, 'en y"'),
+                },
+                {
+                    name: "for a quote in the datatype",
+                    term: literal("v", 'http://e/a"^^<http://e/b'),
+                    read: literal("v", 'http://e/a"^^<http://e/b'),
+                },
+                {
+                    name: "for xsd:string, as a simple literal",
+                    term: literal("a", NS.xsd + "string"),
+                    read: literal("a"),
+                },
+                {
+                    name: "for a computed number, with its value as a string",
+                    term: literal(1, NS.xsd + "integer"),
+                    read: literal("1", NS.xsd + "integer"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Terms.canonicalLiteralKey(testCase.term);
+
+                    const read = Terms.canonicalLiteralFromKey(key);
+
+                    expect(read).toEqual(testCase.read);
+                });
+            });
+        });
+    });
+
+    describe("#canonicalLiteralKey()", () => {
+        // term: a literal; key: value, datatype and language tag of its canonical form
+        describe("... should give value, datatype and language tag apart", () => {
+            [
+                { name: "for a simple literal", term: literal("A"), key: '["A",null,null]' },
+                {
+                    name: "for a datatype",
+                    term: literal("1", NS.xsd + "integer"),
+                    key: '["1","' + NS.xsd + 'integer",null]',
+                },
+                {
+                    name: "for a language tag, in lower case",
+                    term: literal("A", null, "EN-us"),
+                    key: '["A",null,"en-us"]',
+                },
+                { name: "for xsd:string, without it", term: literal("AB", NS.xsd + "string"), key: '["AB",null,null]' },
+                {
+                    name: "for a language tag beside a datatype, without the datatype",
+                    term: literal("A", NS.xsd + "string", "en"),
+                    key: '["A",null,"en"]',
+                },
+                {
+                    name: "for a hexBinary value, in lower case",
+                    term: literal("AB", NS.xsd + "hexBinary"),
+                    key: '["ab","' + NS.xsd + 'hexBinary",null]',
+                },
+                {
+                    name: "for a computed number, as its string",
+                    term: literal(1, NS.xsd + "integer"),
+                    key: '["1","' + NS.xsd + 'integer",null]',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Terms.canonicalLiteralKey(testCase.term);
+
+                    expect(key).toBe(testCase.key);
+                });
+            });
+        });
+
+        // term and other: literals that are different RDF terms
+        describe("... should give different literals different keys (#610)", () => {
+            [
+                {
+                    name: "for a quote in the language tag and the value",
+                    term: literal("x", null, 'en y"'),
+                    other: literal('x"@en y'),
+                },
+                {
+                    name: "for a quote in the datatype and the value",
+                    term: literal("v", 'http://e/a"^^<http://e/b'),
+                    other: literal('v"^^<http://e/a', "http://e/b"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const key = Terms.canonicalLiteralKey(testCase.term);
+                    const otherKey = Terms.canonicalLiteralKey(testCase.other);
+
+                    expect(key).not.toBe(otherKey);
+                });
+            });
+        });
+    });
+
+    describe("#canonicalType()", () => {
+        // type: a datatype IRI; canonical: the datatype that tells literals apart
+        describe("... should give the datatype that tells literals apart", () => {
+            [
+                { name: "none for xsd:string", type: NS.xsd + "string", canonical: null },
+                { name: "another datatype unchanged", type: NS.xsd + "integer", canonical: NS.xsd + "integer" },
+                { name: "null for null", type: null, canonical: null },
+                { name: "undefined for undefined", type: undefined, canonical: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const canonical = Terms.canonicalType(testCase.type);
+
+                    expect(canonical).toBe(testCase.canonical);
                 });
             });
         });
@@ -147,6 +330,16 @@ describe("Terms", () => {
     describe("#hashTerm()", () => {
         describe("... should give the same key", () => {
             [
+                {
+                    name: "for a simple literal and its xsd:string form",
+                    term: literal("a"),
+                    other: literal("a", NS.xsd + "string"),
+                },
+                {
+                    name: "for language tags in different case",
+                    term: literal("a", null, "en"),
+                    other: literal("a", null, "EN"),
+                },
                 { name: "for equal IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "a") },
                 { name: "for equal blank nodes", term: blank("_:1"), other: blank("_:1") },
                 {
@@ -372,35 +565,51 @@ describe("Terms", () => {
         });
     });
 
-    describe("#literalLexiconKey()", () => {
-        [
-            { name: "... should quote a plain literal", term: literal("A"), key: '"A"' },
-            {
-                name: "... should add the language tag in lower case",
-                term: literal("A", null, "EN-us"),
-                key: '"A"@en-us',
-            },
-            {
-                name: "... should add the datatype",
-                term: literal("AB", NS.xsd + "string"),
-                key: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should prefer the datatype to the language tag",
-                term: literal("A", NS.xsd + "string", "en"),
-                key: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case",
-                term: literal("AB", NS.xsd + "hexBinary"),
-                key: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const key = Terms.literalLexiconKey(testCase.term);
+    describe("#literalFromString()", () => {
+        // literal: the string form a parser may give; term: the parsed term
+        describe("... should parse a literal", () => {
+            [
+                { name: "for a simple literal", literal: '"a b"', term: literal("a b") },
+                { name: "for an empty literal", literal: '""', term: literal("") },
+                { name: "for a language tag", literal: '"a"@en', term: literal("a", null, "en") },
+                { name: "for a tag with digits", literal: '"a"@es-419', term: literal("a", null, "es-419") },
+                { name: "for several subtags", literal: '"a"@de-ch-1901', term: literal("a", null, "de-ch-1901") },
+                { name: "for a tag in upper case", literal: '"a"@EN-GB', term: literal("a", null, "en-gb") },
+                { name: "for a datatype", literal: '"a"^^<http://example/t>', term: literal("a", NS.ex + "t") },
+                { name: "for a datatype with @", literal: '"a"^^<http://b@c>', term: literal("a", "http://b@c") },
+                { name: "for @ in the value", literal: '"a@en"', term: literal("a@en") },
+                { name: "for @ in the value and a tag", literal: '"a@b"@en', term: literal("a@b", null, "en") },
+                { name: "for a value that ends like a tag", literal: '"a"@en"', term: literal('a"@en') },
+                {
+                    name: "for a value that ends like a tag, with a datatype",
+                    literal: '"a"@en"^^<http://example/t>',
+                    term: literal('a"@en', NS.ex + "t"),
+                },
+                { name: "for ^^ in the value", literal: '"a^^b"', term: literal("a^^b") },
+                {
+                    name: "for ^^ in the value and a datatype",
+                    literal: '"a^^b"^^<http://example/t>',
+                    term: literal("a^^b", NS.ex + "t"),
+                },
+                { name: "for a value that ends like a datatype", literal: '"a"^^<b>"', term: literal('a"^^<b>') },
+                {
+                    name: "for a value that ends like a datatype, with a language tag",
+                    literal: '"a"^^<b>"@en',
+                    term: literal('a"^^<b>', null, "en"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const term = Terms.literalFromString(testCase.literal);
 
-                expect(key).toBe(testCase.key);
+                    expect(term).toEqual(testCase.term);
+                });
             });
+        });
+
+        it("... should give no language for a tag that ends with a hyphen", () => {
+            const term = Terms.literalFromString('"a"@en-');
+
+            expect(term.lang).toBe(undefined);
         });
     });
 

@@ -207,14 +207,14 @@ describe("QueryEngineQuery", () => {
                 });
             });
 
-            it("... should keep a plain literal and its xsd:string form apart, as the store does", async () => {
+            it("... should give a simple literal and its xsd:string form as one triple, as the store holds them (#617)", async () => {
                 const engine = await createEngine();
                 await queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
 
                 const graph = await queryResults(engine, "CONSTRUCT WHERE { ?s :p ?o }");
-                const triples = tripleRows(graph).sort();
+                const triples = tripleRows(graph);
 
-                expect(triples).toEqual(['<a> <p> "x"', `<a> <p> "x"^^<${NS.xsd}string>`]);
+                expect(triples).toEqual(['<a> <p> "x"']);
             });
 
             it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {

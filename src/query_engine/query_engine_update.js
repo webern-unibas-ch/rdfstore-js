@@ -141,10 +141,9 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
             });
         } else if (quad[component]["literal"] || quad[component].token === "literal") {
             if (quad[component].literal != null) {
-                quad[component] = this.lexicon.parseLiteral(quad[component].literal);
+                quad[component] = Terms.literalFromString(quad[component].literal);
             }
-            // the same key as for a literal in a query (lower-case language tag, hexBinary normalization)
-            this.lexicon.registerLiteral(Terms.literalLexiconKey(quad[component]), (oid) => {
+            this.lexicon.registerLiteral(Terms.canonicalLiteralKey(quad[component]), (oid) => {
                 newQuad[component] = oid;
                 k();
             });

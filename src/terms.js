@@ -63,17 +63,63 @@ const compactTerm = function (term) {
     return copy;
 };
 
-// The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
-const literalLexiconKey = function (term) {
-    const { value, lang, type } = term;
-    if (type != null) {
-        // normalization: hexBinary values in lower case
-        return '"' + (type.includes("hexBinary") ? value.toLowerCase() : value) + '"^^<' + type + ">";
-    } else if (lang != null) {
-        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-        return '"' + value + '"@' + lang.toLowerCase();
+// The datatype that tells literals apart: none for xsd:string, as in RDF 1.1 a simple literal is an xsd:string
+const canonicalType = function (type) {
+    return type === xmlSchema + "string" ? null : type;
+};
+
+// A literal in the one form of its RDF 1.1 term, as the lexicon stores it: without xsd:string, a language tag in
+// lower case (tags are case-insensitive, the query grammar gives them in lower case) and no datatype beside it (a
+// tagged literal is an rdf:langString), a hexBinary value in lower case. The literal itself when it has that form.
+const canonicalLiteral = function (term) {
+    const { value, type, lang } = term;
+    const tag = lang == null ? null : lang.toLowerCase();
+    const datatype = tag == null ? canonicalType(type ?? null) : null;
+    const lexical = typeof value === "string" && datatype?.includes("hexBinary") ? value.toLowerCase() : value;
+    if (tag === (lang ?? null) && datatype === (type ?? null) && lexical === value) {
+        return term;
     }
-    return '"' + value + '"';
+    return literal(lexical, datatype, tag);
+};
+
+// The key of a literal's canonical form, the lexicon's key of the literal: its value, datatype and language tag as
+// separate parts, so "chat"@en and "chaten" differ and "x" and "x"^^xsd:string are one key. Its datatype is an IRI
+// (QueryEngineTerms.resolveTerms resolves those of a query). canonicalLiteralFromKey reads it back.
+const canonicalLiteralKey = function (term) {
+    const { value, type, lang } = canonicalLiteral(term);
+    return JSON.stringify(["" + value, type ?? null, lang ?? null]);
+};
+
+// The canonical form of a literal from its key (see canonicalLiteralKey), with its value as a string
+const canonicalLiteralFromKey = function (key) {
+    const [value, type, lang] = JSON.parse(key);
+    return literal(value, type, lang);
+};
+
+// The literal of the string form a parser may give ('"v"', '"v"@lang', '"v"^^<type>', see Store.registerParser),
+// with the language tag in lower case but not in canonical form (an xsd:string stays): the value between the first
+// and the last quote, so it may hold quotes, but a tag or a datatype may not.
+const literalFromString = function (literalString) {
+    let parts = literalString.lastIndexOf("@");
+    const tag = literalString.substring(parts + 1);
+    if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(tag)) {
+        const value = literalString.substring(1, parts - 1);
+        return literal(value, null, tag.toLowerCase());
+    }
+
+    parts = literalString.lastIndexOf("^^");
+    if (
+        parts != -1 &&
+        literalString[parts - 1] === '"' &&
+        literalString[parts + 2] === "<" &&
+        literalString.endsWith(">")
+    ) {
+        const value = literalString.substring(1, parts - 1);
+        const type = literalString.substring(parts + 3, literalString.length - 1);
+        return literal(value, type);
+    }
+
+    return literal(literalString.substring(1, literalString.length - 1));
 };
 
 /**
@@ -87,8 +133,8 @@ const hashTerm = function (term) {
     } else if (term?.token === "blank") {
         return "b" + term.value;
     } else if (term?.token === "literal") {
-        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
-        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
+        // the key of the lexicon: one key per RDF 1.1 term
+        return "l" + canonicalLiteralKey(term);
     }
     return "";
 };
@@ -159,12 +205,16 @@ const solutionKey = function (bindings) {
 
 module.exports = {
     blank: blank,
+    canonicalLiteral: canonicalLiteral,
+    canonicalLiteralFromKey: canonicalLiteralFromKey,
+    canonicalLiteralKey: canonicalLiteralKey,
+    canonicalType: canonicalType,
     compactTerm: compactTerm,
     hashTerm: hashTerm,
     iri: iri,
     lexicalForm: lexicalForm,
     literal: literal,
-    literalLexiconKey: literalLexiconKey,
+    literalFromString: literalFromString,
     resultTerm: resultTerm,
     solutionKey: solutionKey,
     termKey: termKey,

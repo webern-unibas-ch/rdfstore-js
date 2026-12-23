@@ -156,7 +156,7 @@ describe("TermHelper", () => {
     });
 
     describe("#parsedLiteral()", () => {
-        it("... should give a literal as the document parsers give it", () => {
+        it("... should give a literal in the string form of a custom parser", () => {
             const term = TermHelper.parsedLiteral('"a"@en');
 
             expect(term).toEqual({ literal: '"a"@en' });

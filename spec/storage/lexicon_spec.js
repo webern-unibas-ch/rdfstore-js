@@ -1,4 +1,5 @@
 const LexiconModule = require("../../src/storage/lexicon");
+const Terms = require("../../src/terms");
 
 const { createEngine } = require("../helpers/engine_helper");
 const {
@@ -31,7 +32,7 @@ const registerQuad = async (lexicon) => {
     const key = {
         subject: await registerUri(lexicon, NS.ex + "s"),
         predicate: await registerUri(lexicon, NS.ex + "p"),
-        object: await registerLiteralPromise(lexicon, '"o"'),
+        object: await registerLiteralPromise(lexicon, literal("o")),
         graph: await registerUri(lexicon, NS.ex + "g"),
     };
     await registerGraphPromise(lexicon, key.graph, NS.ex + "g");
@@ -51,17 +52,18 @@ const registerGraphPromise = (lexicon, oid, uri) =>
     new Promise((resolve) => {
         lexicon.registerGraph(oid, uri, resolve);
     });
-const registerLiteralPromise = (lexicon, lexical) =>
+// the literal methods take the lexicon key of a literal term, as the query engine gives it
+const registerLiteralPromise = (lexicon, term) =>
     new Promise((resolve) => {
-        lexicon.registerLiteral(lexical, resolve);
+        lexicon.registerLiteral(Terms.canonicalLiteralKey(term), resolve);
     });
 const releasePromise = (lexicon, released, key) =>
     new Promise((resolve) => {
         lexicon.release(released, key, resolve);
     });
-const resolveLiteralPromise = (lexicon, lexical) =>
+const resolveLiteralPromise = (lexicon, term) =>
     new Promise((resolve) => {
-        lexicon.resolveLiteral(lexical, resolve);
+        lexicon.resolveLiteral(Terms.canonicalLiteralKey(term), resolve);
     });
 const unregisterPromise = (lexicon, unregistered, key) =>
     new Promise((resolve) => {
@@ -90,7 +92,6 @@ describe("Lexicon", () => {
                 statics: [],
                 methods: [
                     "clear",
-                    "parseLiteral",
                     "parseUri",
                     "registerBlank",
                     "registeredGraphs",
@@ -189,58 +190,6 @@ describe("Lexicon", () => {
         });
     });
 
-    describe("#parseLiteral()", () => {
-        // lexical: the literal as the lexicon stores it; term: the parsed term
-        describe("... should parse a literal", () => {
-            [
-                { name: "for a simple literal", lexical: '"a b"', term: literal("a b") },
-                { name: "for an empty literal", lexical: '""', term: literal("") },
-                { name: "for a language tag", lexical: '"a"@en', term: literal("a", null, "en") },
-                { name: "for a tag with digits", lexical: '"a"@es-419', term: literal("a", null, "es-419") },
-                { name: "for several subtags", lexical: '"a"@de-ch-1901', term: literal("a", null, "de-ch-1901") },
-                { name: "for a tag in upper case", lexical: '"a"@EN-GB', term: literal("a", null, "en-gb") },
-                { name: "for a datatype", lexical: '"a"^^<http://example/t>', term: literal("a", NS.ex + "t") },
-                { name: "for a datatype with @", lexical: '"a"^^<http://b@c>', term: literal("a", "http://b@c") },
-                { name: "for @ in the value", lexical: '"a@en"', term: literal("a@en") },
-                { name: "for @ in the value and a tag", lexical: '"a@b"@en', term: literal("a@b", null, "en") },
-                { name: "for a value that ends like a tag", lexical: '"a"@en"', term: literal('a"@en') },
-                {
-                    name: "for a value that ends like a tag, with a datatype",
-                    lexical: '"a"@en"^^<http://example/t>',
-                    term: literal('a"@en', NS.ex + "t"),
-                },
-                { name: "for ^^ in the value", lexical: '"a^^b"', term: literal("a^^b") },
-                {
-                    name: "for ^^ in the value and a datatype",
-                    lexical: '"a^^b"^^<http://example/t>',
-                    term: literal("a^^b", NS.ex + "t"),
-                },
-                { name: "for a value that ends like a datatype", lexical: '"a"^^<b>"', term: literal('a"^^<b>') },
-                {
-                    name: "for a value that ends like a datatype, with a language tag",
-                    lexical: '"a"^^<b>"@en',
-                    term: literal('a"^^<b>', null, "en"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const lexicon = await createLexicon();
-
-                    const term = lexicon.parseLiteral(testCase.lexical);
-
-                    expect(term).toEqual(testCase.term);
-                });
-            });
-        });
-
-        it("... should give no language for a tag that ends with a hyphen", async () => {
-            const lexicon = await createLexicon();
-
-            const term = lexicon.parseLiteral('"a"@en-');
-
-            expect(term.lang).toBe(undefined);
-        });
-    });
-
     describe("#parseUri()", () => {
         it("... should give the term of the IRI", async () => {
             const lexicon = await createLexicon();
@@ -312,9 +261,9 @@ describe("Lexicon", () => {
     describe("#registerLiteral()", () => {
         it("... should store a new literal under a new OID", async () => {
             const lexicon = await createLexicon();
-            const other = await registerLiteralPromise(lexicon, '"a"');
+            const other = await registerLiteralPromise(lexicon, literal("a"));
 
-            const oid = await registerLiteralPromise(lexicon, '"a"@en');
+            const oid = await registerLiteralPromise(lexicon, literal("a", null, "en"));
 
             const term = await retrieve(lexicon, oid);
 
@@ -324,14 +273,48 @@ describe("Lexicon", () => {
 
         it("... should give a stored literal its OID", async () => {
             const lexicon = await createLexicon();
-            const stored = await registerLiteralPromise(lexicon, '"a"');
+            const stored = await registerLiteralPromise(lexicon, literal("a"));
 
-            const oid = await registerLiteralPromise(lexicon, '"a"');
+            const oid = await registerLiteralPromise(lexicon, literal("a"));
 
             const count = await lexiconTermCount(lexicon);
 
             expect(oid).toBe(stored);
             expect(count).toBe(2);
+        });
+
+        // stored: the literal registered first; registered: the literal registered then
+        describe("... should store different literals under different OIDs (#610)", () => {
+            [
+                {
+                    name: "for a quote in the language tag and the value",
+                    stored: literal("x", null, 'en y"'),
+                    registered: literal('x"@en y'),
+                },
+                {
+                    name: "for a quote in the datatype and the value",
+                    stored: literal("v", 'http://e/a"^^<http://e/b'),
+                    registered: literal('v"^^<http://e/a', "http://e/b"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const lexicon = await createLexicon();
+                    const stored = await registerLiteralPromise(lexicon, testCase.stored);
+
+                    const oid = await registerLiteralPromise(lexicon, testCase.registered);
+
+                    expect(oid).not.toBe(stored);
+                });
+            });
+        });
+
+        it("... should give a simple literal and its xsd:string form one OID (#617)", async () => {
+            const lexicon = await createLexicon();
+            const stored = await registerLiteralPromise(lexicon, literal("a"));
+
+            const oid = await registerLiteralPromise(lexicon, literal("a", NS.xsd + "string"));
+
+            expect(oid).toBe(stored);
         });
     });
 
@@ -395,18 +378,18 @@ describe("Lexicon", () => {
     describe("#resolveLiteral()", () => {
         it("... should give the OID of a stored literal", async () => {
             const lexicon = await createLexicon();
-            const stored = await registerLiteralPromise(lexicon, '"a"');
+            const stored = await registerLiteralPromise(lexicon, literal("a"));
 
-            const oid = await resolveLiteralPromise(lexicon, '"a"');
+            const oid = await resolveLiteralPromise(lexicon, literal("a"));
 
             expect(oid).toBe(stored);
         });
 
         it("... should give -1 for a literal the lexicon doesn't hold", async () => {
             const lexicon = await createLexicon();
-            await registerLiteralPromise(lexicon, '"a"');
+            await registerLiteralPromise(lexicon, literal("a"));
 
-            const oid = await resolveLiteralPromise(lexicon, '"a"@en');
+            const oid = await resolveLiteralPromise(lexicon, literal("a", null, "en"));
 
             expect(oid).toBe(-1);
         });
@@ -450,8 +433,23 @@ describe("Lexicon", () => {
                 },
                 {
                     name: "for a literal",
-                    register: (lexicon) => registerLiteralPromise(lexicon, '"1"^^<' + NS.xsd + "integer>"),
+                    register: (lexicon) => registerLiteralPromise(lexicon, literal("1", NS.xsd + "integer")),
                     term: () => literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for a literal with a quote in its language tag (#610)",
+                    register: (lexicon) => registerLiteralPromise(lexicon, literal("x", null, 'en y"')),
+                    term: () => literal("x", null, 'en y"'),
+                },
+                {
+                    name: "for a literal with a quote in its datatype (#610)",
+                    register: (lexicon) => registerLiteralPromise(lexicon, literal("v", 'http://e/a"^^<http://e/b')),
+                    term: () => literal("v", 'http://e/a"^^<http://e/b'),
+                },
+                {
+                    name: "for an xsd:string literal, as a simple literal (#617)",
+                    register: (lexicon) => registerLiteralPromise(lexicon, literal("a", NS.xsd + "string")),
+                    term: () => literal("a"),
                 },
                 {
                     name: "for a blank node",
@@ -638,7 +636,7 @@ describe("Lexicon", () => {
                 {
                     name: "for a literal",
                     kind: "literal",
-                    register: (lexicon) => registerLiteralPromise(lexicon, '"a"'),
+                    register: (lexicon) => registerLiteralPromise(lexicon, literal("a")),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -719,7 +717,7 @@ describe("Lexicon", () => {
                     const lexicon = await createLexicon();
                     const oids = {
                         uri: await registerUri(lexicon, NS.ex + "a"),
-                        literal: await registerLiteralPromise(lexicon, '"a"'),
+                        literal: await registerLiteralPromise(lexicon, literal("a")),
                         blank: await registerBlank(lexicon),
                     };
 

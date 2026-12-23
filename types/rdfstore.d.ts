@@ -53,7 +53,7 @@ export interface RDFNode {
     readonly nominalValue: string;
     /**
      * Compares interfaceName, nominalValue, the language tag (case-insensitive) and the datatype (a plain
-     * literal differs from its `xsd:string` form); a plain value is compared with `valueOf()`.
+     * literal equals its `xsd:string` form, as in RDF 1.1); a plain value is compared with `valueOf()`.
      */
     equals(other: RDFNode | string): boolean;
     toString(): string;
@@ -168,9 +168,23 @@ export interface LoadOptions {
     [key: string]: any;
 }
 
+/**
+ * A term of a parsed quad: a term object as SELECT results give it, or a string form (`{ literal: '"v"@lang' }`,
+ * `{ literal: '"v"^^<datatype>' }`, whose language tag and datatype can't hold a `"`).
+ */
+export type ParsedTerm = BindingValue | { uri: string } | { literal: string } | { blank: string };
+
+/** A quad a parser gives; `graph` is the graph `parse` received. */
+export interface ParsedQuad {
+    subject: ParsedTerm;
+    predicate: ParsedTerm;
+    object: ParsedTerm;
+    graph: ParsedTerm | null;
+}
+
 /** A parser for `registerParser`. */
 export interface Parser {
-    parse(data: any, graph: any, options: any, callback: Callback<any[]>): void;
+    parse(data: any, graph: any, options: any, callback: Callback<ParsedQuad[]>): void;
 }
 
 /** Graph modification event passed to `subscribe` listeners. */

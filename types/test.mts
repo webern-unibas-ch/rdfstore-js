@@ -67,6 +67,24 @@ function useCallbacks(): void {
         store.startObservingQuery<boolean>("ASK { ?s ?p ?o }", function (holds) {
             console.log(holds === true);
         });
+        store.registerParser("text/x-lines", {
+            parse(data, graph, options, callback) {
+                callback(null, [
+                    {
+                        subject: { token: "uri", value: "http://a" },
+                        predicate: { uri: "http://p" },
+                        object: { token: "literal", value: String(data), lang: "en" },
+                        graph: graph,
+                    },
+                    {
+                        subject: { blank: "_:b" },
+                        predicate: { uri: "http://p" },
+                        object: { literal: '"1"' },
+                        graph: null,
+                    },
+                ]);
+            },
+        });
         store.close();
     });
     rdfstore.create({ treeOrder: 4, unionDefaultGraph: true }, function (err, store) {

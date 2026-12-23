@@ -162,6 +162,11 @@ describe("QueryEngineModifiers", () => {
                     ],
                     count: 1,
                 },
+                {
+                    name: "for a simple literal and its xsd:string form (#617)",
+                    solutions: [{ x: literal("a") }, { x: literal("a", NS.xsd + "string") }],
+                    count: 1,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineModifiers.applyModifier("DISTINCT", testCase.solutions);
@@ -226,6 +231,15 @@ describe("QueryEngineModifiers", () => {
                         expect(sorted).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            it("... should keep one of a simple literal and its xsd:string form with DISTINCT (#617)", async () => {
+                const engine = await createEngine();
+                const query = 'SELECT DISTINCT ?x { { BIND("a" AS ?x) } UNION { BIND("a"^^xsd:string AS ?x) } }';
+
+                const rows = await queryRows(engine, query, ["x"]);
+
+                expect(rows).toEqual(["x=a"]);
             });
         });
     });
@@ -503,12 +517,13 @@ describe("QueryEngineModifiers", () => {
         });
 
         describe("via a query", () => {
-            // query: orders the values of ?v; rows: the expected results, in order
+            // query: orders the values of ?v; rows: the expected results, in order. The store holds an xsd:string as a
+            // simple literal: a cast of a tagged literal gives the xsd:string form.
             describe("... should order typed literals by value (OrderByTypedValues)", () => {
                 [
                     {
                         name: "for xsd:string together with simple literals, by value, not by lexical form",
-                        query: "SELECT ?v { :a :s ?v } ORDER BY ?v",
+                        query: "SELECT ?v { { :a :s ?v } UNION { :a :c ?o BIND(xsd:string(STR(?o)) AS ?v) } } ORDER BY ?v",
                         rows: ["v=a^^string", "v=ab^^string", "v=b"],
                     },
                     {
@@ -529,7 +544,7 @@ describe("QueryEngineModifiers", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(`
-                            :a :s "ab"^^xsd:string , "b" , "a"^^xsd:string .
+                            :a :s "b" ; :c "ab"@de , "a"@de .
                             :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date .
                             :a :b "1"^^xsd:boolean , "false"^^xsd:boolean .
                             :a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime
@@ -542,7 +557,8 @@ describe("QueryEngineModifiers", () => {
                 });
             });
 
-            // unbound values and blank nodes are equal among themselves: the second key ?s decides
+            // unbound values and blank nodes are equal among themselves: the second key ?s decides. The xsd:string of
+            // :s3 comes from a cast of a tagged literal, as the store holds an xsd:string as a simple literal.
             describe("... should order unbound values, blank nodes, IRIs, simple literals, then typed literals (OrderByKinds)", () => {
                 [
                     {
@@ -580,7 +596,7 @@ describe("QueryEngineModifiers", () => {
                         const engine = await engineWith(`
                             :s1 :v 2 .
                             :s2 :v "b" .
-                            :s3 :v "a"^^xsd:string .
+                            :s3 :w "a"@de .
                             :s4 :v :iri .
                             :s5 :v _:b .
                             :s6 :p :x .
@@ -591,7 +607,8 @@ describe("QueryEngineModifiers", () => {
 
                         const rows = await queryRows(
                             engine,
-                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY " + testCase.order,
+                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { { ?s :v ?o } UNION { ?s :w ?a BIND(xsd:string(STR(?a)) AS ?o) } } } ORDER BY " +
+                                testCase.order,
                             ["s", "o"],
                         );
 
