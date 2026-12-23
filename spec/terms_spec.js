@@ -20,6 +20,7 @@ describe("Terms", () => {
                 "lexicalForm",
                 "literal",
                 "literalFromString",
+                "outputTerm",
                 "resultTerm",
                 "solutionKey",
                 "termKey",
@@ -595,6 +596,58 @@ describe("Terms", () => {
             const term = Terms.literalFromString('"a"@en-');
 
             expect(term.lang).toBe(undefined);
+        });
+    });
+
+    describe("#outputTerm()", () => {
+        // term: an xsd:string literal, in the engine's form or the parser's with null fields
+        describe("... should give an xsd:string literal as a simple literal", () => {
+            [
+                {
+                    name: "for a computed xsd:string",
+                    term: literal("x", NS.xsd + "string"),
+                    result: literal("x"),
+                },
+                {
+                    name: "for an xsd:string with null fields",
+                    term: { token: "literal", value: "x", lang: null, type: NS.xsd + "string" },
+                    result: literal("x"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const before = { ...testCase.term };
+
+                    const result = Terms.outputTerm(testCase.term);
+
+                    expect(result).toEqual(testCase.result);
+                    expect(testCase.term).toEqual(before);
+                });
+            });
+        });
+
+        it("... should copy a term without its null fields", () => {
+            const term = { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" };
+
+            const result = Terms.outputTerm(term);
+
+            expect(result).toEqual(literal("1", NS.xsd + "integer"));
+        });
+
+        describe("... should return the same value", () => {
+            [
+                { name: "for a simple literal", term: literal("x") },
+                { name: "for a literal with another datatype", term: literal("1", NS.xsd + "integer") },
+                { name: "for a language-tagged literal, its tag in any case", term: literal("x", null, "EN") },
+                { name: "for an IRI", term: iri(NS.ex + "a") },
+                { name: "for a blank node", term: blank("_:b1") },
+                { name: "for null", term: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Terms.outputTerm(testCase.term);
+
+                    expect(result).toBe(testCase.term);
+                });
+            });
         });
     });
 

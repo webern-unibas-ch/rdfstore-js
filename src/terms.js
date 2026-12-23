@@ -68,6 +68,17 @@ const canonicalType = function (type) {
     return type === xmlSchema + "string" ? null : type;
 };
 
+// A term as results and custom functions get it: compact (see compactTerm) and an xsd:string literal as a simple
+// literal, so it has one form whether the value is stored or computed in the query (a cast, a BIND constant). Only
+// xsd:string goes (see canonicalType); a computed language tag keeps its case. Copies before it changes a field.
+const outputTerm = function (term) {
+    const compact = compactTerm(term);
+    if (compact?.token !== "literal" || compact.type == null || canonicalType(compact.type) != null) {
+        return compact;
+    }
+    return literal(compact.value, null, compact.lang);
+};
+
 // A literal in the one form of its RDF 1.1 term, as the lexicon stores it: without xsd:string, a language tag in
 // lower case (tags are case-insensitive, the query grammar gives them in lower case) and no datatype beside it (a
 // tagged literal is an rdf:langString), a hexBinary value in lower case. The literal itself when it has that form.
@@ -214,6 +225,7 @@ module.exports = {
     lexicalForm: lexicalForm,
     literal: literal,
     literalFromString: literalFromString,
+    outputTerm: outputTerm,
     resultTerm: resultTerm,
     solutionKey: solutionKey,
     termKey: termKey,
