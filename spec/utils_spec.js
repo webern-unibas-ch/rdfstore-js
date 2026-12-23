@@ -45,6 +45,7 @@ describe("Utils", () => {
             exported: [
                 "copyTerm",
                 "copyTree",
+                "distinctBy",
                 "each",
                 "eachSeries",
                 "forEach",
@@ -135,6 +136,26 @@ describe("Utils", () => {
 
             expect(copy).toEqual({ token: "var" });
             expect(copy.inherited).toBe(undefined);
+        });
+    });
+
+    describe("#distinctBy()", () => {
+        it("... should keep the first item of each key, in the order of the items", () => {
+            const items = [{ k: "a" }, { k: "b" }, { k: "a" }, { k: "c" }, { k: "b" }];
+
+            const result = Utils.distinctBy(items, (item) => item.k);
+
+            expect(result).toEqual([items[0], items[1], items[3]]);
+            expect(result[0]).toBe(items[0]);
+        });
+
+        it("... should give a new array and leave the items unchanged", () => {
+            const items = [1, 2];
+
+            const result = Utils.distinctBy(items, (item) => item);
+
+            expect(result).not.toBe(items);
+            expect(items).toEqual([1, 2]);
         });
     });
 

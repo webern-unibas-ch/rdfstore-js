@@ -1,6 +1,7 @@
 "use strict";
 
 const { isStringLiteral, QueryFilters, solutionKey, termKey, xmlSchema } = require("./query_filters_base");
+const Utils = require("../utils");
 
 const QueryFiltersAggregates = {};
 
@@ -29,20 +30,8 @@ const validValues = (expression, group, queryEngine, dataset, env) =>
     aggregateValues(expression, group, queryEngine, dataset, env).filter((value) => !QueryFilters.isEbvError(value));
 
 // The items once each by their key (a term's by default) for DISTINCT, else all of them
-const distinctValues = function (items, expression, key = termKey) {
-    if (expression.distinct == null) {
-        return items;
-    }
-    const seen = new Set();
-    return items.filter((item) => {
-        const itemKey = key(item);
-        if (seen.has(itemKey)) {
-            return false;
-        }
-        seen.add(itemKey);
-        return true;
-    });
-};
+const distinctValues = (items, expression, key = termKey) =>
+    expression.distinct == null ? items : Utils.distinctBy(items, key);
 
 // An aggregate without GROUP BY over no solutions: SPARQL 1.1 defines 0 for COUNT, SUM, AVG and "" for GROUP_CONCAT
 const emptyGroupValue = function (aggregateType) {

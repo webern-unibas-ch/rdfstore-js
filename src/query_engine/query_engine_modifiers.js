@@ -8,18 +8,7 @@ const QueryEngineModifiers = {};
 
 // DISTINCT keeps the first of equal solutions, in their order
 QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
-    if (modifier != "DISTINCT") {
-        return projectedBindings;
-    }
-    const seen = new Set();
-    return projectedBindings.filter((bindings) => {
-        const key = solutionKey(bindings);
-        if (seen.has(key)) {
-            return false;
-        }
-        seen.add(key);
-        return true;
-    });
+    return modifier == "DISTINCT" ? Utils.distinctBy(projectedBindings, solutionKey) : projectedBindings;
 };
 
 QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {

@@ -1,20 +1,9 @@
 "use strict";
 
 const { QueryPlan } = require("./query_plan_base");
+const { termKey } = require("../query_filters/query_filters");
 
 const QueryPlanBindings = {};
-
-// Two term objects (no OIDs) for the same RDF term
-const sameTerm = function (a, b) {
-    return (
-        typeof a === "object" &&
-        typeof b === "object" &&
-        a.token === b.token &&
-        a.value == b.value &&
-        (a.type || null) === (b.type || null) &&
-        (a.lang || null) === (b.lang || null)
-    );
-};
 
 // Two solutions are compatible if every variable bound in both has the same value: the same OID, or the
 // same RDF term for values that are no OIDs (e.g. BIND results). An unbound (null) variable matches anything.
@@ -22,7 +11,7 @@ QueryPlanBindings.areCompatibleBindings = function (bindingsA, bindingsB) {
     for (const variable in bindingsA) {
         const a = bindingsA[variable];
         const b = bindingsB[variable];
-        if (a != null && b != null && a !== b && !sameTerm(a, b)) {
+        if (a != null && b != null && termKey(a) !== termKey(b)) {
             return false;
         }
     }

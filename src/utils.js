@@ -27,6 +27,24 @@ const nextTick = function (f) {
 };
 
 /**
+ * The items once each by their key, the first of equal ones, in their order.
+ * @param items the array
+ * @param key the function giving an item's key
+ * @returns {Array} a new array
+ */
+const distinctBy = function (items, key) {
+    const seen = new Set();
+    return items.filter((item) => {
+        const itemKey = key(item);
+        if (seen.has(itemKey)) {
+            return false;
+        }
+        seen.add(itemKey);
+        return true;
+    });
+};
+
+/**
  * Function that generates a hash key for a bound term.
  * @param term
  * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
@@ -520,6 +538,7 @@ module.exports = {
     resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
+    distinctBy: distinctBy,
     hashTerm: hashTerm,
     keys: keys,
     values: values,

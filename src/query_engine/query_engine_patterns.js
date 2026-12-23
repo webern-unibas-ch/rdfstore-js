@@ -3,7 +3,7 @@
 const NonSupportedSparqlFeatureError = require("../sparql/abstract_query_tree").NonSupportedSparqlFeatureError;
 const PropertyPaths = require("./property_paths").PropertyPaths;
 const QuadIndex = require("../storage/quad_index");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters, termKey } = require("../query_filters/query_filters");
 const QueryPlan = require("../query_plan/query_plan").QueryPlan;
 const Utils = require("../utils");
 
@@ -187,7 +187,7 @@ const boundValues = function (term, solutions) {
         if (value == null) {
             return undefined;
         }
-        values.set(typeof value === "number" ? value : JSON.stringify(value), value);
+        values.set(termKey(value), value);
     }
     return Array.from(values.values());
 };

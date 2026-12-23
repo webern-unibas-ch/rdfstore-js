@@ -387,7 +387,7 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
     }
 };
 
-// the keys of solutions and their values also serve DISTINCT and GROUP BY in the query engine
+// the keys of solutions and their values also serve DISTINCT, GROUP BY, joins and property paths
 module.exports = {
     QueryFilters: QueryFilters,
     solutionKey: solutionKey,

@@ -59,6 +59,11 @@ describe("QueryPlanBindings", () => {
                     left: { x: literal(1, NS.xsd + "integer") },
                     right: { x: literal("1", NS.xsd + "integer") },
                 },
+                {
+                    name: "for a computed number and its stored form",
+                    left: { x: literal(Number.POSITIVE_INFINITY, NS.xsd + "double") },
+                    right: { x: literal("INF", NS.xsd + "double") },
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryPlan.areCompatibleBindings(testCase.left, testCase.right);

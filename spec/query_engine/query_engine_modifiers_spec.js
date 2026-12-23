@@ -204,13 +204,13 @@ describe("QueryEngineModifiers", () => {
                     {
                         name: "for the same texts split differently between two variables",
                         query: "SELECT DISTINCT (STR(?a) AS ?x) (STR(?b) AS ?y) { ?s :p ?a ; :q ?b }",
-                        vars: ["x", "y"],
+                        variables: ["x", "y"],
                         rows: ["x=a y=bc", "x=ab y=c"],
                     },
                     {
                         name: "for a literal with a language and one with the tag in its text",
                         query: "SELECT DISTINCT (?a AS ?x) { ?s :r ?a }",
-                        vars: ["x"],
+                        variables: ["x"],
                         rows: ["x=a", "x=aen"],
                     },
                 ].forEach((testCase) => {
@@ -219,9 +219,10 @@ describe("QueryEngineModifiers", () => {
                             ':s1 :p "ab" ; :q "c" . :s2 :p "a" ; :q "bc" . :s3 :r "a"@en . :s4 :r "aen"',
                         );
 
-                        const rows = await queryRows(engine, testCase.query, testCase.vars);
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        const sorted = [...rows].sort();
 
-                        expect([...rows].sort()).toEqual(testCase.rows);
+                        expect(sorted).toEqual(testCase.rows);
                     });
                 });
             });
