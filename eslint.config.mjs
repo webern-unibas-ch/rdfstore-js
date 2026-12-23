@@ -136,7 +136,8 @@ export default [
                 ...globals.browser,
             },
         },
-        rules,
+        // Only here: the specs keep their helper functions next to the specs that use them.
+        rules: { ...rules, "unicorn/consistent-function-scoping": "warn" },
     },
     {
         files: ["spec/**/*.js"],
@@ -168,14 +169,9 @@ export default [
         },
         rules,
     },
-    // Only for the library code: the specs keep their escape tables written out, and their helper functions
-    // next to the specs that use them.
+    // Not for the specs: they keep their escape tables written out.
     {
-        files: ["src/**/*.js", "grammar/**/*.js"],
+        files: ["src/**/*.js", "grammar/**/*.js", "e2e/**/*.{js,mjs}"],
         rules: { "unicorn/prefer-string-raw": "error" },
-    },
-    {
-        files: ["src/**/*.js"],
-        rules: { "unicorn/consistent-function-scoping": "warn" },
     },
 ];
