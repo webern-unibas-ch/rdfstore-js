@@ -241,6 +241,16 @@ describe("QueryEngineGrouping", () => {
             expect(bindings[0].groupCondition1).toEqual(literal("en"));
         });
 
+        it("... should group the numbers of an expression without an alias apart by their lexical form", async () => {
+            const engine = await createEngine();
+            const bindings = ["INF", "-INF", "NaN"].map((value) => ({ v: literal(value, NS.xsd + "double") }));
+
+            const groups = await groupSolutionPromise(engine, bindings, groupOf("(?v * 1)"));
+
+            expect(groups).toEqual([[bindings[0]], [bindings[1]], [bindings[2]]]);
+            expect(bindings[0].groupCondition0).toEqual(literal("INF", NS.xsd + "double"));
+        });
+
         // LANG() of an IRI is an error
         describe("... should drop a solution whose grouped expression is an error", () => {
             [
@@ -318,6 +328,31 @@ describe("QueryEngineGrouping", () => {
                 const counts = [...rows].sort();
 
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
+            });
+
+            it("... should group INF, -INF and NaN of an expression apart (GroupByInfNaN)", async () => {
+                const engine = await engineWith(
+                    ':a :p "INF"^^xsd:double . :b :p "-INF"^^xsd:double . :c :p "NaN"^^xsd:double',
+                );
+                const query = "SELECT (COUNT(*) AS ?count) {  ?s :p ?v . } GROUP BY (?v * 1)";
+
+                const rows = await queryRows(engine, query, ["count"]);
+
+                expect(rows).toEqual(["count=1^^integer", "count=1^^integer", "count=1^^integer"]);
+            });
+
+            it("... should group the stored and the computed form of a number together (GroupByStoredAndComputed)", async () => {
+                const engine = await engineWith(':a :p 1 . :b :p "x"');
+                // the stored integer itself, a computed 1 for any other value
+                engine.setCustomFunctions({
+                    one: (filters, args) =>
+                        args[0].type === NS.xsd + "integer" ? args[0] : literal(1, NS.xsd + "integer"),
+                });
+                const query = "SELECT (COUNT(*) AS ?count) {  ?s :p ?v . } GROUP BY (custom:one(?v))";
+
+                const rows = await queryRows(engine, query, ["count"]);
+
+                expect(rows).toEqual(["count=2^^integer"]);
             });
         });
     });

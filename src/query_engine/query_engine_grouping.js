@@ -1,6 +1,6 @@
 "use strict";
 
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters, termKey } = require("../query_filters/query_filters");
 const Utils = require("../utils");
 
 const QueryEngineGrouping = {};
@@ -83,7 +83,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                     queryEnv,
                                 );
                                 if (!QueryFilters.isEbvError(filterResultEbv)) {
-                                    currentBindings[orderVariable] = filterResultEbv;
+                                    currentBindings[orderVariable] = QueryFilters.resultTerm(filterResultEbv);
                                 } else {
                                     mustAddBindings = false;
                                 }
@@ -109,26 +109,11 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                  */
                 const dups = {};
                 for (const filteredBinding of filteredBindings) {
-                    // one entry per group clause, so ("a","bc") and ("ab","c") or 1 and "1" stay apart;
-                    // a single OID keeps its plain key and with it the previous (numeric) group order
-                    const keyParts = [];
-                    for (const groupVar of order) {
-                        const maybeObject = filteredBinding[groupVar];
-                        if (maybeObject == null) {
-                            keyParts.push(null);
-                        } else if (typeof maybeObject === "object") {
-                            keyParts.push([
-                                maybeObject.token,
-                                maybeObject.value,
-                                maybeObject.type || null,
-                                maybeObject.lang || null,
-                            ]);
-                        } else {
-                            keyParts.push(maybeObject);
-                        }
-                    }
+                    // one entry per group clause, so ("a","bc") and ("ab","c") stay apart; a single OID keeps its
+                    // plain key, so such groups come in the order of their OIDs
+                    const keyParts = order.map((groupVar) => termKey(filteredBinding[groupVar]));
                     const key =
-                        keyParts.length === 1 && typeof keyParts[0] !== "object"
+                        keyParts.length === 1 && typeof keyParts[0] === "number"
                             ? String(keyParts[0])
                             : JSON.stringify(keyParts);
 

@@ -9,13 +9,19 @@ const QueryFilters = {};
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
 
-// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
+// A key for a value of a solution, the same for equal terms: an OID as it is (a term object is never in the lexicon),
+// a term by its lexical form, so a computed 1 or INF has the key of the stored "1" or "INF"
+const termKey = function (value) {
+    return typeof value === "number" ? value : Utils.hashTerm(QueryFilters.resultTerm(value));
+};
+
+// A key for a whole solution, for DISTINCT, COUNT(DISTINCT *) and the results of EXISTS per solution
 const solutionKey = function (bindings) {
     const names = Object.keys(bindings).sort();
     const key = [];
     for (const name of names) {
         if (bindings[name] != null) {
-            key.push(name, Utils.hashTerm(bindings[name]));
+            key.push(name, termKey(bindings[name]));
         }
     }
     return JSON.stringify(key);
@@ -69,5 +75,6 @@ module.exports = {
     isUntaggedStringLiteral: isUntaggedStringLiteral,
     regexFrom: regexFrom,
     solutionKey: solutionKey,
+    termKey: termKey,
     xmlSchema: xmlSchema,
 };

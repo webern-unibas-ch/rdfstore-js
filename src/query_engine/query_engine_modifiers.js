@@ -1,52 +1,25 @@
 "use strict";
 
 const QueryEngineGroupPlan = require("./query_engine_group_plan");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters, solutionKey } = require("../query_filters/query_filters");
 const Utils = require("../utils");
 
 const QueryEngineModifiers = {};
 
+// DISTINCT keeps the first of equal solutions, in their order
 QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
-    if (modifier == "DISTINCT") {
-        const map = {};
-        const result = [];
-        for (const bindings of projectedBindings) {
-            let key = "";
-
-            // if no projection variables hash is passed, all the bound
-            // variable in the current bindings will be used.
-            for (const p in bindings) {
-                // hashing the object
-                const obj = bindings[p];
-                if (obj == null) {
-                    key = key + p + "null";
-                } else if (obj.token == "literal") {
-                    if (obj.value != null) {
-                        key = key + obj.value;
-                    }
-                    if (obj.lang != null) {
-                        key = key + obj.lang;
-                    }
-                    if (obj.type != null) {
-                        key = key + obj.type;
-                    }
-                } else if (obj.value) {
-                    key = key + p + obj.value;
-                } else {
-                    key = key + p + obj;
-                }
-            }
-
-            if (map[key] == null) {
-                // this will preserve the order in projectedBindings
-                result.push(bindings);
-                map[key] = true;
-            }
-        }
-        return result;
-    } else {
+    if (modifier != "DISTINCT") {
         return projectedBindings;
     }
+    const seen = new Set();
+    return projectedBindings.filter((bindings) => {
+        const key = solutionKey(bindings);
+        if (seen.has(key)) {
+            return false;
+        }
+        seen.add(key);
+        return true;
+    });
 };
 
 QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {

@@ -1,6 +1,6 @@
 "use strict";
 
-const { QueryFilters, solutionKey } = require("./query_filters_base");
+const { QueryFilters, solutionKey, termKey } = require("./query_filters_base");
 const Utils = require("../utils");
 
 // the functions of each concern live in their own module; a name may be defined only once across them
@@ -387,6 +387,9 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
     }
 };
 
+// the keys of solutions and their values also serve DISTINCT and GROUP BY in the query engine
 module.exports = {
     QueryFilters: QueryFilters,
+    solutionKey: solutionKey,
+    termKey: termKey,
 };

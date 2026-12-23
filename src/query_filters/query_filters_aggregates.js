@@ -1,7 +1,6 @@
 "use strict";
 
-const { isStringLiteral, QueryFilters, solutionKey, xmlSchema } = require("./query_filters_base");
-const Utils = require("../utils");
+const { isStringLiteral, QueryFilters, solutionKey, termKey, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersAggregates = {};
 
@@ -30,7 +29,7 @@ const validValues = (expression, group, queryEngine, dataset, env) =>
     aggregateValues(expression, group, queryEngine, dataset, env).filter((value) => !QueryFilters.isEbvError(value));
 
 // The items once each by their key (a term's by default) for DISTINCT, else all of them
-const distinctValues = function (items, expression, key = Utils.hashTerm) {
+const distinctValues = function (items, expression, key = termKey) {
     if (expression.distinct == null) {
         return items;
     }

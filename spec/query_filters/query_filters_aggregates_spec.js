@@ -250,6 +250,15 @@ describe("QueryFiltersAggregates", () => {
                     ],
                     expected: literal("2", NS.xsd + "integer"),
                 },
+                {
+                    name: "the stored and the computed form of a value once for COUNT(DISTINCT ?v)",
+                    aggregate: "(COUNT(DISTINCT ?v) AS ?x)",
+                    group: [
+                        { v: literal("INF", NS.xsd + "double") },
+                        { v: literal(Number.POSITIVE_INFINITY, NS.xsd + "double") },
+                    ],
+                    expected: literal("1", NS.xsd + "integer"),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runAggregator(
@@ -295,6 +304,15 @@ describe("QueryFiltersAggregates", () => {
                     aggregate: "(SUM(DISTINCT ?v) AS ?x)",
                     group: [{ v: literal("1", NS.xsd + "integer") }, { v: literal("1", NS.xsd + "decimal") }],
                     expected: literal("2", NS.xsd + "decimal"),
+                },
+                {
+                    name: "for the stored and the computed form of a value once with SUM(DISTINCT)",
+                    aggregate: "(SUM(DISTINCT ?v) AS ?x)",
+                    group: [
+                        { v: literal("1000000000000000000000", NS.xsd + "integer") },
+                        { v: literal(1e21, NS.xsd + "integer") },
+                    ],
+                    expected: literal("1000000000000000000000", NS.xsd + "integer"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

@@ -132,6 +132,35 @@ describe("QueryEngineModifiers", () => {
                 { name: "for an unbound and a bound value", solutions: [{ x: null }, { x: literal("a") }], count: 2 },
                 { name: "for equal stored term IDs", solutions: [{ x: 1 }, { x: 1 }], count: 1 },
                 { name: "for different stored term IDs", solutions: [{ x: 1 }, { x: 2 }], count: 2 },
+                {
+                    name: "for the same texts split differently between two variables",
+                    solutions: [
+                        { x: literal("ab"), y: literal("c") },
+                        { x: literal("a"), y: literal("bc") },
+                    ],
+                    count: 2,
+                },
+                {
+                    name: "for a literal with a language and one with the tag in its text",
+                    solutions: [{ x: literal("a", null, "en") }, { x: literal("aen") }],
+                    count: 2,
+                },
+                {
+                    name: "for the same value bound to different variables",
+                    solutions: [
+                        { x: literal("a"), y: null },
+                        { x: null, y: literal("a") },
+                    ],
+                    count: 2,
+                },
+                {
+                    name: "for a computed number and its stored form",
+                    solutions: [
+                        { x: literal(Number.POSITIVE_INFINITY, NS.xsd + "double") },
+                        { x: literal("INF", NS.xsd + "double") },
+                    ],
+                    count: 1,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineModifiers.applyModifier("DISTINCT", testCase.solutions);
@@ -166,6 +195,35 @@ describe("QueryEngineModifiers", () => {
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
 
                 expect(rows).toEqual(["name=Alice"]);
+            });
+
+            // query: SELECT DISTINCT over expression aliases; rows: the solutions it keeps, sorted (a row has no
+            // language tag)
+            describe("... should keep different solutions of expression aliases apart with DISTINCT", () => {
+                [
+                    {
+                        name: "for the same texts split differently between two variables",
+                        query: "SELECT DISTINCT (STR(?a) AS ?x) (STR(?b) AS ?y) { ?s :p ?a ; :q ?b }",
+                        vars: ["x", "y"],
+                        rows: ["x=a y=bc", "x=ab y=c"],
+                    },
+                    {
+                        name: "for a literal with a language and one with the tag in its text",
+                        query: "SELECT DISTINCT (?a AS ?x) { ?s :r ?a }",
+                        vars: ["x"],
+                        rows: ["x=a", "x=aen"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(
+                            ':s1 :p "ab" ; :q "c" . :s2 :p "a" ; :q "bc" . :s3 :r "a"@en . :s4 :r "aen"',
+                        );
+
+                        const rows = await queryRows(engine, testCase.query, testCase.vars);
+
+                        expect([...rows].sort()).toEqual(testCase.rows);
+                    });
+                });
             });
         });
     });
