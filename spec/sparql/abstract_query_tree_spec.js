@@ -889,6 +889,46 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        // call: the implemented function in a FILTER, one per name in IMPLEMENTED_BUILTINS; builtin: that name, as the
+        // parser gives it
+        describe("... should accept an implemented function in a FILTER", () => {
+            [
+                { name: "for BNODE", call: "BNODE()", builtin: "bnode" },
+                { name: "for BOUND", call: "BOUND(?o)", builtin: "bound" },
+                { name: "for CONCAT", call: 'CONCAT(?o, "x")', builtin: "concat" },
+                { name: "for CONTAINS", call: 'CONTAINS(?o, "x")', builtin: "contains" },
+                { name: "for DATATYPE", call: "DATATYPE(?o)", builtin: "datatype" },
+                { name: "for ENCODE_FOR_URI", call: "ENCODE_FOR_URI(?o)", builtin: "encode_for_uri" },
+                { name: "for EXISTS", call: "EXISTS { ?s :q ?x }", builtin: "exists" },
+                { name: "for isBLANK", call: "isBLANK(?o)", builtin: "isblank" },
+                { name: "for isLITERAL", call: "isLITERAL(?o)", builtin: "isliteral" },
+                { name: "for isURI", call: "isURI(?o)", builtin: "isuri" },
+                { name: "for isIRI", call: "isIRI(?o)", builtin: "isuri" },
+                { name: "for LANG", call: "LANG(?o)", builtin: "lang" },
+                { name: "for LANGMATCHES", call: 'LANGMATCHES(LANG(?o), "en")', builtin: "langmatches" },
+                { name: "for LCASE", call: "LCASE(?o)", builtin: "lcase" },
+                { name: "for NOT EXISTS", call: "NOT EXISTS { ?s :q ?x }", builtin: "notexists" },
+                { name: "for REPLACE", call: 'REPLACE(?o, "a", "b")', builtin: "replace" },
+                { name: "for sameTerm", call: "sameTerm(?s, ?o)", builtin: "sameterm" },
+                { name: "for STR", call: "STR(?o)", builtin: "str" },
+                { name: "for STRAFTER", call: 'STRAFTER(?o, "x")', builtin: "strafter" },
+                { name: "for STRBEFORE", call: 'STRBEFORE(?o, "x")', builtin: "strbefore" },
+                { name: "for STRENDS", call: 'STRENDS(?o, "x")', builtin: "strends" },
+                { name: "for STRLEN", call: "STRLEN(?o)", builtin: "strlen" },
+                { name: "for STRSTARTS", call: 'STRSTARTS(?o, "x")', builtin: "strstarts" },
+                { name: "for SUBSTR", call: "SUBSTR(?o, 1)", builtin: "substr" },
+                { name: "for UCASE", call: "UCASE(?o)", builtin: "ucase" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT * { ?s :p ?o FILTER(" + testCase.call + ") }";
+
+                    const result = aqt.parseQueryString(query);
+
+                    expect(result.units[0].pattern.filters[0].value.builtincall).toBe(testCase.builtin);
+                });
+            });
+        });
+
         // call: the unimplemented function in a FILTER; builtin: its name in the message
         describe("... should reject an unimplemented function in a FILTER as unsupported", () => {
             [
