@@ -7,6 +7,7 @@ const Utils = require("./utils");
 // DISTINCT aggregates, joins, property paths, EXISTS). The parser's form, with null fields, stays in the syntax tree.
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
+const xsdString = xmlSchema + "string";
 
 // A blank node term with its label ("_:b0"), with an OID only when given (not null): a blank node of the store bound
 // into an EXISTS pattern
@@ -36,9 +37,9 @@ const variable = function (name) {
     return { token: "var", value: name };
 };
 
-// A term without null or undefined fields, like a term from the lexicon (outputTerm builds on it). Terms of the syntax tree carry null fields and get a copy without them, since the term may be shared (a
-// node of the query or a cached value). `value` stays even when null (the error literal). Runs for every result
-// value: checks before it allocates.
+// A term without null or undefined fields, like a term from the lexicon (see outputTerm). Terms of the syntax tree
+// carry null fields and get a copy without them, since the term may be shared (a node of the query or a cached
+// value). `value` stays even when null (the error literal). Runs for every result value: checks before it allocates.
 const compactTerm = function (term) {
     if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
         return term;
@@ -64,18 +65,16 @@ const compactTerm = function (term) {
 
 // The datatype that tells literals apart: none for xsd:string, as in RDF 1.1 a simple literal is an xsd:string
 const canonicalType = function (type) {
-    return type === xmlSchema + "string" ? null : type;
+    return type === xsdString ? null : type;
 };
 
 // A term as results and custom functions get it: compact (see compactTerm) and an xsd:string literal as a simple
 // literal, so it has one form whether the value is stored or computed in the query (a cast, a BIND constant). Only
-// xsd:string goes (see canonicalType); a computed language tag keeps its case. Copies before it changes a field.
+// xsd:string goes; a computed language tag keeps its case. Copies before it changes a field.
 const outputTerm = function (term) {
-    const compact = compactTerm(term);
-    if (compact?.token !== "literal" || compact.type == null || canonicalType(compact.type) != null) {
-        return compact;
-    }
-    return literal(compact.value, null, compact.lang);
+    return term?.token === "literal" && term.type === xsdString
+        ? literal(term.value, null, term.lang)
+        : compactTerm(term);
 };
 
 // A literal in the one form of its RDF 1.1 term, as the lexicon stores it: without xsd:string, a language tag in
