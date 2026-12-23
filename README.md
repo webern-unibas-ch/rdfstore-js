@@ -140,7 +140,9 @@ VALUES fails with `NonSupportedSparqlFeatureError`.
 
 *Since v0.9.18-alpha.27.*
 
-The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCASE`, `STRSTARTS`, `STRENDS`, `CONTAINS`, `STRBEFORE`, `STRAFTER`, `ENCODE_FOR_URI`, `CONCAT` and `REPLACE`. They count characters outside the Basic Multilingual Plane as one character.
+
+The other SPARQL 1.1 functions (`COALESCE`, `IF`, `ABS`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
 DESCRIBE, SERVICE, subqueries, MINUS, VALUES and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 

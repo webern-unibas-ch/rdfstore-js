@@ -1,6 +1,6 @@
 "use strict";
 
-const { QueryFilters, solutionKey, xmlSchema } = require("./query_filters_base");
+const { QueryFilters, isStringLiteral, regexFrom, solutionKey, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersBuiltins = {};
 
@@ -84,6 +84,20 @@ const BUILTINS = {
         }
         return { token: "blank", value: labels.get(ops[0].value) };
     },
+    // the string functions (query_filters_strings.js), looked up when called: that module is copied onto QueryFilters
+    // after this one
+    strlen: (ops) => QueryFilters.runStrlen(ops),
+    substr: (ops) => QueryFilters.runSubstr(ops),
+    ucase: (ops) => QueryFilters.runUcase(ops),
+    lcase: (ops) => QueryFilters.runLcase(ops),
+    strstarts: (ops) => QueryFilters.runStrStarts(ops),
+    strends: (ops) => QueryFilters.runStrEnds(ops),
+    contains: (ops) => QueryFilters.runContains(ops),
+    strbefore: (ops) => QueryFilters.runStrBefore(ops),
+    strafter: (ops) => QueryFilters.runStrAfter(ops),
+    encode_for_uri: (ops) => QueryFilters.runEncodeForUri(ops),
+    concat: (ops) => QueryFilters.runConcat(ops),
+    replace: (ops) => QueryFilters.runReplace(ops),
 };
 
 QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
@@ -117,15 +131,6 @@ QueryFiltersBuiltins.runUnaryExpression = function (unaryexpression, expression,
     return unaryexpression === "+" ? op : { ...op, value: -op.value };
 };
 
-// The regular expression of a pattern and its flags, both evaluated; null if either is no literal. Flags of an
-// unbound variable count as none.
-const regexFrom = (pattern, flags) => {
-    if (pattern?.token !== "literal" || (flags != null && flags.token !== "literal")) {
-        return null;
-    }
-    return new RegExp(pattern.value, flags?.value.toLowerCase());
-};
-
 QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryEngine, dataset, env) {
     if (text == null || pattern == null) {
         return QueryFilters.ebvError();
@@ -135,7 +140,7 @@ QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryE
     const flagsTerm = flags == null ? null : QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
 
     // the text first: regexFrom throws for an invalid pattern
-    if (textTerm?.token !== "literal" || (textTerm.type != null && !QueryFilters.isXsdType("string", textTerm))) {
+    if (!isStringLiteral(textTerm)) {
         return QueryFilters.ebvError();
     }
     const regex = regexFrom(patternTerm, flagsTerm);

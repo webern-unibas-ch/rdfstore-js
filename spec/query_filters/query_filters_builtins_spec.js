@@ -91,6 +91,78 @@ describe("QueryFiltersBuiltins", () => {
                     bindings: { x: literal("x") },
                     expected: datatype(NS.xsd + "string"),
                 },
+                {
+                    name: "for STRLEN",
+                    call: builtInCall("STRLEN(?x)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal(3, NS.xsd + "integer"),
+                },
+                {
+                    name: "for SUBSTR",
+                    call: builtInCall("SUBSTR(?x, 2, 1)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal("b"),
+                },
+                {
+                    name: "for UCASE",
+                    call: builtInCall("UCASE(?x)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal("ABC"),
+                },
+                {
+                    name: "for LCASE",
+                    call: builtInCall("LCASE(?x)"),
+                    bindings: { x: literal("ABC") },
+                    expected: literal("abc"),
+                },
+                {
+                    name: "for STRSTARTS",
+                    call: builtInCall('STRSTARTS(?x, "a")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for STRENDS",
+                    call: builtInCall('STRENDS(?x, "c")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for CONTAINS",
+                    call: builtInCall('CONTAINS(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for STRBEFORE",
+                    call: builtInCall('STRBEFORE(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("a"),
+                },
+                {
+                    name: "for STRAFTER",
+                    call: builtInCall('STRAFTER(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("c"),
+                },
+                {
+                    name: "for ENCODE_FOR_URI",
+                    call: builtInCall("ENCODE_FOR_URI(?x)"),
+                    bindings: { x: literal("a b") },
+                    expected: literal("a%20b"),
+                },
+                {
+                    name: "for CONCAT",
+                    call: builtInCall('CONCAT(?x, "d")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("abcd"),
+                },
+                {
+                    name: "for REPLACE",
+                    call: builtInCall('REPLACE(?x, "b", "d")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("adc"),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runBuiltInCall(

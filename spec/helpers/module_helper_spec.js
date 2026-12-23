@@ -167,6 +167,7 @@ describe("ModuleHelper", () => {
                 "query_filters_builtins.js",
                 "query_filters_functions.js",
                 "query_filters_operators.js",
+                "query_filters_strings.js",
                 "query_filters_values.js",
             ]);
             expect(values.functions.ebv).toBe(QueryFilters.ebv);

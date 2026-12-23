@@ -900,10 +900,6 @@ describe("AbstractQueryTree", () => {
                 { name: "for NOW", call: "NOW()", builtin: "NOW" },
                 { name: "for UUID", call: "UUID()", builtin: "UUID" },
                 { name: "for STRUUID", call: "STRUUID()", builtin: "STRUUID" },
-                { name: "for STRLEN", call: "STRLEN(?o)", builtin: "STRLEN" },
-                { name: "for UCASE", call: "UCASE(?o)", builtin: "UCASE" },
-                { name: "for LCASE", call: "LCASE(?o)", builtin: "LCASE" },
-                { name: "for ENCODE_FOR_URI", call: "ENCODE_FOR_URI(?o)", builtin: "ENCODE_FOR_URI" },
                 { name: "for ABS", call: "ABS(?o)", builtin: "ABS" },
                 { name: "for CEIL", call: "CEIL(?o)", builtin: "CEIL" },
                 { name: "for FLOOR", call: "FLOOR(?o)", builtin: "FLOOR" },
@@ -922,16 +918,8 @@ describe("AbstractQueryTree", () => {
                 { name: "for SHA384", call: "SHA384(?o)", builtin: "SHA384" },
                 { name: "for SHA512", call: "SHA512(?o)", builtin: "SHA512" },
                 { name: "for ISNUMERIC", call: "isNUMERIC(?o)", builtin: "ISNUMERIC" },
-                { name: "for STRSTARTS", call: 'STRSTARTS(?o, "x")', builtin: "STRSTARTS" },
-                { name: "for STRENDS", call: 'STRENDS(?o, "x")', builtin: "STRENDS" },
-                { name: "for CONTAINS", call: 'CONTAINS(?o, "x")', builtin: "CONTAINS" },
-                { name: "for STRBEFORE", call: 'STRBEFORE(?o, "x")', builtin: "STRBEFORE" },
-                { name: "for STRAFTER", call: 'STRAFTER(?o, "x")', builtin: "STRAFTER" },
                 { name: "for STRLANG", call: 'STRLANG(?o, "en")', builtin: "STRLANG" },
                 { name: "for STRDT", call: "STRDT(?o, <http://example/t>)", builtin: "STRDT" },
-                { name: "for CONCAT", call: 'CONCAT(?o, "x")', builtin: "CONCAT" },
-                { name: "for SUBSTR", call: "SUBSTR(?o, 1)", builtin: "SUBSTR" },
-                { name: "for REPLACE", call: 'REPLACE(?o, "a", "b")', builtin: "REPLACE" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const call = () => aqt.parseQueryString("SELECT * { ?s ?p ?o FILTER(" + testCase.call + ") }");
@@ -945,10 +933,10 @@ describe("AbstractQueryTree", () => {
         describe("... should reject an unimplemented function anywhere in the query as unsupported", () => {
             [
                 { name: "in an aggregate", query: "SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }", builtin: "SAMPLE" },
-                { name: "in a BIND", query: "SELECT * { ?s ?p ?o BIND(STRLEN(?o) AS ?v) }", builtin: "STRLEN" },
-                { name: "in a projected expression", query: "SELECT (UCASE(?o) AS ?v) { ?s ?p ?o }", builtin: "UCASE" },
-                { name: "in ORDER BY", query: "SELECT * { ?s ?p ?o } ORDER BY LCASE(?o)", builtin: "LCASE" },
-                { name: "in GROUP BY", query: "SELECT ?v { ?s ?p ?o } GROUP BY (STRLEN(?o) AS ?v)", builtin: "STRLEN" },
+                { name: "in a BIND", query: "SELECT * { ?s ?p ?o BIND(CEIL(?o) AS ?v) }", builtin: "CEIL" },
+                { name: "in a projected expression", query: "SELECT (ROUND(?o) AS ?v) { ?s ?p ?o }", builtin: "ROUND" },
+                { name: "in ORDER BY", query: "SELECT * { ?s ?p ?o } ORDER BY MD5(?o)", builtin: "MD5" },
+                { name: "in GROUP BY", query: "SELECT ?v { ?s ?p ?o } GROUP BY (YEAR(?o) AS ?v)", builtin: "YEAR" },
                 {
                     name: "in HAVING",
                     query: "SELECT ?s { ?s ?p ?o } GROUP BY ?s HAVING (SAMPLE(?o) = 1)",
@@ -956,8 +944,8 @@ describe("AbstractQueryTree", () => {
                 },
                 {
                     name: "inside EXISTS",
-                    query: 'SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?x FILTER(CONTAINS(?x, "a")) } }',
-                    builtin: "CONTAINS",
+                    query: "SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?x FILTER(isNUMERIC(?x)) } }",
+                    builtin: "ISNUMERIC",
                 },
                 {
                     name: "inside OPTIONAL",
@@ -966,8 +954,8 @@ describe("AbstractQueryTree", () => {
                 },
                 {
                     name: "in the WHERE of an update",
-                    query: 'DELETE { ?s ?p ?o } WHERE { ?s ?p ?o FILTER(STRSTARTS(?o, "x")) }',
-                    builtin: "STRSTARTS",
+                    query: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o FILTER(IF(?o, true, false)) }",
+                    builtin: "IF",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

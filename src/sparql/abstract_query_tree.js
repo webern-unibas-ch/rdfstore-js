@@ -33,16 +33,28 @@ const AbstractQueryTree = function () {
 const IMPLEMENTED_BUILTINS = new Set([
     "bnode",
     "bound",
+    "concat",
+    "contains",
     "datatype",
+    "encode_for_uri",
     "exists",
     "isblank",
     "isliteral",
     "isuri",
     "lang",
     "langmatches",
+    "lcase",
     "notexists",
+    "replace",
     "sameterm",
     "str",
+    "strafter",
+    "strbefore",
+    "strends",
+    "strlen",
+    "strstarts",
+    "substr",
+    "ucase",
 ]);
 
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]

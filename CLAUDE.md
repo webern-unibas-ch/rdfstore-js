@@ -69,6 +69,7 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
    - [query_filters_builtins.js](src/query_filters/query_filters_builtins.js): `runBuiltInCall`, `runUnaryExpression`, `runRegex`.
    - [query_filters_functions.js](src/query_filters/query_filters_functions.js): arguments, custom functions, XSD casts, `runIriRefOrFunction`.
    - [query_filters_operators.js](src/query_filters/query_filters_operators.js): `||`, `&&`, comparisons (`comparisonKind`, `runCompare`, `isKnownLiteral`, ORDER BY's `runTotalGtFunction`), arithmetic.
+   - [query_filters_strings.js](src/query_filters/query_filters_strings.js): the string functions (`runStrlen`, `runSubstr`, `runConcat`, `runReplace`, …), which `runBuiltInCall` calls by name.
    - [query_filters_values.js](src/query_filters/query_filters_values.js): type tests (`is*` but `isKnownLiteral`, `RDFTermEquality`), effective boolean values (`ebv*`), value conversions (`effectiveTypeValue`, `numericValue`, `lexicalForm`, `resultTerm`).
 
    Custom functions get `QueryFilters` as their first argument, so all its names are public.

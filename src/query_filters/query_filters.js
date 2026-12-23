@@ -10,6 +10,7 @@ Object.assign(
     require("./query_filters_builtins"),
     require("./query_filters_functions"),
     require("./query_filters_operators"),
+    require("./query_filters_strings"),
     require("./query_filters_values"),
 );
 

@@ -41,10 +41,26 @@ const dateValue = function (value, type) {
         : Utils.parseISO8601(lexical);
 };
 
+// A string literal: simple, xsd:string or language-tagged, as REGEX and the string functions take it (SPARQL 1.1, 17.4.3)
+const isStringLiteral = function (term) {
+    return term?.token === "literal" && (term.type == null || term.type === xmlSchema + "string");
+};
+
+// The regular expression of a pattern and its flags, both evaluated; null if either is no literal. Flags of an
+// unbound variable count as none. global adds the flag g, to find every match. Throws for an invalid pattern or flag.
+const regexFrom = function (pattern, flags, global = false) {
+    if (pattern?.token !== "literal" || (flags != null && flags.token !== "literal")) {
+        return null;
+    }
+    return new RegExp(pattern.value, (flags?.value.toLowerCase() ?? "") + (global ? "g" : ""));
+};
+
 module.exports = {
     QueryFilters: QueryFilters,
     booleanValue: booleanValue,
     dateValue: dateValue,
+    isStringLiteral: isStringLiteral,
+    regexFrom: regexFrom,
     solutionKey: solutionKey,
     xmlSchema: xmlSchema,
 };
