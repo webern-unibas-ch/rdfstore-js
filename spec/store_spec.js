@@ -432,7 +432,7 @@ describe("Store", () => {
             });
         });
 
-        it("... should delete a literal with a quote in its language tag, as a load stored it (#610)", async () => {
+        it("... should delete a literal with a quote in its language tag, as a load stored it", async () => {
             const store = await Store.promises.create();
             const data = { "@id": NS.ex + "a", [NS.ex + "p"]: { "@value": "x", "@language": 'en y"' } };
             await store.promises.load("application/ld+json", JSON.stringify(data));
@@ -1231,7 +1231,7 @@ describe("Store", () => {
 
         describe("via a query", () => {
             // mediaType and data: a document with :a :p "x"; the JSON-LD parser gives the literal with xsd:string
-            describe("... should find a loaded string by its simple literal (#617)", () => {
+            describe("... should find a loaded string by its simple literal", () => {
                 [
                     {
                         name: "for Turtle",
@@ -1602,12 +1602,12 @@ describe("Store", () => {
                     },
                     { name: "for a token without either", object: literal("x"), term: literal("x") },
                     {
-                        name: "for a token with xsd:string, as a simple literal (#617)",
+                        name: "for a token with xsd:string, as a simple literal",
                         object: literal("x", NS.xsd + "string"),
                         term: literal("x"),
                     },
                     {
-                        name: "for a string with xsd:string, as a simple literal (#617)",
+                        name: "for a string with xsd:string, as a simple literal",
                         object: parsedLiteral(`"x"^^<${NS.xsd}string>`),
                         term: literal("x"),
                     },

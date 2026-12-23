@@ -185,7 +185,7 @@ describe("Terms", () => {
         });
 
         // term and other: literals that are different RDF terms
-        describe("... should give different literals different keys (#610)", () => {
+        describe("... should give different literals different keys", () => {
             [
                 {
                     name: "for a quote in the language tag and the value",

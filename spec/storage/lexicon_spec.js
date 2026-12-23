@@ -284,7 +284,7 @@ describe("Lexicon", () => {
         });
 
         // stored: the literal registered first; registered: the literal registered then
-        describe("... should store different literals under different OIDs (#610)", () => {
+        describe("... should store different literals under different OIDs", () => {
             [
                 {
                     name: "for a quote in the language tag and the value",
@@ -308,7 +308,7 @@ describe("Lexicon", () => {
             });
         });
 
-        it("... should give a simple literal and its xsd:string form one OID (#617)", async () => {
+        it("... should give a simple literal and its xsd:string form one OID", async () => {
             const lexicon = await createLexicon();
             const stored = await registerLiteralPromise(lexicon, literal("a"));
 
@@ -437,18 +437,18 @@ describe("Lexicon", () => {
                     term: () => literal("1", NS.xsd + "integer"),
                 },
                 {
-                    name: "for a literal with a quote in its language tag (#610)",
+                    name: "for a literal with a quote in its language tag",
                     register: (lexicon) => registerLiteralPromise(lexicon, literal("x", null, 'en y"')),
                     term: () => literal("x", null, 'en y"'),
                 },
                 {
-                    name: "for a literal with a quote in its datatype (#610)",
+                    name: "for a literal with a quote in its datatype",
                     register: (lexicon) =>
                         registerLiteralPromise(lexicon, literal("v", 'http://example/a"^^<http://example/b')),
                     term: () => literal("v", 'http://example/a"^^<http://example/b'),
                 },
                 {
-                    name: "for an xsd:string literal, as a simple literal (#617)",
+                    name: "for an xsd:string literal, as a simple literal",
                     register: (lexicon) => registerLiteralPromise(lexicon, literal("a", NS.xsd + "string")),
                     term: () => literal("a"),
                 },

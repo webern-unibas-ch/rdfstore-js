@@ -163,7 +163,7 @@ describe("QueryEngineModifiers", () => {
                     count: 1,
                 },
                 {
-                    name: "for a simple literal and its xsd:string form (#617)",
+                    name: "for a simple literal and its xsd:string form",
                     solutions: [{ x: literal("a") }, { x: literal("a", NS.xsd + "string") }],
                     count: 1,
                 },
@@ -233,7 +233,7 @@ describe("QueryEngineModifiers", () => {
                 });
             });
 
-            it("... should keep one of a simple literal and its xsd:string form with DISTINCT (#617)", async () => {
+            it("... should keep one of a simple literal and its xsd:string form with DISTINCT", async () => {
                 const engine = await createEngine();
                 const query = 'SELECT DISTINCT ?x { { BIND("a" AS ?x) } UNION { BIND("a"^^xsd:string AS ?x) } }';
 

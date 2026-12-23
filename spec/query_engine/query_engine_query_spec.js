@@ -207,7 +207,7 @@ describe("QueryEngineQuery", () => {
                 });
             });
 
-            it("... should give a simple literal and its xsd:string form as one triple, as the store holds them (#617)", async () => {
+            it("... should give a simple literal and its xsd:string form as one triple, as the store holds them", async () => {
                 const engine = await createEngine();
                 await queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
 

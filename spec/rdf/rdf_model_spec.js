@@ -391,7 +391,7 @@ describe("RDFModel", () => {
             });
 
             // one RDF 1.1 term, as in the lexicon
-            it("... should add the xsd:string form of a plain literal once (#617)", () => {
+            it("... should add the xsd:string form of a plain literal once", () => {
                 const plain = literalTriple(new RDFModel.Literal("x"));
                 const typed = literalTriple(new RDFModel.Literal("x", null, NS.xsd + "string"));
                 const graph = new RDFModel.RDFEnvironment().createGraph([plain]);
@@ -1475,7 +1475,7 @@ describe("RDFModel", () => {
                         other: new RDFModel.Literal("x", "EN"),
                     },
                     {
-                        name: "for a plain literal and its xsd:string form, one RDF 1.1 term (#617)",
+                        name: "for a plain literal and its xsd:string form, one RDF 1.1 term",
                         node: new RDFModel.Literal("x"),
                         other: new RDFModel.Literal("x", null, NS.xsd + "string"),
                     },

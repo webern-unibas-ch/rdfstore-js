@@ -311,7 +311,7 @@ describe("CallbacksBackend", () => {
         });
 
         describe("via a query", () => {
-            it("... should notify a subscriber of an inserted xsd:string literal as a simple literal (#617)", async () => {
+            it("... should notify a subscriber of an inserted xsd:string literal as a simple literal", async () => {
                 const engine = await createEngine();
                 const listener = jasmine.createSpy("listener");
                 await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, listener);

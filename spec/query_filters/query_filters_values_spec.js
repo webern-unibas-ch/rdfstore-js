@@ -675,7 +675,7 @@ describe("QueryFiltersValues", () => {
                     v2: literal("a", NS.ex + "custom"),
                 },
                 {
-                    name: "for a simple literal and its xsd:string form (#617)",
+                    name: "for a simple literal and its xsd:string form",
                     v1: literal("a"),
                     v2: literal("a", NS.xsd + "string"),
                 },
