@@ -119,7 +119,7 @@ const avg = function (expression, group, queryEngine, dataset, env) {
 // error, makes it an error
 const groupConcat = function (expression, group, queryEngine, dataset, env) {
     const values = aggregateValues(expression, group, queryEngine, dataset, env);
-    if (!values.every(isStringLiteral)) {
+    if (!values.every((value) => isStringLiteral(value))) {
         return QueryFilters.ebvError();
     }
     const separator = expression.separator ?? " ";
