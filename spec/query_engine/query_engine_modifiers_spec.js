@@ -153,6 +153,7 @@ describe("QueryEngineModifiers", () => {
                     ],
                     count: 2,
                 },
+                { name: "for different values that are no terms", solutions: [{ x: "a" }, { x: "b" }], count: 2 },
                 {
                     name: "for a computed number and its stored form",
                     solutions: [

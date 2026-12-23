@@ -1,6 +1,7 @@
 "use strict";
 
 const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryFiltersFunctions = {};
@@ -240,7 +241,7 @@ const castToString = function (fun, from) {
         value = numericSourceValue(from.value, from.type);
         if (typeof value === "number") {
             // a computed number in its XSD form: INF, not Infinity, and no exponent for an integer or a decimal
-            value = QueryFilters.lexicalForm(value, from.type);
+            value = Terms.lexicalForm(value, from.type);
         } else if (value != null && from.type !== xmlSchema + "float" && from.type !== xmlSchema + "double") {
             value = canonicalDecimal(value);
         }

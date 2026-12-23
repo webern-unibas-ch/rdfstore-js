@@ -136,9 +136,7 @@ QueryFiltersAggregates.runAggregator = function (aggregator, bindingsGroup, quer
         return bindingsGroup[0][aggregator.value.value];
     }
     const expression = aggregator.expression;
-    return QueryFilters.resultTerm(
-        AGGREGATES[expression.aggregateType](expression, bindingsGroup, queryEngine, dataset, env),
-    );
+    return Terms.resultTerm(AGGREGATES[expression.aggregateType](expression, bindingsGroup, queryEngine, dataset, env));
 };
 
 module.exports = QueryFiltersAggregates;

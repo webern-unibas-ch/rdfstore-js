@@ -66,9 +66,15 @@ const resultTerm = function (term) {
 };
 
 // A key for a value of a solution, the same for equal terms: an OID as it is (a term object is never in the lexicon),
-// a term by its lexical form, so a computed 1 or INF has the key of the stored "1" or "INF"
+// a term by its lexical form, so a computed 1 or INF has the key of the stored "1" or "INF"; "" for an unbound value.
+// Any other value (a custom function's result that is no term) keeps a key of its own.
 const termKey = function (value) {
-    return typeof value === "number" ? value : hashTerm(resultTerm(value));
+    if (value == null) {
+        return "";
+    } else if (typeof value === "number") {
+        return value;
+    }
+    return hashTerm(resultTerm(value)) || "x" + JSON.stringify(value);
 };
 
 // A key for a whole solution: its bound variables with the keys of their values

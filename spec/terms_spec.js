@@ -354,6 +354,8 @@ describe("Terms", () => {
                     value: literal("1", NS.xsd + "integer"),
                     other: literal("1", NS.xsd + "decimal"),
                 },
+                { name: "for two values that are no terms", value: "a", other: "b" },
+                { name: "for a value that is no term and an unbound one", value: variable("a"), other: null },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const key = Terms.termKey(testCase.value);

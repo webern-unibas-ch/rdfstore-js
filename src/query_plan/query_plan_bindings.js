@@ -12,7 +12,13 @@ QueryPlanBindings.areCompatibleBindings = function (bindingsA, bindingsB) {
     for (const variable in bindingsA) {
         const a = bindingsA[variable];
         const b = bindingsB[variable];
-        if (a != null && b != null && Terms.termKey(a) !== Terms.termKey(b)) {
+        // an OID equals only itself (a term object is never in the lexicon); the keys only for two term objects
+        if (
+            a != null &&
+            b != null &&
+            a !== b &&
+            (typeof a === "number" || typeof b === "number" || Terms.termKey(a) !== Terms.termKey(b))
+        ) {
             return false;
         }
     }
