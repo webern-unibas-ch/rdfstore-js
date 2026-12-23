@@ -2,6 +2,7 @@
 
 // imports
 const SparqlParser = require("./parser");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 class NonSupportedSparqlFeatureError extends Error {
@@ -214,7 +215,7 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
     } else if (node.token === "graphgraphpattern") {
         let internal = null;
         if (node.graph.token === "var") {
-            internal = { token: "var", value: "graph:" + internalVariableCounter++ };
+            internal = Terms.variable("graph:" + internalVariableCounter++);
         }
         // an inner GRAPH sets its own active graph
         const c = this.build(node.value, env, internal || node.graph);
@@ -340,8 +341,7 @@ const expandPlainPath = function (subject, path, object, graph, acum) {
     } else {
         let current = subject;
         for (let i = 0; i < path.paths.length; i++) {
-            const next =
-                i === path.paths.length - 1 ? object : { token: "var", value: "fresh:" + internalVariableCounter++ };
+            const next = i === path.paths.length - 1 ? object : Terms.variable("fresh:" + internalVariableCounter++);
             expandPlainPath(current, path.paths[i], next, graph, acum);
             current = next;
         }
@@ -502,9 +502,9 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
         const links = AbstractQueryTree.pathLinks(aqt.path, []);
         for (const link of links) {
             const triple = {
-                subject: { token: "var", value: "path:s" },
+                subject: Terms.variable("path:s"),
                 predicate: link,
-                object: { token: "var", value: "path:o" },
+                object: Terms.variable("path:o"),
             };
             if (aqt.graph != null) {
                 triple.graph = aqt.graph;

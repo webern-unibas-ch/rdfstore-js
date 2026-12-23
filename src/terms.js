@@ -31,6 +31,11 @@ const literal = function (value, type, lang) {
     return term;
 };
 
+// A variable of a pattern or template, with its name without "?" (the engine's own start with a namespace, "path:s")
+const variable = function (name) {
+    return { token: "var", value: name };
+};
+
 // A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
 // lexicon. Terms of the syntax tree carry null fields and get a copy without them, since the term may be shared (a
 // node of the query or a cached value). `value` stays even when null (the error literal). Runs for every result
@@ -59,7 +64,7 @@ const compactTerm = function (term) {
 };
 
 // The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
-const lexiconKey = function (term) {
+const literalLexiconKey = function (term) {
     const { value, lang, type } = term;
     if (type != null) {
         // normalization: hexBinary values in lower case
@@ -158,10 +163,11 @@ module.exports = {
     hashTerm: hashTerm,
     iri: iri,
     lexicalForm: lexicalForm,
-    lexiconKey: lexiconKey,
     literal: literal,
+    literalLexiconKey: literalLexiconKey,
     resultTerm: resultTerm,
     solutionKey: solutionKey,
     termKey: termKey,
+    variable: variable,
     xmlSchema: xmlSchema,
 };

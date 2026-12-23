@@ -9,10 +9,7 @@ const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryT
 
 const Callbacks = {};
 
-Callbacks.ANYTHING = {
-    token: "var",
-    value: "_",
-};
+Callbacks.ANYTHING = Terms.variable("_");
 
 Callbacks.added = "added";
 Callbacks.deleted = "deleted";
@@ -443,7 +440,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         patterns,
         (quad, k) => {
             if (quad.graph == null) {
-                quad.graph = union ? { token: "var", value: "graph:union" } : this.engine.lexicon.defaultGraphUriTerm;
+                quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
             }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {

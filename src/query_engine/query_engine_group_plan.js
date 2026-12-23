@@ -1,5 +1,7 @@
 "use strict";
 
+const Terms = require("../terms");
+
 const QueryEngineGroupPlan = {};
 
 // true if an aggregate (COUNT, SUM, ...) occurs anywhere in the expression tree
@@ -41,7 +43,7 @@ QueryEngineGroupPlan.extractAggregates = function (expression, aggregates) {
             token: "expression",
             expressionType: "atomic",
             primaryexpression: "var",
-            value: { token: "var", value: name },
+            value: Terms.variable(name),
         };
     }
     const copy = Array.isArray(expression) ? [] : {};

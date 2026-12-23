@@ -15,11 +15,12 @@ describe("Terms", () => {
                 "hashTerm",
                 "iri",
                 "lexicalForm",
-                "lexiconKey",
                 "literal",
+                "literalLexiconKey",
                 "resultTerm",
                 "solutionKey",
                 "termKey",
+                "variable",
                 "xmlSchema",
             ],
         });
@@ -311,38 +312,6 @@ describe("Terms", () => {
         });
     });
 
-    describe("#lexiconKey()", () => {
-        [
-            { name: "... should quote a plain literal", term: literal("A"), key: '"A"' },
-            {
-                name: "... should add the language tag in lower case",
-                term: literal("A", null, "EN-us"),
-                key: '"A"@en-us',
-            },
-            {
-                name: "... should add the datatype",
-                term: literal("AB", NS.xsd + "string"),
-                key: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should prefer the datatype to the language tag",
-                term: literal("A", NS.xsd + "string", "en"),
-                key: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case",
-                term: literal("AB", NS.xsd + "hexBinary"),
-                key: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const key = Terms.lexiconKey(testCase.term);
-
-                expect(key).toBe(testCase.key);
-            });
-        });
-    });
-
     describe("#literal()", () => {
         // type, lang: the arguments after the value
         describe("... should give a literal term with the fields given", () => {
@@ -389,6 +358,38 @@ describe("Terms", () => {
 
                     expect(term).toEqual(testCase.expected);
                 });
+            });
+        });
+    });
+
+    describe("#literalLexiconKey()", () => {
+        [
+            { name: "... should quote a plain literal", term: literal("A"), key: '"A"' },
+            {
+                name: "... should add the language tag in lower case",
+                term: literal("A", null, "EN-us"),
+                key: '"A"@en-us',
+            },
+            {
+                name: "... should add the datatype",
+                term: literal("AB", NS.xsd + "string"),
+                key: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should prefer the datatype to the language tag",
+                term: literal("A", NS.xsd + "string", "en"),
+                key: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should put a hexBinary value in lower case",
+                term: literal("AB", NS.xsd + "hexBinary"),
+                key: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const key = Terms.literalLexiconKey(testCase.term);
+
+                expect(key).toBe(testCase.key);
             });
         });
     });
@@ -546,6 +547,14 @@ describe("Terms", () => {
                     expect(key).not.toBe(otherKey);
                 });
             });
+        });
+    });
+
+    describe("#variable()", () => {
+        it("... should give a variable with its name", () => {
+            const term = Terms.variable("s");
+
+            expect(term).toEqual(variable("s"));
         });
     });
 });

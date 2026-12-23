@@ -145,7 +145,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 quad[component] = this.lexicon.parseLiteral(quad[component].literal);
             }
             // the same key as for a literal in a query (lower-case language tag, hexBinary normalization)
-            this.lexicon.registerLiteral(Terms.lexiconKey(quad[component]), (oid) => {
+            this.lexicon.registerLiteral(Terms.literalLexiconKey(quad[component]), (oid) => {
                 newQuad[component] = oid;
                 k();
             });

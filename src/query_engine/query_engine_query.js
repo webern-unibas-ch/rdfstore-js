@@ -104,9 +104,9 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
 // The tree is the parser's for CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <graph> { ?s ?p ?o } }, with the subject in ?s.
 QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
     const triple = () => ({
-        subject: subject == null ? { token: "var", value: "s" } : Terms.iri(subject),
-        predicate: { token: "var", value: "p" },
-        object: { token: "var", value: "o" },
+        subject: subject == null ? Terms.variable("s") : Terms.iri(subject),
+        predicate: Terms.variable("p"),
+        object: Terms.variable("o"),
     });
     const graphPattern = {
         token: "graphgraphpattern",

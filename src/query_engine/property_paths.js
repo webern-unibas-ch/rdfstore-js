@@ -50,7 +50,7 @@ const resolveEndpoint = function (ctx, term, callback) {
             } else if (term.token === "uri") {
                 callback({ node: Terms.iri(term.value) });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Terms.lexiconKey(term)) });
+                callback({ node: ctx.engine.lexicon.parseLiteral(Terms.literalLexiconKey(term)) });
             }
         });
     }
@@ -79,9 +79,9 @@ const graphKeys = function (ctx, callback) {
 // the solutions of one triple pattern over the path's graph(s), as a relation of the subject and object
 const matchTriple = function (ctx, predicate, callback) {
     const triple = {
-        subject: { token: "var", value: "path:s" },
+        subject: Terms.variable("path:s"),
         predicate: predicate,
-        object: { token: "var", value: "path:o" },
+        object: Terms.variable("path:o"),
     };
     if (ctx.graph != null) {
         triple.graph = Utils.copyTerm(ctx.graph);
@@ -118,7 +118,7 @@ const graphNodes = function (ctx, callback) {
     if (ctx.nodes != null) {
         return callback(null, ctx.nodes);
     }
-    matchTriple(ctx, { token: "var", value: "path:p" }, (err, relation) => {
+    matchTriple(ctx, Terms.variable("path:p"), (err, relation) => {
         if (err != null) {
             return callback(err);
         }
