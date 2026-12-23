@@ -484,7 +484,7 @@ store.registerParser("application/rdf+xml", rdXmlParser);
 
 `store.insert` calls back with an error and inserts nothing if a term is invalid: an IRI with one of the characters `<>"{}|^\` or a backtick, a malformed language tag, or a predicate that is no IRI. `toNT()` writes the characters that N-Triples doesn't allow in an IRI as `\uXXXX` and throws an error for a malformed language tag.
 
-A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` and `"x"^^xsd:string` are stored once, results give a stored literal without the datatype, and DISTINCT, joins, aggregates, `sameTerm` and `equals` of the RDF Interfaces take them as one. A value computed in the query (`BIND("x"^^xsd:string AS ?v)`, `xsd:string(…)`) keeps the datatype unless the store holds the same literal. This holds for every loader: a string loaded from JSON-LD is found by `"x"` like one loaded from Turtle.
+A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` and `"x"^^xsd:string` are stored once, and DISTINCT, joins, aggregates, `sameTerm` and `equals` of the RDF Interfaces take them as one. Results never carry `xsd:string`: SELECT results, observed queries, CONSTRUCT graphs and the arguments of custom functions give such a literal as a simple literal, also a value computed in the query (`BIND("x"^^xsd:string AS ?v)`, `xsd:string(…)`). Inside the query a cast keeps the datatype, and `DATATYPE` gives `xsd:string` for both forms; to tell a string from other literals, test `DATATYPE(?v) = xsd:string` in the query, or `type == null` and `lang == null` on a result literal. This holds for every loader: a string loaded from JSON-LD is found by `"x"` like one loaded from Turtle.
 
 A parser registered with `registerParser` calls back with quads whose `subject`, `predicate`, `object` and `graph` are term objects, as SELECT results give them (`{ token: "uri", value }`, `{ token: "literal", value, type, lang }` with `type` and `lang` only when set, `{ token: "blank", value }`), or in the string forms `{ uri: "…" }`, `{ literal: '"v"' }`, `{ literal: '"v"@lang' }`, `{ literal: '"v"^^<datatype>' }` and `{ blank: "_:label" }`. In the string form of a literal, the language tag and the datatype can't hold a `"`; term objects have no such limit.
 
@@ -680,6 +680,8 @@ new Store({name:'test', overwrite:true}, function(err,store) {
 *Since v0.9.18-alpha.27.*
 
 A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. Custom functions and SPARQL built-ins never stand in for each other, even with the same name: a function registered as `coalesce` runs only for `custom:coalesce(…)`, never for `COALESCE(…)`, and `custom:coalesce(…)` never runs the built-in `COALESCE(…)`.
+
+A custom function gets its arguments in the form of SELECT results: an `xsd:string` literal comes as a simple literal, without `type`, whether it is stored or computed in the query.
 
 ### Persistence
 
