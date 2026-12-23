@@ -1,6 +1,6 @@
 "use strict";
 
-const { QueryFilters, xmlSchema } = require("./query_filters_base");
+const { QueryFilters, isUntaggedStringLiteral, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersOperators = {};
 
@@ -72,12 +72,9 @@ QueryFiltersOperators.runAndFunction = function (filterExpr, bindings, queryEngi
 // The kind of value by which two terms compare (SPARQL operator mapping), or null if they can't be compared.
 // Simple literals and xsd:string compare as strings, as RDF 1.1 makes them the same.
 QueryFiltersOperators.comparisonKind = function (op1, op2) {
-    const isString = function (op) {
-        return QueryFilters.isSimpleLiteral(op) || QueryFilters.isXsdType("string", op);
-    };
     if (QueryFilters.isNumeric(op1) && QueryFilters.isNumeric(op2)) {
         return "numeric";
-    } else if (isString(op1) && isString(op2)) {
+    } else if (isUntaggedStringLiteral(op1) && isUntaggedStringLiteral(op2)) {
         return "string";
     }
     const types = ["boolean", "dateTime", "date"];

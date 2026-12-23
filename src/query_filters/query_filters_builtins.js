@@ -1,6 +1,13 @@
 "use strict";
 
-const { QueryFilters, isStringLiteral, regexFrom, solutionKey, xmlSchema } = require("./query_filters_base");
+const {
+    QueryFilters,
+    isStringLiteral,
+    isUntaggedStringLiteral,
+    regexFrom,
+    solutionKey,
+    xmlSchema,
+} = require("./query_filters_base");
 
 const QueryFiltersBuiltins = {};
 
@@ -71,7 +78,7 @@ const BUILTINS = {
         if (ops.length === 0) {
             return { token: "blank", value: "_:bnode" + ++queryEngine.bnodeCounter };
         }
-        if (!QueryFilters.isSimpleLiteral(ops[0]) && !QueryFilters.isXsdType("string", ops[0])) {
+        if (!isUntaggedStringLiteral(ops[0])) {
             return QueryFilters.ebvError();
         }
         let labels = queryEngine.bnodeLabels.get(bindings);

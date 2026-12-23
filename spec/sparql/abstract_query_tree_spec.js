@@ -883,8 +883,9 @@ describe("AbstractQueryTree", () => {
                     const query = "SELECT * { ?s :p ?o FILTER(custom:hey(?o)) }";
 
                     const result = aqt.parseQueryString(query, testCase.customFns);
+                    const filter = result.units[0].pattern.filters[0].value;
 
-                    expect(result.units[0].pattern.filters[0].value.expressionType).toBe("custom");
+                    expect(filter.expressionType).toBe("custom");
                 });
             });
         });
@@ -923,8 +924,9 @@ describe("AbstractQueryTree", () => {
                     const query = "SELECT * { ?s :p ?o FILTER(" + testCase.call + ") }";
 
                     const result = aqt.parseQueryString(query);
+                    const filter = result.units[0].pattern.filters[0].value;
 
-                    expect(result.units[0].pattern.filters[0].value.builtincall).toBe(testCase.builtin);
+                    expect(filter.builtincall).toBe(testCase.builtin);
                 });
             });
         });

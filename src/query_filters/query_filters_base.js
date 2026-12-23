@@ -46,8 +46,14 @@ const isStringLiteral = function (term) {
     return term?.token === "literal" && (term.type == null || term.type === xmlSchema + "string");
 };
 
+// A simple or xsd:string literal, the same in RDF 1.1: a string literal without a language tag
+const isUntaggedStringLiteral = function (term) {
+    return isStringLiteral(term) && term.lang == null;
+};
+
 // The regular expression of a pattern and its flags, both evaluated; null if either is no literal. Flags of an
 // unbound variable count as none. global adds the flag g, to find every match. Throws for an invalid pattern or flag.
+// Without the flag u the pattern matches UTF-16 code units: u would reject XPath escapes such as \-.
 const regexFrom = function (pattern, flags, global = false) {
     if (pattern?.token !== "literal" || (flags != null && flags.token !== "literal")) {
         return null;
@@ -60,6 +66,7 @@ module.exports = {
     booleanValue: booleanValue,
     dateValue: dateValue,
     isStringLiteral: isStringLiteral,
+    isUntaggedStringLiteral: isUntaggedStringLiteral,
     regexFrom: regexFrom,
     solutionKey: solutionKey,
     xmlSchema: xmlSchema,
