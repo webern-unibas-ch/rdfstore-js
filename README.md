@@ -142,7 +142,9 @@ VALUES fails with `NonSupportedSparqlFeatureError`.
 
 The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCASE`, `STRSTARTS`, `STRENDS`, `CONTAINS`, `STRBEFORE`, `STRAFTER`, `ENCODE_FOR_URI`, `CONCAT` and `REPLACE`. They count characters outside the Basic Multilingual Plane as one character. The patterns of `REGEX` and `REPLACE` are JavaScript regular expressions over UTF-16 code units: `.` matches only half of such a character, and `\p{…}` classes are not supported.
 
-The other SPARQL 1.1 functions (`COALESCE`, `IF`, `ABS`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+The aggregate `SAMPLE` is supported. Aggregates skip unbound values. `COUNT`, `MIN`, `MAX` and `SAMPLE` also skip values whose expression is an error; `SUM`, `AVG` and `GROUP_CONCAT` leave their variable unbound for such a value, as they do for a value they don't take: a value that is no number for `SUM` and `AVG`, one that is no string literal (an IRI, a blank node, a number) for `GROUP_CONCAT`.
+
+The other SPARQL 1.1 functions (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
 DESCRIBE, SERVICE, subqueries, MINUS, VALUES and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 

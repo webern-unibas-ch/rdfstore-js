@@ -133,7 +133,7 @@ describe("QueryEngineGroupPlan", () => {
 
                 const results = await queryResults(
                     engine,
-                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (GROUP_CONCAT(?v) AS ?all) {  ?s :p ?v . }",
+                    "SELECT (COUNT(?s) AS ?count) (SUM(?v) AS ?sum) (GROUP_CONCAT(STR(?v)) AS ?all) {  ?s :p ?v . }",
                 );
                 const rows = termRows(results, ["count", "sum"]);
                 const all = results[0].all.value.split(" ").sort();

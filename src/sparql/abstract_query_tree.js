@@ -66,7 +66,7 @@ const UNSUPPORTED_PATTERNS = new Map([
 ]);
 
 // Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
-// a graph pattern, property path, builtin or aggregate and, given the registered custom functions, a custom:name call
+// a graph pattern, property path or builtin and, given the registered custom functions, a custom:name call
 // not among them. So a request using one fails before it runs, whatever the data.
 const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
@@ -83,8 +83,6 @@ const rejectUnsupportedFeatures = function (node, customFns) {
         name = "DESCRIBE";
     } else if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
         name = node.builtincall.toUpperCase();
-    } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
-        name = "SAMPLE";
     } else if (node.expressionType === "custom" && customFns != null && !Object.hasOwn(customFns, node.name)) {
         name = "custom:" + node.name;
     }

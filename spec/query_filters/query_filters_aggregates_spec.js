@@ -58,6 +58,7 @@ describe("QueryFiltersAggregates", () => {
             [
                 { name: "for MIN", aggregate: "(MIN(?v) AS ?x)" },
                 { name: "for MAX", aggregate: "(MAX(?v) AS ?x)" },
+                { name: "for SAMPLE", aggregate: "(SAMPLE(?v) AS ?x)" },
                 { name: "for the grouped variable", aggregate: "?g" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -157,12 +158,14 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // ?v + 1 is an error for the IRI and unbound for the solution without ?v; the value is computed, a number (#529)
+        // ?v + 1 is an error for the IRI, ?v unbound for the solution without it; the computed value comes as a term
+        // with a lexical form, as for SUM and AVG (#529)
         describe("... should skip unbound values and errors", () => {
             const group = [{}, { v: iri(NS.ex + "i") }, { v: literal("1", NS.xsd + "integer") }, {}];
             [
                 { name: "for MIN", aggregate: "(MIN(?v + 1) AS ?x)" },
                 { name: "for MAX", aggregate: "(MAX(?v + 1) AS ?x)" },
+                { name: "for SAMPLE", aggregate: "(SAMPLE(?v + 1) AS ?x)" },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
@@ -175,7 +178,37 @@ describe("QueryFiltersAggregates", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(literal(2, NS.xsd + "integer"));
+                    expect(result).toEqual(literal("2", NS.xsd + "integer"));
+                });
+            });
+        });
+
+        // group: the solutions, in order
+        describe("... should give the first bound value for SAMPLE", () => {
+            [
+                {
+                    name: "for a group with an unbound value first",
+                    aggregate: "(SAMPLE(?v) AS ?x)",
+                    group: [{}, { v: iri(NS.ex + "a") }, { v: literal("b") }],
+                    expected: iri(NS.ex + "a"),
+                },
+                {
+                    name: "for SAMPLE(DISTINCT)",
+                    aggregate: "(SAMPLE(DISTINCT ?v) AS ?x)",
+                    group: [{ v: literal("b") }, { v: literal("b") }, { v: iri(NS.ex + "a") }],
+                    expected: literal("b"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAggregator(
+                        aggregator(testCase.aggregate),
+                        testCase.group,
+                        null,
+                        null,
+                        queryEnv(),
+                    );
+
+                    expect(result).toEqual(testCase.expected);
                 });
             });
         });
@@ -316,6 +349,12 @@ describe("QueryFiltersAggregates", () => {
             [
                 { name: "for MIN of a group without values", aggregate: "(MIN(?v) AS ?x)", group: [{}, {}] },
                 { name: "for MAX of a group without values", aggregate: "(MAX(?v) AS ?x)", group: [{}, {}] },
+                { name: "for SAMPLE of a group without values", aggregate: "(SAMPLE(?v) AS ?x)", group: [{}, {}] },
+                {
+                    name: "for SAMPLE of a group with errors only",
+                    aggregate: "(SAMPLE(?v + 1) AS ?x)",
+                    group: [{ v: iri(NS.ex + "i") }],
+                },
                 {
                     name: "for a literal in SUM",
                     aggregate: "(SUM(?v) AS ?x)",
@@ -325,6 +364,36 @@ describe("QueryFiltersAggregates", () => {
                     name: "for an IRI in AVG",
                     aggregate: "(AVG(?v) AS ?x)",
                     group: [{ v: literal("1", NS.xsd + "integer") }, { v: iri(NS.ex + "i") }],
+                },
+                {
+                    name: "for an error in SUM (#580)",
+                    aggregate: "(SUM(?v + 1) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: iri(NS.ex + "i") }],
+                },
+                {
+                    name: "for an error in AVG (#580)",
+                    aggregate: "(AVG(?v + 1) AS ?x)",
+                    group: [{ v: literal("1", NS.xsd + "integer") }, { v: iri(NS.ex + "i") }],
+                },
+                {
+                    name: "for an error in GROUP_CONCAT",
+                    aggregate: "(GROUP_CONCAT(STR(?v)) AS ?x)",
+                    group: [{ v: literal("a") }, { v: blank("_:b1") }],
+                },
+                {
+                    name: "for a number in GROUP_CONCAT (#528)",
+                    aggregate: "(GROUP_CONCAT(?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: literal("1", NS.xsd + "integer") }],
+                },
+                {
+                    name: "for an IRI in GROUP_CONCAT (#528)",
+                    aggregate: "(GROUP_CONCAT(?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: iri(NS.ex + "i") }],
+                },
+                {
+                    name: "for a blank node in GROUP_CONCAT (#528)",
+                    aggregate: "(GROUP_CONCAT(?v) AS ?x)",
+                    group: [{ v: literal("a") }, { v: blank("_:b1") }],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -368,12 +437,11 @@ describe("QueryFiltersAggregates", () => {
                     group: [{ v: literal("a") }, { v: literal("a", null, "en") }],
                     expected: "a a",
                 },
-                // the current behaviour: SPARQL concatenates only strings, a number makes GROUP_CONCAT an error (#528)
                 {
-                    name: "by their lexical form, also for a language tag or a datatype",
+                    name: "by their lexical form, also for a language tag or xsd:string",
                     aggregate: "(GROUP_CONCAT(?v) AS ?x)",
-                    group: [{ v: literal("a", null, "en") }, { v: literal("1", NS.xsd + "integer") }],
-                    expected: "a 1",
+                    group: [{ v: literal("a", null, "en") }, { v: literal("b", NS.xsd + "string") }],
+                    expected: "a b",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -390,27 +458,18 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // the current behaviour: SPARQL concatenates only strings, an IRI or a blank node makes GROUP_CONCAT an error (#528)
-        describe("... should skip values that are no literals in GROUP_CONCAT", () => {
-            [
-                { name: "for an IRI", value: iri(NS.ex + "i") },
-                { name: "for a blank node", value: blank("_:b1") },
-                { name: "for an unbound value", value: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const group = [{ v: literal("a") }, { v: testCase.value }, { v: literal("b") }];
+        it("... should skip unbound values in GROUP_CONCAT", () => {
+            const group = [{ v: literal("a") }, {}, { v: literal("b") }];
 
-                    const result = QueryFilters.runAggregator(
-                        aggregator("(GROUP_CONCAT(?v) AS ?x)"),
-                        group,
-                        null,
-                        null,
-                        queryEnv(),
-                    );
+            const result = QueryFilters.runAggregator(
+                aggregator("(GROUP_CONCAT(?v) AS ?x)"),
+                group,
+                null,
+                null,
+                queryEnv(),
+            );
 
-                    expect(result).toEqual(literal("a b"));
-                });
-            });
+            expect(result).toEqual(literal("a b"));
         });
 
         describe("via a query", () => {
@@ -630,6 +689,43 @@ describe("QueryFiltersAggregates", () => {
                 const rows = await queryRows(engine, query, ["s", "a"]);
 
                 expect(rows).toEqual(["s=b a=2^^decimal", "s=d a=-"]);
+            });
+
+            it("... should leave SUM and AVG unbound for an error among the values (#580)", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p :i");
+                const query = "SELECT (SUM(?o + 1) AS ?sum) (AVG(?o + 1) AS ?avg) (SUM(?o) AS ?plain) { ?s ?p ?o }";
+
+                const rows = await queryRows(engine, query, ["sum", "avg", "plain"]);
+
+                expect(rows).toEqual(["sum=- avg=- plain=-"]);
+            });
+
+            // ?o + 1 over an unbound ?o is an error, where the unbound ?o alone is skipped
+            it("... should leave SUM unbound for an expression over an unbound value", async () => {
+                const engine = await engineWith(sumAvgData);
+                const query = "SELECT (SUM(?o + 1) AS ?sum) (SUM(?o) AS ?plain) { ?s :k ?k OPTIONAL { ?s :n ?o } }";
+
+                const rows = await queryRows(engine, query, ["sum", "plain"]);
+
+                expect(rows).toEqual(["sum=- plain=8^^integer"]);
+            });
+
+            it("... should leave GROUP_CONCAT unbound for values that are no strings (#528)", async () => {
+                const engine = await engineWith(':a :p "a" , :x , 1');
+                const query = "SELECT (GROUP_CONCAT(?o) AS ?g) { :a :p ?o }";
+
+                const rows = await queryRows(engine, query, ["g"]);
+
+                expect(rows).toEqual(["g=-"]);
+            });
+
+            it("... should give a value of each group with SAMPLE", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p :i");
+                const query = "SELECT ?s (SAMPLE(?o) AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s";
+
+                const rows = await queryRows(engine, query, ["s", "x"]);
+
+                expect(rows).toEqual(["s=a x=1^^integer", "s=b x=i"]);
             });
 
             it("... should skip unbound values in GROUP_CONCAT (GroupConcatUnbound)", async () => {

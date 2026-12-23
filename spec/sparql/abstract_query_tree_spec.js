@@ -931,6 +931,15 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        it("... should accept the aggregate SAMPLE", () => {
+            const query = "SELECT (SAMPLE(?o) AS ?v) { ?s :p ?o }";
+
+            const result = aqt.parseQueryString(query);
+            const aggregate = result.units[0].projection[0].expression;
+
+            expect(aggregate.aggregateType).toBe("sample");
+        });
+
         // call: the unimplemented function in a FILTER; builtin: its name in the message
         describe("... should reject an unimplemented function in a FILTER as unsupported", () => {
             [
@@ -974,15 +983,15 @@ describe("AbstractQueryTree", () => {
         // query: an unimplemented function outside a FILTER of the pattern; builtin: its name
         describe("... should reject an unimplemented function anywhere in the query as unsupported", () => {
             [
-                { name: "in an aggregate", query: "SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }", builtin: "SAMPLE" },
+                { name: "in an aggregate", query: "SELECT (SUM(FLOOR(?o)) AS ?v) { ?s ?p ?o }", builtin: "FLOOR" },
                 { name: "in a BIND", query: "SELECT * { ?s ?p ?o BIND(CEIL(?o) AS ?v) }", builtin: "CEIL" },
                 { name: "in a projected expression", query: "SELECT (ROUND(?o) AS ?v) { ?s ?p ?o }", builtin: "ROUND" },
                 { name: "in ORDER BY", query: "SELECT * { ?s ?p ?o } ORDER BY MD5(?o)", builtin: "MD5" },
                 { name: "in GROUP BY", query: "SELECT ?v { ?s ?p ?o } GROUP BY (YEAR(?o) AS ?v)", builtin: "YEAR" },
                 {
                     name: "in HAVING",
-                    query: "SELECT ?s { ?s ?p ?o } GROUP BY ?s HAVING (SAMPLE(?o) = 1)",
-                    builtin: "SAMPLE",
+                    query: "SELECT ?s { ?s ?p ?o } GROUP BY ?s HAVING (COALESCE(?s) = 1)",
+                    builtin: "COALESCE",
                 },
                 {
                     name: "inside EXISTS",

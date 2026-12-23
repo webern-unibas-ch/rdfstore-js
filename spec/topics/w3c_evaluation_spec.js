@@ -29,14 +29,11 @@ const KNOWN_FAILURES = {
         "agg-groupconcat-05": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-groupconcat-06": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-sum-01": { errorName: null, reason: "the SUM of decimals is a double sum, not exact (#478)" },
-        "agg-sample-01": { errorName: UNSUPPORTED, reason: "subqueries (#627) and SAMPLE (#476) are not supported" },
+        "agg-sample-01": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-err-02": { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
         "agg-empty-group-count-graph": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-groupconcat-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-sample-distinct": {
-            errorName: UNSUPPORTED,
-            reason: "subqueries (#627) and SAMPLE (#476) are not supported",
-        },
+        "agg-sample-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     bind: {},
     cast: {
@@ -90,8 +87,7 @@ const KNOWN_FAILURES = {
         struuid01: { errorName: UNSUPPORTED, reason: "STRUUID is not supported (#476)" },
     },
     grouping: {
-        group03: { errorName: UNSUPPORTED, reason: "SAMPLE is not supported (#476)" },
-        group04: { errorName: UNSUPPORTED, reason: "SAMPLE is not supported (#476)" },
+        group04: { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
         group06: {
             errorName: null,
             reason: "an ungrouped variable in SELECT is accepted (#628)",
