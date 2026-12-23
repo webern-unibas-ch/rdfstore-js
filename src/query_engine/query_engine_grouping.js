@@ -114,8 +114,8 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                     // plain key, so such groups come in the order of their OIDs
                     const keyParts = order.map((groupVar) => Terms.termKey(filteredBinding[groupVar]));
                     const key =
-                        keyParts.length === 1 && typeof keyParts[0] === "number"
-                            ? String(keyParts[0])
+                        keyParts.length === 1 && typeof filteredBinding[order[0]] === "number"
+                            ? keyParts[0]
                             : JSON.stringify(keyParts);
 
                     if (dups[key] == null) {

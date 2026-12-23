@@ -306,10 +306,10 @@ describe("Terms", () => {
     });
 
     describe("#termKey()", () => {
-        it("... should give an OID itself", () => {
+        it("... should give an OID its digits", () => {
             const key = Terms.termKey(5);
 
-            expect(key).toBe(5);
+            expect(key).toBe("5");
         });
 
         // value, other: a computed value and the stored term with its lexical form
