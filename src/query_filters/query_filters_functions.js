@@ -1,8 +1,9 @@
 "use strict";
 
-const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersFunctions = {};
 

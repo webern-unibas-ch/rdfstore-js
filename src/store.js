@@ -1,12 +1,12 @@
 "use strict";
 
-const createStorePromises = require("./store_promises").createStorePromises;
-const InMemoryLexicon = require("./storage/lexicon").Lexicon;
-const InMemoryQuadBackend = require("./storage/quad_backend").QuadBackend;
-const PersistentBackend = require("./storage/persistent_quad_backend").PersistentQuadBackend;
-const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
-const QueryEngine = require("./query_engine/query_engine").QueryEngine;
+const { QueryEngine } = require("./query_engine/query_engine");
 const RDFModel = require("./rdf/rdf_model");
+const { Lexicon: InMemoryLexicon } = require("./storage/lexicon");
+const { PersistentLexicon } = require("./storage/persistent_lexicon");
+const { PersistentQuadBackend: PersistentBackend } = require("./storage/persistent_quad_backend");
+const { QuadBackend: InMemoryQuadBackend } = require("./storage/quad_backend");
+const { createStorePromises } = require("./store_promises");
 const Terms = require("./terms");
 const Utils = require("./utils");
 

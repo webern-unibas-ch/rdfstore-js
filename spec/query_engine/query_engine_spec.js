@@ -1,4 +1,4 @@
-const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
+const { QueryEngine } = require("../../src/query_engine/query_engine");
 
 const {
     createEngine,

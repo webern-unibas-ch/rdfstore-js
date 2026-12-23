@@ -1,11 +1,12 @@
 "use strict";
 
-const NonSupportedSparqlFeatureError = require("../sparql/abstract_query_tree").NonSupportedSparqlFeatureError;
-const QueryEngineGroupPlan = require("./query_engine_group_plan");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../query_filters/query_filters");
 const RDFModel = require("../rdf/rdf_model");
+const { NonSupportedSparqlFeatureError } = require("../sparql/abstract_query_tree");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
 
 const QueryEngineQuery = {};
 

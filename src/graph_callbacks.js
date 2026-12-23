@@ -1,8 +1,8 @@
 "use strict";
 
-const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
-const Pattern = require("./storage/quad_index").Pattern;
 const RDFModel = require("./rdf/rdf_model");
+const { AbstractQueryTree } = require("./sparql/abstract_query_tree");
+const { Pattern } = require("./storage/quad_index");
 const Terms = require("./terms");
 const Utils = require("./utils");
 

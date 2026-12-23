@@ -1,7 +1,8 @@
 "use strict";
 
-const { QueryPlan } = require("./query_plan_base");
 const Utils = require("../utils");
+
+const { QueryPlan } = require("./query_plan_base");
 
 const QueryPlanBgp = {};
 

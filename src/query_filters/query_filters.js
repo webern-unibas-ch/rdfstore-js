@@ -1,8 +1,9 @@
 "use strict";
 
-const { QueryFilters } = require("./query_filters_base");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { QueryFilters } = require("./query_filters_base");
 
 // the functions of each concern live in their own module; a name may be defined only once across them
 Object.assign(

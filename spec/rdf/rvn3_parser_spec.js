@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const RVN3Parser = require("../../src/rdf/rvn3_parser").RVN3Parser;
+const { RVN3Parser } = require("../../src/rdf/rvn3_parser");
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");

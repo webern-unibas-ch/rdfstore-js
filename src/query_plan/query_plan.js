@@ -1,7 +1,8 @@
 "use strict";
 
-const { QueryPlan } = require("./query_plan_base");
 const Utils = require("../utils");
+
+const { QueryPlan } = require("./query_plan_base");
 
 // This file holds the dynamic programming join planner; the functions of each other concern live in their own module,
 // and a name may be defined only once across them.

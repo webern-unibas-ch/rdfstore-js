@@ -1,9 +1,10 @@
 "use strict";
 
-const QueryEngineGroupPlan = require("./query_engine_group_plan");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../query_filters/query_filters");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
 
 const QueryEngineModifiers = {};
 

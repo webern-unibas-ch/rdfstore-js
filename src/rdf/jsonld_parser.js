@@ -1,6 +1,7 @@
 "use strict";
 
 const jsonld = require("jsonld");
+
 const Terms = require("../terms");
 
 const toTriples = async function (input, graph) {

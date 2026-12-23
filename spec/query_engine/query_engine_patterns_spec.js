@@ -1,7 +1,7 @@
 const { PropertyPaths } = require("../../src/query_engine/property_paths");
+const QueryEnginePatterns = require("../../src/query_engine/query_engine_patterns");
 const { QueryFilters } = require("../../src/query_filters/query_filters");
 const { QueryPlan } = require("../../src/query_plan/query_plan");
-const QueryEnginePatterns = require("../../src/query_engine/query_engine_patterns");
 
 const {
     createEngine,

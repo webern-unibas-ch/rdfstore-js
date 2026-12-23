@@ -2,9 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+
 const N3 = require("n3");
 
-const AbstractQueryTree = require("../../src/sparql/abstract_query_tree").AbstractQueryTree;
+const { AbstractQueryTree } = require("../../src/sparql/abstract_query_tree");
 const rdfstore = require("../../src/store");
 
 const { thrown } = require("./promises_helper");

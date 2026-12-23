@@ -1,4 +1,4 @@
-const JSONLDParser = require("../../src/rdf/jsonld_parser").JSONLDParser;
+const { JSONLDParser } = require("../../src/rdf/jsonld_parser");
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");

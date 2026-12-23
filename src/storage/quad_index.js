@@ -1,7 +1,8 @@
 "use strict";
 
-const BaseTree = require("./btree").Tree;
 const Utils = require("../utils");
+
+const { Tree: BaseTree } = require("./btree");
 
 /**
  * NodeKey

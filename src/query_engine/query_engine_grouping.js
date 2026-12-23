@@ -1,6 +1,6 @@
 "use strict";
 
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../query_filters/query_filters");
 const Terms = require("../terms");
 const Utils = require("../utils");
 

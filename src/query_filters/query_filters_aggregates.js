@@ -1,8 +1,9 @@
 "use strict";
 
-const { isStringLiteral, QueryFilters, xmlSchema } = require("./query_filters_base");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { isStringLiteral, QueryFilters, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersAggregates = {};
 

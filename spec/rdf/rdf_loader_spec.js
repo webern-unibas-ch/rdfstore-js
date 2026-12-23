@@ -3,10 +3,10 @@ const os = require("node:os");
 const path = require("node:path");
 const url = require("node:url");
 
-const JSONLDParser = require("../../src/rdf/jsonld_parser").JSONLDParser;
-const NetworkTransport = require("../../src/rdf/network_transport").NetworkTransport;
+const { JSONLDParser } = require("../../src/rdf/jsonld_parser");
+const { NetworkTransport } = require("../../src/rdf/network_transport");
 const RDFLoaderModule = require("../../src/rdf/rdf_loader");
-const RVN3Parser = require("../../src/rdf/rvn3_parser").RVN3Parser;
+const { RVN3Parser } = require("../../src/rdf/rvn3_parser");
 
 const { createEngine, execute, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");

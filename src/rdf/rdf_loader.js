@@ -1,10 +1,11 @@
 "use strict";
 
 /* global RDFXMLParser */ // optional, defined by a separately loaded RDF/XML parser
-const NetworkTransport = require("./network_transport").NetworkTransport;
-const RVN3Parser = require("./rvn3_parser").RVN3Parser;
-const JSONLDParser = require("./jsonld_parser").JSONLDParser;
 const Utils = require("../utils");
+
+const { JSONLDParser } = require("./jsonld_parser");
+const { NetworkTransport } = require("./network_transport");
+const { RVN3Parser } = require("./rvn3_parser");
 
 const RDFLoader = function (params) {
     // per store, replaced by Store#setNetworkTransport; undefined in a worker

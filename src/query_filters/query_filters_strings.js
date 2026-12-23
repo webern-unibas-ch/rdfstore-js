@@ -1,5 +1,7 @@
 "use strict";
 
+const Terms = require("../terms");
+
 const {
     QueryFilters,
     isStringLiteral,
@@ -7,7 +9,6 @@ const {
     regexFrom,
     xmlSchema,
 } = require("./query_filters_base");
-const Terms = require("../terms");
 
 // The string functions of SPARQL 1.1 (17.4.3), each (ops) => term, ops being the evaluated arguments. A string
 // counts its characters, not its UTF-16 code units: a character outside the BMP is one. REPLACE's pattern matches

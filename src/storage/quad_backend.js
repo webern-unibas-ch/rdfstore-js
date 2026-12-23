@@ -1,8 +1,8 @@
 "use strict";
 
-// imports
-const QuadIndex = require("./quad_index").QuadIndex;
 const Utils = require("../utils");
+
+const { QuadIndex } = require("./quad_index");
 
 /*
  * "perfect" indices for RDF indexing

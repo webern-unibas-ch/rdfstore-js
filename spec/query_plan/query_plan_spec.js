@@ -1,4 +1,4 @@
-const QueryPlan = require("../../src/query_plan/query_plan").QueryPlan;
+const { QueryPlan } = require("../../src/query_plan/query_plan");
 
 const { engineWith, patternInput, queryRows, solutionRows } = require("../helpers/engine_helper");
 const { mixinSetup } = require("../helpers/module_helper");

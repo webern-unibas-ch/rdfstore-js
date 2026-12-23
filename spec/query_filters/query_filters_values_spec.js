@@ -1,4 +1,4 @@
-const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../../src/query_filters/query_filters");
 const QueryFiltersValues = require("../../src/query_filters/query_filters_values");
 const Terms = require("../../src/terms");
 

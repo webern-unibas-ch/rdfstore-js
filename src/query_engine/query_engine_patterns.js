@@ -1,12 +1,13 @@
 "use strict";
 
-const NonSupportedSparqlFeatureError = require("../sparql/abstract_query_tree").NonSupportedSparqlFeatureError;
-const PropertyPaths = require("./property_paths").PropertyPaths;
+const { QueryFilters } = require("../query_filters/query_filters");
+const { QueryPlan } = require("../query_plan/query_plan");
+const { NonSupportedSparqlFeatureError } = require("../sparql/abstract_query_tree");
 const QuadIndex = require("../storage/quad_index");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
-const QueryPlan = require("../query_plan/query_plan").QueryPlan;
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { PropertyPaths } = require("./property_paths");
 
 const QueryEnginePatterns = {};
 

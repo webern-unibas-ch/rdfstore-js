@@ -1,8 +1,9 @@
 "use strict";
 
-const InMemoryLexicon = require("./lexicon").Lexicon;
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { Lexicon: InMemoryLexicon } = require("./lexicon");
 
 /**
  * Temporal implementation of the lexicon

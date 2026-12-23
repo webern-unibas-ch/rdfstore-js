@@ -1,4 +1,6 @@
 import { builtinModules } from "node:module";
+
+import importX from "eslint-plugin-import-x";
 import globals from "globals";
 
 // Node built-ins load with the node: prefix (node:fs), so no package of the same name can stand in for them,
@@ -49,6 +51,7 @@ const rules = {
     ],
     // A callback that needs the method's object is an arrow function, which takes `this` from the method.
     // Node built-ins load with the node: prefix (see builtinWithoutPrefix above).
+    // A require of one export destructures it.
     "no-restricted-syntax": [
         "error",
         ...[
@@ -56,16 +59,34 @@ const rules = {
             "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
         ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
         ...builtinWithoutPrefix,
+        {
+            selector: "VariableDeclarator > MemberExpression.init > CallExpression.object[callee.name='require']",
+            message: 'Destructure the export (const { Name } = require("…")), so import-x/order can sort it.',
+        },
     ],
     // Callbacks are arrow functions, with an expression body where they only return a value.
     // prefer-arrow-callback skips callbacks that read their own this or arguments.
     "prefer-arrow-callback": "error",
     "arrow-body-style": ["error", "as-needed"],
+    // Imports and requires are sorted by module path, in groups by origin: Node built-ins, packages,
+    // modules from a parent folder, the spec helpers, modules from the same folder; a blank line between the groups.
+    "import-x/order": [
+        "error",
+        {
+            groups: ["builtin", "external", "parent", ["sibling", "index"]],
+            pathGroups: [{ pattern: "../helpers/**", group: "parent", position: "after" }],
+            "newlines-between": "always",
+            alphabetize: { order: "asc" },
+        },
+    ],
 };
 
 export default [
     {
         ignores: ["src/sparql/parser.js", "src/perftest/"],
+    },
+    {
+        plugins: { "import-x": importX },
     },
     {
         files: ["src/**/*.js"],

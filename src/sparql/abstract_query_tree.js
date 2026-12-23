@@ -1,9 +1,9 @@
 "use strict";
 
-// imports
-const SparqlParser = require("./parser");
 const Terms = require("../terms");
 const Utils = require("../utils");
+
+const SparqlParser = require("./parser");
 
 class NonSupportedSparqlFeatureError extends Error {
     constructor(feature, message) {

@@ -1,4 +1,4 @@
-const Tree = require("../../src/storage/btree").Tree;
+const { Tree } = require("../../src/storage/btree");
 const QuadIndexModule = require("../../src/storage/quad_index");
 
 const { walkTree } = require("../helpers/lexicon_helper");

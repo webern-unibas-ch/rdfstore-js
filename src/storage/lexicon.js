@@ -1,8 +1,9 @@
 "use strict";
 
 const Terms = require("../terms");
-const Tree = require("./btree").Tree;
 const Utils = require("../utils");
+
+const { Tree } = require("./btree");
 
 /**
  * Temporal implementation of the lexicon

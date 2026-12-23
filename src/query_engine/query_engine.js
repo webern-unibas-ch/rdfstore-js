@@ -1,8 +1,8 @@
 "use strict";
 
-const AbstractQueryTree = require("../sparql/abstract_query_tree").AbstractQueryTree;
-const Callbacks = require("../graph_callbacks").CallbacksBackend;
-const RDFLoader = require("../rdf/rdf_loader").RDFLoader;
+const { CallbacksBackend: Callbacks } = require("../graph_callbacks");
+const { RDFLoader } = require("../rdf/rdf_loader");
+const { AbstractQueryTree } = require("../sparql/abstract_query_tree");
 const Utils = require("../utils");
 
 const QueryEngine = function (params) {

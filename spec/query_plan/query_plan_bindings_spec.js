@@ -1,4 +1,4 @@
-const QueryPlan = require("../../src/query_plan/query_plan").QueryPlan;
+const { QueryPlan } = require("../../src/query_plan/query_plan");
 const QueryPlanBindings = require("../../src/query_plan/query_plan_bindings");
 
 const { moduleNames } = require("../helpers/module_helper");

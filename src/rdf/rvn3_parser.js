@@ -1,6 +1,7 @@
 "use strict";
 
-const N3Parser = require("n3").Parser;
+const { Parser: N3Parser } = require("n3");
+
 const Terms = require("../terms");
 const Utils = require("../utils");
 //var N3Parser = require('../node_modules/n3/lib/N3Parser');

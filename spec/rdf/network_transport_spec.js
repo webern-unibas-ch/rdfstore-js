@@ -1,7 +1,7 @@
 const http = require("node:http");
 const https = require("node:https");
 
-const NetworkTransport = require("../../src/rdf/network_transport").NetworkTransport;
+const { NetworkTransport } = require("../../src/rdf/network_transport");
 
 const { createEngine, execute, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");

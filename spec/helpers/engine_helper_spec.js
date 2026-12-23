@@ -1,6 +1,6 @@
-const Lexicon = require("../../src/storage/lexicon").Lexicon;
-const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
+const { QueryEngine } = require("../../src/query_engine/query_engine");
 const RDFModel = require("../../src/rdf/rdf_model");
+const { Lexicon } = require("../../src/storage/lexicon");
 
 const EngineHelper = require("./engine_helper");
 const { registerUri, resolveUri } = require("./lexicon_helper");

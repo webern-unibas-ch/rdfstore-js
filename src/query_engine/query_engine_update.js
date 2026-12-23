@@ -1,6 +1,6 @@
 "use strict";
 
-const Callbacks = require("../graph_callbacks").CallbacksBackend;
+const { CallbacksBackend: Callbacks } = require("../graph_callbacks");
 const QuadIndex = require("../storage/quad_index");
 const Terms = require("../terms");
 const Utils = require("../utils");

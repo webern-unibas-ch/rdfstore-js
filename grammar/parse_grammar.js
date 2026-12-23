@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+
 const peggy = require("peggy");
 
 console.log("Starting parsing grammar");

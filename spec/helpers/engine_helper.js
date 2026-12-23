@@ -1,9 +1,9 @@
 "use strict";
 
+const { QueryEngine } = require("../../src/query_engine/query_engine");
 const { AbstractQueryTree } = require("../../src/sparql/abstract_query_tree");
-const Lexicon = require("../../src/storage/lexicon").Lexicon;
-const QuadBackend = require("../../src/storage/quad_backend").QuadBackend;
-const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
+const { Lexicon } = require("../../src/storage/lexicon");
+const { QuadBackend } = require("../../src/storage/quad_backend");
 const Utils = require("../../src/utils");
 
 const { NS } = require("./term_helper");
