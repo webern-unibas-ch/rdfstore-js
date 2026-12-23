@@ -1,6 +1,7 @@
 "use strict";
 
 const jsonld = require("jsonld");
+const Terms = require("../terms");
 
 const toTriples = async function (input, graph) {
     let rval = null;
@@ -14,7 +15,7 @@ const toTriples = async function (input, graph) {
             const blankValue = term.value.startsWith("_:") ? term.value : "_:" + term.value;
             return { blank: blankValue };
         } else if (term.termType === "NamedNode") {
-            return { token: "uri", value: term.value };
+            return Terms.iri(term.value);
         } else if (term.termType === "Literal") {
             if (term.language != null) {
                 return { literal: '"' + term.value + '"@' + term.language };

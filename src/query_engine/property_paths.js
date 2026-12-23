@@ -41,16 +41,16 @@ const resolveEndpoint = function (ctx, term, callback) {
         if (term.oid == null) {
             callback({ variable: "blank:" + term.value });
         } else {
-            callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
+            callback({ node: term.oid !== -1 ? term.oid : Terms.blank(term.value) });
         }
     } else {
         ctx.engine.normalizeTerm(term, ctx.env, false, (oid) => {
             if (oid != null && oid !== -1) {
                 callback({ node: oid });
             } else if (term.token === "uri") {
-                callback({ node: { token: "uri", value: term.value } });
+                callback({ node: Terms.iri(term.value) });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term)) });
+                callback({ node: ctx.engine.lexicon.parseLiteral(Terms.lexiconKey(term)) });
             }
         });
     }

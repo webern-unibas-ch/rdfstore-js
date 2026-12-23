@@ -26,7 +26,7 @@ QueryFiltersFunctions.runArguments = function (args, bindings, queryEngine, data
 // The arguments a custom function gets: copies, so that changing one leaves the solution's values alone.
 const customFunctionArguments = function (ops) {
     return ops.map((op) => {
-        const term = Utils.resultTerm(op);
+        const term = Terms.compactTerm(op);
         return term === op && term != null && typeof term === "object" ? { ...term } : term;
     });
 };
@@ -162,7 +162,7 @@ const castToNumber = function (fun, from) {
             return QueryFilters.ebvError();
         }
         const bit = bool ? 1 : 0;
-        return { token: "literal", value: INTEGER_TYPES.has(fun) ? "" + bit : bit, type: fun };
+        return Terms.literal(INTEGER_TYPES.has(fun) ? "" + bit : bit, fun);
     } else if (from.type == null || from.type === xmlSchema + "string") {
         sourceType = fun;
     } else if (NUMERIC_TYPES.has(from.type)) {
@@ -181,7 +181,7 @@ const castToNumber = function (fun, from) {
     if (fun === xmlSchema + "decimal" && !Number.isFinite(number)) {
         return QueryFilters.ebvError();
     }
-    return { token: "literal", value: number, type: fun };
+    return Terms.literal(number, fun);
 };
 
 // Exact with BigInt, also beyond 2^53; the value is the canonical lexical form, checked against the range of the type.
@@ -204,7 +204,7 @@ const castToInteger = function (fun, sourceType, value) {
     if (range != null && ((range[0] != null && integer < range[0]) || (range[1] != null && integer > range[1]))) {
         return QueryFilters.ebvError();
     }
-    return { token: "literal", value: integer.toString(), type: fun };
+    return Terms.literal(integer.toString(), fun);
 };
 
 // The digits without their trailing zeros, in linear time
@@ -229,7 +229,7 @@ const canonicalDecimal = function (lexical) {
 const castToString = function (fun, from) {
     if (from.token === "uri") {
         // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
-        return { token: "literal", value: from.value, type: fun };
+        return Terms.literal(from.value, fun);
     } else if (from.token !== "literal") {
         return QueryFilters.ebvError();
     }
@@ -251,7 +251,7 @@ const castToString = function (fun, from) {
     } else if (from.type == null || from.type === xmlSchema + "string") {
         value = "" + from.value;
     }
-    return value == null ? QueryFilters.ebvError() : { token: "literal", value: value, type: fun };
+    return value == null ? QueryFilters.ebvError() : Terms.literal(value, fun);
 };
 
 const castToBoolean = function (from) {
@@ -308,13 +308,13 @@ const castToDate = function (fun, from) {
         time = "T00:00:00";
     }
     const value = date + (fun === xmlSchema + "dateTime" ? time : "") + (parts.zone || "");
-    return { token: "literal", value: value, type: fun };
+    return Terms.literal(value, fun);
 };
 
 QueryFiltersFunctions.runIriRefOrFunction = function (iriref, args, bindings, queryEngine, dataset, env) {
     if (args == null) {
         // an IRI of the query
-        return { token: "uri", value: iriref.value };
+        return Terms.iri(iriref.value);
     } else {
         const ops = [];
         for (const arg of args) {

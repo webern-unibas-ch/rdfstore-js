@@ -7,6 +7,7 @@ const PersistentBackend = require("./storage/persistent_quad_backend").Persisten
 const InMemoryLexicon = require("./storage/lexicon").Lexicon;
 const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
 const RDFModel = require("./rdf/rdf_model");
+const Terms = require("./terms");
 const Utils = require("./utils");
 const createStorePromises = require("./store_promises").createStorePromises;
 
@@ -263,8 +264,8 @@ Store.prototype.executeWithEnvironment = function () {
         namedGraphs = arguments[2];
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, (graph) => ({ token: "uri", value: graph }));
-    namedGraphs = Utils.map(namedGraphs, (graph) => ({ token: "uri", value: graph }));
+    defaultGraphs = Utils.map(defaultGraphs, (graph) => Terms.iri(graph));
+    namedGraphs = Utils.map(namedGraphs, (graph) => Terms.iri(graph));
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -576,22 +577,21 @@ Store.prototype.insert = function () {
 // The term of the engine for an RDF Interfaces node (a NamedNode with a CURIE resolved), null for anything else
 Store.prototype._nodeToTerm = function (node) {
     if (node.interfaceName === "NamedNode") {
-        return { token: "uri", value: resolved(this, String(node.valueOf())) };
+        return Terms.iri(resolved(this, String(node.valueOf())));
     } else if (node.interfaceName === "BlankNode") {
-        return { token: "blank", value: node.valueOf() };
+        return Terms.blank(node.valueOf());
     } else if (node.interfaceName === "Literal") {
-        const term = { token: "literal", value: String(node.nominalValue) };
+        const value = String(node.nominalValue);
         const datatype = node.datatype || node.type;
         if (node.language != null) {
-            term.lang = String(node.language).toLowerCase();
-        } else if (datatype != null) {
+            return Terms.literal(value, null, String(node.language).toLowerCase());
+        } else if (datatype == null) {
+            return Terms.literal(value);
+        } else if (typeof datatype !== "string" && datatype.interfaceName !== "NamedNode") {
             // an IRI, or a NamedNode as createLiteral takes it; another object is no RDF Interfaces datatype
-            if (typeof datatype !== "string" && datatype.interfaceName !== "NamedNode") {
-                return null;
-            }
-            term.type = String(datatype);
+            return null;
         }
-        return term;
+        return Terms.literal(value, String(datatype));
     }
     return null;
 };
@@ -773,9 +773,9 @@ Store.prototype.load = function () {
         throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
     }
 
-    const graphTerm = { token: "uri", value: graph.valueOf() };
+    const graphTerm = Terms.iri(graph.valueOf());
     if (mediaType === "remote") {
-        const source = { token: "uri", value: resolved(this, data) };
+        const source = Terms.iri(resolved(this, data));
         executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: graphTerm }, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];

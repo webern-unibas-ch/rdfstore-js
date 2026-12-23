@@ -17,7 +17,7 @@ const { synchronously } = require("../helpers/utils_helper");
 const Lexicon = LexiconModule.Lexicon;
 
 const DEFAULT_GRAPH = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-const DEFAULT_GRAPH_TERM = { token: "uri", prefix: null, suffix: null, value: DEFAULT_GRAPH };
+const DEFAULT_GRAPH_TERM = iri(DEFAULT_GRAPH);
 
 // an OID that no term of the specs has
 const UNKNOWN_OID = 9999;

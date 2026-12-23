@@ -7,6 +7,7 @@ const {
     regexFrom,
     xmlSchema,
 } = require("./query_filters_base");
+const Terms = require("../terms");
 
 // The string functions of SPARQL 1.1 (17.4.3), each (ops) => term, ops being the evaluated arguments. A string
 // counts its characters, not its UTF-16 code units: a character outside the BMP is one. REPLACE's pattern matches
@@ -14,16 +15,7 @@ const {
 const QueryFiltersStrings = {};
 
 // A literal with the value and the language tag or datatype of a string literal
-const sameKind = (term, value) => {
-    const result = { token: "literal", value: value };
-    if (term.type != null) {
-        result.type = term.type;
-    }
-    if (term.lang != null) {
-        result.lang = term.lang;
-    }
-    return result;
-};
+const sameKind = (term, value) => Terms.literal(value, term.type, term.lang);
 
 // Whether two arguments are compatible (17.4.3.1.2): string literals, the second without a language tag or with
 // that of the first
@@ -38,11 +30,9 @@ const ofString = (fn) => (ops) => (isStringLiteral(ops[0]) ? fn(ops[0], ops[0].v
 const ofCompatible = (fn) => (ops) =>
     areCompatible(ops[0], ops[1]) ? fn(ops[0], ops[0].value, ops[1].value) : QueryFilters.ebvError();
 
-QueryFiltersStrings.runStrlen = ofString((str, value) => ({
-    token: "literal",
-    value: Array.from(value).length,
-    type: xmlSchema + "integer",
-}));
+QueryFiltersStrings.runStrlen = ofString((str, value) =>
+    Terms.literal(Array.from(value).length, xmlSchema + "integer"),
+);
 
 // fn:substring: the characters at the positions p (from 1) with round(start) <= p < round(start) + round(length),
 // for numbers of any numeric type; NaN and INF - INF select none
@@ -76,7 +66,7 @@ QueryFiltersStrings.runContains = ofCompatible((str, value, part) => QueryFilter
 const aroundMatch = (pick) =>
     ofCompatible((str, value, part) => {
         const index = value.indexOf(part);
-        return index === -1 ? { token: "literal", value: "" } : sameKind(str, pick(value, index, part));
+        return index === -1 ? Terms.literal("") : sameKind(str, pick(value, index, part));
     });
 
 QueryFiltersStrings.runStrBefore = aroundMatch((value, index) => value.slice(0, index));
@@ -85,13 +75,14 @@ QueryFiltersStrings.runStrAfter = aroundMatch((value, index, part) => value.slic
 
 // fn:encode-for-uri: percent-encodes all but the unreserved characters of RFC 3986, a simple literal;
 // encodeURIComponent leaves !'()* as they are
-QueryFiltersStrings.runEncodeForUri = ofString((str, value) => ({
-    token: "literal",
-    value: encodeURIComponent(value).replaceAll(
-        /[!'()*]/g,
-        (char) => "%" + char.codePointAt(0).toString(16).toUpperCase(),
+QueryFiltersStrings.runEncodeForUri = ofString((str, value) =>
+    Terms.literal(
+        encodeURIComponent(value).replaceAll(
+            /[!'()*]/g,
+            (char) => "%" + char.codePointAt(0).toString(16).toUpperCase(),
+        ),
     ),
-}));
+);
 
 // the language tag or datatype the arguments share, else a simple literal; CONCAT() is the empty simple literal
 QueryFiltersStrings.runConcat = function (ops) {
@@ -100,7 +91,7 @@ QueryFiltersStrings.runConcat = function (ops) {
     }
     const value = ops.map((op) => op.value).join("");
     const shared = ops.length > 0 && ops.every((op) => op.lang == ops[0].lang && op.type == ops[0].type);
-    return shared ? sameKind(ops[0], value) : { token: "literal", value: value };
+    return shared ? sameKind(ops[0], value) : Terms.literal(value);
 };
 
 // a replacement string of fn:replace: characters, \\ and \$ for \ and $, and $N for the match of group N

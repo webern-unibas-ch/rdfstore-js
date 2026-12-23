@@ -5,10 +5,10 @@ const RVN3Parser = require("../../src/rdf/rvn3_parser").RVN3Parser;
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS, parsedBlank, parsedIri, parsedLiteral, quad } = require("../helpers/term_helper");
+const { iri, NS, parsedBlank, parsedLiteral, quad } = require("../helpers/term_helper");
 
 // a term in the rdf: namespace, e.g. rdf("first")
-const rdf = (name) => parsedIri(NS.rdf + name);
+const rdf = (name) => iri(NS.rdf + name);
 
 const readData = (file) => fs.promises.readFile(path.resolve(__dirname, "..", "data", file), "utf8");
 
@@ -59,7 +59,7 @@ describe("RVN3Parser", () => {
                     {
                         name: "for an IRI",
                         args: [NS.ex + "g", {}],
-                        graph: parsedIri(NS.ex + "g"),
+                        graph: iri(NS.ex + "g"),
                     },
                     {
                         name: "for a term",
@@ -73,7 +73,7 @@ describe("RVN3Parser", () => {
                     it(testCase.name, async () => {
                         const triples = await parsePromise("<a> <b> <c>.", ...testCase.args);
 
-                        expect(triples).toEqual([quad(parsedIri("a"), parsedIri("b"), parsedIri("c"), testCase.graph)]);
+                        expect(triples).toEqual([quad(iri("a"), iri("b"), iri("c"), testCase.graph)]);
                     });
                 });
             });
@@ -92,33 +92,33 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse a single triple",
                     data: "<a> <b> <c>.",
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedIri("c"))],
+                    triples: [quad(iri("a"), iri("b"), iri("c"))],
                 },
                 {
                     name: "... should parse document triples",
                     data: "<#a> <#b> <#c>.",
-                    triples: [quad(parsedIri(NS.ex + "doc#a"), parsedIri(NS.ex + "doc#b"), parsedIri(NS.ex + "doc#c"))],
+                    triples: [quad(iri(NS.ex + "doc#a"), iri(NS.ex + "doc#b"), iri(NS.ex + "doc#c"))],
                     options: { baseURI: NS.ex + "doc" },
                 },
                 {
                     name: "... should parse triples",
                     data: "<a> <b> <c>.\n<d> <e> <f>.\n<g> <h> <i>.",
                     triples: [
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("c")),
-                        quad(parsedIri("d"), parsedIri("e"), parsedIri("f")),
-                        quad(parsedIri("g"), parsedIri("h"), parsedIri("i")),
+                        quad(iri("a"), iri("b"), iri("c")),
+                        quad(iri("d"), iri("e"), iri("f")),
+                        quad(iri("g"), iri("h"), iri("i")),
                     ],
                 },
                 {
                     name: "... should prefer baseURI to baseIRI",
                     data: "<a> <b> <c>.",
-                    triples: [quad(parsedIri(NS.ex + "uri/a"), parsedIri(NS.ex + "uri/b"), parsedIri(NS.ex + "uri/c"))],
+                    triples: [quad(iri(NS.ex + "uri/a"), iri(NS.ex + "uri/b"), iri(NS.ex + "uri/c"))],
                     options: { baseURI: NS.ex + "uri/", baseIRI: NS.ex + "iri/" },
                 },
                 {
                     name: "... should give a variable of N3 as a URI",
                     data: "?x <b> <c>.",
-                    triples: [quad(parsedIri("?x"), parsedIri("b"), parsedIri("c"))],
+                    triples: [quad(iri("?x"), iri("b"), iri("c"))],
                     options: { format: "text/n3" },
                 },
             ].forEach((testCase) => {
@@ -152,48 +152,44 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse literals",
                     data: '<a> <b> "string".',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"string"'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"'))],
                 },
                 {
                     name: "... should parse numeric literals",
                     data: "<a> <b> 3.0.",
                     triples: [
-                        quad(
-                            parsedIri("a"),
-                            parsedIri("b"),
-                            parsedLiteral('"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>'),
-                        ),
+                        quad(iri("a"), iri("b"), parsedLiteral('"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>')),
                     ],
                 },
                 {
                     name: "... should parse literals with language tags",
                     data: '<a> <b> "string"@en.',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"string"@en'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"@en'))],
                 },
                 {
                     name: "... should parse literals with normalised language tags",
                     data: '<a> <b> "string"@EN.',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"string"@en'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"@en'))],
                 },
                 {
                     name: "... should parse a literal with a URI type",
                     data: '<a> <b> "string"^^<type>.',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"string"^^<type>'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"^^<type>'))],
                 },
                 {
                     name: "... should parse a literal with a QName type",
                     data: '@prefix x: <y#>. <a> <b> "string"^^x:z.',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"string"^^<y#z>'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"string"^^<y#z>'))],
                 },
                 {
                     name: "... should parse triples with SPARQL prefixes",
                     data: "PREFIX : <#>\nPrEfIX a: <a#> :x a:a a:b.",
-                    triples: [quad(parsedIri("#x"), parsedIri("a#a"), parsedIri("a#b"))],
+                    triples: [quad(iri("#x"), iri("a#a"), iri("a#b"))],
                 },
                 {
                     name: "... should parse a literal typed as xsd:string without its type",
                     data: '<a> <b> "x"^^<http://www.w3.org/2001/XMLSchema#string>.',
-                    triples: [quad(parsedIri("a"), parsedIri("b"), parsedLiteral('"x"'))],
+                    triples: [quad(iri("a"), iri("b"), parsedLiteral('"x"'))],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -209,34 +205,22 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse statements with shared subjects",
                     data: "<a> <b> <c>;\n<d> <e>.",
-                    triples: [
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("c")),
-                        quad(parsedIri("a"), parsedIri("d"), parsedIri("e")),
-                    ],
+                    triples: [quad(iri("a"), iri("b"), iri("c")), quad(iri("a"), iri("d"), iri("e"))],
                 },
                 {
                     name: "... should parse statements with shared subjects and trailing statements",
                     data: "<a> <b> <c>;\n<d> <e>;\n.",
-                    triples: [
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("c")),
-                        quad(parsedIri("a"), parsedIri("d"), parsedIri("e")),
-                    ],
+                    triples: [quad(iri("a"), iri("b"), iri("c")), quad(iri("a"), iri("d"), iri("e"))],
                 },
                 {
                     name: "... should parse statements with shared subjects and multiple semicolons",
                     data: "<a> <b> <c>;;\n<d> <e>.",
-                    triples: [
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("c")),
-                        quad(parsedIri("a"), parsedIri("d"), parsedIri("e")),
-                    ],
+                    triples: [quad(iri("a"), iri("b"), iri("c")), quad(iri("a"), iri("d"), iri("e"))],
                 },
                 {
                     name: "... should parse statements with shared subjects and predicates",
                     data: "<a> <b> <c>, <d>.",
-                    triples: [
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("c")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedIri("d")),
-                    ],
+                    triples: [quad(iri("a"), iri("b"), iri("c")), quad(iri("a"), iri("b"), iri("d"))],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -252,79 +236,79 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse statements with named blank nodes",
                     data: "_:a <b> _:c.",
-                    triples: [quad(parsedBlank("_:0_a"), parsedIri("b"), parsedBlank("_:1_c"))],
+                    triples: [quad(parsedBlank("_:0_a"), iri("b"), parsedBlank("_:1_c"))],
                 },
                 {
                     name: "... should parse statements with empty blank nodes",
                     data: "[] <b> [].",
-                    triples: [quad(parsedBlank("_:0"), parsedIri("b"), parsedBlank("_:1"))],
+                    triples: [quad(parsedBlank("_:0"), iri("b"), parsedBlank("_:1"))],
                 },
                 {
                     name: "... should parse statements with unnamed blank nodes in the subject",
                     data: "[<a> <b>] <c> <d>.",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
-                        quad(parsedBlank("_:0"), parsedIri("c"), parsedIri("d")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
+                        quad(parsedBlank("_:0"), iri("c"), iri("d")),
                     ],
                 },
                 {
                     name: "... should parse statements with unnamed blank nodes in the object",
                     data: "<a> <b> [<c> <d>].",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("c"), parsedIri("d")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:0"), iri("c"), iri("d")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse statements with unnamed blank nodes with a string object",
                     data: '<a> <b> [<c> "x"].',
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("c"), parsedLiteral('"x"')),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:0"), iri("c"), parsedLiteral('"x"')),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse a blank node with several statements",
                     data: "<a> <b> [ <u> <v>; <w> <z> ].",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("u"), parsedIri("v")),
-                        quad(parsedBlank("_:0"), parsedIri("w"), parsedIri("z")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:0"), iri("u"), iri("v")),
+                        quad(parsedBlank("_:0"), iri("w"), iri("z")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse a blank node with several statements and a trailing semicolon",
                     data: "<a> <b> [ <u> <v>; <w> <z>; ].",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("u"), parsedIri("v")),
-                        quad(parsedBlank("_:0"), parsedIri("w"), parsedIri("z")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:0"), iri("u"), iri("v")),
+                        quad(parsedBlank("_:0"), iri("w"), iri("z")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse a statement with nested blank nodes as subject",
                     data: "[<a> [<x> <y>]] <c> <d>.",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("x"), parsedIri("y")),
-                        quad(parsedBlank("_:1"), parsedIri("a"), parsedBlank("_:0")),
-                        quad(parsedBlank("_:1"), parsedIri("c"), parsedIri("d")),
+                        quad(parsedBlank("_:0"), iri("x"), iri("y")),
+                        quad(parsedBlank("_:1"), iri("a"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:1"), iri("c"), iri("d")),
                     ],
                 },
                 {
                     name: "... should parse statements with nested blank nodes as object",
                     data: "<a> <b> [<c> [<d> <e>]].",
                     triples: [
-                        quad(parsedBlank("_:0"), parsedIri("d"), parsedIri("e")),
-                        quad(parsedBlank("_:1"), parsedIri("c"), parsedBlank("_:0")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:1")),
+                        quad(parsedBlank("_:0"), iri("d"), iri("e")),
+                        quad(parsedBlank("_:1"), iri("c"), parsedBlank("_:0")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:1")),
                     ],
                 },
                 {
                     name: "... should give the same blank node for the same name",
                     data: "_:x <a> _:y. _:y <a> _:x.",
                     triples: [
-                        quad(parsedBlank("_:0_x"), parsedIri("a"), parsedBlank("_:1_y")),
-                        quad(parsedBlank("_:1_y"), parsedIri("a"), parsedBlank("_:0_x")),
+                        quad(parsedBlank("_:0_x"), iri("a"), parsedBlank("_:1_y")),
+                        quad(parsedBlank("_:1_y"), iri("a"), parsedBlank("_:0_x")),
                     ],
                 },
             ].forEach((testCase) => {
@@ -350,7 +334,7 @@ describe("RVN3Parser", () => {
                     it(testCase.name, async () => {
                         const triples = await parsePromise(testCase.data, null, {});
 
-                        expect(triples).toEqual([quad(parsedIri("a"), parsedIri("b"), parsedBlank(testCase.label))]);
+                        expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank(testCase.label))]);
                     });
                 });
             });
@@ -365,7 +349,7 @@ describe("RVN3Parser", () => {
                     it(testCase.name, async () => {
                         const triples = await parsePromise(testCase.data, null, { blankNodePrefix: "" });
 
-                        expect(triples).toEqual([quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0"))]);
+                        expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank("_:0"))]);
                     });
                 });
             });
@@ -373,7 +357,7 @@ describe("RVN3Parser", () => {
             it("... should keep the underscore at the start of a name", async () => {
                 const triples = await parsePromise("<a> <b> _:_node.", null, { blankNodePrefix: "" });
 
-                expect(triples).toEqual([quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0__node"))]);
+                expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank("_:0__node"))]);
             });
 
             it("... should give another blank node for the same name in another document", async () => {
@@ -381,7 +365,7 @@ describe("RVN3Parser", () => {
 
                 const triples = await parsePromise("_:x <a> <b>.", null, {});
 
-                expect(triples).toEqual([quad(parsedBlank("_:1_x"), parsedIri("a"), parsedIri("b"))]);
+                expect(triples).toEqual([quad(parsedBlank("_:1_x"), iri("a"), iri("b"))]);
             });
         });
 
@@ -390,51 +374,51 @@ describe("RVN3Parser", () => {
                 {
                     name: "... should parse an empty list as subject",
                     data: "() <a> <b>.",
-                    triples: [quad(rdf("nil"), parsedIri("a"), parsedIri("b"))],
+                    triples: [quad(rdf("nil"), iri("a"), iri("b"))],
                 },
                 {
                     name: "... should parse an empty list as object",
                     data: "<a> <b> ().",
-                    triples: [quad(parsedIri("a"), parsedIri("b"), rdf("nil"))],
+                    triples: [quad(iri("a"), iri("b"), rdf("nil"))],
                 },
                 {
                     name: "... should parse a list with one element as object",
                     data: "<a> <b> (<x>).",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse a list with one element as subject",
                     data: "(<x>) <a> <b>.",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],
                 },
                 {
                     name: "... should parse statements with a list of several elements as subject",
                     data: "(<x> <y>) <a> <b>.",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), parsedBlank("_:1")),
-                        quad(parsedBlank("_:1"), rdf("first"), parsedIri("y")),
+                        quad(parsedBlank("_:1"), rdf("first"), iri("y")),
                         quad(parsedBlank("_:1"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],
                 },
                 {
                     name: "... should parse statements with a list of several elements as object",
                     data: "<a> <b> (<x> <y>).",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), parsedBlank("_:1")),
-                        quad(parsedBlank("_:1"), rdf("first"), parsedIri("y")),
+                        quad(parsedBlank("_:1"), rdf("first"), iri("y")),
                         quad(parsedBlank("_:1"), rdf("rest"), rdf("nil")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
@@ -443,31 +427,31 @@ describe("RVN3Parser", () => {
                     triples: [
                         quad(parsedBlank("_:0"), rdf("first"), parsedLiteral('"y"')),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],
                 },
                 {
                     name: "... should parse statements with a nested empty list",
                     data: "<a> <b> (<x> ()).",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), parsedBlank("_:1")),
                         quad(parsedBlank("_:1"), rdf("first"), rdf("nil")),
                         quad(parsedBlank("_:1"), rdf("rest"), rdf("nil")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
                     name: "... should parse statements with a nested non-empty list",
                     data: "<a> <b> (<x> (<y>)).",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("x")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("x")),
                         quad(parsedBlank("_:0"), rdf("rest"), parsedBlank("_:1")),
-                        quad(parsedBlank("_:2"), rdf("first"), parsedIri("y")),
+                        quad(parsedBlank("_:2"), rdf("first"), iri("y")),
                         quad(parsedBlank("_:1"), rdf("first"), parsedBlank("_:2")),
                         quad(parsedBlank("_:2"), rdf("rest"), rdf("nil")),
                         quad(parsedBlank("_:1"), rdf("rest"), rdf("nil")),
-                        quad(parsedIri("a"), parsedIri("b"), parsedBlank("_:0")),
+                        quad(iri("a"), iri("b"), parsedBlank("_:0")),
                     ],
                 },
                 {
@@ -476,7 +460,7 @@ describe("RVN3Parser", () => {
                     triples: [
                         quad(parsedBlank("_:0"), rdf("first"), parsedBlank("_:1")),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],
                 },
                 {
@@ -486,19 +470,19 @@ describe("RVN3Parser", () => {
                         quad(parsedBlank("_:0"), rdf("first"), parsedBlank("_:1")),
                         quad(parsedBlank("_:0"), rdf("rest"), parsedBlank("_:2")),
                         quad(parsedBlank("_:2"), rdf("first"), parsedBlank("_:3")),
-                        quad(parsedBlank("_:3"), parsedIri("x"), parsedIri("y")),
+                        quad(parsedBlank("_:3"), iri("x"), iri("y")),
                         quad(parsedBlank("_:2"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:0"), parsedIri("a"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), iri("a"), iri("b")),
                     ],
                 },
                 {
                     name: "... should parse statements with a list containing an empty node that contains a list",
                     data: "[<a> (<b>)] <c> <d>.",
                     triples: [
-                        quad(parsedBlank("_:0"), rdf("first"), parsedIri("b")),
+                        quad(parsedBlank("_:0"), rdf("first"), iri("b")),
                         quad(parsedBlank("_:0"), rdf("rest"), rdf("nil")),
-                        quad(parsedBlank("_:1"), parsedIri("a"), parsedBlank("_:0")),
-                        quad(parsedBlank("_:1"), parsedIri("c"), parsedIri("d")),
+                        quad(parsedBlank("_:1"), iri("a"), parsedBlank("_:0")),
+                        quad(parsedBlank("_:1"), iri("c"), iri("d")),
                     ],
                 },
             ].forEach((testCase) => {
@@ -520,7 +504,7 @@ describe("RVN3Parser", () => {
 
             const triples = await parsePromise("_:y <a> <b>.", null, { blankNodePrefix: "" });
 
-            expect(triples).toEqual([quad(parsedBlank("_:0_y"), parsedIri("a"), parsedIri("b"))]);
+            expect(triples).toEqual([quad(parsedBlank("_:0_y"), iri("a"), iri("b"))]);
         });
     });
 });

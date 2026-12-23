@@ -6,7 +6,7 @@ const Utils = require("../utils");
 
 const QueryFiltersAggregates = {};
 
-const integer = (number) => ({ token: "literal", type: xmlSchema + "integer", value: "" + number });
+const integer = (number) => Terms.literal("" + number, xmlSchema + "integer");
 
 // The value of an aggregate's expression for one solution: undefined if it is unbound (a variable without a value),
 // which aggregates skip, else a term or an error, which each aggregate handles as SPARQL 1.1 defines
@@ -39,7 +39,7 @@ const emptyGroupValue = function (aggregateType) {
     if (aggregateType === "count" || aggregateType === "sum" || aggregateType === "avg") {
         return integer(0);
     } else if (aggregateType === "group_concat") {
-        return { token: "literal", value: "" };
+        return Terms.literal("");
     }
     // MIN, MAX, SAMPLE and a grouped variable stay unbound, like an unmatched OPTIONAL variable
     return null;
@@ -112,12 +112,11 @@ const groupConcat = function (expression, group, queryEngine, dataset, env) {
         return QueryFilters.ebvError();
     }
     const separator = expression.separator ?? " ";
-    return {
-        token: "literal",
-        value: distinctValues(values, expression)
+    return Terms.literal(
+        distinctValues(values, expression)
             .map((literal) => literal.value)
             .join(separator),
-    };
+    );
 };
 
 // Any value of the group: the first that is no error

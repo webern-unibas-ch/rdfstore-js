@@ -2,6 +2,7 @@
 
 const Callbacks = require("../graph_callbacks").CallbacksBackend;
 const QuadIndex = require("../storage/quad_index");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineUpdate = {};
@@ -124,7 +125,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
             this.lexicon.registerUri(uriValue, (oid) => {
                 const returnUriComponent = function () {
                     if (quad[component].uri != null) {
-                        quad[component] = { token: "uri", value: quad[component].uri };
+                        quad[component] = Terms.iri(quad[component].uri);
                         delete quad[component]["uri"];
                     }
                     newQuad[component] = oid;
@@ -144,7 +145,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 quad[component] = this.lexicon.parseLiteral(quad[component].literal);
             }
             // the same key as for a literal in a query (lower-case language tag, hexBinary normalization)
-            this.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad[component]), (oid) => {
+            this.lexicon.registerLiteral(Terms.lexiconKey(quad[component]), (oid) => {
                 newQuad[component] = oid;
                 k();
             });
@@ -401,7 +402,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                                 return kkk();
                             }
                             this.lexicon.registerBlank((oid) => {
-                                fresh[key] = { token: "blank", value: "_:" + oid };
+                                fresh[key] = Terms.blank("_:" + oid);
                                 env.blanks[fresh[key].value] = oid;
                                 newBlanks.push(oid);
                                 quad[component] = fresh[key];
@@ -607,7 +608,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                     graphs,
                     (graph, k) => {
                         if (foundErrorDeleting == null) {
-                            this._deleteGraphTriples({ token: "uri", value: graph }, (err) => {
+                            this._deleteGraphTriples(Terms.iri(graph), (err) => {
                                 if (!err) {
                                     this.lexicon.resolveUri(graph, (oid) => {
                                         if (oid != -1) {
@@ -647,7 +648,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
     } else if (destinyGraph.token == "uri") {
         const graphUri = destinyGraph.value;
         if (graphUri != null) {
-            this._deleteGraphTriples({ token: "uri", value: graphUri }, finish);
+            this._deleteGraphTriples(Terms.iri(graphUri), finish);
         } else {
             finish(new Error("wrong graph URI"));
         }

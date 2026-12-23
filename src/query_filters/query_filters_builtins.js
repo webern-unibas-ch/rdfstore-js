@@ -14,17 +14,15 @@ const QueryFiltersBuiltins = {};
 // true or false as a boolean literal: whether the term has the given kind
 const hasToken = (token) => (ops) => QueryFilters.ebvBoolean(ops[0].token === token);
 
-const datatypeIri = (iri) => ({ token: "uri", value: iri, prefix: null, suffix: null });
-
 // The builtins by name, each (ops, bindings, queryEngine, env) => term, ops being the evaluated arguments
 const BUILTINS = {
     str: (ops) => {
         if (ops[0].token === "literal") {
             // lexical form literals
-            return { token: "literal", value: "" + ops[0].value };
+            return Terms.literal("" + ops[0].value);
         } else if (ops[0].token === "uri") {
             // codepoint URIs
-            return { token: "literal", value: ops[0].value };
+            return Terms.literal(ops[0].value);
         }
         return QueryFilters.ebvFalse();
     },
@@ -32,16 +30,16 @@ const BUILTINS = {
         if (ops[0].token !== "literal") {
             return QueryFilters.ebvError();
         }
-        return { token: "literal", value: "" + (ops[0].lang ?? "") };
+        return Terms.literal("" + (ops[0].lang ?? ""));
     },
     datatype: (ops) => {
         const lit = ops[0];
         if (lit.token !== "literal") {
             return QueryFilters.ebvError();
         } else if (lit.type != null) {
-            return typeof lit.type === "string" ? datatypeIri(lit.type) : lit.type;
+            return typeof lit.type === "string" ? Terms.iri(lit.type) : lit.type;
         } else if (lit.lang == null) {
-            return datatypeIri(xmlSchema + "string");
+            return Terms.iri(xmlSchema + "string");
         }
         return QueryFilters.ebvError();
     },
@@ -76,7 +74,7 @@ const BUILTINS = {
     // Its label never matches a blank node of the store (_:<oid>) or of a CONSTRUCT template (_:b<n>).
     bnode: (ops, bindings, queryEngine) => {
         if (ops.length === 0) {
-            return { token: "blank", value: "_:bnode" + ++queryEngine.bnodeCounter };
+            return Terms.blank("_:bnode" + ++queryEngine.bnodeCounter);
         }
         if (!isUntaggedStringLiteral(ops[0])) {
             return QueryFilters.ebvError();
@@ -89,7 +87,7 @@ const BUILTINS = {
         if (!labels.has(ops[0].value)) {
             labels.set(ops[0].value, "_:bnode" + ++queryEngine.bnodeCounter);
         }
-        return { token: "blank", value: labels.get(ops[0].value) };
+        return Terms.blank(labels.get(ops[0].value));
     },
     // the string functions (query_filters_strings.js), looked up when called: that module is copied onto QueryFilters
     // after this one

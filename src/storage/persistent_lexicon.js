@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 const InMemoryLexicon = require("./lexicon").Lexicon;
 
@@ -12,7 +13,7 @@ const PersistentLexicon = function (callback, dbName) {
 
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
     this.oidCounter = 1;
 
     this.dbName = dbName || "rdfstorejs";
@@ -263,13 +264,7 @@ PersistentLexicon.prototype.parseUri = function (uriString) {
  */
 PersistentLexicon.prototype.retrieve = function (oid, callback) {
     if (oid === this.defaultGraphOid) {
-        callback({
-            token: "uri",
-            value: this.defaultGraphUri,
-            prefix: null,
-            suffix: null,
-            defaultGraph: true,
-        });
+        callback({ ...Terms.iri(this.defaultGraphUri), defaultGraph: true });
     } else {
         const transaction = this.db.transaction(["components"]);
         const request = transaction.objectStore("components").get(oid);
@@ -277,7 +272,7 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
             if (event.target.result != null) {
                 if (event.target.result.label != null) {
                     const label = "_:" + event.target.result.id;
-                    callback({ token: "blank", value: label });
+                    callback(Terms.blank(label));
                 } else if (event.target.result.uri != null) {
                     callback(this.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
                 } else if (event.target.result.literal != null) {
@@ -305,7 +300,7 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
 PersistentLexicon.prototype.clear = function (callback) {
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
 
     const transaction = this.db.transaction(["components"], "readwrite");
     const components = transaction.objectStore("components");

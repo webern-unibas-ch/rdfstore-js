@@ -1,6 +1,7 @@
 "use strict";
 
 // imports
+const Terms = require("../terms");
 const Utils = require("../utils");
 const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 
@@ -433,12 +434,7 @@ RDFModel.Literal.prototype.toNT = function () {
 };
 
 RDFModel.Literal.prototype.valueOf = function () {
-    return QueryFilters.effectiveTypeValue({
-        token: "literal",
-        type: this.type || this.datatype,
-        value: this.nominalValue,
-        language: this.language,
-    });
+    return QueryFilters.effectiveTypeValue(Terms.literal(this.nominalValue, this.type || this.datatype, this.language));
 };
 
 // NamedNode node

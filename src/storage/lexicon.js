@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 const Tree = require("./btree").Tree;
 
@@ -10,7 +11,7 @@ const Tree = require("./btree").Tree;
 const Lexicon = function (callback) {
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
     this.oidCounter = 1;
 
     Utils.seq(
@@ -226,7 +227,7 @@ Lexicon.prototype.parseLiteral = function (literalString) {
     const tag = literalString.substring(parts + 1);
     if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(tag)) {
         const value = literalString.substring(1, parts - 1);
-        return { token: "literal", value: value, lang: tag.toLowerCase() };
+        return Terms.literal(value, null, tag.toLowerCase());
     }
 
     parts = literalString.lastIndexOf("^^");
@@ -239,11 +240,11 @@ Lexicon.prototype.parseLiteral = function (literalString) {
         const value = literalString.substring(1, parts - 1);
         const type = literalString.substring(parts + 3, literalString.length - 1);
 
-        return { token: "literal", value: value, type: type };
+        return Terms.literal(value, type);
     }
 
     const value = literalString.substring(1, literalString.length - 1);
-    return { token: "literal", value: value };
+    return Terms.literal(value);
 };
 
 /**
@@ -252,7 +253,7 @@ Lexicon.prototype.parseLiteral = function (literalString) {
  * @returns A token object with the parsed URI.
  */
 Lexicon.prototype.parseUri = function (uriString) {
-    return { token: "uri", value: uriString };
+    return Terms.iri(uriString);
 };
 
 /**
@@ -265,13 +266,7 @@ Lexicon.prototype.parseUri = function (uriString) {
  */
 Lexicon.prototype.retrieve = function (oid, callback) {
     if (oid === this.defaultGraphOid) {
-        callback({
-            token: "uri",
-            value: this.defaultGraphUri,
-            prefix: null,
-            suffix: null,
-            defaultGraph: true,
-        });
+        callback({ ...Terms.iri(this.defaultGraphUri), defaultGraph: true });
     } else {
         Utils.seq(
             (found, k) => {
@@ -300,7 +295,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
                 if (found == null) {
                     this.oidBlanks.search("" + oid, (maybeBlank) => {
                         if (maybeBlank != null) {
-                            k(null, { token: "blank", value: "_:" + oid });
+                            k(null, Terms.blank("_:" + oid));
                         } else {
                             k(null, null);
                         }
@@ -322,7 +317,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
 Lexicon.prototype.clear = function (callback) {
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
     this.oidCounter = 1;
 
     Utils.seq(

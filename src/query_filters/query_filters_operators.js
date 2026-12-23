@@ -1,6 +1,7 @@
 "use strict";
 
 const { QueryFilters, isUntaggedStringLiteral, xmlSchema } = require("./query_filters_base");
+const Terms = require("../terms");
 
 const QueryFiltersOperators = {};
 
@@ -213,13 +214,13 @@ QueryFiltersOperators.runSumFunction = function (suma, sumb) {
     const val = QueryFilters.effectiveTypeValue(suma) + QueryFilters.effectiveTypeValue(sumb);
 
     if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(suma) || QueryFilters.isDecimal(sumb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -230,13 +231,13 @@ QueryFiltersOperators.runSubFunction = function (suma, sumb) {
     const val = QueryFilters.effectiveTypeValue(suma) - QueryFilters.effectiveTypeValue(sumb);
 
     if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(suma) || QueryFilters.isDecimal(sumb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -274,13 +275,13 @@ QueryFiltersOperators.runMulFunction = function (faca, facb) {
     const val = QueryFilters.effectiveTypeValue(faca) * QueryFilters.effectiveTypeValue(facb);
 
     if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(faca) || QueryFilters.isDecimal(facb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -294,13 +295,13 @@ QueryFiltersOperators.runDivFunction = function (faca, facb) {
     const val = QueryFilters.effectiveTypeValue(faca) / divisor;
 
     if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (divisor == 0) {
         return QueryFilters.ebvError();
     } else {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     }
 };
 

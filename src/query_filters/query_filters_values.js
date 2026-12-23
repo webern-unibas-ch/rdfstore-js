@@ -154,18 +154,15 @@ QueryFiltersValues.ebv = function (term) {
 QueryFiltersValues.effectiveBooleanValue = QueryFiltersValues.ebv;
 
 QueryFiltersValues.ebvTrue = function () {
-    const val = { token: "literal", type: xmlSchema + "boolean", value: true };
-    return val;
+    return Terms.literal(true, xmlSchema + "boolean");
 };
 
 QueryFiltersValues.ebvFalse = function () {
-    const val = { token: "literal", type: xmlSchema + "boolean", value: false };
-    return val;
+    return Terms.literal(false, xmlSchema + "boolean");
 };
 
 QueryFiltersValues.ebvError = function () {
-    const val = { token: "literal", type: "https://github.com/antoniogarrote/js-tools/types#error", value: null };
-    return val;
+    return Terms.literal(null, "https://github.com/antoniogarrote/js-tools/types#error");
 };
 
 QueryFiltersValues.isEbvError = function (term) {

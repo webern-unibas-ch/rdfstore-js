@@ -46,7 +46,6 @@ describe("QueryFiltersBuiltins", () => {
 
         // call: the name and the arguments, as builtInCall gives them
         describe("... should return the value of the built-in", () => {
-            const datatype = (type) => ({ token: "uri", value: type, prefix: null, suffix: null });
             const typeObject = iri(NS.xsd + "integer");
             [
                 {
@@ -77,7 +76,7 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for DATATYPE of a typed literal",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("1", NS.xsd + "integer") },
-                    expected: datatype(NS.xsd + "integer"),
+                    expected: iri(NS.xsd + "integer"),
                 },
                 {
                     name: "for DATATYPE of a literal whose type is a term",
@@ -89,7 +88,7 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for DATATYPE of a simple literal, xsd:string",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("x") },
-                    expected: datatype(NS.xsd + "string"),
+                    expected: iri(NS.xsd + "string"),
                 },
                 {
                     name: "for STRLEN",

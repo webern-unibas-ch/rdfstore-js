@@ -181,33 +181,6 @@ const parseISO8601 = function (str) {
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
-// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
-// lexicon. Computed terms and query constants carry null fields and get a copy without them, since the term may
-// be shared (a node of the query or a cached value). `value` stays even when null (the error literal of
-// QueryFilters.ebvError). Runs for every result value: checks before it allocates.
-const resultTerm = function (term) {
-    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
-        return term;
-    }
-    let needsCopy = false;
-    for (const p in term) {
-        if (p !== "value" && term[p] == null) {
-            needsCopy = true;
-            break;
-        }
-    }
-    if (!needsCopy) {
-        return term;
-    }
-    const copy = {};
-    for (const p in term) {
-        if (p === "value" || term[p] != null) {
-            copy[p] = term[p];
-        }
-    }
-    return copy;
-};
-
 // SPARQL [128] LANGTAG without its @
 const isLanguageTag = function (tag) {
     return /^[a-z]+(-[a-z0-9]+)*$/i.test(tag);
@@ -217,19 +190,6 @@ const isLanguageTag = function (tag) {
 // parser accepts
 const isIri = function (iri) {
     return !/[<>"{}|^`\\]/.test(iri);
-};
-
-// The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
-const lexicalFormLiteral = function (term) {
-    const { value, lang, type } = term;
-    if (type != null) {
-        // normalization: hexBinary values in lower case
-        return '"' + (type.includes("hexBinary") ? value.toLowerCase() : value) + '"^^<' + type + ">";
-    } else if (lang != null) {
-        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-        return '"' + value + '"@' + lang.toLowerCase();
-    }
-    return '"' + value + '"';
 };
 
 // The codepoint escapes of SPARQL (§19.2): a surrogate pair of two \uXXXX escapes, one \uXXXX, one \UXXXXXXXX
@@ -517,8 +477,6 @@ module.exports = {
     splitISO8601: splitISO8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
-    lexicalFormLiteral: lexicalFormLiteral,
-    resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     distinctBy: distinctBy,

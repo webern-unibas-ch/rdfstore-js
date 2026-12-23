@@ -1,6 +1,7 @@
 "use strict";
 
 const N3Parser = require("n3").Parser;
+const Terms = require("../terms");
 const Utils = require("../utils");
 //var N3Parser = require('../node_modules/n3/lib/N3Parser');
 
@@ -17,7 +18,7 @@ RVN3Parser.parser = {
         }
 
         // Make sure graph is an object
-        if (graph && typeof graph === "string") graph = { token: "uri", value: graph, prefix: null, suffix: null };
+        if (graph && typeof graph === "string") graph = Terms.iri(graph);
         if (options?.baseURI) {
             options.baseIRI = options.baseURI;
         }
@@ -85,7 +86,7 @@ function convertEntity(entity) {
             }
 
             case "NamedNode":
-                return { token: "uri", value: entity.id, prefix: null, suffix: null };
+                return Terms.iri(entity.id);
 
             case "Literal":
                 if (entity.language) {
@@ -97,12 +98,12 @@ function convertEntity(entity) {
                 }
 
             default:
-                return { token: "uri", value: entity.id || entity.value || entity, prefix: null, suffix: null };
+                return Terms.iri(entity.id || entity.value || entity);
         }
     }
 
     // Fallback for unexpected formats
-    return { token: "uri", value: String(entity), prefix: null, suffix: null };
+    return Terms.iri(String(entity));
 }
 
 module.exports = {

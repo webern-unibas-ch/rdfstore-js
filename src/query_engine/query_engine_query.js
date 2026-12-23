@@ -4,6 +4,7 @@ const NonSupportedSparqlFeatureError = require("../sparql/abstract_query_tree").
 const QueryEngineGroupPlan = require("./query_engine_group_plan");
 const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 const RDFModel = require("../rdf/rdf_model");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineQuery = {};
@@ -103,13 +104,13 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
 // The tree is the parser's for CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <graph> { ?s ?p ?o } }, with the subject in ?s.
 QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
     const triple = () => ({
-        subject: subject == null ? { token: "var", value: "s" } : { token: "uri", value: subject },
+        subject: subject == null ? { token: "var", value: "s" } : Terms.iri(subject),
         predicate: { token: "var", value: "p" },
         object: { token: "var", value: "o" },
     });
     const graphPattern = {
         token: "graphgraphpattern",
-        graph: { token: "uri", value: graph },
+        graph: Terms.iri(graph),
         value: {
             token: "groupgraphpattern",
             patterns: [{ token: "basicgraphpattern", triplesContext: [triple()] }],
@@ -148,7 +149,7 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                 // named graphs are all graphs of the store. As without FROM NAMED, GRAPH <iri> stays unrestricted
                 // (store.graph() reads the default graph by its IRI).
                 this.lexicon.registeredGraphs(true, (uris) => {
-                    const graphs = uris.map((uri) => ({ token: "uri", prefix: null, suffix: null, value: uri }));
+                    const graphs = uris.map((uri) => Terms.iri(uri));
                     dataset.implicit = [this.lexicon.defaultGraphUriTerm].concat(graphs);
                     dataset.named = graphs;
                     dataset.union = true;

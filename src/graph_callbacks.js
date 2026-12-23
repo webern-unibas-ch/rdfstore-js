@@ -4,6 +4,7 @@
 const Utils = require("./utils");
 const Pattern = require("./storage/quad_index").Pattern;
 const RDFModel = require("./rdf/rdf_model");
+const Terms = require("./terms");
 const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
 
 const Callbacks = {};
@@ -288,27 +289,27 @@ Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g)
     if (s == null) {
         pattern["subject"] = Callbacks.ANYTHING;
     } else if (s.startsWith("_:")) {
-        pattern["subject"] = { token: "blank", value: s };
+        pattern["subject"] = Terms.blank(s);
     } else {
-        pattern["subject"] = { token: "uri", value: s };
+        pattern["subject"] = Terms.iri(s);
     }
 
     if (p == null) {
         pattern["predicate"] = Callbacks.ANYTHING;
     } else {
-        pattern["predicate"] = { token: "uri", value: p };
+        pattern["predicate"] = Terms.iri(p);
     }
 
     if (o == null) {
         pattern["object"] = Callbacks.ANYTHING;
     } else {
-        pattern["object"] = { token: "uri", value: o };
+        pattern["object"] = Terms.iri(o);
     }
 
     if (g == null) {
         pattern["graph"] = Callbacks.ANYTHING;
     } else {
-        pattern["graph"] = { token: "uri", value: g };
+        pattern["graph"] = Terms.iri(g);
     }
 
     return pattern;

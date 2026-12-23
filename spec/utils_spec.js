@@ -6,7 +6,7 @@ const Utils = require("../src/utils");
 
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
+const { iri, literal, NS, variable } = require("./helpers/term_helper");
 
 const UTILS_FILE = require.resolve("../src/utils");
 
@@ -56,7 +56,6 @@ describe("Utils", () => {
                 "isWorker",
                 "keys",
                 "lexicalFormBaseUri",
-                "lexicalFormLiteral",
                 "map",
                 "nextTick",
                 "normalizeUnicodeLiterals",
@@ -67,7 +66,6 @@ describe("Utils", () => {
                 "reject",
                 "remove",
                 "resolveIri",
-                "resultTerm",
                 "seq",
                 "splitISO8601",
                 "toError",
@@ -468,38 +466,6 @@ describe("Utils", () => {
                 const uri = Utils.lexicalFormBaseUri(testCase.term, testCase.env);
 
                 expect(uri).toBe(testCase.uri);
-            });
-        });
-    });
-
-    describe("#lexicalFormLiteral()", () => {
-        [
-            { name: "... should quote a plain literal", term: literal("A"), form: '"A"' },
-            {
-                name: "... should add the language tag in lower case",
-                term: literal("A", null, "EN-us"),
-                form: '"A"@en-us',
-            },
-            {
-                name: "... should add the datatype",
-                term: literal("AB", NS.xsd + "string"),
-                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should prefer the datatype to the language tag",
-                term: literal("A", NS.xsd + "string", "en"),
-                form: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case",
-                term: literal("AB", NS.xsd + "hexBinary"),
-                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const form = Utils.lexicalFormLiteral(testCase.term);
-
-                expect(form).toBe(testCase.form);
             });
         });
     });
@@ -1044,76 +1010,6 @@ describe("Utils", () => {
                 const resolved = Utils.resolveIri(testCase.base, testCase.reference);
 
                 expect(resolved).toBe(testCase.resolved);
-            });
-        });
-    });
-
-    describe("#resultTerm()", () => {
-        // term: with null or undefined fields, as the parser and computed terms have them
-        describe("... should copy a term without its null and undefined fields", () => {
-            [
-                {
-                    name: "for a plain literal",
-                    term: { token: "literal", value: "x", lang: null, type: null },
-                    result: literal("x"),
-                },
-                {
-                    name: "for a literal with a language",
-                    term: { token: "literal", value: "x", lang: "de", type: null },
-                    result: literal("x", null, "de"),
-                },
-                {
-                    name: "for a literal with a datatype",
-                    term: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
-                    result: literal("1", NS.xsd + "integer"),
-                },
-                {
-                    name: "for a literal with an undefined language",
-                    term: { token: "literal", value: "x", lang: undefined },
-                    result: literal("x"),
-                },
-                {
-                    name: "for a literal with a null value, which stays",
-                    term: { token: "literal", value: null, lang: null, type: NS.xsd + "integer" },
-                    result: literal(null, NS.xsd + "integer"),
-                },
-                {
-                    name: "for an IRI",
-                    term: { token: "uri", value: NS.ex + "a", prefix: null, suffix: null },
-                    result: iri(NS.ex + "a"),
-                },
-                {
-                    name: "for a blank node",
-                    term: { token: "blank", value: "_:b1", label: null },
-                    result: blank("_:b1"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const before = { ...testCase.term };
-
-                    const result = Utils.resultTerm(testCase.term);
-
-                    expect(result).toEqual(testCase.result);
-                    expect(testCase.term).toEqual(before);
-                });
-            });
-        });
-
-        describe("... should return the same value", () => {
-            [
-                { name: "for a plain literal", term: literal("x") },
-                { name: "for the error literal with its null value", term: errorTerm() },
-                { name: "for an IRI", term: iri(NS.ex + "a") },
-                { name: "for a blank node", term: blank("_:b1") },
-                { name: "for another token with a null field", term: { token: "var", value: "a", lang: null } },
-                { name: "for null", term: null },
-                { name: "for undefined", term: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = Utils.resultTerm(testCase.term);
-
-                    expect(result).toBe(testCase.term);
-                });
             });
         });
     });

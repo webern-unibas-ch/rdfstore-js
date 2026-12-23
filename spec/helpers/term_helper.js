@@ -62,8 +62,7 @@ function parsedBlank(label) {
 }
 
 /**
- * An IRI, as the parsers (SPARQL, Turtle, N3) give one written in full, with the prefix and suffix of a prefixed name
- * as null.
+ * An IRI, as the SPARQL parser gives one written in full, with the prefix and suffix of a prefixed name as null.
  */
 function parsedIri(value) {
     return { token: "uri", value: value, prefix: null, suffix: null };

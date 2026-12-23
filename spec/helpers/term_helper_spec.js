@@ -148,7 +148,7 @@ describe("TermHelper", () => {
     });
 
     describe("#parsedIri()", () => {
-        it("... should give an IRI as the parsers give it", () => {
+        it("... should give an IRI as the SPARQL parser gives it", () => {
             const term = TermHelper.parsedIri(NS.ex + "a");
 
             expect(term).toEqual({ token: "uri", value: "http://example/a", prefix: null, suffix: null });

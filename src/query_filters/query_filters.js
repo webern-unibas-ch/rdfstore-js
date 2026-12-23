@@ -111,8 +111,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                     let bound = denormBinding[v];
                                     if (bound?.token === "blank") {
                                         bound = {
-                                            token: "blank",
-                                            value: bound.value,
+                                            ...Terms.blank(bound.value),
                                             oid: typeof solution[v] === "number" ? solution[v] : -1,
                                         };
                                     }

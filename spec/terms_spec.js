@@ -9,7 +9,127 @@ describe("Terms", () => {
         const names = moduleNames(Terms);
 
         expect(names).toEqual({
-            exported: ["hashTerm", "lexicalForm", "resultTerm", "solutionKey", "termKey", "xmlSchema"],
+            exported: [
+                "blank",
+                "compactTerm",
+                "hashTerm",
+                "iri",
+                "lexicalForm",
+                "lexiconKey",
+                "literal",
+                "resultTerm",
+                "solutionKey",
+                "termKey",
+                "xmlSchema",
+            ],
+        });
+    });
+
+    describe("#blank()", () => {
+        it("... should give a blank node term with its label", () => {
+            const term = Terms.blank("_:b1");
+
+            expect(term).toEqual(blank("_:b1"));
+        });
+    });
+
+    describe("#compactTerm()", () => {
+        // term: with null or undefined fields, as the parser and computed terms have them
+        describe("... should copy a term without its null and undefined fields", () => {
+            [
+                {
+                    name: "for a plain literal",
+                    term: { token: "literal", value: "x", lang: null, type: null },
+                    result: literal("x"),
+                },
+                {
+                    name: "for a literal with a language",
+                    term: { token: "literal", value: "x", lang: "de", type: null },
+                    result: literal("x", null, "de"),
+                },
+                {
+                    name: "for a literal with a datatype",
+                    term: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
+                    result: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for a literal with an undefined language",
+                    term: { token: "literal", value: "x", lang: undefined },
+                    result: literal("x"),
+                },
+                {
+                    name: "for a literal with a null value, which stays",
+                    term: { token: "literal", value: null, lang: null, type: NS.xsd + "integer" },
+                    result: literal(null, NS.xsd + "integer"),
+                },
+                {
+                    name: "for an IRI",
+                    term: { token: "uri", value: NS.ex + "a", prefix: null, suffix: null },
+                    result: iri(NS.ex + "a"),
+                },
+                {
+                    name: "for a blank node",
+                    term: { token: "blank", value: "_:b1", label: null },
+                    result: blank("_:b1"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const before = { ...testCase.term };
+
+                    const result = Terms.compactTerm(testCase.term);
+
+                    expect(result).toEqual(testCase.result);
+                    expect(testCase.term).toEqual(before);
+                });
+            });
+        });
+
+        describe("... should return the same value", () => {
+            [
+                { name: "for a plain literal", term: literal("x") },
+                { name: "for the error literal with its null value", term: errorTerm() },
+                { name: "for an IRI", term: iri(NS.ex + "a") },
+                { name: "for a blank node", term: blank("_:b1") },
+                { name: "for another token with a null field", term: { token: "var", value: "a", lang: null } },
+                { name: "for null", term: null },
+                { name: "for undefined", term: undefined },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Terms.compactTerm(testCase.term);
+
+                    expect(result).toBe(testCase.term);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            describe("... should bind a computed term without null fields, like a stored one", () => {
+                [
+                    {
+                        name: "for a simple literal",
+                        query: 'SELECT ?v { BIND("lit" AS ?v) }',
+                        expected: literal("lit"),
+                    },
+                    {
+                        name: "for a language-tagged literal",
+                        query: 'SELECT ?v { BIND("lit"@de AS ?v) }',
+                        expected: literal("lit", null, "de"),
+                    },
+                    {
+                        name: "for a number",
+                        query: "SELECT ?v { BIND(1 AS ?v) }",
+                        expected: literal("1", NS.xsd + "integer"),
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const results = await queryResults(engine, testCase.query);
+
+                        expect(results).toEqual([{ v: testCase.expected }]);
+                    });
+                });
+            });
         });
     });
 
@@ -89,6 +209,14 @@ describe("Terms", () => {
                     expect(key).toBe("");
                 });
             });
+        });
+    });
+
+    describe("#iri()", () => {
+        it("... should give an IRI term", () => {
+            const term = Terms.iri(NS.ex + "a");
+
+            expect(term).toEqual(iri(NS.ex + "a"));
         });
     });
 
@@ -183,6 +311,88 @@ describe("Terms", () => {
         });
     });
 
+    describe("#lexiconKey()", () => {
+        [
+            { name: "... should quote a plain literal", term: literal("A"), key: '"A"' },
+            {
+                name: "... should add the language tag in lower case",
+                term: literal("A", null, "EN-us"),
+                key: '"A"@en-us',
+            },
+            {
+                name: "... should add the datatype",
+                term: literal("AB", NS.xsd + "string"),
+                key: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should prefer the datatype to the language tag",
+                term: literal("A", NS.xsd + "string", "en"),
+                key: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
+            },
+            {
+                name: "... should put a hexBinary value in lower case",
+                term: literal("AB", NS.xsd + "hexBinary"),
+                key: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const key = Terms.lexiconKey(testCase.term);
+
+                expect(key).toBe(testCase.key);
+            });
+        });
+    });
+
+    describe("#literal()", () => {
+        // type, lang: the arguments after the value
+        describe("... should give a literal term with the fields given", () => {
+            [
+                { name: "for a plain literal", value: "a", type: undefined, lang: undefined, expected: literal("a") },
+                {
+                    name: "for a datatype",
+                    value: "1",
+                    type: NS.xsd + "integer",
+                    lang: undefined,
+                    expected: literal("1", NS.xsd + "integer"),
+                },
+                {
+                    name: "for a language tag",
+                    value: "a",
+                    type: null,
+                    lang: "en",
+                    expected: literal("a", null, "en"),
+                },
+                {
+                    name: "for a null datatype and language tag, without them",
+                    value: "a",
+                    type: null,
+                    lang: null,
+                    expected: literal("a"),
+                },
+                {
+                    name: "for a computed number, as it is",
+                    value: 2.5,
+                    type: NS.xsd + "decimal",
+                    lang: undefined,
+                    expected: literal(2.5, NS.xsd + "decimal"),
+                },
+                {
+                    name: "for the error literal, with its null value",
+                    value: null,
+                    type: "https://github.com/antoniogarrote/js-tools/types#error",
+                    lang: undefined,
+                    expected: errorTerm(),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const term = Terms.literal(testCase.value, testCase.type, testCase.lang);
+
+                    expect(term).toEqual(testCase.expected);
+                });
+            });
+        });
+    });
+
     describe("#resultTerm()", () => {
         describe("... should return a term with a lexical form unchanged", () => {
             [
@@ -227,34 +437,6 @@ describe("Terms", () => {
                 const results = await queryResults(engine, "SELECT ?v { :a :p ?o BIND(?o * 2 AS ?v) }");
 
                 expect(results[0].v).toEqual(literal("4", NS.xsd + "integer"));
-            });
-
-            describe("... should bind a computed term without null fields, like a stored one", () => {
-                [
-                    {
-                        name: "for a simple literal",
-                        query: 'SELECT ?v { BIND("lit" AS ?v) }',
-                        expected: literal("lit"),
-                    },
-                    {
-                        name: "for a language-tagged literal",
-                        query: 'SELECT ?v { BIND("lit"@de AS ?v) }',
-                        expected: literal("lit", null, "de"),
-                    },
-                    {
-                        name: "for a number",
-                        query: "SELECT ?v { BIND(1 AS ?v) }",
-                        expected: literal("1", NS.xsd + "integer"),
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await createEngine();
-
-                        const results = await queryResults(engine, testCase.query);
-
-                        expect(results).toEqual([{ v: testCase.expected }]);
-                    });
-                });
             });
         });
     });

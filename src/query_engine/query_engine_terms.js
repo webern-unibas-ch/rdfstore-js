@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineTerms = {};
@@ -15,11 +16,11 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
             this.lexicon.resolveUri(uri, callback);
         }
     } else if (term.token === "literal") {
-        const lexicalFormLiteral = Utils.lexicalFormLiteral(term);
+        const key = Terms.lexiconKey(term);
         if (shouldIndex) {
-            this.lexicon.registerLiteral(lexicalFormLiteral, callback);
+            this.lexicon.registerLiteral(key, callback);
         } else {
-            this.lexicon.resolveLiteral(lexicalFormLiteral, callback);
+            this.lexicon.resolveLiteral(key, callback);
         }
     } else if (term.token === "blank") {
         const label = term.value;
@@ -228,12 +229,12 @@ QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback
     );
 };
 
-// The denormalized solutions of a SELECT as the caller gets them: each value through Utils.resultTerm.
+// The denormalized solutions of a SELECT as the caller gets them: each value through Terms.compactTerm.
 // Replaces the values in the solution objects, which belong to this query; the values themselves are not changed.
 QueryEngineTerms.resultBindingsList = function (bindingsList) {
     for (const bindings of bindingsList) {
         for (const variable in bindings) {
-            bindings[variable] = Utils.resultTerm(bindings[variable]);
+            bindings[variable] = Terms.compactTerm(bindings[variable]);
         }
     }
     return bindingsList;
