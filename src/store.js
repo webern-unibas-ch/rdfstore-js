@@ -1,15 +1,14 @@
 "use strict";
 
-// imports
-const QueryEngine = require("./query_engine/query_engine").QueryEngine;
+const createStorePromises = require("./store_promises").createStorePromises;
+const InMemoryLexicon = require("./storage/lexicon").Lexicon;
 const InMemoryQuadBackend = require("./storage/quad_backend").QuadBackend;
 const PersistentBackend = require("./storage/persistent_quad_backend").PersistentQuadBackend;
-const InMemoryLexicon = require("./storage/lexicon").Lexicon;
 const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
+const QueryEngine = require("./query_engine/query_engine").QueryEngine;
 const RDFModel = require("./rdf/rdf_model");
 const Terms = require("./terms");
 const Utils = require("./utils");
-const createStorePromises = require("./store_promises").createStorePromises;
 
 // What makes a term of the engine invalid in a SPARQL query, as an error message; null for a valid term.
 // Like the parser, it accepts an IRI with spaces and a relative IRI.

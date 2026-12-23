@@ -1,9 +1,8 @@
 "use strict";
 
-// imports
+const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 const Terms = require("../terms");
 const Utils = require("../utils");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 
 const RDFModel = {};
 

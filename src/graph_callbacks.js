@@ -1,11 +1,10 @@
 "use strict";
 
-//imports
-const Utils = require("./utils");
+const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
 const Pattern = require("./storage/quad_index").Pattern;
 const RDFModel = require("./rdf/rdf_model");
 const Terms = require("./terms");
-const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
+const Utils = require("./utils");
 
 const Callbacks = {};
 
