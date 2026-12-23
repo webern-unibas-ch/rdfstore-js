@@ -174,12 +174,12 @@ export interface LoadOptions {
  */
 export type ParsedTerm = BindingValue | { uri: string } | { literal: string } | { blank: string };
 
-/** A quad a parser gives; `graph` is the graph `parse` received. */
+/** A quad a parser gives; `graph` is the graph `parse` received, or another one. */
 export interface ParsedQuad {
     subject: ParsedTerm;
     predicate: ParsedTerm;
     object: ParsedTerm;
-    graph: ParsedTerm | null;
+    graph: ParsedTerm;
 }
 
 /** A parser for `registerParser`. */

@@ -23,15 +23,14 @@ QueryFiltersValues.isRDFTerm = function (val) {
  term1 and term2 are the same blank node as described in 6.6 Blank Nodes of [CONCEPTS].
 
  * Two different literals that both have a known value (isKnownLiteral) are different values, so FALSE.
- * A simple literal and its xsd:string form are the same term (RDF 1.1).
+ * Literals compare in their canonical form, as the lexicon keeps them (Terms.canonicalLiteral): a simple literal
+ * and its xsd:string form are the same term (RDF 1.1), as are language tags in different case.
  */
 QueryFiltersValues.RDFTermEquality = function (v1, v2, queryEngine, env) {
     if (v1.token === "literal" && v2.token === "literal") {
-        if (
-            v1.lang == v2.lang &&
-            Terms.canonicalType(v1.type) == Terms.canonicalType(v2.type) &&
-            v1.value == v2.value
-        ) {
+        const c1 = Terms.canonicalLiteral(v1);
+        const c2 = Terms.canonicalLiteral(v2);
+        if (c1.lang == c2.lang && c1.type == c2.type && c1.value == c2.value) {
             return true;
         }
         return QueryFilters.isKnownLiteral(v1) && QueryFilters.isKnownLiteral(v2) ? false : QueryFilters.ebvError();

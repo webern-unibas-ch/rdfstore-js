@@ -14,7 +14,6 @@ describe("Terms", () => {
                 "canonicalLiteral",
                 "canonicalLiteralFromKey",
                 "canonicalLiteralKey",
-                "canonicalType",
                 "compactTerm",
                 "hashTerm",
                 "iri",
@@ -120,8 +119,8 @@ describe("Terms", () => {
                 },
                 {
                     name: "for a quote in the datatype",
-                    term: literal("v", 'http://e/a"^^<http://e/b'),
-                    read: literal("v", 'http://e/a"^^<http://e/b'),
+                    term: literal("v", 'http://example/a"^^<http://example/b'),
+                    read: literal("v", 'http://example/a"^^<http://example/b'),
                 },
                 {
                     name: "for xsd:string, as a simple literal",
@@ -195,8 +194,8 @@ describe("Terms", () => {
                 },
                 {
                     name: "for a quote in the datatype and the value",
-                    term: literal("v", 'http://e/a"^^<http://e/b'),
-                    other: literal('v"^^<http://e/a', "http://e/b"),
+                    term: literal("v", 'http://example/a"^^<http://example/b'),
+                    other: literal('v"^^<http://example/a', NS.ex + "b"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -204,24 +203,6 @@ describe("Terms", () => {
                     const otherKey = Terms.canonicalLiteralKey(testCase.other);
 
                     expect(key).not.toBe(otherKey);
-                });
-            });
-        });
-    });
-
-    describe("#canonicalType()", () => {
-        // type: a datatype IRI; canonical: the datatype that tells literals apart
-        describe("... should give the datatype that tells literals apart", () => {
-            [
-                { name: "none for xsd:string", type: NS.xsd + "string", canonical: null },
-                { name: "another datatype unchanged", type: NS.xsd + "integer", canonical: NS.xsd + "integer" },
-                { name: "null for null", type: null, canonical: null },
-                { name: "undefined for undefined", type: undefined, canonical: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const canonical = Terms.canonicalType(testCase.type);
-
-                    expect(canonical).toBe(testCase.canonical);
                 });
             });
         });
@@ -574,7 +555,11 @@ describe("Terms", () => {
                 { name: "for a language tag", literal: '"a"@en', term: literal("a", null, "en") },
                 { name: "for a tag with digits", literal: '"a"@es-419', term: literal("a", null, "es-419") },
                 { name: "for several subtags", literal: '"a"@de-ch-1901', term: literal("a", null, "de-ch-1901") },
-                { name: "for a tag in upper case", literal: '"a"@EN-GB', term: literal("a", null, "en-gb") },
+                {
+                    name: "for a tag in upper case, as written",
+                    literal: '"a"@EN-GB',
+                    term: literal("a", null, "EN-GB"),
+                },
                 { name: "for a datatype", literal: '"a"^^<http://example/t>', term: literal("a", NS.ex + "t") },
                 { name: "for a datatype with @", literal: '"a"^^<http://b@c>', term: literal("a", "http://b@c") },
                 { name: "for @ in the value", literal: '"a@en"', term: literal("a@en") },

@@ -1480,6 +1480,11 @@ describe("RDFModel", () => {
                         other: new RDFModel.Literal("x", null, NS.xsd + "string"),
                     },
                     {
+                        name: "for hexBinary values in different case, one term in the lexicon",
+                        node: new RDFModel.Literal("ab", null, NS.xsd + "hexBinary"),
+                        other: new RDFModel.Literal("AB", null, NS.xsd + "hexBinary"),
+                    },
+                    {
                         name: "for a literal whose value is a number and one with the number as a string",
                         node: new RDFModel.Literal(1, null, NS.xsd + "integer"),
                         other: new RDFModel.Literal("1", null, NS.xsd + "integer"),

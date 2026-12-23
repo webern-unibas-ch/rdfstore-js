@@ -140,9 +140,10 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 }
             });
         } else if (quad[component]["literal"] || quad[component].token === "literal") {
-            if (quad[component].literal != null) {
-                quad[component] = Terms.literalFromString(quad[component].literal);
-            }
+            // the literal as the lexicon gives it back, also for the events of the load
+            quad[component] = Terms.canonicalLiteral(
+                quad[component].literal == null ? quad[component] : Terms.literalFromString(quad[component].literal),
+            );
             this.lexicon.registerLiteral(Terms.canonicalLiteralKey(quad[component]), (oid) => {
                 newQuad[component] = oid;
                 k();

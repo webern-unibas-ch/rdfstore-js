@@ -324,13 +324,19 @@ RDFModel.RDFNode = function (interfaceName) {
     this.interfaceName = interfaceName;
 };
 
-// the node as a string that is the same for equal nodes: kind, value, language tag in lower case or datatype. Like
-// the lexicon, it takes a simple literal and its xsd:string form as one (RDF 1.1).
+// the node as a string that is the same for equal nodes: kind and value, for a literal the key of its canonical form,
+// so literals are one node where the lexicon keeps them as one term
 const termKey = function (node) {
-    const language = node.language == null ? null : String(node.language).toLowerCase();
+    if (node.interfaceName !== "Literal") {
+        return JSON.stringify([node.interfaceName, String(node.nominalValue)]);
+    }
     const type = node.datatype || node.type;
-    const datatype = language == null && type ? Terms.canonicalType(String(type)) : null;
-    return JSON.stringify([node.interfaceName, String(node.nominalValue), language, datatype]);
+    const literal = Terms.literal(
+        String(node.nominalValue),
+        type ? String(type) : null,
+        node.language == null ? null : String(node.language),
+    );
+    return JSON.stringify([node.interfaceName, Terms.canonicalLiteralKey(literal)]);
 };
 
 // the keys of the terms in lines; JSON has no line breaks in its strings
@@ -343,10 +349,13 @@ RDFModel.RDFNode.prototype.equals = function (otherNode) {
         return this.valueOf() == otherNode;
     }
 
-    // most nodes differ in kind or value: only the others need their keys, for language and datatype
+    // most nodes differ in kind or value: only the others need their keys, for language and datatype (a hexBinary
+    // value may differ in case from its canonical form)
+    const value = String(this.nominalValue);
+    const otherValue = String(otherNode.nominalValue);
     if (
         this.interfaceName !== otherNode.interfaceName ||
-        String(this.nominalValue) !== String(otherNode.nominalValue)
+        (value !== otherValue && value.toLowerCase() !== otherValue.toLowerCase())
     ) {
         return false;
     }

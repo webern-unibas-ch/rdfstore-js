@@ -97,14 +97,14 @@ const canonicalLiteralFromKey = function (key) {
 };
 
 // The literal of the string form a parser may give ('"v"', '"v"@lang', '"v"^^<type>', see Store.registerParser),
-// with the language tag in lower case but not in canonical form (an xsd:string stays): the value between the first
-// and the last quote, so it may hold quotes, but a tag or a datatype may not.
+// as written (see canonicalLiteral): the value between the first and the last quote, so it may hold quotes, but a
+// tag or a datatype may not.
 const literalFromString = function (literalString) {
     let parts = literalString.lastIndexOf("@");
     const tag = literalString.substring(parts + 1);
     if (parts != -1 && literalString[parts - 1] === '"' && Utils.isLanguageTag(tag)) {
         const value = literalString.substring(1, parts - 1);
-        return literal(value, null, tag.toLowerCase());
+        return literal(value, null, tag);
     }
 
     parts = literalString.lastIndexOf("^^");
@@ -208,7 +208,6 @@ module.exports = {
     canonicalLiteral: canonicalLiteral,
     canonicalLiteralFromKey: canonicalLiteralFromKey,
     canonicalLiteralKey: canonicalLiteralKey,
-    canonicalType: canonicalType,
     compactTerm: compactTerm,
     hashTerm: hashTerm,
     iri: iri,

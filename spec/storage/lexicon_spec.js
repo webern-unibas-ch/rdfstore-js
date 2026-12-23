@@ -293,8 +293,8 @@ describe("Lexicon", () => {
                 },
                 {
                     name: "for a quote in the datatype and the value",
-                    stored: literal("v", 'http://e/a"^^<http://e/b'),
-                    registered: literal('v"^^<http://e/a', "http://e/b"),
+                    stored: literal("v", 'http://example/a"^^<http://example/b'),
+                    registered: literal('v"^^<http://example/a', NS.ex + "b"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -443,8 +443,9 @@ describe("Lexicon", () => {
                 },
                 {
                     name: "for a literal with a quote in its datatype (#610)",
-                    register: (lexicon) => registerLiteralPromise(lexicon, literal("v", 'http://e/a"^^<http://e/b')),
-                    term: () => literal("v", 'http://e/a"^^<http://e/b'),
+                    register: (lexicon) =>
+                        registerLiteralPromise(lexicon, literal("v", 'http://example/a"^^<http://example/b')),
+                    term: () => literal("v", 'http://example/a"^^<http://example/b'),
                 },
                 {
                     name: "for an xsd:string literal, as a simple literal (#617)",
