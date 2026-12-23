@@ -27,10 +27,20 @@ describe("Terms", () => {
     });
 
     describe("#blank()", () => {
-        it("... should give a blank node term with its label", () => {
-            const term = Terms.blank("_:b1");
+        // oid: the argument after the label
+        describe("... should give a blank node term with its label", () => {
+            [
+                { name: "without an OID", oid: undefined, expected: blank("_:b1") },
+                { name: "for a null OID, without it", oid: null, expected: blank("_:b1") },
+                { name: "with an OID given", oid: 5, expected: blank("_:b1", 5) },
+                { name: "with the OID -1 of a blank node not in the store", oid: -1, expected: blank("_:b1", -1) },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const term = Terms.blank("_:b1", testCase.oid);
 
-            expect(term).toEqual(blank("_:b1"));
+                    expect(term).toEqual(testCase.expected);
+                });
+            });
         });
     });
 

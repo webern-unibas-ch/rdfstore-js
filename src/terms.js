@@ -8,9 +8,10 @@ const Utils = require("./utils");
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
 
-// A blank node term with its label ("_:b0")
-const blank = function (label) {
-    return { token: "blank", value: label };
+// A blank node term with its label ("_:b0"), with an OID only when given (not null): a blank node of the store bound
+// into an EXISTS pattern
+const blank = function (label, oid) {
+    return oid == null ? { token: "blank", value: label } : { token: "blank", value: label, oid: oid };
 };
 
 // An IRI term
@@ -19,16 +20,15 @@ const iri = function (value) {
 };
 
 // A literal term, with a datatype and a language tag only when given (not null). Its value may be a number or a
-// boolean (a computed literal, see resultTerm) or null (the error literal of QueryFilters.ebvError).
+// boolean (a computed literal, see resultTerm) or null (the error literal of QueryFilters.ebvError). One object
+// literal per case: fields added afterwards would cost a map transition per literal, and this runs per solution.
 const literal = function (value, type, lang) {
-    const term = { token: "literal", value: value };
     if (type != null) {
-        term.type = type;
+        return lang == null
+            ? { token: "literal", value: value, type: type }
+            : { token: "literal", value: value, type: type, lang: lang };
     }
-    if (lang != null) {
-        term.lang = lang;
-    }
-    return term;
+    return lang == null ? { token: "literal", value: value } : { token: "literal", value: value, lang: lang };
 };
 
 // A variable of a pattern or template, with its name without "?" (the engine's own start with a namespace, "path:s")

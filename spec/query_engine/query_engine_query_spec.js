@@ -238,7 +238,7 @@ describe("QueryEngineQuery", () => {
                 ]);
             });
 
-            // CONSTRUCT bypasses Utils.resultTerm: RDFModel.Literal drops a null language or datatype itself
+            // CONSTRUCT bypasses Terms.compactTerm: RDFModel.Literal drops a null language or datatype itself
             it("... should build literals from computed values without language or datatype", async () => {
                 const engine = await createEngine();
 

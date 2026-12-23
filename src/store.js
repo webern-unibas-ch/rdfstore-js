@@ -264,8 +264,8 @@ Store.prototype.executeWithEnvironment = function () {
         namedGraphs = arguments[2];
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, (graph) => Terms.iri(graph));
-    namedGraphs = Utils.map(namedGraphs, (graph) => Terms.iri(graph));
+    defaultGraphs = Utils.map(defaultGraphs, Terms.iri);
+    namedGraphs = Utils.map(namedGraphs, Terms.iri);
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -588,7 +588,7 @@ Store.prototype._nodeToTerm = function (node) {
         } else if (datatype == null) {
             return Terms.literal(value);
         } else if (typeof datatype !== "string" && datatype.interfaceName !== "NamedNode") {
-            // an IRI, or a NamedNode as createLiteral takes it; another object is no RDF Interfaces datatype
+            // neither an IRI nor a NamedNode (as createLiteral takes it): no RDF Interfaces datatype
             return null;
         }
         return Terms.literal(value, String(datatype));

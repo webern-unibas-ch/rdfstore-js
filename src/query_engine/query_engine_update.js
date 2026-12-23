@@ -126,7 +126,6 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 const returnUriComponent = function () {
                     if (quad[component].uri != null) {
                         quad[component] = Terms.iri(quad[component].uri);
-                        delete quad[component]["uri"];
                     }
                     newQuad[component] = oid;
                     k();
