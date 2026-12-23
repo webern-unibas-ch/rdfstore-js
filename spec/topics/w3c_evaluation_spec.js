@@ -96,7 +96,6 @@ const KNOWN_FAILURES = {
         day: { errorName: UNSUPPORTED, reason: "DAY is not supported (#476)" },
         timezone: { errorName: UNSUPPORTED, reason: "TIMEZONE is not supported (#476)" },
         tz: { errorName: UNSUPPORTED, reason: "TZ is not supported (#476)" },
-        notin01: { errorName: null, reason: "NOT IN with an empty list is false (#630)" },
         now01: { errorName: UNSUPPORTED, reason: "NOW is not supported (#476)" },
         rand01: { errorName: UNSUPPORTED, reason: "RAND is not supported (#476)" },
         iri01: { errorName: UNSUPPORTED, reason: "URI is not supported (#476)" },

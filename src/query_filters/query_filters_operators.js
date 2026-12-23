@@ -32,29 +32,17 @@ QueryFiltersOperators.runRelationalFilter = function (filterExpr, op1, op2, bind
 /*
  A logical-or that encounters an error on only one branch will return TRUE if the other branch is TRUE and an error if the other branch is FALSE.
  A logical-or or logical-and that encounters errors on both branches will produce either of the errors.
+ Without operands (IN ()) the result is false. Every operand is evaluated, also after a true one.
  */
 QueryFiltersOperators.runOrFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
-    let acum = null;
+    let acum = false;
 
     for (const operand of filterExpr.operands) {
-        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-        if (!QueryFilters.isEbvError(ebv)) {
-            ebv = QueryFilters.ebv(ebv);
-        }
-        if (acum == null) {
-            acum = ebv;
-        } else if (QueryFilters.isEbvError(ebv)) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            } else if (acum === true) {
-                acum = true;
-            } else {
-                acum = QueryFilters.ebvError();
-            }
-        } else if (ebv === true) {
+        const ebv = QueryFilters.ebv(QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env));
+        if (ebv === true) {
             acum = true;
-        } else if (QueryFilters.isEbvError(acum)) {
-            acum = QueryFilters.ebvError();
+        } else if (ebv !== false && acum !== true) {
+            acum = ebv;
         }
     }
 
@@ -64,33 +52,17 @@ QueryFiltersOperators.runOrFunction = function (filterExpr, bindings, queryEngin
 /*
  A logical-and that encounters an error on only one branch will return an error if the other branch is TRUE and FALSE if the other branch is FALSE.
  A logical-or or logical-and that encounters errors on both branches will produce either of the errors.
+ Without operands (NOT IN ()) the result is true. Every operand is evaluated, also after a false one.
  */
 QueryFiltersOperators.runAndFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
-    let acum = null;
+    let acum = true;
 
     for (const operand of filterExpr.operands) {
-        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-
-        if (!QueryFilters.isEbvError(ebv)) {
-            ebv = QueryFilters.ebv(ebv);
-        }
-
-        if (acum == null) {
-            acum = ebv;
-        } else if (QueryFilters.isEbvError(ebv)) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            } else if (acum === true) {
-                acum = QueryFilters.ebvError();
-            } else {
-                acum = false;
-            }
-        } else if (ebv === true) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            }
-        } else {
+        const ebv = QueryFilters.ebv(QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env));
+        if (ebv === false) {
             acum = false;
+        } else if (ebv !== true && acum !== false) {
+            acum = ebv;
         }
     }
 

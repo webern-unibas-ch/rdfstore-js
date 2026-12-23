@@ -237,10 +237,17 @@ describe("QueryFiltersOperators", () => {
     });
 
     describe("#runAndFunction()", () => {
-        it("... should give the boolean literal true for true && true", () => {
-            const result = QueryFilters.runAndFunction(expression("true && true"), {}, null, null, queryEnv());
+        describe("... should give the boolean literal true", () => {
+            [
+                { name: "for true && true", call: "true && true" },
+                { name: "for no operands, as NOT IN () gives them", call: "1 NOT IN ()" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runAndFunction(expression(testCase.call), {}, null, null, queryEnv());
 
-            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+                });
+            });
         });
 
         // (1 / 0) is an error
@@ -297,6 +304,11 @@ describe("QueryFiltersOperators", () => {
                     {
                         name: "for an error and false",
                         query: "SELECT ?s { ?s :p ?v FILTER(!(?v + 1 > 2 && false)) } ORDER BY ?s",
+                        rows: ["s=a", "s=b", "s=c"],
+                    },
+                    {
+                        name: "for NOT IN with an empty list, which is true (notin01)",
+                        query: "SELECT ?s { ?s :p ?v FILTER(?v NOT IN ()) } ORDER BY ?s",
                         rows: ["s=a", "s=b", "s=c"],
                     },
                 ].forEach((testCase) => {
@@ -1030,10 +1042,17 @@ describe("QueryFiltersOperators", () => {
             });
         });
 
-        it("... should give the boolean literal false for false || false", () => {
-            const result = QueryFilters.runOrFunction(expression("false || false"), {}, null, null, queryEnv());
+        describe("... should give the boolean literal false", () => {
+            [
+                { name: "for false || false", call: "false || false" },
+                { name: "for no operands, as IN () gives them", call: "1 IN ()" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryFilters.runOrFunction(expression(testCase.call), {}, null, null, queryEnv());
 
-            expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
+                });
+            });
         });
 
         describe("... should give an error", () => {
@@ -1069,6 +1088,14 @@ describe("QueryFiltersOperators", () => {
                 ]);
 
                 expect(rows).toEqual(["s=b", "s=c"]);
+            });
+
+            it("... should keep no solution for IN with an empty list, which is false", async () => {
+                const engine = await engineWith(":b :p 2 . :c :p :u");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?v FILTER(?v IN ()) }", ["s"]);
+
+                expect(rows).toEqual([]);
             });
         });
     });
