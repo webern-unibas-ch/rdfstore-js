@@ -45,23 +45,6 @@ const distinctBy = function (items, key) {
 };
 
 /**
- * Function that generates a hash key for a bound term.
- * @param term
- * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
- */
-const hashTerm = function (term) {
-    if (term?.token === "uri") {
-        return "u" + term.value;
-    } else if (term?.token === "blank") {
-        return "b" + term.value;
-    } else if (term?.token === "literal") {
-        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
-        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
-    }
-    return "";
-};
-
-/**
  * The IRI of a URI term: a prefixed name expanded with the prefixes of env (env.namespaces), resolved against
  * env.base. Null for a prefix env doesn't declare.
  * @param term the URI term, prefixed ({prefix, suffix}) or not ({value})
@@ -539,7 +522,6 @@ module.exports = {
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     distinctBy: distinctBy,
-    hashTerm: hashTerm,
     keys: keys,
     values: values,
     map: map,

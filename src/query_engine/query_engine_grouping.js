@@ -1,6 +1,7 @@
 "use strict";
 
-const { QueryFilters, termKey } = require("../query_filters/query_filters");
+const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineGrouping = {};
@@ -59,7 +60,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                         );
                                         if (!QueryFilters.isEbvError(filterResultEbv)) {
                                             currentBindings[currentOrderClause.alias.value] =
-                                                QueryFilters.resultTerm(filterResultEbv);
+                                                Terms.resultTerm(filterResultEbv);
                                         } else {
                                             mustAddBindings = false;
                                         }
@@ -83,7 +84,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                     queryEnv,
                                 );
                                 if (!QueryFilters.isEbvError(filterResultEbv)) {
-                                    currentBindings[orderVariable] = QueryFilters.resultTerm(filterResultEbv);
+                                    currentBindings[orderVariable] = Terms.resultTerm(filterResultEbv);
                                 } else {
                                     mustAddBindings = false;
                                 }
@@ -111,7 +112,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                 for (const filteredBinding of filteredBindings) {
                     // one entry per group clause, so ("a","bc") and ("ab","c") stay apart; a single OID keeps its
                     // plain key, so such groups come in the order of their OIDs
-                    const keyParts = order.map((groupVar) => termKey(filteredBinding[groupVar]));
+                    const keyParts = order.map((groupVar) => Terms.termKey(filteredBinding[groupVar]));
                     const key =
                         keyParts.length === 1 && typeof keyParts[0] === "number"
                             ? String(keyParts[0])
@@ -163,7 +164,7 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
                 : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
         // an error leaves the variable unbound
         if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = QueryFilters.resultTerm(value);
+            scope[projected.name] = Terms.resultTerm(value);
         }
     }
     return scope;

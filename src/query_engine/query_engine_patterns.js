@@ -3,7 +3,8 @@
 const NonSupportedSparqlFeatureError = require("../sparql/abstract_query_tree").NonSupportedSparqlFeatureError;
 const PropertyPaths = require("./property_paths").PropertyPaths;
 const QuadIndex = require("../storage/quad_index");
-const { QueryFilters, termKey } = require("../query_filters/query_filters");
+const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Terms = require("../terms");
 const QueryPlan = require("../query_plan/query_plan").QueryPlan;
 const Utils = require("../utils");
 
@@ -187,7 +188,7 @@ const boundValues = function (term, solutions) {
         if (value == null) {
             return undefined;
         }
-        values.set(termKey(value), value);
+        values.set(Terms.termKey(value), value);
     }
     return Array.from(values.values());
 };
@@ -371,7 +372,7 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     // otherwise the following BINDs see it
                     if (!QueryFilters.isEbvError(ebv)) {
                         // null for an unbound variable (BIND(?unbound AS ?y))
-                        const term = QueryFilters.resultTerm(ebv);
+                        const term = Terms.resultTerm(ebv);
                         originalBindings[i][bind.as.value] = term;
                         thisDenormBindings[bind.as.value] = term;
                         if (term?.token === "blank") {

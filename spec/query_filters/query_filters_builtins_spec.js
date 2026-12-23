@@ -1,6 +1,6 @@
 const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
 const QueryFiltersBuiltins = require("../../src/query_filters/query_filters_builtins");
-const { solutionKey } = require("../../src/query_filters/query_filters_base");
+const { solutionKey } = require("../../src/terms");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");

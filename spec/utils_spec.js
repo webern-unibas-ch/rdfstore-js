@@ -50,7 +50,6 @@ describe("Utils", () => {
                 "eachSeries",
                 "forEach",
                 "guid",
-                "hashTerm",
                 "include",
                 "isIri",
                 "isLanguageTag",
@@ -273,85 +272,6 @@ describe("Utils", () => {
             const second = Utils.guid();
 
             expect(second).not.toBe(first);
-        });
-    });
-
-    describe("#hashTerm()", () => {
-        describe("... should give the same key", () => {
-            [
-                { name: "for equal IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "a") },
-                { name: "for equal blank nodes", term: blank("_:1"), other: blank("_:1") },
-                {
-                    name: "for equal literals with a datatype",
-                    term: literal("1", NS.xsd + "integer"),
-                    other: literal("1", NS.xsd + "integer"),
-                },
-                {
-                    name: "for a literal with and without null fields",
-                    term: literal("a"),
-                    other: { token: "literal", value: "a", lang: null, type: null },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-                    const otherKey = Utils.hashTerm(testCase.other);
-
-                    expect(key).not.toBe("");
-                    expect(key).toBe(otherKey);
-                });
-            });
-        });
-
-        describe("... should give different keys", () => {
-            [
-                { name: "for different IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "b") },
-                { name: "for different blank nodes", term: blank("_:1"), other: blank("_:2") },
-                { name: "for different literals", term: literal("a"), other: literal("b") },
-                { name: "for an IRI and a blank node of the same value", term: iri("_:1"), other: blank("_:1") },
-                { name: "for an IRI and a literal of the same value", term: iri("a"), other: literal("a") },
-                { name: "for a blank node and a literal of the same value", term: blank("_:1"), other: literal("_:1") },
-                {
-                    name: "for a language tag and a value that ends with it",
-                    term: literal("chat", null, "en"),
-                    other: literal("chaten"),
-                },
-                {
-                    name: "for a literal with and without a datatype",
-                    term: literal("1", NS.xsd + "integer"),
-                    other: literal("1"),
-                },
-                {
-                    name: "for a literal with and without a language tag",
-                    term: literal("a", null, "en"),
-                    other: literal("a"),
-                },
-                {
-                    name: "for a datatype and a language tag of the same text",
-                    term: literal("a", "en"),
-                    other: literal("a", null, "en"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-                    const otherKey = Utils.hashTerm(testCase.other);
-
-                    expect(key).not.toBe(otherKey);
-                });
-            });
-        });
-
-        describe("... should give an empty key", () => {
-            [
-                { name: "for a variable", term: variable("a") },
-                { name: "for null", term: null },
-                { name: "for undefined", term: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-
-                    expect(key).toBe("");
-                });
-            });
         });
     });
 

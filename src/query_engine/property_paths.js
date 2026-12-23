@@ -10,27 +10,16 @@
  * the dataset is evaluated on its own, and every solution binds the graph.
  */
 
-const { termKey } = require("../query_filters/query_filters");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const PropertyPaths = {};
 
 const pairKey = function (pair) {
-    return termKey(pair[0]) + " " + termKey(pair[1]);
+    return Terms.termKey(pair[0]) + " " + Terms.termKey(pair[1]);
 };
 
-const distinctPairs = function (pairs) {
-    const seen = new Set();
-    const acum = [];
-    for (const pair of pairs) {
-        const key = pairKey(pair);
-        if (!seen.has(key)) {
-            seen.add(key);
-            acum.push(pair);
-        }
-    }
-    return acum;
-};
+const distinctPairs = (pairs) => Utils.distinctBy(pairs, pairKey);
 
 // applies fn to the pairs of every graph
 const mapRelation = function (relation, fn) {
@@ -212,7 +201,7 @@ const closure = function (pairs, ends) {
 const compose = function (left, right) {
     const byStart = new Map();
     for (const [start, end] of right) {
-        const key = termKey(start);
+        const key = Terms.termKey(start);
         if (!byStart.has(key)) {
             byStart.set(key, []);
         }
@@ -220,7 +209,7 @@ const compose = function (left, right) {
     }
     const acum = [];
     for (const [start, middle] of left) {
-        const ends = byStart.get(termKey(middle));
+        const ends = byStart.get(Terms.termKey(middle));
         if (ends != null) {
             for (const end of ends) {
                 acum.push([start, end]);
@@ -288,7 +277,7 @@ const evaluate = function (ctx, path, ends, callback) {
                         result.forEach((pairs) => {
                             pairs.forEach((pair) => {
                                 const node = backwards ? pair[0] : pair[1];
-                                nodes.set(termKey(node), node);
+                                nodes.set(Terms.termKey(node), node);
                             });
                         });
                         reached = Array.from(nodes.values());
@@ -326,7 +315,7 @@ const evaluate = function (ctx, path, ends, callback) {
 };
 
 const sameNode = function (a, b) {
-    return termKey(a) === termKey(b);
+    return Terms.termKey(a) === Terms.termKey(b);
 };
 
 /**

@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 // The QueryFilters object, which query_filters.js fills with its own functions and those of the query_filters_*
@@ -7,25 +8,7 @@ const Utils = require("../utils");
 // a module works only once query_filters.js has filled it: require query_filters.js, never a module alone.
 const QueryFilters = {};
 
-const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
-
-// A key for a value of a solution, the same for equal terms: an OID as it is (a term object is never in the lexicon),
-// a term by its lexical form, so a computed 1 or INF has the key of the stored "1" or "INF"
-const termKey = function (value) {
-    return typeof value === "number" ? value : Utils.hashTerm(QueryFilters.resultTerm(value));
-};
-
-// A key for a whole solution, for DISTINCT, COUNT(DISTINCT *) and the results of EXISTS per solution
-const solutionKey = function (bindings) {
-    const names = Object.keys(bindings).sort();
-    const key = [];
-    for (const name of names) {
-        if (bindings[name] != null) {
-            key.push(name, termKey(bindings[name]));
-        }
-    }
-    return JSON.stringify(key);
-};
+const xmlSchema = Terms.xmlSchema;
 
 // true or false for a boolean value or lexical form (true, false, 1, 0), null for any other
 const booleanValue = function (value) {
@@ -74,7 +57,5 @@ module.exports = {
     isStringLiteral: isStringLiteral,
     isUntaggedStringLiteral: isUntaggedStringLiteral,
     regexFrom: regexFrom,
-    solutionKey: solutionKey,
-    termKey: termKey,
     xmlSchema: xmlSchema,
 };

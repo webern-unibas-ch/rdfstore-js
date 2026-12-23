@@ -1,7 +1,7 @@
 "use strict";
 
 const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
-const Utils = require("../utils");
+const Terms = require("../terms");
 
 const QueryFiltersValues = {};
 
@@ -200,45 +200,9 @@ QueryFiltersValues.numericValue = function (value) {
     return typeof value === "number" ? value : Number.parseFloat(value);
 };
 
-// The lexical form of a computed number: INF, -INF and NaN for infinite and undefined results, and no
-// exponent notation (which JavaScript uses from 1e21 and below 1e-6) except for xsd:double and xsd:float.
-QueryFiltersValues.lexicalForm = function (value, type) {
-    if (value === Number.POSITIVE_INFINITY) {
-        return "INF";
-    } else if (value === Number.NEGATIVE_INFINITY) {
-        return "-INF";
-    }
-    let lexical = "" + value;
-    if (
-        typeof value === "number" &&
-        lexical.includes("e") &&
-        type !== xmlSchema + "double" &&
-        type !== xmlSchema + "float"
-    ) {
-        lexical = Number.isInteger(value) ? BigInt(value).toString() : smallDecimal(lexical);
-    }
-    return lexical;
-};
-
-// The decimal form of a number below 1e-6 from its exponent notation, with the same digits: "1.5e-7" is "0.00000015".
-// A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
-const smallDecimal = function (lexical) {
-    const [mantissa, exponent] = lexical.split("e");
-    const sign = mantissa.startsWith("-") ? "-" : "";
-    const digits = mantissa.replace("-", "").replace(".", "");
-    return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
-};
-
-// A computed literal as a value of a solution: expressions compute literals with a number or boolean
-// value, while stored literals carry their lexical form as a string.
-QueryFiltersValues.resultTerm = function (term) {
-    if (term?.value == null || typeof term.value === "string") {
-        return term;
-    }
-    const copy = Utils.copyTerm(term);
-    copy.value = QueryFilters.lexicalForm(term.value, term.type);
-    return copy;
-};
+// public for custom functions, which get QueryFilters
+QueryFiltersValues.lexicalForm = Terms.lexicalForm;
+QueryFiltersValues.resultTerm = Terms.resultTerm;
 
 QueryFiltersValues.effectiveTypeValue = function (val) {
     if (val.token == "literal") {

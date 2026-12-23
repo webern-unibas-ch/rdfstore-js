@@ -1,7 +1,8 @@
 "use strict";
 
 const { QueryPlan } = require("./query_plan_base");
-const { termKey } = require("../query_filters/query_filters");
+const Terms = require("../terms");
+const Utils = require("../utils");
 
 const QueryPlanBindings = {};
 
@@ -11,7 +12,7 @@ QueryPlanBindings.areCompatibleBindings = function (bindingsA, bindingsB) {
     for (const variable in bindingsA) {
         const a = bindingsA[variable];
         const b = bindingsB[variable];
-        if (a != null && b != null && termKey(a) !== termKey(b)) {
+        if (a != null && b != null && Terms.termKey(a) !== Terms.termKey(b)) {
             return false;
         }
     }
@@ -219,21 +220,7 @@ QueryPlanBindings.unionManyBindings = function (bindingLists) {
  * values of its variables (OIDs) fix the matched triple, so equal bindings mean the same triple.
  */
 QueryPlanBindings.distinctUnionBindings = function (bindingLists) {
-    const seen = new Set();
-    const acum = [];
-    for (const bindingList of bindingLists) {
-        for (const bindings of bindingList) {
-            const key = Object.keys(bindings)
-                .sort()
-                .map((name) => name + "=" + bindings[name])
-                .join(" ");
-            if (!seen.has(key)) {
-                seen.add(key);
-                acum.push(bindings);
-            }
-        }
-    }
-    return acum;
+    return Utils.distinctBy(bindingLists.flat(), Terms.solutionKey);
 };
 
 module.exports = QueryPlanBindings;

@@ -1,5 +1,5 @@
 const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
-const { solutionKey } = require("../../src/query_filters/query_filters_base");
+const { solutionKey } = require("../../src/terms");
 
 const {
     createEngine,

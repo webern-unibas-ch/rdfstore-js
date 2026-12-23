@@ -1,14 +1,15 @@
 "use strict";
 
 const QueryEngineGroupPlan = require("./query_engine_group_plan");
-const { QueryFilters, solutionKey } = require("../query_filters/query_filters");
+const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineModifiers = {};
 
 // DISTINCT keeps the first of equal solutions, in their order
 QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
-    return modifier == "DISTINCT" ? Utils.distinctBy(projectedBindings, solutionKey) : projectedBindings;
+    return modifier == "DISTINCT" ? Utils.distinctBy(projectedBindings, Terms.solutionKey) : projectedBindings;
 };
 
 QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {
@@ -143,7 +144,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
             }
             for (const item of aliased) {
                 const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);
-                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
+                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
             }
             extended.push(extendedResult);
         }

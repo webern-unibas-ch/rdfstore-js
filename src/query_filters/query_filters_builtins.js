@@ -5,9 +5,9 @@ const {
     isStringLiteral,
     isUntaggedStringLiteral,
     regexFrom,
-    solutionKey,
     xmlSchema,
 } = require("./query_filters_base");
+const Terms = require("../terms");
 
 const QueryFiltersBuiltins = {};
 
@@ -110,7 +110,7 @@ const BUILTINS = {
 QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
     if (builtincall === "notexists" || builtincall === "exists") {
         // args holds the results checkFilters computed per solution, so this function stays synchronous
-        return args[solutionKey(bindings)];
+        return args[Terms.solutionKey(bindings)];
     }
     const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
     if (QueryFilters.isEbvError(ops)) {
