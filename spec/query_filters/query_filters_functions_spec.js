@@ -84,6 +84,22 @@ describe("QueryFiltersFunctions", () => {
             expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("1", NS.xsd + "integer")]);
         });
 
+        it("... should pass an xsd:string as a simple literal, as results give it", () => {
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
+
+            QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(?x)").args,
+                { x: literal("a", NS.xsd + "string") },
+                engine,
+                null,
+                queryEnv(),
+            );
+
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("a")]);
+        });
+
         it("... should pass copies of the values, so that the function can't change the solution", () => {
             const bindings = { x: literal("a") };
             const engine = engineStub({
@@ -179,6 +195,16 @@ describe("QueryFiltersFunctions", () => {
                     literal("x"),
                     iri(NS.xsd + "string"),
                 ]);
+            });
+
+            it("... should pass a cast to xsd:string as a simple literal", async () => {
+                const engine = await createEngine();
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ record });
+
+                await queryResults(engine, 'SELECT ?r { BIND(custom:record(xsd:string("x")) AS ?r) }');
+
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [literal("x")]);
             });
 
             it("... should keep the values of a solution when the function changes its arguments", async () => {
@@ -330,7 +356,7 @@ describe("QueryFiltersFunctions", () => {
                 const values = results.map((result) => result.v);
 
                 expect(objects).toEqual([literal("3", NS.xsd + "integer"), literal("3", NS.xsd + "integer")]);
-                expect(values).toEqual([literal("3", NS.xsd + "string"), literal("3", NS.xsd + "string")]);
+                expect(values).toEqual([literal("3"), literal("3")]);
             });
 
             it("... should pass the arguments to a custom function without null fields", async () => {
@@ -886,12 +912,12 @@ describe("QueryFiltersFunctions", () => {
                     {
                         name: "for INF to xsd:string, in its XSD form",
                         call: 'xsd:string(xsd:double("INF"))',
-                        expected: literal("INF", NS.xsd + "string"),
+                        expected: literal("INF"),
                     },
                     {
                         name: "for the boolean 1 to xsd:string, in canonical form",
                         call: 'xsd:string("1"^^xsd:boolean)',
-                        expected: literal("true", NS.xsd + "string"),
+                        expected: literal("true"),
                     },
                     {
                         name: "for a string with whitespace to xsd:boolean",
@@ -911,17 +937,17 @@ describe("QueryFiltersFunctions", () => {
                     {
                         name: "for an integer to xsd:string, in canonical form",
                         call: 'xsd:string("+007"^^xsd:integer)',
-                        expected: literal("7", NS.xsd + "string"),
+                        expected: literal("7"),
                     },
                     {
                         name: "for a decimal to xsd:string, in canonical form",
                         call: 'xsd:string("1.50"^^xsd:decimal)',
-                        expected: literal("1.5", NS.xsd + "string"),
+                        expected: literal("1.5"),
                     },
                     {
                         name: "for a decimal without a fraction to xsd:string, as an integer",
                         call: 'xsd:string("1.0"^^xsd:decimal)',
-                        expected: literal("1", NS.xsd + "string"),
+                        expected: literal("1"),
                     },
                     {
                         name: "for a dateTime at 24:00:00 to xsd:date, as the next day",
@@ -942,6 +968,15 @@ describe("QueryFiltersFunctions", () => {
                         expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
+            });
+
+            // results give an xsd:string as a simple literal; inside the query the cast keeps its datatype
+            it("... should keep xsd:string as the datatype of a cast inside the query", async () => {
+                const engine = await createEngine();
+
+                const results = await queryResults(engine, bindQuery("DATATYPE(xsd:string(1))"));
+
+                expect(results).toEqual([{ v: iri(NS.xsd + "string") }]);
             });
 
             // call: the cast

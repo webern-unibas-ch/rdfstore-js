@@ -36,8 +36,7 @@ const variable = function (name) {
     return { token: "var", value: name };
 };
 
-// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
-// lexicon. Terms of the syntax tree carry null fields and get a copy without them, since the term may be shared (a
+// A term without null or undefined fields, like a term from the lexicon (outputTerm builds on it). Terms of the syntax tree carry null fields and get a copy without them, since the term may be shared (a
 // node of the query or a cached value). `value` stays even when null (the error literal). Runs for every result
 // value: checks before it allocates.
 const compactTerm = function (term) {

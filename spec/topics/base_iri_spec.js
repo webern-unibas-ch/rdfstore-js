@@ -172,8 +172,8 @@ describe("Relative IRIs", () => {
     // argument: of xsd:string(); ?o is bound to the stored relative IRI <a/../c>
     describe("... should give xsd:string() of an IRI", () => {
         [
-            { name: "for a stored IRI, as stored", argument: "?o", rows: ["v=a/../c^^string"] },
-            { name: "for an IRI of the query, resolved", argument: "<rel>", rows: ["v=http://other/rel^^string"] },
+            { name: "for a stored IRI, as stored", argument: "?o", rows: ["v=a/../c"] },
+            { name: "for an IRI of the query, resolved", argument: "<rel>", rows: ["v=http://other/rel"] },
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const store = await rdfstore.promises.create();

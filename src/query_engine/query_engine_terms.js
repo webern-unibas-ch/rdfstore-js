@@ -229,12 +229,12 @@ QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback
     );
 };
 
-// The denormalized solutions of a SELECT as the caller gets them: each value through Terms.compactTerm.
+// The denormalized solutions of a SELECT as the caller gets them: each value through Terms.outputTerm.
 // Replaces the values in the solution objects, which belong to this query; the values themselves are not changed.
 QueryEngineTerms.resultBindingsList = function (bindingsList) {
     for (const bindings of bindingsList) {
         for (const variable in bindings) {
-            bindings[variable] = Terms.compactTerm(bindings[variable]);
+            bindings[variable] = Terms.outputTerm(bindings[variable]);
         }
     }
     return bindingsList;

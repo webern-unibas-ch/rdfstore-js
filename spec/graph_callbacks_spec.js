@@ -518,6 +518,16 @@ describe("CallbacksBackend", () => {
             expect(values).toEqual([[NS.ex + "o"]]);
         });
 
+        it("... should pass a computed xsd:string to the listener as a simple literal", async () => {
+            const engine = await createEngine();
+            const listener = jasmine.createSpy("listener");
+            const query = `SELECT ?v { BIND("x"^^<${NS.xsd}string> AS ?v) }`;
+
+            await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+            expect(listener).toHaveBeenCalledOnceWith([{ v: literal("x") }]);
+        });
+
         it("... should call the ready callback after the initial result", async () => {
             // more solutions than the iteration helpers handle without yielding
             const objects = Array.from({ length: 300 }, (_, i) => ":o" + i).join(" , ");

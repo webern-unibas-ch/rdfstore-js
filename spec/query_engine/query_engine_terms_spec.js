@@ -585,6 +585,14 @@ describe("QueryEngineTerms", () => {
             expect(result).toEqual([{ x: literal("a"), y: literal(null) }]);
         });
 
+        it("... should give an xsd:string literal as a simple literal", () => {
+            const bindingsList = [{ x: literal("a", NS.xsd + "string") }];
+
+            const result = QueryEngineTerms.resultBindingsList(bindingsList);
+
+            expect(result).toEqual([{ x: literal("a") }]);
+        });
+
         it("... should keep values that are no terms", () => {
             const bindingsList = [{ x: null, y: 3 }];
 
@@ -594,6 +602,22 @@ describe("QueryEngineTerms", () => {
         });
 
         describe("via a query", () => {
+            // data: whether the store holds the same literal, whose OID the BIND value would get
+            describe("... should give a computed xsd:string as a simple literal", () => {
+                [
+                    { name: "without the literal in the store", data: ":a :p 1" },
+                    { name: "with the literal in the store", data: ':a :p "x"' },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(testCase.data);
+
+                        const results = await queryResults(engine, 'SELECT ?v { BIND("x"^^xsd:string AS ?v) }');
+
+                        expect(results).toEqual([{ v: literal("x") }]);
+                    });
+                });
+            });
+
             it("... should return blank nodes as blank node terms", async () => {
                 const engine = await engineWith("_:a :p 1 . _:b :q 2");
                 const query = "SELECT ?book WHERE { ?book ?p ?o }";

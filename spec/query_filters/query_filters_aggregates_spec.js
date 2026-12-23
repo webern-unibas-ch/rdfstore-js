@@ -781,7 +781,8 @@ describe("QueryFiltersAggregates", () => {
                 });
             });
 
-            // the store holds an xsd:string as a simple literal: a cast of a tagged literal gives the xsd:string form
+            // the store holds an xsd:string as a simple literal: a cast of a tagged literal gives the xsd:string form,
+            // which results give as a simple literal (sorted as a typed literal, it would be the maximum)
             it("... should order a simple literal and a computed xsd:string by value for MIN and MAX (MinMaxMixedTypes)", async () => {
                 const engine = await engineWith(':s :v "b" ; :w "a"@de');
                 const query =
@@ -789,7 +790,7 @@ describe("QueryFiltersAggregates", () => {
 
                 const rows = await queryRows(engine, query, ["min", "max"]);
 
-                expect(rows).toEqual(["min=a^^string max=b"]);
+                expect(rows).toEqual(["min=a max=b"]);
             });
         });
     });

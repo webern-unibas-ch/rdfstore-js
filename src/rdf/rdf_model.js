@@ -696,8 +696,10 @@ RDFModel.buildBlankNode = function (value) {
     return new RDFModel.BlankNode(value.value);
 };
 
+// The literal node of a term, in the form results give it (Terms.outputTerm: no xsd:string)
 RDFModel.buildLiteral = function (value) {
-    return new RDFModel.Literal(value.value, value.lang, value.type);
+    const { value: lexical, lang, type } = Terms.outputTerm(value);
+    return new RDFModel.Literal(lexical, lang, type);
 };
 
 RDFModel.buildNamedNode = function (value) {

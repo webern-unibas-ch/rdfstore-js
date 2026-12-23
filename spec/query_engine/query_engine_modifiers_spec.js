@@ -518,13 +518,14 @@ describe("QueryEngineModifiers", () => {
 
         describe("via a query", () => {
             // query: orders the values of ?v; rows: the expected results, in order. The store holds an xsd:string as a
-            // simple literal: a cast of a tagged literal gives the xsd:string form.
+            // simple literal: a cast of a tagged literal gives the xsd:string form, which results give as a simple
+            // literal (sorted as a typed literal, it would come after "b").
             describe("... should order typed literals by value (OrderByTypedValues)", () => {
                 [
                     {
                         name: "for xsd:string together with simple literals, by value, not by lexical form",
                         query: "SELECT ?v { { :a :s ?v } UNION { :a :c ?o BIND(xsd:string(STR(?o)) AS ?v) } } ORDER BY ?v",
-                        rows: ["v=a^^string", "v=ab^^string", "v=b"],
+                        rows: ["v=a", "v=ab", "v=b"],
                     },
                     {
                         name: "for invalid dates by lexical form, whatever the input order",
@@ -558,7 +559,8 @@ describe("QueryEngineModifiers", () => {
             });
 
             // unbound values and blank nodes are equal among themselves: the second key ?s decides. The xsd:string of
-            // :s3 comes from a cast of a tagged literal, as the store holds an xsd:string as a simple literal.
+            // :s3 comes from a cast of a tagged literal, as the store holds an xsd:string as a simple literal; results
+            // give it as a simple literal.
             describe("... should order unbound values, blank nodes, IRIs, simple literals, then typed literals (OrderByKinds)", () => {
                 [
                     {
@@ -570,7 +572,7 @@ describe("QueryEngineModifiers", () => {
                             "s=s5 o=_:",
                             "s=s8 o=_:",
                             "s=s4 o=iri",
-                            "s=s3 o=a^^string",
+                            "s=s3 o=a",
                             "s=s2 o=b",
                             "s=s9 o=c",
                             "s=s1 o=2^^integer",
@@ -583,7 +585,7 @@ describe("QueryEngineModifiers", () => {
                             "s=s1 o=2^^integer",
                             "s=s9 o=c",
                             "s=s2 o=b",
-                            "s=s3 o=a^^string",
+                            "s=s3 o=a",
                             "s=s4 o=iri",
                             "s=s5 o=_:",
                             "s=s8 o=_:",

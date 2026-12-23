@@ -24,10 +24,11 @@ QueryFiltersFunctions.runArguments = function (args, bindings, queryEngine, data
     return ops;
 };
 
-// The arguments a custom function gets: copies, so that changing one leaves the solution's values alone.
+// The arguments a custom function gets, in the form results give them (Terms.outputTerm): copies, so that changing
+// one leaves the solution's values alone.
 const customFunctionArguments = function (ops) {
     return ops.map((op) => {
-        const term = Terms.compactTerm(op);
+        const term = Terms.outputTerm(op);
         return term === op && term != null && typeof term === "object" ? { ...term } : term;
     });
 };

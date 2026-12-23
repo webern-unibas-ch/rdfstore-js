@@ -182,6 +182,16 @@ describe("QueryEngineQuery", () => {
                     triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
                 },
                 {
+                    name: "... should give an xsd:string literal of the template as a simple literal",
+                    query: 'CONSTRUCT { ?s :q "x"^^xsd:string } WHERE { ?s :p ?o }',
+                    triples: ['<a> <q> "x"', '<b> <q> "x"'],
+                },
+                {
+                    name: "... should give a computed xsd:string as a simple literal",
+                    query: "CONSTRUCT { ?s :q ?v } WHERE { ?s :p ?o BIND(xsd:string(1) AS ?v) }",
+                    triples: ['<a> <q> "1"', '<b> <q> "1"'],
+                },
+                {
                     name: "... should leave out a template triple with an unbound variable",
                     query: "CONSTRUCT { ?s :q ?unbound . ?s :r ?o } WHERE { ?s :p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],
@@ -238,7 +248,7 @@ describe("QueryEngineQuery", () => {
                 ]);
             });
 
-            // CONSTRUCT bypasses Terms.compactTerm: RDFModel.Literal drops a null language or datatype itself
+            // RDFModel.buildLiteral builds the literal from Terms.outputTerm, without null fields
             it("... should build literals from computed values without language or datatype", async () => {
                 const engine = await createEngine();
 

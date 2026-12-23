@@ -170,6 +170,11 @@ describe("RDFModel", () => {
                 term: literal("1", NS.xsd + "integer"),
                 expected: new RDFModel.Literal("1", null, NS.xsd + "integer"),
             },
+            {
+                name: "... should build an xsd:string literal as a plain literal",
+                term: literal("x", NS.xsd + "string"),
+                expected: new RDFModel.Literal("x"),
+            },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const built = RDFModel.buildLiteral(testCase.term);
