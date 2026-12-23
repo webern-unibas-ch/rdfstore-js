@@ -183,10 +183,10 @@ describe("QueryPlanBindings", () => {
         // (absent, null, 0, false, equal terms, shared and disjoint variables) or an exhaustive small domain.
         const nestedLoopJoin = function (bindingsA, bindingsB) {
             const result = [];
-            for (let i = 0; i < bindingsA.length; i++) {
-                for (let j = 0; j < bindingsB.length; j++) {
-                    if (QueryPlan.areCompatibleBindings(bindingsA[i], bindingsB[j])) {
-                        result.push(QueryPlan.mergeBindings(bindingsA[i], bindingsB[j]));
+            for (const bindingA of bindingsA) {
+                for (const bindingB of bindingsB) {
+                    if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
+                        result.push(QueryPlan.mergeBindings(bindingA, bindingB));
                     }
                 }
             }
@@ -195,19 +195,17 @@ describe("QueryPlanBindings", () => {
 
         const nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
             const result = [];
-            for (let i = 0; i < bindingsA.length; i++) {
-                const bindingA = bindingsA[i];
+            for (const bindingA of bindingsA) {
                 let matched = false;
-                for (let j = 0; j < bindingsB.length; j++) {
-                    const bindingB = bindingsB[j];
+                for (const bindingB of bindingsB) {
                     if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
                         matched = true;
                         result.push(QueryPlan.mergeBindings(bindingA, bindingB));
                     }
                 }
                 if (matched === false) {
-                    for (let j = 0; j < bindingsB.length; j++) {
-                        QueryPlan.augmentMissingBindings(bindingA, bindingsB[j]);
+                    for (const bindingB of bindingsB) {
+                        QueryPlan.augmentMissingBindings(bindingA, bindingB);
                     }
                     result.push(bindingA);
                 }
@@ -232,14 +230,14 @@ describe("QueryPlanBindings", () => {
             const rows = [];
             for (let i = 0; i < count; i++) {
                 const row = {};
-                for (let j = 0; j < vars.length; j++) {
+                for (const variable of vars) {
                     const r = random();
                     if (r < 0.1) {
                         continue; // variable absent
                     } else if (r < 0.25) {
-                        row[vars[j]] = oddValues[Math.floor(random() * oddValues.length)];
+                        row[variable] = oddValues[Math.floor(random() * oddValues.length)];
                     } else {
-                        row[vars[j]] = Math.floor(random() * 4); // small OID range, includes 0
+                        row[variable] = Math.floor(random() * 4); // small OID range, includes 0
                     }
                 }
                 rows.push(row);

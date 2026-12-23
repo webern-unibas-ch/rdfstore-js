@@ -147,14 +147,9 @@ PersistentQuadBackend.prototype._genMinIndexKey = function (quad, index) {
 PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
     const indexComponents = this.componentOrders[index];
     const acum = [];
-    for (let i = 0; i < indexComponents.length; i++) {
-        const component = indexComponents[i];
+    for (const component of indexComponents) {
         const componentValue = quad[component];
-        if (typeof componentValue === "string") {
-            acum[i] = "z";
-        } else {
-            acum[i] = componentValue;
-        }
+        acum.push(typeof componentValue === "string" ? "z" : componentValue);
     }
     return Utils.map(acum, (componentValue) => "" + componentValue).join(".");
 };

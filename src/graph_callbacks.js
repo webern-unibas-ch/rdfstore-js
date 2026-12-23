@@ -334,8 +334,8 @@ Callbacks.CallbacksBackend.prototype._indexForPattern = function (pattern) {
 
     for (const index of matchingIndices) {
         const indexComponents = this.componentOrders[index];
-        for (let j = 0; j < indexComponents.length; j++) {
-            if (Utils.include(indexKey, indexComponents[j]) === false) {
+        for (const [j, indexComponent] of indexComponents.entries()) {
+            if (Utils.include(indexKey, indexComponent) === false) {
                 break;
             }
             if (j == indexKey.length - 1) {

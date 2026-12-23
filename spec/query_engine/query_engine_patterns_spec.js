@@ -1569,7 +1569,7 @@ describe("QueryEnginePatterns", () => {
                 const query = "SELECT ?a ?b { { ?a neg:p ?o1 } UNION { ?b neg:q ?o2 } }";
 
                 const results = await prefixed.queryResults(engine, query);
-                const rows = termRows(results, ["a", "b"]).map((row) => row.replace(/http:\/\/[^ ]*#/g, ""));
+                const rows = termRows(results, ["a", "b"]).map((row) => row.replaceAll(/http:\/\/[^ ]*#/g, ""));
                 const sorted = [...rows].sort();
                 const unbound = results.map((result) => [result.a, result.b].filter((term) => term === null).length);
 

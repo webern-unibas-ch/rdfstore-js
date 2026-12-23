@@ -419,7 +419,7 @@ const NT_ESCAPES = { "\\": String.raw`\\`, '"': String.raw`\"`, "\n": String.raw
 
 // an IRI in N-Triples; the characters it doesn't allow there (up to the space, and <>"{}|^`\) as \uXXXX
 const iriToNT = function (iri) {
-    const escaped = String(iri).replace(
+    const escaped = String(iri).replaceAll(
         /[^!-\uFFFF]|[<>"{}|^`\\]/g,
         (char) => String.raw`\u` + char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
     );
@@ -437,7 +437,7 @@ RDFModel.Literal.prototype.toNT = function () {
     if (this.language != null && !Utils.isLanguageTag(this.language)) {
         throw new Error("Invalid language tag: " + this.language);
     }
-    const escaped = String(this.nominalValue).replace(/[\\"\n\r]/g, (char) => NT_ESCAPES[char]);
+    const escaped = String(this.nominalValue).replaceAll(/[\\"\n\r]/g, (char) => NT_ESCAPES[char]);
     const datatype = this.datatype || this.type;
     return quotedLiteral(escaped, this.language, datatype && iriToNT(datatype));
 };

@@ -68,7 +68,7 @@ function checkQuery(queryText) {
 // The text with the XML entities and character references replaced by their characters
 function decodeXml(text) {
     const entities = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
-    return text.replace(/&(?:(lt|gt|amp|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g, (match, name, decimal, hex) => {
+    return text.replaceAll(/&(?:(lt|gt|amp|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g, (match, name, decimal, hex) => {
         if (name) return entities[name];
         return String.fromCodePoint(decimal ? Number.parseInt(decimal, 10) : Number.parseInt(hex, 16));
     });
@@ -151,7 +151,7 @@ function extendMapping(expectedSolution, actualSolution, mapping, inverse) {
 
 // Whether the manifest type is a SPARQL 1.1 syntax test (mf:PositiveSyntaxTest11, mf:NegativeSyntaxTest11, ...)
 function isSyntaxTest(type) {
-    return /SyntaxTest11$/.test(type);
+    return String(type).endsWith("SyntaxTest11");
 }
 
 // The outcome of a test that passes or fails with the failure (and its error, or null), given the known failure of the
@@ -189,8 +189,10 @@ function parseManifest(manifestPath, kind, isType) {
     const quads = new N3.Parser({ baseIRI: manifestIri(manifestPath) }).parse(fs.readFileSync(manifestPath, "utf8"));
     const subjects = {};
     quads.forEach((quad) => {
-        const properties = (subjects[quad.subject.value] = subjects[quad.subject.value] || {});
-        (properties[quad.predicate.value] = properties[quad.predicate.value] || []).push(quad.object.value);
+        subjects[quad.subject.value] ??= {};
+        const properties = subjects[quad.subject.value];
+        properties[quad.predicate.value] ??= [];
+        properties[quad.predicate.value].push(quad.object.value);
     });
     const values = (subject, predicate) => subjects[subject]?.[predicate] ?? [];
     const value = (subject, predicate) => {

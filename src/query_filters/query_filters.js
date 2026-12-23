@@ -255,7 +255,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
 QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env, queryEngine, callback) {
     queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
         const filteredBindings = [];
-        for (let i = 0; i < bindings.length; i++) {
+        for (const [i, binding] of bindings.entries()) {
             const thisDenormBindings = denormBindings[i];
             // ebv can be directly a RDFTerm (e.g. atomic expression in filter)
             // this additional call to ebv will return -> true/false/error
@@ -263,10 +263,10 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
                 QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env),
             );
             if (ebv === true) {
-                filteredBindings.push(bindings[i]);
+                filteredBindings.push(binding);
             } else if (nullifyFilters) {
                 // false or an error: keep the solution, marked for nullifying
-                const thisBindings = { __nullify__: true, bindings: bindings[i] };
+                const thisBindings = { __nullify__: true, bindings: binding };
                 filteredBindings.push(thisBindings);
             }
         }
@@ -277,8 +277,7 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
 QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine, callback) {
     queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
         const filteredBindings = [];
-        for (let i = 0; i < denormBindings.length; i++) {
-            const thisDenormBindings = denormBindings[i];
+        for (const [i, thisDenormBindings] of denormBindings.entries()) {
             const ebv = QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env);
             filteredBindings.push({ binding: bindings[i], value: ebv });
         }

@@ -30,7 +30,7 @@ const rootDir = fileURLToPath(new URL("..", import.meta.url));
 const bundlePath = fileURLToPath(new URL("../dist/rdfstore.mjs", import.meta.url));
 
 // Package-relative path of a resolved file:// URL, for the log
-const display = (url) => (url.startsWith("file:") ? relative(rootDir, fileURLToPath(url)).replace(/\\/g, "/") : url);
+const display = (url) => (url.startsWith("file:") ? relative(rootDir, fileURLToPath(url)).replaceAll("\\", "/") : url);
 
 const turtle = `@prefix ex: <http://example.org/> .
 ex:alice ex:knows ex:bob .

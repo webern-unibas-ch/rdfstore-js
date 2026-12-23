@@ -1,22 +1,62 @@
-import { builtinModules } from "node:module";
-
 import importX from "eslint-plugin-import-x";
+import sonarjs from "eslint-plugin-sonarjs";
+import unicorn from "eslint-plugin-unicorn";
 import globals from "globals";
 
-// Node built-ins load with the node: prefix (node:fs), so no package of the same name can stand in for them,
-// and esbuild.config.mjs knows which names to stub in the browser bundles. The prefix-only modules
-// (node:test, …) are left out: they can't be loaded without it anyway.
-const unprefixedBuiltin = `/^(${builtinModules
-    .filter((name) => !name.startsWith("node:"))
-    .map((name) => name.replaceAll("/", String.raw`\/`))
-    .join("|")})$/`;
-const builtinWithoutPrefix = [
-    `CallExpression[callee.name='require'][arguments.0.value=${unprefixedBuiltin}]`,
-    `ImportDeclaration[source.value=${unprefixedBuiltin}]`,
-    `ImportExpression[source.value=${unprefixedBuiltin}]`,
-    `ExportNamedDeclaration[source.value=${unprefixedBuiltin}]`,
-    `ExportAllDeclaration[source.value=${unprefixedBuiltin}]`,
-].map((selector) => ({ selector, message: "Load Node built-ins with the node: prefix (node:fs)." }));
+// Rules behind SonarCloud's findings (Sonar way profile), so they show in `yarn lint` before a PR.
+// Rules that need type information (sonarjs/function-return-type, sonarjs/no-alphabetical-sort, …) stay out:
+// without it they report nothing. Left out on purpose: sonarjs/no-clear-text-protocols (http IRIs are data),
+// sonarjs/constructor-for-side-effects (false positives), unicorn/prefer-structured-clone (Utils.copyTree is faster),
+// and the unicorn rules that report far more than SonarCloud (no-array-callback-reference, no-await-in-loop).
+const sonarRules = {
+    // Unused values and collections, redundant code.
+    "sonarjs/no-dead-store": "error",
+    "sonarjs/no-unused-collection": "error",
+    "sonarjs/no-empty-collection": "error",
+    "sonarjs/no-element-overwrite": "error",
+    "sonarjs/no-use-of-empty-return-value": "error",
+    "sonarjs/no-useless-catch": "error",
+    "sonarjs/no-ignored-exceptions": "error",
+    "sonarjs/no-redundant-jump": "error",
+    "sonarjs/no-invariant-returns": "error",
+    "sonarjs/no-identical-functions": "error",
+    // Conditions and branches.
+    "sonarjs/prefer-single-boolean-return": "error",
+    "sonarjs/no-redundant-boolean": "error",
+    "sonarjs/no-inverted-boolean-check": "error",
+    "sonarjs/no-gratuitous-expressions": "error",
+    "sonarjs/no-identical-expressions": "error",
+    "sonarjs/no-duplicated-branches": "error",
+    "sonarjs/no-all-duplicated-branches": "error",
+    "sonarjs/no-same-line-conditional": "error",
+    "sonarjs/non-existent-operator": "error",
+    "sonarjs/updated-loop-counter": "error",
+    "sonarjs/no-nested-assignment": "error",
+    "no-nested-ternary": "error",
+    "sonarjs/class-name": "error",
+    "block-scoped-var": "error",
+    // Built-ins of the current language level.
+    "unicorn/prefer-code-point": "error",
+    "unicorn/prefer-includes": "error",
+    "unicorn/prefer-string-starts-ends-with": "error",
+    "unicorn/prefer-string-replace-all": "error",
+    "unicorn/prefer-at": "error",
+    "unicorn/prefer-array-flat": "error",
+    "unicorn/prefer-date-now": "error",
+    "unicorn/error-message": "error",
+    "prefer-object-spread": "error",
+    "prefer-object-has-own": "error",
+    "prefer-spread": "error",
+    "use-isnan": "error",
+    // Regular expressions and strings.
+    "prefer-regex-literals": "error",
+    "no-regex-spaces": "error",
+    "no-multi-str": "error",
+    // Open on SonarCloud, so warnings until the code is refactored.
+    "sonarjs/cognitive-complexity": ["warn", 15],
+    "sonarjs/no-nested-functions": "warn",
+    "sonarjs/regex-complexity": "warn",
+};
 
 // no-undef: ES module builds run in strict mode, where an implicit global
 // throws instead of silently landing on `window`. no-redeclare, no-var and
@@ -41,29 +81,27 @@ const rules = {
     // Errors are Error objects, with a message and a stack.
     "no-throw-literal": "error",
     // Number.isNaN and Number.isFinite don't coerce their argument (a Date or a string is never NaN);
-    // the global functions do. Number.parseInt and Number.parseFloat for consistency.
-    "no-restricted-globals": [
-        "error",
-        ...["isNaN", "isFinite", "parseInt", "parseFloat", "NaN", "Infinity"].map((name) => ({
-            name,
-            message: `Use Number.${name === "Infinity" ? "POSITIVE_INFINITY" : name} instead.`,
-        })),
-    ],
+    // the global functions do. Number.parseInt, Number.parseFloat, Number.NaN and Number.POSITIVE_INFINITY
+    // for consistency.
+    "unicorn/prefer-number-properties": ["error", { checkInfinity: true, checkNaN: true }],
+    // prefer-number-properties lets parseInt without a radix or with 10 pass.
+    "no-restricted-globals": ["error", { name: "parseInt", message: "Use Number.parseInt instead." }],
     // A callback that needs the method's object is an arrow function, which takes `this` from the method.
-    // Node built-ins load with the node: prefix (see builtinWithoutPrefix above).
+    "unicorn/no-this-assignment": "error",
+    // Node built-ins load with the node: prefix (node:fs), so no package of the same name can stand in for them,
+    // and esbuild.config.mjs knows which names to stub in the browser bundles.
+    "unicorn/prefer-node-protocol": "error",
     // A require of one export destructures it.
     "no-restricted-syntax": [
         "error",
-        ...[
-            "VariableDeclarator[id.type='Identifier'][init.type='ThisExpression']",
-            "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
-        ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
-        ...builtinWithoutPrefix,
         {
             selector: "VariableDeclarator > MemberExpression.init > CallExpression.object[callee.name='require']",
             message: 'Destructure the export (const { Name } = require("…")), so import-x/order can sort it.',
         },
     ],
+    // Index loops only where the index does more than access the element.
+    "unicorn/no-for-loop": "error",
+    ...sonarRules,
     // Callbacks are arrow functions, with an expression body where they only return a value.
     // prefer-arrow-callback skips callbacks that read their own this or arguments.
     "prefer-arrow-callback": "error",
@@ -86,7 +124,7 @@ export default [
         ignores: ["src/sparql/parser.js", "src/perftest/"],
     },
     {
-        plugins: { "import-x": importX },
+        plugins: { "import-x": importX, sonarjs, unicorn },
     },
     {
         files: ["src/**/*.js"],
@@ -129,5 +167,15 @@ export default [
             globals: globals.node,
         },
         rules,
+    },
+    // Only for the library code: the specs keep their escape tables written out, and their helper functions
+    // next to the specs that use them.
+    {
+        files: ["src/**/*.js", "grammar/**/*.js"],
+        rules: { "unicorn/prefer-string-raw": "error" },
+    },
+    {
+        files: ["src/**/*.js"],
+        rules: { "unicorn/consistent-function-scoping": "warn" },
     },
 ];

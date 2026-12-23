@@ -138,10 +138,10 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     this.copyDenormalizedBindings(usedBindings, env.outCache, (denormResults) => {
         const expressionEnv = { blanks: {}, outCache: {} };
         const extended = [];
-        for (let i = 0; i < results.length; i++) {
+        for (const [i, result] of results.entries()) {
             const extendedResult = {};
-            for (const p in results[i]) {
-                extendedResult[p] = results[i][p];
+            for (const p in result) {
+                extendedResult[p] = result[p];
             }
             for (const item of aliased) {
                 const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);

@@ -208,7 +208,7 @@ const decodeCodepointEscape = function (escape, high, low, short, long) {
 // Replaces the codepoint escapes with their characters in one pass, so that a decoded backslash starts no new escape;
 // without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
-    return string.replace(CODEPOINT_ESCAPE, decodeCodepointEscape);
+    return string.replaceAll(CODEPOINT_ESCAPE, decodeCodepointEscape);
 };
 
 // The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each escape before it
@@ -220,7 +220,7 @@ const originalLocation = function (string, normalizedOffset) {
         offset += match[0].length - decodeCodepointEscape(...match).length;
     }
     const lines = string.slice(0, offset).split("\n");
-    return { offset: offset, line: lines.length, column: lines[lines.length - 1].length + 1 };
+    return { offset: offset, line: lines.length, column: lines.at(-1).length + 1 };
 };
 
 // Persistence relies on the native IndexedDB of the runtime (browser window or worker).

@@ -125,32 +125,31 @@ QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
         order: [],
     };
     const expressions = [];
-    for (let i = 0; i < projection.length; i++) {
-        const expression = projection[i].expression;
+    for (const item of projection) {
         // a single aggregate is computed over the group, any other expression evaluated on the group's scope
-        const evaluated = expression != null && expression.expressionType !== "aggregate";
+        const evaluated = item.expression != null && item.expression.expressionType !== "aggregate";
+        const expression = evaluated ? QueryEngineGroupPlan.extractAggregates(item.expression, plan.aggregates) : null;
         plan.projection.push({
-            name: projection[i].alias ? projection[i].alias.value : projection[i].value.value,
-            item: projection[i],
-            expression: evaluated ? QueryEngineGroupPlan.extractAggregates(expression, plan.aggregates) : null,
+            name: item.alias ? item.alias.value : item.value.value,
+            item: item,
+            expression: expression,
         });
         if (evaluated) {
-            expressions.push(plan.projection[i].expression);
+            expressions.push(expression);
         }
     }
     if (having != null) {
-        for (let i = 0; i < having.length; i++) {
-            plan.having.push(QueryEngineGroupPlan.extractAggregates(having[i], plan.aggregates));
-            expressions.push(plan.having[i]);
+        for (const condition of having) {
+            const expression = QueryEngineGroupPlan.extractAggregates(condition, plan.aggregates);
+            plan.having.push(expression);
+            expressions.push(expression);
         }
     }
     if (order != null) {
-        for (let i = 0; i < order.length; i++) {
-            plan.order.push({
-                direction: order[i].direction,
-                expression: QueryEngineGroupPlan.extractAggregates(order[i].expression, plan.aggregates),
-            });
-            expressions.push(plan.order[i].expression);
+        for (const orderItem of order) {
+            const expression = QueryEngineGroupPlan.extractAggregates(orderItem.expression, plan.aggregates);
+            plan.order.push({ direction: orderItem.direction, expression: expression });
+            expressions.push(expression);
         }
     }
 

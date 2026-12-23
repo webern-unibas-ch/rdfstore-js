@@ -222,31 +222,31 @@ QueryPlan.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, env, c
                 sizes["1"] = [];
 
                 // Building plans of size 1
-                for (let i = 0; i < bgps.length; i++) {
+                for (const [i, bgp] of bgps.entries()) {
                     const vars = [];
 
-                    delete bgps[i]["variables"];
-                    for (const comp in bgps[i]) {
+                    delete bgp["variables"];
+                    for (const comp in bgp) {
                         if (comp != "_cost") {
-                            if (bgps[i][comp].token === "var") {
-                                vars.push(bgps[i][comp].value);
-                            } else if (bgps[i][comp].token === "blank" && bgps[i][comp].oid == null) {
+                            if (bgp[comp].token === "var") {
+                                vars.push(bgp[comp].value);
+                            } else if (bgp[comp].token === "blank" && bgp[comp].oid == null) {
                                 // named like the bindings (buildBindingsFromRange), so blank nodes join
-                                vars.push("blank:" + bgps[i][comp].value);
+                                vars.push("blank:" + bgp[comp].value);
                             }
                         }
                     }
 
                     plans["_" + i + "_"] = {
-                        left: bgps[i],
+                        left: bgp,
                         right: null,
-                        cost: bgps[i]._cost,
+                        cost: bgp._cost,
                         i: "_" + i + "_",
                         vars: vars,
                     };
-                    const plan = { left: bgps[i], right: null, cost: bgps[i]._cost, i: "_" + i + "_", vars: vars };
+                    const plan = { left: bgp, right: null, cost: bgp._cost, i: "_" + i + "_", vars: vars };
                     bestPlans["_" + i + "_"] = plan;
-                    delete bgps[i]["_cost"];
+                    delete bgp["_cost"];
                     cache["_" + i + "_"] = true;
                     sizes["1"].push("_" + i + "_");
                     if (maxPlan == null || maxPlan.cost > plan.cost) {
