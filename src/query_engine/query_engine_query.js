@@ -125,7 +125,8 @@ QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
         template: { token: "triplestemplate", triplesContext: [triple()] },
         pattern: { token: "groupgraphpattern", patterns: [graphPattern], filters: [] },
     };
-    this.executeTree({ token: "query", kind: "query", units: [unit] }, callback);
+    const prologue = { token: "prologue", declarations: [] };
+    this.executeTree({ token: "query", kind: "query", prologue: prologue, units: [unit], inlineData: null }, callback);
 };
 
 QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
