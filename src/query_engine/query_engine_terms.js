@@ -174,35 +174,52 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
     });
 };
 
-// Resolves the IRIs of a syntax tree in place, once where it enters the engine: a prefixed name or relative IRI
-// becomes an absolute IRI ({token: "uri", prefix: null, suffix: null, value}), the datatype of a literal its IRI as a
-// string. Each unit with the PREFIX and BASE declarations before it, after the default prefixes. Returns a SyntaxError
-// for a prefix that is not declared (SPARQL 1.1 §4.1.1.1), null otherwise; the tree is then partly resolved. A node
-// the tree shares (the first node of a collection in a CONSTRUCT template) is resolved again: an IRI with a scheme
-// stays as it is.
+// Resolves the IRIs of a syntax tree once where it enters the engine and rebuilds its IRIs and literals with
+// Terms.iri and Terms.literal, so later stages see one form without null fields: a prefixed name or relative IRI
+// becomes an absolute IRI, the datatype of a literal its IRI as a string. Each unit with the PREFIX and BASE
+// declarations before it, after the default prefixes. A rebuilt term replaces the old one in its parent; blank nodes,
+// variables and the other nodes stay the same objects (#602), and a node the parser shares (the subject of an object
+// list, the triples of CONSTRUCT WHERE) stays shared. Returns a SyntaxError for a prefix that is not declared
+// (SPARQL 1.1 §4.1.1.1), null otherwise; the tree is then partly resolved.
 QueryEngineTerms.resolveTerms = function (syntaxTree) {
     const prologues = syntaxTree.prologues || [syntaxTree.prologue];
     const env = {};
+    // every node visited, mapped to the node that replaces it (itself, unless it is a rebuilt term): a shared term is
+    // rebuilt once, and a shared container is walked once
+    const replacements = new Map();
     let undeclared = null;
+    const resolveIri = (node) => {
+        const uri = Utils.lexicalFormBaseUri(node, env);
+        if (uri == null) undeclared = node.prefix;
+        return Terms.iri(uri);
+    };
+    const resolveLiteral = (node) => {
+        const type = node.type != null && typeof node.type === "object" ? resolveIri(node.type).value : node.type;
+        return Terms.literal(node.value, type, node.lang);
+    };
     const resolveNode = (node) => {
-        if (node == null || typeof node !== "object") return;
+        const known = replacements.get(node);
+        if (known !== undefined) return known;
+        let replacement = node;
         if (node.token === "uri") {
-            const uri = Utils.lexicalFormBaseUri(node, env);
-            if (uri == null) {
-                undeclared = node.prefix;
-                return;
-            }
-            node.value = uri;
-            node.prefix = null;
-            node.suffix = null;
-            return;
+            replacement = resolveIri(node);
+        } else if (node.token === "literal") {
+            replacement = resolveLiteral(node);
+        } else {
+            resolveChildren(node);
         }
+        replacements.set(node, replacement);
+        return replacement;
+    };
+    // replaces the IRIs and literals among the children of a node that is no term
+    const resolveChildren = (node) => {
         for (const key in node) {
             if (undeclared != null) return;
-            resolveNode(node[key]);
-        }
-        if (node.token === "literal" && node.type != null && typeof node.type === "object") {
-            node.type = node.type.value;
+            const child = node[key];
+            if (child != null && typeof child === "object") {
+                const childReplacement = resolveNode(child);
+                if (childReplacement !== child) node[key] = childReplacement;
+            }
         }
     };
     for (let i = 0; i < syntaxTree.units.length && undeclared == null; i++) {

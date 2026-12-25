@@ -3,7 +3,7 @@ const QueryEngineTerms = require("../../src/query_engine/query_engine_terms");
 const { createEngine, engineWith, queryEnv, queryResults, queryRows, syntaxTree } = require("../helpers/engine_helper");
 const { registerUri, resolveUri, retrieve } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { blank, iri, literal, NS, parsedIri, quad, unknownTerm, variable } = require("../helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
 const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
@@ -449,7 +449,7 @@ describe("QueryEngineTerms", () => {
 
     describe("#resolveTerms()", () => {
         // term: the term in the syntax tree
-        describe("... should resolve an IRI of the syntax tree in place", () => {
+        describe("... should resolve an IRI of the syntax tree and rebuild it without null fields", () => {
             [
                 {
                     name: "for a prefixed name",
@@ -495,7 +495,7 @@ describe("QueryEngineTerms", () => {
                     const term = testCase.term(tree);
 
                     expect(result).toBe(null);
-                    expect(term).toEqual(parsedIri(NS.ex + "a"));
+                    expect(term).toEqual(iri(NS.ex + "a"));
                 });
             });
         });
@@ -509,7 +509,7 @@ describe("QueryEngineTerms", () => {
             const term = tree.units[0].pattern.patterns[0].triplesContext[0].subject;
 
             expect(result).toBe(null);
-            expect(term).toEqual(parsedIri(NS.ex + "a"));
+            expect(term).toEqual(iri(NS.ex + "a"));
         });
 
         // the literal is the object of the first triple pattern
@@ -532,9 +532,87 @@ describe("QueryEngineTerms", () => {
                     const term = tree.units[0].pattern.patterns[0].triplesContext[0].object;
 
                     expect(result).toBe(null);
-                    expect(term).toEqual({ token: "literal", value: "1", lang: null, type: NS.ex + "t" });
+                    expect(term).toEqual(literal("1", NS.ex + "t"));
                 });
             });
+        });
+
+        // the literal is the object of the first triple pattern
+        describe("... should rebuild a literal without null fields", () => {
+            [
+                { name: "for a simple literal", query: 'SELECT ?s { ?s ?p "x" }', expected: literal("x") },
+                {
+                    name: "for a literal with a language tag",
+                    query: 'SELECT ?s { ?s ?p "x"@de }',
+                    expected: literal("x", null, "de"),
+                },
+                {
+                    name: "for a boolean",
+                    query: "SELECT ?s { ?s ?p true }",
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+                    const term = tree.units[0].pattern.patterns[0].triplesContext[0].object;
+
+                    expect(result).toBe(null);
+                    expect(term).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        // first, second: the two places of the IRI ex:a that the parser gives as one object
+        describe("... should keep an IRI the parser shares as one object", () => {
+            [
+                {
+                    name: "for the subject of an object list",
+                    query: "PREFIX ex: <http://example/> SELECT ?s { ex:a ex:p 1 , 2 }",
+                    first: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
+                    second: (tree) => tree.units[0].pattern.patterns[0].triplesContext[1].subject,
+                },
+                {
+                    name: "for the triples CONSTRUCT WHERE shares between template and pattern",
+                    query: "PREFIX ex: <http://example/> CONSTRUCT WHERE { ex:a ex:p ?o }",
+                    first: (tree) => tree.units[0].template.triplesContext[0].subject,
+                    second: (tree) => tree.units[0].pattern.triplesContext[0].subject,
+                },
+                {
+                    name: "for the left operand of IN",
+                    query: "PREFIX ex: <http://example/> SELECT ?x { ?x ?p ?o FILTER(ex:a IN (?x, ?o)) }",
+                    first: (tree) => tree.units[0].pattern.filters[0].value.operands[0].op1.iriref,
+                    second: (tree) => tree.units[0].pattern.filters[0].value.operands[1].op1.iriref,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+                    const first = testCase.first(tree);
+                    const second = testCase.second(tree);
+
+                    expect(result).toBe(null);
+                    expect(first).toBe(second);
+                    expect(first).toEqual(iri(NS.ex + "a"));
+                });
+            });
+        });
+
+        it("... should keep blank nodes and variables as the same objects", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("SELECT ?o { _:b ?p ?o }");
+            const triple = tree.units[0].pattern.patterns[0].triplesContext[0];
+            const { subject, predicate } = triple;
+
+            const result = engine.resolveTerms(tree);
+
+            expect(result).toBe(null);
+            expect(triple.subject).toBe(subject);
+            expect(triple.predicate).toBe(predicate);
         });
 
         // message: that of the SyntaxError
