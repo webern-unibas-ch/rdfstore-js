@@ -4,7 +4,8 @@ const Utils = require("./utils");
 
 // Terms across the layers: their objects in one form (no null fields, like a term of the lexicon), the lexical form
 // of computed values, and the keys that tell terms and solutions apart (the lexicon; DISTINCT, GROUP BY, the
-// DISTINCT aggregates, joins, property paths, EXISTS). The parser's form, with null fields, stays in the syntax tree.
+// DISTINCT aggregates, joins, property paths, EXISTS). The parser's form, with null fields, lasts until
+// QueryEngineTerms.resolveTerms rebuilds the terms of the syntax tree.
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
 const xsdString = xmlSchema + "string";
@@ -37,9 +38,10 @@ const variable = function (name) {
     return { token: "var", value: name };
 };
 
-// A term without null or undefined fields, like a term from the lexicon (see outputTerm). Terms of the syntax tree
-// carry null fields and get a copy without them, since the term may be shared (a node of the query or a cached
-// value). `value` stays even when null (the error literal). Runs for every result value: checks before it allocates.
+// A term without null or undefined fields, like a term from the lexicon (see outputTerm). A term from outside the
+// engine (the result of a custom function) may carry null fields and gets a copy without them, since the term may be
+// shared (a cached value). `value` stays even when null (the error literal). Runs for every result value: checks
+// before it allocates.
 const compactTerm = function (term) {
     if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
         return term;
