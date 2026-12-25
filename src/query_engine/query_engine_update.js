@@ -7,6 +7,54 @@ const Utils = require("../utils");
 
 const QueryEngineUpdate = {};
 
+// The syntax tree of an update with one operation, as the parser gives it for a request without PREFIX or BASE
+const updateTree = function (unit) {
+    const prologue = { token: "prologue", declarations: [] };
+    return { token: "query", kind: "update", prologue: prologue, units: [unit], prologues: [prologue] };
+};
+
+// A new triple pattern ?s ?p ?o
+const anyTriple = function () {
+    return { subject: Terms.variable("s"), predicate: Terms.variable("p"), object: Terms.variable("o") };
+};
+
+// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> for a graph given as a term
+const deleteAllTree = function (graph) {
+    return updateTree({
+        kind: "modify",
+        with: graph,
+        delete: [{ ...anyTriple(), graph: null }],
+        insert: null,
+        pattern: {
+            token: "groupgraphpattern",
+            patterns: [{ token: "basicgraphpattern", triplesContext: [anyTriple()] }],
+            filters: [],
+        },
+    });
+};
+
+// Removes the triples of a graph, given as an IRI term, as CLEAR GRAPH does
+QueryEngineUpdate.clearGraph = function (graph, callback) {
+    this.executeTree(updateTree({ kind: "clear", token: "executableunit", destinyGraph: graph }), callback);
+};
+
+// Deletes quads given as terms (each with its graph term, null for the default graph), as DELETE DATA does
+QueryEngineUpdate.deleteQuads = function (quads, callback) {
+    this.executeTree(updateTree({ kind: "deletedata", token: "executableunit", quads: quads }), callback);
+};
+
+// Inserts quads given as terms (each with its graph term, null for the default graph), as INSERT DATA does
+QueryEngineUpdate.insertQuads = function (quads, callback) {
+    this.executeTree(updateTree({ kind: "insertdata", token: "executableunit", quads: quads }), callback);
+};
+
+// Loads the document at an IRI into a graph, both given as IRI terms (graph null: the default graph), as LOAD does
+QueryEngineUpdate.loadInto = function (source, graph, callback) {
+    const unit = { kind: "load", token: "executableunit", sourceGraph: source };
+    if (graph != null) unit.destinyGraph = graph;
+    this.executeTree(updateTree(unit), callback);
+};
+
 // Runs the operations of an update, its IRIs resolved (QueryEngineTerms.resolveTerms)
 QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
     // the blank nodes of the request and the terms read from the lexicon
@@ -587,9 +635,7 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
 // progress: unlike execute(), it neither starts nor ends a graph modification, so its changes are announced together
 // with the surrounding update.
 QueryEngineUpdate._deleteGraphTriples = function (graph, callback) {
-    const syntaxTree = this.abstractQueryTree.parseQueryString("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
-    if (graph != null) syntaxTree.units[0].with = graph;
-    this.executeUpdate(syntaxTree, callback);
+    this.executeUpdate(deleteAllTree(graph), callback);
 };
 
 QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callback) {

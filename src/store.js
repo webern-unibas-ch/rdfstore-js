@@ -30,14 +30,6 @@ const resolved = function (store, iri) {
     return store.rdf.resolve(iri) ?? iri;
 };
 
-// Runs an update operation given as the parser gives it: its kind and the terms it needs
-const executeUnit = function (store, unit, callback) {
-    store.engine.executeTree(
-        { token: "query", kind: "update", units: [{ token: "executableunit", ...unit }] },
-        callback,
-    );
-};
-
 // The term of the engine for an optional graph (a NamedNode), null for the default graph
 const graphTermOf = function (store, graph) {
     return graph == null ? null : store._nodeToTerm(graph);
@@ -570,7 +562,7 @@ Store.prototype.insert = function () {
     const graphProblem = graphTerm == null ? null : termProblem(graphTerm);
     if (graphProblem != null) return callback(new Error(graphProblem));
 
-    executeUnit(this, { kind: "insertdata", quads: quads }, callback);
+    this.engine.insertQuads(quads, callback);
 };
 
 // The term of the engine for an RDF Interfaces node (a NamedNode with a CURIE resolved), null for anything else
@@ -642,7 +634,7 @@ Store.prototype.delete = function () {
         (quad) => isDeletable(quad.subject) && isDeletable(quad.predicate) && isDeletable(quad.object),
     );
 
-    executeUnit(this, { kind: "deletedata", quads: deletable }, callback);
+    this.engine.deleteQuads(deletable, callback);
 };
 
 /**
@@ -675,7 +667,7 @@ Store.prototype.clear = function () {
         throw new Error("The optional graph and a callback must be provided");
     }
 
-    executeUnit(this, { kind: "clear", destinyGraph: this._nodeToTerm(graph) }, callback);
+    this.engine.clearGraph(this._nodeToTerm(graph), callback);
 };
 
 /**
@@ -774,7 +766,7 @@ Store.prototype.load = function () {
     const graphTerm = Terms.iri(graph.valueOf());
     if (mediaType === "remote") {
         const source = Terms.iri(resolved(this, data));
-        executeUnit(this, { kind: "load", sourceGraph: source, destinyGraph: graphTerm }, callback);
+        this.engine.loadInto(source, graphTerm, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];
 

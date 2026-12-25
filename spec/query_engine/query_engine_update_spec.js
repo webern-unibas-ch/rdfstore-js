@@ -95,13 +95,29 @@ const batchLoadPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
         engine.batchLoad(quads, settle(resolve, reject));
     });
+const clearGraphPromise = (engine, graph) =>
+    new Promise((resolve, reject) => {
+        engine.clearGraph(graph, settle(resolve, reject));
+    });
+const deleteQuadsPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine.deleteQuads(quads, settle(resolve, reject));
+    });
 const executeUpdatePromise = (engine, tree) =>
     inModification(engine, (callback) => {
         engine.executeUpdate(tree, callback);
     });
+const insertQuadsPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine.insertQuads(quads, settle(resolve, reject));
+    });
 const instantiateTemplatePromise = (engine, template, solutions, bindings, defaultGraph, newBlanks) =>
     new Promise((resolve) => {
         engine.instantiateTemplate(template, solutions, bindings, defaultGraph, newBlanks, queryEnv(), resolve);
+    });
+const loadIntoPromise = (engine, source, graph) =>
+    new Promise((resolve, reject) => {
+        engine.loadInto(source, graph, settle(resolve, reject));
     });
 const batchLoadQuadsPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
@@ -164,8 +180,12 @@ describe("QueryEngineUpdate", () => {
         expect(names).toEqual({
             exported: [
                 "batchLoad",
+                "clearGraph",
+                "deleteQuads",
                 "executeUpdate",
+                "insertQuads",
                 "instantiateTemplate",
+                "loadInto",
                 "_batchLoadQuads",
                 "_blankOids",
                 "_deleteGraphTriples",
@@ -231,6 +251,63 @@ describe("QueryEngineUpdate", () => {
         });
     });
 
+    describe("#clearGraph()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of CLEAR GRAPH", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("CLEAR GRAPH <http://example/g>");
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.clearGraph(tree.units[0].destinyGraph, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should remove the triples of the graph, announce it and call back with true", async () => {
+            const engine = await engineWith(":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+            const events = await announcements(engine);
+
+            const result = await clearGraphPromise(engine, iri(NS.ex + "g1"));
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["deleted 1"]);
+            expect(values).toEqual({ default: ["o=1^^integer"], named: ["g=g2 o=3^^integer"] });
+        });
+    });
+
+    describe("#deleteQuads()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of DELETE DATA", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "DELETE DATA { <http://example/a> <http://example/p> 1 . GRAPH <http://example/g> { <http://example/a> <http://example/p> 2 } }",
+            );
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.deleteQuads(tree.units[0].quads, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should delete the quads, announce it and call back with true", async () => {
+            const engine = await engineWith(":a :p 1 . :a :p 2 . GRAPH :g { :a :p 1 }");
+            const events = await announcements(engine);
+            const quads = [quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"))];
+
+            const result = await deleteQuadsPromise(engine, quads);
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["deleted 1"]);
+            expect(values).toEqual({ default: ["o=2^^integer"], named: ["g=g o=1^^integer"] });
+        });
+    });
+
     describe("#executeUpdate()", () => {
         // prologues: whether the syntax tree keeps the prologue of each operation (as the parser gives it), or only
         // the prologue of the request
@@ -244,6 +321,39 @@ describe("QueryEngineUpdate", () => {
             const oid = await resolveUri(engine.lexicon, NS.ex + "watched");
 
             expect(oid).toBe(-1);
+        });
+    });
+
+    describe("#insertQuads()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of INSERT DATA", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 . GRAPH <http://example/g> { <http://example/a> <http://example/p> 2 } }",
+            );
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.insertQuads(tree.units[0].quads, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should insert the quads, announce it and call back with true", async () => {
+            const engine = await createEngine();
+            const events = await announcements(engine);
+            const quads = [
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("2", NS.xsd + "integer"), iri(NS.ex + "g")),
+            ];
+
+            const result = await insertQuadsPromise(engine, quads);
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["added 2"]);
+            expect(values).toEqual({ default: ["o=1^^integer"], named: ["g=g o=2^^integer"] });
         });
     });
 
@@ -488,6 +598,44 @@ describe("QueryEngineUpdate", () => {
         });
     });
 
+    describe("#loadInto()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request; graph: the graph
+        // argument, taken from that tree
+        describe("... should run the parser's tree of LOAD", () => {
+            [
+                { name: "for a graph", update: "LOAD <http://example/src> INTO GRAPH <http://example/g>" },
+                { name: "for the default graph, without INTO GRAPH", update: "LOAD <http://example/src>" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.update);
+                    const unit = tree.units[0];
+                    const executeTree = spyOn(engine, "executeTree");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, callback);
+
+                    expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
+        it("... should load the document into the graph and call back with the number of new quads", async () => {
+            const engine = await createEngine();
+            // a loader that gives the quad a 1 for every source, in the graph LOAD names
+            engine.rdfLoader = {
+                load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+            };
+
+            const result = await loadIntoPromise(engine, iri(NS.ex + "src"), iri(NS.ex + "g"));
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(1);
+            expect(values).toEqual({ default: [], named: ["g=g o=1^^integer"] });
+        });
+    });
+
     describe("#_batchLoadQuads()", () => {
         // quad: the quad in one of the forms a parser gives
         describe("... should store the terms of a quad in each form", () => {
@@ -661,6 +809,29 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_deleteGraphTriples()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request; graph: the
+        // argument, taken from that tree
+        describe("... should run the parser's tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", () => {
+            [
+                { name: "for the default graph", update: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }" },
+                {
+                    name: "for a named graph, with WITH",
+                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.update);
+                    const executeUpdate = spyOn(engine, "executeUpdate");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine._deleteGraphTriples(tree.units[0].with, callback);
+
+                    expect(executeUpdate).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
         // graph: the argument; values: the values of :a :p left
         describe("... should delete the triples of the graph and call back with true", () => {
             [
