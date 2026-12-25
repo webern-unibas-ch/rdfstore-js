@@ -514,6 +514,35 @@ describe("QueryEngineQuery", () => {
     });
 
     describe("#tripleGraph()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same query, its IRIs resolved;
+        // subject: the argument
+        describe("... should run the parser's tree of the CONSTRUCT query", () => {
+            [
+                {
+                    name: "for all triples of the graph",
+                    subject: null,
+                    query: "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <http://example/g> { ?s ?p ?o } }",
+                },
+                {
+                    name: "for a subject",
+                    subject: NS.ex + "a",
+                    query: "CONSTRUCT { <http://example/a> ?p ?o } WHERE { GRAPH <http://example/g> { <http://example/a> ?p ?o } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+                    engine.resolveTerms(tree);
+                    const executeTree = spyOn(engine, "executeTree");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine.tripleGraph(testCase.subject, NS.ex + "g", callback);
+
+                    expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
         // subject, graph: the arguments, "default" for the IRI of the default graph
         describe("... should give the triples of the graph", () => {
             [
