@@ -24,6 +24,7 @@ describe("Terms", () => {
                 "resultTerm",
                 "solutionKey",
                 "termKey",
+                "termProblem",
                 "variable",
                 "xmlSchema",
             ],
@@ -802,6 +803,54 @@ describe("Terms", () => {
                     const otherKey = Terms.termKey(testCase.other);
 
                     expect(key).not.toBe(otherKey);
+                });
+            });
+        });
+    });
+
+    describe("#termProblem()", () => {
+        describe("... should give null for a valid term", () => {
+            [
+                { name: "for an IRI", term: iri(NS.ex + "a") },
+                { name: "for an IRI with a space", term: iri(NS.ex + "a b") },
+                { name: "for a relative IRI", term: iri("a") },
+                { name: "for a blank node", term: blank("b0") },
+                { name: "for a simple literal", term: literal('a" > b') },
+                { name: "for a literal with a language tag", term: literal("a", null, "en-US") },
+                { name: "for a literal with a datatype", term: literal("1", NS.xsd + "integer") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const problem = Terms.termProblem(testCase.term);
+
+                    expect(problem).toBe(null);
+                });
+            });
+        });
+
+        // message: the problem of the term
+        describe("... should give the problem of an invalid term", () => {
+            [
+                {
+                    name: "for an IRI with an angle bracket",
+                    term: iri("http://example/a>b"),
+                    message: "Invalid IRI: http://example/a>b",
+                },
+                {
+                    name: "for a language tag with a space",
+                    term: literal("a", null, "en us"),
+                    message: "Invalid language tag: en us",
+                },
+                { name: "for an empty language tag", term: literal("a", null, ""), message: "Invalid language tag: " },
+                {
+                    name: "for a datatype with a brace",
+                    term: literal("1", "http://example/{t}"),
+                    message: "Invalid datatype IRI: http://example/{t}",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const problem = Terms.termProblem(testCase.term);
+
+                    expect(problem).toBe(testCase.message);
                 });
             });
         });

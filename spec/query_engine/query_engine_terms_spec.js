@@ -651,6 +651,111 @@ describe("QueryEngineTerms", () => {
                 });
             });
         });
+
+        // bad: a prefix registered as a default whose namespace makes its IRIs invalid; message: that of the Error
+        describe("... should give an Error for an invalid IRI in INSERT DATA", () => {
+            [
+                {
+                    name: "for the subject",
+                    query: "INSERT DATA { bad:a <http://example/p> 1 }",
+                    message: "Invalid IRI: http://example/{a",
+                },
+                {
+                    name: "for the predicate",
+                    query: "INSERT DATA { <http://example/a> bad:p 1 }",
+                    message: "Invalid IRI: http://example/{p",
+                },
+                {
+                    name: "for the object",
+                    query: "INSERT DATA { <http://example/a> <http://example/p> bad:b }",
+                    message: "Invalid IRI: http://example/{b",
+                },
+                {
+                    name: "for the graph",
+                    query: "INSERT DATA { GRAPH bad:g { <http://example/a> <http://example/p> 1 } }",
+                    message: "Invalid IRI: http://example/{g",
+                },
+                {
+                    name: "for the datatype of a literal",
+                    query: 'INSERT DATA { <http://example/a> <http://example/p> "1"^^bad:t }',
+                    message: "Invalid datatype IRI: http://example/{t",
+                },
+                {
+                    name: "in an operation after a valid one",
+                    query: "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { bad:a <http://example/p> 2 }",
+                    message: "Invalid IRI: http://example/{a",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    engine.registerDefaultNamespace("bad", "http://example/{");
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+
+                    expect(result).toEqual(jasmine.any(Error));
+                    expect(result && result.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        // terms: the terms the tree of INSERT DATA gets in place of those of its triple, as no parser gives them;
+        // message: that of the Error
+        describe("... should give an Error for a term of INSERT DATA that the parser doesn't give", () => {
+            [
+                {
+                    name: "for a language tag with a space",
+                    terms: { object: literal("x", null, "en us") },
+                    message: "Invalid language tag: en us",
+                },
+                {
+                    name: "for an empty language tag",
+                    terms: { object: literal("x", null, "") },
+                    message: "Invalid language tag: ",
+                },
+                {
+                    name: "for a blank node as predicate",
+                    terms: { predicate: blank("b0") },
+                    message: "A predicate must be an IRI",
+                },
+                {
+                    name: "for a literal as predicate",
+                    terms: { predicate: literal("p") },
+                    message: "A predicate must be an IRI",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree("INSERT DATA { <http://example/a> <http://example/p> <http://example/b> }");
+                    Object.assign(tree.units[0].quads[0], testCase.terms);
+
+                    const result = engine.resolveTerms(tree);
+
+                    expect(result).toEqual(jasmine.any(Error));
+                    expect(result && result.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        // bad: as above; the IRIs it makes invalid are not checked outside INSERT DATA
+        describe("... should not check the terms of other requests", () => {
+            [
+                { name: "for DELETE DATA", query: "DELETE DATA { bad:a <http://example/p> 1 }" },
+                { name: "for CLEAR", query: "CLEAR GRAPH bad:g" },
+                { name: "for LOAD", query: "LOAD bad:doc" },
+                { name: "for a query", query: "SELECT * { bad:a ?p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    engine.registerDefaultNamespace("bad", "http://example/{");
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+
+                    expect(result).toBe(null);
+                });
+            });
+        });
     });
 
     describe("#resultBindingsList()", () => {

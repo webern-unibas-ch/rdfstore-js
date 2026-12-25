@@ -76,9 +76,10 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
     this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);
 };
 
-// Runs a parsed query or update, its IRIs resolved first (resolveTerms): a request with an undeclared prefix fails
-// before any of its operations runs. To run one with terms that come from outside, put them into the tree: in a query
-// text, a term could end early and add SPARQL of its own.
+// Runs a parsed query or update, its IRIs resolved and the terms of INSERT DATA checked first (resolveTerms): a
+// request with an undeclared prefix or an invalid term to insert fails before any of its operations runs. To run one
+// with terms that come from outside, put them into the tree: in a query text, a term could end early and add SPARQL
+// of its own.
 QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const done = Utils.once(callback);
     let modificationStarted = false;

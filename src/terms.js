@@ -212,6 +212,19 @@ const solutionKey = function (bindings) {
     return JSON.stringify(key);
 };
 
+// What makes a term invalid in a SPARQL query, as an error message; null for a valid term. Like the parser, it accepts
+// an IRI with spaces and a relative IRI.
+const termProblem = function (term) {
+    if (term.token === "uri" && !Utils.isIri(term.value)) {
+        return "Invalid IRI: " + term.value;
+    } else if (term.lang != null && !Utils.isLanguageTag(term.lang)) {
+        return "Invalid language tag: " + term.lang;
+    } else if (term.type != null && !Utils.isIri(term.type)) {
+        return "Invalid datatype IRI: " + term.type;
+    }
+    return null;
+};
+
 module.exports = {
     blank: blank,
     canonicalLiteral: canonicalLiteral,
@@ -227,6 +240,7 @@ module.exports = {
     resultTerm: resultTerm,
     solutionKey: solutionKey,
     termKey: termKey,
+    termProblem: termProblem,
     variable: variable,
     xmlSchema: xmlSchema,
 };

@@ -146,15 +146,15 @@ describe("QueryEngine", () => {
     });
 
     describe("#executeTree()", () => {
-        // the trees as the parser gives them, without a prologue
-        const insertTree = () => ({
+        // the trees as the parser gives them, without a prologue; the literal would end a query text early
+        const insertTree = (subject) => ({
             token: "query",
             kind: "update",
             units: [
                 {
                     token: "executableunit",
                     kind: "insertdata",
-                    quads: [quad(iri(NS.ex + "a>b"), iri(NS.ex + "p"), literal("1"))],
+                    quads: [quad(iri(subject), iri(NS.ex + "p"), literal('1" } ; CLEAR ALL ; #\n'))],
                 },
             ],
         });
@@ -162,12 +162,40 @@ describe("QueryEngine", () => {
         it("... should run an update, with a term that a query can't hold", async () => {
             const engine = await createEngine();
 
-            const result = await executeTreePromise(engine, insertTree());
+            const result = await executeTreePromise(engine, insertTree(NS.ex + "a"));
 
             const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
 
             expect(result).toBe(true);
-            expect(rows).toEqual(["s=a>b p=p o=1"]);
+            expect(rows).toEqual(['s=a p=p o=1" } ; CLEAR ALL ; #\n']);
+        });
+
+        it("... should pass on the error of an invalid term to insert before the graph modification starts", async () => {
+            const engine = await createEngine();
+            spyOn(engine.callbacksBackend, "startGraphModification").and.callThrough();
+
+            const err = await rejection(executeTreePromise(engine, insertTree(NS.ex + "a>b")));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err && err.message).toBe("Invalid IRI: http://example/a>b");
+            expect(engine.callbacksBackend.startGraphModification).not.toHaveBeenCalled();
+            expect(rows).toEqual([]);
+        });
+
+        it("... should pass on the error of an invalid term to insert before any operation runs", async () => {
+            const engine = await createEngine();
+            engine.registerDefaultNamespace("bad", "http://example/{");
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { bad:a <http://example/p> 2 }",
+            );
+
+            const err = await rejection(executeTreePromise(engine, tree));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err && err.message).toBe("Invalid IRI: http://example/{a");
+            expect(rows).toEqual([]);
         });
 
         it("... should run a query on the given datasets", async () => {
@@ -217,7 +245,7 @@ describe("QueryEngine", () => {
                     spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
                     spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
 
-                    const err = await rejection(executeTreePromise(engine, insertTree()));
+                    const err = await rejection(executeTreePromise(engine, insertTree(NS.ex + "a")));
 
                     expect(err && err.message).toBe(testCase.message);
                     expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);

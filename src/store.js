@@ -10,19 +10,11 @@ const { createStorePromises } = require("./store_promises");
 const Terms = require("./terms");
 const Utils = require("./utils");
 
-// What makes a term of the engine invalid in a SPARQL query, as an error message; null for a valid term.
-// Like the parser, it accepts an IRI with spaces and a relative IRI.
-const termProblem = function (term) {
-    if (term == null) {
-        return "A term must be a NamedNode, a Literal or a BlankNode";
-    } else if (term.token === "uri" && !Utils.isIri(term.value)) {
-        return "Invalid IRI: " + term.value;
-    } else if (term.lang != null && !Utils.isLanguageTag(term.lang)) {
-        return "Invalid language tag: " + term.lang;
-    } else if (term.type != null && !Utils.isIri(term.type)) {
-        return "Invalid datatype IRI: " + term.type;
-    }
-    return null;
+// The error of quads with a node that _nodeToTerm can't convert, null if there is none
+const unknownNodeError = function (quads) {
+    return quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)
+        ? new Error("A term must be a NamedNode, a Literal or a BlankNode")
+        : null;
 };
 
 // The IRI of a CURIE, an IRI unchanged
@@ -550,17 +542,14 @@ Store.prototype.insert = function () {
         throw new Error("The triples to insert, an optional graph and callback must be provided");
     }
 
+    // the engine checks the terms of the quads (QueryEngineTerms.resolveTerms); the graph name is checked here, as
+    // without triples it reaches no quad
     const graphTerm = graphTermOf(this, graph);
-    const quads = quadsOf(this, triples, graphTerm);
-    for (const quad of quads) {
-        const problem =
-            quad.predicate?.token === "uri"
-                ? termProblem(quad.subject) || termProblem(quad.predicate) || termProblem(quad.object)
-                : "A predicate must be an IRI";
-        if (problem != null) return callback(new Error(problem));
-    }
-    const graphProblem = graphTerm == null ? null : termProblem(graphTerm);
+    const graphProblem = graphTerm == null ? null : Terms.termProblem(graphTerm);
     if (graphProblem != null) return callback(new Error(graphProblem));
+    const quads = quadsOf(this, triples, graphTerm);
+    const nodeError = unknownNodeError(quads);
+    if (nodeError != null) return callback(nodeError);
 
     this.engine.insertQuads(quads, callback);
 };
@@ -627,9 +616,8 @@ Store.prototype.delete = function () {
     // a blank node is skipped: its label doesn't tell which store it is from
     const isDeletable = (term) => term.token !== "blank";
     const quads = quadsOf(this, triples, graphTermOf(this, graph));
-    if (quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)) {
-        return callback(new Error(termProblem(null)));
-    }
+    const nodeError = unknownNodeError(quads);
+    if (nodeError != null) return callback(nodeError);
     const deletable = quads.filter(
         (quad) => isDeletable(quad.subject) && isDeletable(quad.predicate) && isDeletable(quad.object),
     );

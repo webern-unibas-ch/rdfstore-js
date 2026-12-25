@@ -174,13 +174,31 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
     });
 };
 
+// The error of an invalid term in the quads of INSERT DATA, null if there is none. What enters the store is checked;
+// DELETE DATA, CLEAR, DROP and LOAD are not: a loaded document may hold invalid IRIs, and store.delete has to remove
+// them, while an invalid term to delete matches nothing anyway.
+const insertDataError = function (unit) {
+    for (const quad of unit.quads) {
+        const problem =
+            quad.predicate.token === "uri"
+                ? Terms.termProblem(quad.subject) ||
+                  Terms.termProblem(quad.predicate) ||
+                  Terms.termProblem(quad.object) ||
+                  (quad.graph == null ? null : Terms.termProblem(quad.graph))
+                : "A predicate must be an IRI";
+        if (problem != null) return new Error(problem);
+    }
+    return null;
+};
+
 // Resolves the IRIs of a syntax tree once where it enters the engine and rebuilds its IRIs and literals with
 // Terms.iri and Terms.literal, so later stages see one form without null fields: a prefixed name or relative IRI
 // becomes an absolute IRI, the datatype of a literal its IRI as a string. Each unit with the PREFIX and BASE
 // declarations before it, after the default prefixes. A rebuilt term replaces the old one in its parent; blank nodes,
 // variables and the other nodes stay the same objects (#602), and a node the parser shares (the subject of an object
 // list, the triples of CONSTRUCT WHERE) stays shared. Returns a SyntaxError for a prefix that is not declared
-// (SPARQL 1.1 §4.1.1.1), null otherwise; the tree is then partly resolved.
+// (SPARQL 1.1 §4.1.1.1), an Error for an invalid term of INSERT DATA (insertDataError), null otherwise; the tree is
+// then partly resolved.
 QueryEngineTerms.resolveTerms = function (syntaxTree) {
     const prologues = syntaxTree.prologues || [syntaxTree.prologue];
     const env = {};
@@ -222,11 +240,18 @@ QueryEngineTerms.resolveTerms = function (syntaxTree) {
             }
         }
     };
-    for (let i = 0; i < syntaxTree.units.length && undeclared == null; i++) {
+    let error = null;
+    for (let i = 0; i < syntaxTree.units.length && error == null; i++) {
+        const unit = syntaxTree.units[i];
         this.registerNsInEnvironment(prologues[i], env);
-        resolveNode(syntaxTree.units[i]);
+        resolveNode(unit);
+        if (undeclared != null) {
+            error = new SyntaxError('Undeclared prefix "' + undeclared + ':"');
+        } else if (unit.kind === "insertdata") {
+            error = insertDataError(unit);
+        }
     }
-    return undeclared == null ? null : new SyntaxError('Undeclared prefix "' + undeclared + ':"');
+    return error;
 };
 
 QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback) {
