@@ -206,13 +206,14 @@ QueryEngineTerms.resolveTerms = function (syntaxTree) {
     // rebuilt once, and a shared container is walked once
     const replacements = new Map();
     let undeclared = null;
-    const resolveIri = (node) => {
+    // the absolute IRI of an IRI node; null for an undeclared prefix, which ends the walk
+    const absoluteIri = (node) => {
         const uri = Utils.lexicalFormBaseUri(node, env);
         if (uri == null) undeclared = node.prefix;
-        return Terms.iri(uri);
+        return uri;
     };
     const resolveLiteral = (node) => {
-        const type = node.type != null && typeof node.type === "object" ? resolveIri(node.type).value : node.type;
+        const type = node.type != null && typeof node.type === "object" ? absoluteIri(node.type) : node.type;
         return Terms.literal(node.value, type, node.lang);
     };
     const resolveNode = (node) => {
@@ -220,7 +221,7 @@ QueryEngineTerms.resolveTerms = function (syntaxTree) {
         if (known !== undefined) return known;
         let replacement = node;
         if (node.token === "uri") {
-            replacement = resolveIri(node);
+            replacement = Terms.iri(absoluteIri(node));
         } else if (node.token === "literal") {
             replacement = resolveLiteral(node);
         } else {
@@ -234,10 +235,7 @@ QueryEngineTerms.resolveTerms = function (syntaxTree) {
         for (const key in node) {
             if (undeclared != null) return;
             const child = node[key];
-            if (child != null && typeof child === "object") {
-                const childReplacement = resolveNode(child);
-                if (childReplacement !== child) node[key] = childReplacement;
-            }
+            if (child != null && typeof child === "object") node[key] = resolveNode(child);
         }
     };
     let error = null;
