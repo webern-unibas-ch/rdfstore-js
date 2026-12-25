@@ -174,18 +174,21 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
     });
 };
 
+// What makes a quad to insert invalid, as an error message; null for a valid quad
+const quadProblem = function (quad) {
+    if (quad.predicate.token !== "uri") return "A predicate must be an IRI";
+    const problem =
+        Terms.termProblem(quad.subject) || Terms.termProblem(quad.predicate) || Terms.termProblem(quad.object);
+    if (problem != null || quad.graph == null) return problem;
+    return Terms.termProblem(quad.graph);
+};
+
 // The error of an invalid term in the quads of INSERT DATA, null if there is none. What enters the store is checked;
 // DELETE DATA, CLEAR, DROP and LOAD are not: a loaded document may hold invalid IRIs, and store.delete has to remove
 // them, while an invalid term to delete matches nothing anyway.
 const insertDataError = function (unit) {
     for (const quad of unit.quads) {
-        const problem =
-            quad.predicate.token === "uri"
-                ? Terms.termProblem(quad.subject) ||
-                  Terms.termProblem(quad.predicate) ||
-                  Terms.termProblem(quad.object) ||
-                  (quad.graph == null ? null : Terms.termProblem(quad.graph))
-                : "A predicate must be an IRI";
+        const problem = quadProblem(quad);
         if (problem != null) return new Error(problem);
     }
     return null;
