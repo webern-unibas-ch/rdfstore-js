@@ -33,6 +33,8 @@ const sonarRules = {
     "sonarjs/updated-loop-counter": "error",
     "sonarjs/no-nested-assignment": "error",
     "no-nested-ternary": "error",
+    // also a ternary inside an operand of another one (S3358), which no-nested-ternary doesn't see
+    "sonarjs/no-nested-conditional": "error",
     "sonarjs/class-name": "error",
     "block-scoped-var": "error",
     // Built-ins of the current language level.
