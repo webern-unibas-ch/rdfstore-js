@@ -1,13 +1,9 @@
 "use strict";
 
-const { QueryFilters } = require("../query_filters/query_filters");
 const RDFModel = require("../rdf/rdf_model");
 const { NonSupportedSparqlFeatureError } = require("../sparql/abstract_query_tree");
 const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
-const Utils = require("../utils");
-
-const QueryEngineGroupPlan = require("./query_engine_group_plan");
 
 const QueryEngineQuery = {};
 
@@ -170,100 +166,9 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                     if (err != null) {
                         callback(err);
                     } else if (result != null) {
-                        // detect single group: aggregates (in SELECT or ORDER BY) or HAVING without GROUP BY
-                        // (no group clause leaves `group` unset)
-                        if (unit.group == null || unit.group === "") {
-                            let foundUniqueGroup = unit.having != null;
-                            for (const projected of unit.projection) {
-                                if (GroupCheck.containsAggregate(projected.expression)) {
-                                    foundUniqueGroup = true;
-                                }
-                            }
-                            if (order != null) {
-                                for (const orderCondition of order) {
-                                    if (GroupCheck.containsAggregate(orderCondition.expression)) {
-                                        foundUniqueGroup = true;
-                                    }
-                                }
-                            }
-                            if (foundUniqueGroup === true) {
-                                unit.group = "singleGroup";
-                            }
-                        }
-                        if (unit.group && unit.group != "") {
-                            if (GroupCheck.checkGroupSemantics(unit.group, projection)) {
-                                const plan = QueryEngineGroupPlan.planGroups(
-                                    unit.group,
-                                    projection,
-                                    unit.having,
-                                    order,
-                                );
-                                if (plan.ungroupedVariable != null) {
-                                    return callback(
-                                        new Error(
-                                            "Variable ?" +
-                                                plan.ungroupedVariable +
-                                                " is neither grouped nor aggregated",
-                                        ),
-                                    );
-                                }
-                                this.groupSolution(result, unit.group, dataset, env, (groupedBindings) => {
-                                    const scopes = [];
-                                    Utils.eachSeries(
-                                        groupedBindings,
-                                        (groupedBindingsGroup, k) => {
-                                            this.copyDenormalizedBindings(
-                                                groupedBindingsGroup,
-                                                env.outCache,
-                                                (denormGroup) => {
-                                                    const scope = this.groupScope(plan, denormGroup, dataset, env);
-                                                    for (const having of plan.having) {
-                                                        if (
-                                                            QueryFilters.ebv(
-                                                                QueryFilters.runFilter(
-                                                                    having,
-                                                                    scope,
-                                                                    this,
-                                                                    dataset,
-                                                                    env,
-                                                                ),
-                                                            ) !== true
-                                                        ) {
-                                                            return k();
-                                                        }
-                                                    }
-                                                    scopes.push(scope);
-                                                    k();
-                                                },
-                                            );
-                                        },
-                                        () => {
-                                            this.applyOrderBy(plan.order, scopes, dataset, env, (orderedScopes) => {
-                                                const aggregatedBindings = [];
-                                                for (const scope of orderedScopes) {
-                                                    const projected = {};
-                                                    for (const column of plan.projection) {
-                                                        projected[column.name] = scope[column.name];
-                                                    }
-                                                    aggregatedBindings.push(projected);
-                                                }
-                                                const modifiedBindings = this.applyModifier(
-                                                    modifier,
-                                                    aggregatedBindings,
-                                                );
-                                                const limitedBindings = this.applyLimitOffset(
-                                                    offset,
-                                                    limit,
-                                                    modifiedBindings,
-                                                );
-                                                callback(null, { bindings: limitedBindings, denorm: true });
-                                            });
-                                        },
-                                    );
-                                });
-                            } else {
-                                callback(new Error("Incompatible Group and Projection variables"));
-                            }
+                        const group = GroupCheck.implicitGroup(unit);
+                        if (group != null) {
+                            this.selectGroups(unit, group, result, dataset, env, callback);
                         } else {
                             this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
                                 this.applyOrderBy(order, extendedBindings, dataset, env, (orderedBindings) => {

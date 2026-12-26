@@ -1,10 +1,66 @@
 "use strict";
 
 const { QueryFilters } = require("../query_filters/query_filters");
+const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 const Utils = require("../utils");
 
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
+
 const QueryEngineGrouping = {};
+
+// The rows of a grouped SELECT (`group` from GroupCheck.implicitGroup) over its solutions: one per group that
+// passes HAVING, ordered, projected and modified. Calls back with { bindings, denorm: true }, as the rows hold
+// terms, or with an error for a projection the groups don't give.
+QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
+    if (!GroupCheck.checkGroupSemantics(group, unit.projection)) {
+        return callback(new Error("Incompatible Group and Projection variables"));
+    }
+    const ungrouped = GroupCheck.ungroupedVariable(group, unit.projection, unit.having, unit.order);
+    if (ungrouped != null) {
+        return callback(new Error("Variable ?" + ungrouped + " is neither grouped nor aggregated"));
+    }
+    const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
+    this.groupSolution(solutions, group, dataset, env, (groups) => {
+        this.groupScopes(plan, groups, dataset, env, (scopes) => {
+            this.applyOrderBy(plan.order, scopes, dataset, env, (orderedScopes) => {
+                const rows = orderedScopes.map((scope) => {
+                    const row = {};
+                    for (const column of plan.projection) {
+                        row[column.name] = scope[column.name];
+                    }
+                    return row;
+                });
+                const modifiedRows = this.applyModifier(unit.modifier, rows);
+                callback(null, {
+                    bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),
+                    denorm: true,
+                });
+            });
+        });
+    });
+};
+
+// The scope of each group (groupScope), in order, without the groups that fail a HAVING condition.
+QueryEngineGrouping.groupScopes = function (plan, groups, dataset, env, callback) {
+    const scopes = [];
+    Utils.eachSeries(
+        groups,
+        (solutions, k) => {
+            this.copyDenormalizedBindings(solutions, env.outCache, (denormGroup) => {
+                const scope = this.groupScope(plan, denormGroup, dataset, env);
+                const passes = plan.having.every(
+                    (having) => QueryFilters.ebv(QueryFilters.runFilter(having, scope, this, dataset, env)) === true,
+                );
+                if (passes) {
+                    scopes.push(scope);
+                }
+                k();
+            });
+        },
+        () => callback(scopes),
+    );
+};
 
 QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
     const order = [];

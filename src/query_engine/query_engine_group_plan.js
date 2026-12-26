@@ -39,61 +39,28 @@ QueryEngineGroupPlan.extractAggregates = function (expression, aggregates) {
 };
 
 // How a grouped query evaluates its expressions. Aggregates inside SELECT expressions, HAVING and ORDER BY
-// become variables of each group's scope (see QueryEngineGrouping.groupScope). Outside aggregates, these
-// expressions may use the group variables and, more leniently than SPARQL, the SELECT aliases;
-// `ungroupedVariable` names the first other variable.
+// become variables of each group's scope (see QueryEngineGrouping.groupScope). The query is checked before
+// (GroupCheck.checkGroupSemantics, ungroupedVariable).
 QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
-    const plan = {
+    const aggregates = [];
+    const extract = (expression) => QueryEngineGroupPlan.extractAggregates(expression, aggregates);
+    // a single aggregate is computed over the group, any other expression evaluated on the group's scope
+    const planProjection = projection.map((item) => ({
+        name: item.alias ? item.alias.value : item.value.value,
+        item: item,
+        expression:
+            item.expression != null && item.expression.expressionType !== "aggregate" ? extract(item.expression) : null,
+    }));
+    return {
         groupVars: GroupCheck.groupVariables(group),
-        aggregates: [],
-        projection: [],
-        having: [],
-        order: [],
+        aggregates: aggregates,
+        projection: planProjection,
+        having: (having ?? []).map(extract),
+        order: (order ?? []).map((orderItem) => ({
+            direction: orderItem.direction,
+            expression: extract(orderItem.expression),
+        })),
     };
-    const expressions = [];
-    for (const item of projection) {
-        // a single aggregate is computed over the group, any other expression evaluated on the group's scope
-        const evaluated = item.expression != null && item.expression.expressionType !== "aggregate";
-        const expression = evaluated ? QueryEngineGroupPlan.extractAggregates(item.expression, plan.aggregates) : null;
-        plan.projection.push({
-            name: item.alias ? item.alias.value : item.value.value,
-            item: item,
-            expression: expression,
-        });
-        if (evaluated) {
-            expressions.push(expression);
-        }
-    }
-    if (having != null) {
-        for (const condition of having) {
-            const expression = QueryEngineGroupPlan.extractAggregates(condition, plan.aggregates);
-            plan.having.push(expression);
-            expressions.push(expression);
-        }
-    }
-    if (order != null) {
-        for (const orderItem of order) {
-            const expression = QueryEngineGroupPlan.extractAggregates(orderItem.expression, plan.aggregates);
-            plan.order.push({ direction: orderItem.direction, expression: expression });
-            expressions.push(expression);
-        }
-    }
-
-    const inScope = {};
-    const names = plan.groupVars.concat(
-        plan.projection.map((projected) => projected.name),
-        plan.aggregates.map((aggregate) => aggregate.name),
-    );
-    for (const name of names) {
-        inScope[name] = true;
-    }
-    const used = GroupCheck.expressionVariables(expressions, []);
-    for (let i = 0; i < used.length && plan.ungroupedVariable == null; i++) {
-        if (inScope[used[i]] !== true) {
-            plan.ungroupedVariable = used[i];
-        }
-    }
-    return plan;
 };
 
 module.exports = QueryEngineGroupPlan;

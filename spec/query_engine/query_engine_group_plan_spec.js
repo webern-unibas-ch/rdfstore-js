@@ -1,8 +1,7 @@
 const QueryEngineGroupPlan = require("../../src/query_engine/query_engine_group_plan");
 
-const { engineWith, expression, queryResults, queryRows, selectUnit } = require("../helpers/engine_helper");
+const { engineWith, expression, queryRows, selectUnit } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { rejection } = require("../helpers/promises_helper");
 const { variableExpression } = require("../helpers/term_helper");
 
 describe("QueryEngineGroupPlan", () => {
@@ -150,66 +149,6 @@ describe("QueryEngineGroupPlan", () => {
             expect(plan.order).toEqual([]);
         });
 
-        // query: a grouped SELECT; variable: the first variable outside the group's scope
-        describe("... should name the first variable that is neither grouped nor aggregated", () => {
-            [
-                {
-                    name: "for a SELECT expression",
-                    query: "SELECT ?c (STR(?s) AS ?x) { ?s a ?c } GROUP BY ?c",
-                    variable: "s",
-                },
-                {
-                    name: "for HAVING",
-                    query: "SELECT ?c { ?s a ?c } GROUP BY ?c HAVING (BOUND(?s))",
-                    variable: "s",
-                },
-                {
-                    name: "for ORDER BY",
-                    query: "SELECT ?c { ?s a ?c } GROUP BY ?c ORDER BY ?s",
-                    variable: "s",
-                },
-                {
-                    name: "for the first of two",
-                    query: "SELECT ?c ((?a + ?b) AS ?x) { ?s a ?c } GROUP BY ?c",
-                    variable: "a",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
-
-                    const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
-
-                    expect(plan.ungroupedVariable).toBe(testCase.variable);
-                });
-            });
-        });
-
-        describe("... should find no ungrouped variable", () => {
-            [
-                { name: "for a group variable", query: "SELECT ?c { ?s a ?c } GROUP BY ?c ORDER BY ?c" },
-                {
-                    name: "for the alias of a grouped expression",
-                    query: "SELECT ?k { ?s a ?c } GROUP BY (STR(?c) AS ?k) ORDER BY ?k",
-                },
-                {
-                    name: "for a SELECT alias",
-                    query: "SELECT ?c (COUNT(?s) AS ?n) { ?s a ?c } GROUP BY ?c HAVING (?n > 1)",
-                },
-                {
-                    name: "for a variable inside an aggregate",
-                    query: "SELECT ?c ((COUNT(?s) + 1) AS ?n) { ?s a ?c } GROUP BY ?c",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
-
-                    const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
-
-                    expect(plan.ungroupedVariable).toBe(undefined);
-                });
-            });
-        });
-
         describe("via a query", () => {
             // Classes with 3, 1, 2, 10 and 9 instances: the groups don't come out in count order, and 10 vs. 9
             // checks that counts compare as numbers.
@@ -322,25 +261,6 @@ describe("QueryEngineGroupPlan", () => {
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
 
                         expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
-
-            describe("... should reject a variable that is neither grouped nor aggregated (GroupByInvalidQueries)", () => {
-                [
-                    { name: "for HAVING", query: "SELECT ?class { ?s a ?class } GROUP BY ?class HAVING (BOUND(?s))" },
-                    { name: "for ORDER BY", query: "SELECT ?class { ?s a ?class } GROUP BY ?class ORDER BY ?s" },
-                    {
-                        name: "for a SELECT expression",
-                        query: "SELECT (STR(?s) AS ?x) { ?s a ?class } GROUP BY ?class",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(groupCountData);
-
-                        const err = await rejection(queryResults(engine, testCase.query));
-
-                        expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
                     });
                 });
             });

@@ -9,7 +9,14 @@ describe("GroupCheck", () => {
         const names = moduleNames(GroupCheck);
 
         expect(names).toEqual({
-            exported: ["checkGroupSemantics", "containsAggregate", "expressionVariables", "groupVariables"],
+            exported: [
+                "checkGroupSemantics",
+                "containsAggregate",
+                "expressionVariables",
+                "groupVariables",
+                "implicitGroup",
+                "ungroupedVariable",
+            ],
         });
     });
 
@@ -139,10 +146,12 @@ describe("GroupCheck", () => {
             expect(result).toEqual(["a", "b", "a"]);
         });
 
-        describe("... should skip the pattern", () => {
+        describe("... should skip the variables inside", () => {
             [
-                { name: "for EXISTS", expression: expression("?a && EXISTS { ?s ?p ?o }") },
-                { name: "for NOT EXISTS", expression: expression("?a && NOT EXISTS { ?s ?p ?o }") },
+                { name: "an aggregate", expression: expression("?a + COUNT(?s)") },
+                { name: "an aggregate deep inside an expression", expression: expression("?a + (1 + SUM(?v)) * 2") },
+                { name: "the pattern of EXISTS", expression: expression("?a && EXISTS { ?s ?p ?o }") },
+                { name: "the pattern of NOT EXISTS", expression: expression("?a && NOT EXISTS { ?s ?p ?o }") },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = GroupCheck.expressionVariables(testCase.expression, []);
@@ -198,6 +207,121 @@ describe("GroupCheck", () => {
             const result = GroupCheck.groupVariables("singleGroup");
 
             expect(result).toEqual([]);
+        });
+    });
+
+    describe("#implicitGroup()", () => {
+        it("... should return the conditions of GROUP BY", () => {
+            const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
+
+            const result = GroupCheck.implicitGroup(unit);
+
+            expect(result).toBe(unit.group);
+        });
+
+        // query: a SELECT without GROUP BY
+        describe("... should return the single group without GROUP BY", () => {
+            [
+                { name: "for an aggregate in SELECT", query: "SELECT (COUNT(?s) AS ?n) {}" },
+                { name: "for an aggregate inside a SELECT expression", query: "SELECT ((COUNT(?s) + 1) AS ?n) {}" },
+                { name: "for an aggregate in ORDER BY", query: "SELECT (2 AS ?x) {} ORDER BY (COUNT(?s))" },
+                { name: "for HAVING", query: "SELECT (2 AS ?x) {} HAVING (2 > 1)" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.implicitGroup(unit);
+
+                    expect(result).toBe("singleGroup");
+                });
+            });
+        });
+
+        describe("... should return null for a SELECT that is not grouped", () => {
+            [
+                { name: "for variables", query: "SELECT ?s {} ORDER BY ?s" },
+                { name: "for all variables (SELECT *)", query: "SELECT * {}" },
+                { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {}" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.implicitGroup(unit);
+
+                    expect(result).toBe(null);
+                });
+            });
+        });
+    });
+
+    describe("#ungroupedVariable()", () => {
+        // query: a grouped SELECT; variable: the first variable outside the group's scope
+        describe("... should name the first variable that is neither grouped nor aggregated", () => {
+            [
+                { name: "for a SELECT expression", query: "SELECT ?c (STR(?s) AS ?x) {} GROUP BY ?c", variable: "s" },
+                { name: "for HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))", variable: "s" },
+                { name: "for ORDER BY", query: "SELECT ?c {} GROUP BY ?c ORDER BY ?s", variable: "s" },
+                { name: "for the first of two", query: "SELECT ?c ((?a + ?b) AS ?x) {} GROUP BY ?c", variable: "a" },
+                { name: "for the single group", query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?v > 1)", variable: "v" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.ungroupedVariable(
+                        unit.group ?? "singleGroup",
+                        unit.projection,
+                        unit.having,
+                        unit.order,
+                    );
+
+                    expect(result).toBe(testCase.variable);
+                });
+            });
+        });
+
+        describe("... should find no ungrouped variable", () => {
+            [
+                { name: "for a group variable", query: "SELECT ?c {} GROUP BY ?c ORDER BY ?c" },
+                {
+                    name: "for the alias of a grouped expression",
+                    query: "SELECT ?k {} GROUP BY (STR(?c) AS ?k) ORDER BY ?k",
+                },
+                { name: "for a SELECT alias", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c HAVING (?n > 1)" },
+                { name: "for a single aggregate", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c" },
+                {
+                    name: "for a variable inside an aggregate",
+                    query: "SELECT ?c ((COUNT(?s) + 1) AS ?n) {} GROUP BY ?c",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.ungroupedVariable(unit.group, unit.projection, unit.having, unit.order);
+
+                    expect(result).toBe(null);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            describe("... should reject a variable that is neither grouped nor aggregated (GroupByInvalidQueries)", () => {
+                [
+                    { name: "for HAVING", query: "SELECT ?class { ?s a ?class } GROUP BY ?class HAVING (BOUND(?s))" },
+                    { name: "for ORDER BY", query: "SELECT ?class { ?s a ?class } GROUP BY ?class ORDER BY ?s" },
+                    {
+                        name: "for a SELECT expression",
+                        query: "SELECT (STR(?s) AS ?x) { ?s a ?class } GROUP BY ?class",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
+                    });
+                });
+            });
         });
     });
 });
