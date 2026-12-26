@@ -82,7 +82,7 @@ const existsBindings = function (denormBinding, solution, env) {
         const bound = denormBinding[v];
         if (bound?.token === "blank") {
             patternBindings[v] = Terms.blank(bound.value, typeof solution[v] === "number" ? solution[v] : -1);
-        } else if (bound != null) {
+        } else {
             patternBindings[v] = bound;
         }
     }
@@ -97,16 +97,15 @@ const existsResults = function (call, bindings, queryEngine, dataset, env, callb
             [...denormBindings.entries()],
             ([index, denormBinding], k) => {
                 const patternBindings = existsBindings(denormBinding, bindings[index], env);
-                // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
-                const graph =
-                    call.graph?.token === "var" ? (patternBindings[call.graph.value] ?? call.graph) : call.graph;
                 let pattern;
                 try {
                     // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must
-                    // not throw; a deep copy per solution: bind changes the nodes of the parsed pattern in place
+                    // not throw; a deep copy per solution: bind changes the nodes of the parsed pattern in place.
+                    // Inside GRAPH the pattern matches the active graph (see AbstractQueryTree.setExistsGraph), an
+                    // internal graph variable bound below like the others.
                     pattern = queryEngine.abstractQueryTree.parseSelect(
                         { pattern: Utils.copyTree(call.args[0]) },
-                        graph,
+                        call.graph,
                     );
                     queryEngine.abstractQueryTree.bind(pattern.pattern, patternBindings);
                 } catch (e) {

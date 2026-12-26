@@ -1569,7 +1569,7 @@ describe("AbstractQueryTree", () => {
 
         // a nested EXISTS gets the outer solution when it is evaluated (QueryFilters.preprocessExistentialFilters)
         it("... should leave the pattern of an EXISTS unchanged", () => {
-            const filter = expression("EXISTS { ?x <http://example/p> ?y }");
+            const filter = expression("EXISTS { ?y <http://example/p> ?z FILTER(?x) }");
             const copy = structuredClone(filter);
 
             const result = aqt._bindFilter(filter, { x: iri(NS.ex + "a") });

@@ -1,5 +1,6 @@
 const { QueryFilters } = require("../../src/query_filters/query_filters");
 const { solutionKey } = require("../../src/terms");
+const Utils = require("../../src/utils");
 
 const {
     createEngine,
@@ -536,6 +537,27 @@ describe("QueryFilters", () => {
                 );
 
                 expect(rows).toEqual(["s=a2", "s=a3"]);
+            });
+
+            describe("with every step on the next tick", () => {
+                beforeEach(() => {
+                    Utils.yieldFrequency(1);
+                });
+
+                afterEach(() => {
+                    Utils.yieldFrequency(100);
+                });
+
+                // the EXISTS pattern is built per solution, after a next tick: the error must not be thrown there
+                it("... should pass on the error of an EXISTS pattern", async () => {
+                    const engine = await engineWith(":a :p 1");
+
+                    const err = await rejection(
+                        queryResults(engine, "SELECT * { ?s :p ?o FILTER EXISTS { ?s :p ?z BIND(1 AS ?z) } }"),
+                    );
+
+                    expect(err && err.name).toBe("SparqlParserError");
+                });
             });
 
             // the EXISTS pattern is built per solution, so the query needs one to reach the path
