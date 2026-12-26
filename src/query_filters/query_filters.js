@@ -1,5 +1,6 @@
 "use strict";
 
+const { AbstractQueryTree } = require("../sparql/abstract_query_tree");
 const Terms = require("../terms");
 const Utils = require("../utils");
 
@@ -72,183 +73,79 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
     );
 };
 
-QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEngine, dataset, env, cb) {
-    const preProcessedFilters = [];
-    Utils.eachSeries(
-        filters,
-        (filter, k) => {
-            if (
-                filter.value.expressionType === "builtincall" &&
-                (filter.value.builtincall === "exists" || filter.value.builtincall === "notexists")
-            ) {
-                const builtincall = filter.value.builtincall;
-                const args = filter.value.args;
+// The bindings an EXISTS pattern is evaluated with: those of the outer EXISTS it is nested in (env.existsBindings),
+// and the solution's. In the pattern a blank node matches like a variable: a bound one keeps its OID, and one from
+// BNODE(), not in the store, gets -1 (matches nothing).
+const existsBindings = function (denormBinding, solution, env) {
+    const patternBindings = { ...env.existsBindings };
+    for (const v in denormBinding) {
+        const bound = denormBinding[v];
+        if (bound?.token === "blank") {
+            patternBindings[v] = Terms.blank(bound.value, typeof solution[v] === "number" ? solution[v] : -1);
+        } else if (bound != null) {
+            patternBindings[v] = bound;
+        }
+    }
+    return patternBindings;
+};
 
-                const bindingsResults = {};
-                const solutionsWithOids = bindings;
-                queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
-                    let index = 0;
-                    Utils.eachSeries(
-                        denormBindings,
-                        (denormBinding, kk) => {
-                            const solution = solutionsWithOids[index++];
-                            let ast;
-                            // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
-                            let graph = filter.value.graph;
-                            if (graph?.token === "var" && denormBinding[graph.value] != null) {
-                                graph = denormBinding[graph.value];
-                            }
-                            try {
-                                // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must not throw
-                                // a deep copy per solution: bind below changes the nodes of the parsed pattern in place
-                                ast = queryEngine.abstractQueryTree.parseSelect(
-                                    { pattern: Utils.copyTree(args[0]) },
-                                    graph,
-                                );
-                                // in the pattern a blank node matches like a variable: a bound one keeps its OID, and
-                                // one from BNODE(), not in the store, gets -1 (matches nothing)
-                                const patternBindings = {};
-                                for (const v in denormBinding) {
-                                    let bound = denormBinding[v];
-                                    if (bound?.token === "blank") {
-                                        bound = Terms.blank(
-                                            bound.value,
-                                            typeof solution[v] === "number" ? solution[v] : -1,
-                                        );
-                                    }
-                                    patternBindings[v] = bound;
-                                }
-                                ast = queryEngine.abstractQueryTree.bind(ast.pattern, patternBindings);
-                            } catch (e) {
-                                return kk(Utils.toError(e));
-                            }
-                            queryEngine.executeSelectUnit([{ kind: "*" }], dataset, ast, env, (err, result) => {
-                                if (err != null) {
-                                    return kk(err);
-                                }
-                                let success = null;
-                                if (builtincall === "exists") {
-                                    success = QueryFilters.ebvBoolean(result.length !== 0);
-                                } else {
-                                    success = QueryFilters.ebvBoolean(result.length === 0);
-                                }
-                                bindingsResults[Terms.solutionKey(denormBinding)] = success;
-                                kk();
-                            });
-                        },
-                        (err) => {
-                            if (err != null) {
-                                return k(err);
-                            }
-                            filter.value.origArgs = filter.value.args;
-                            filter.value.args = bindingsResults;
-                            preProcessedFilters.push(filter);
-                            k();
-                        },
+// The result of an EXISTS / NOT EXISTS call for each solution, by Terms.solutionKey of the solution's terms
+const existsResults = function (call, bindings, queryEngine, dataset, env, callback) {
+    const results = {};
+    queryEngine.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
+        Utils.eachSeries(
+            [...denormBindings.entries()],
+            ([index, denormBinding], k) => {
+                const patternBindings = existsBindings(denormBinding, bindings[index], env);
+                // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
+                const graph =
+                    call.graph?.token === "var" ? (patternBindings[call.graph.value] ?? call.graph) : call.graph;
+                let pattern;
+                try {
+                    // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must
+                    // not throw; a deep copy per solution: bind changes the nodes of the parsed pattern in place
+                    pattern = queryEngine.abstractQueryTree.parseSelect(
+                        { pattern: Utils.copyTree(call.args[0]) },
+                        graph,
                     );
-                });
-            } else if (
-                filter.value.expressionType === "conditionalor" ||
-                filter.value.expressionType === "conditionaland"
-            ) {
-                const operands = Utils.map(filter.value.operands, (operand) => ({ value: operand }));
-                QueryFilters.preprocessExistentialFilters(
-                    operands,
-                    bindings,
-                    queryEngine,
-                    dataset,
-                    env,
-                    (err, preprocessedOperands) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        filter.value.operands = preprocessedOperands.map((operand) => operand.value);
-                        preProcessedFilters.push(filter);
-                        k();
-                    },
-                );
-            } else if (filter.value.expressionType === "multiplicativeexpression") {
-                const operands = Utils.map(filter.value.factors, (operand) => ({ value: operand }));
-                QueryFilters.preprocessExistentialFilters(
-                    operands,
-                    bindings,
-                    queryEngine,
-                    dataset,
-                    env,
-                    (err, preprocessedOperands) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        filter.value.factors = preprocessedOperands.map((operand) => operand.value);
-                        preProcessedFilters.push(filter);
-                        k();
-                    },
-                );
-            } else if (filter.value.expressionType === "additiveexpression") {
-                const operands = Utils.map(filter.value.summands, (operand) => ({ value: operand }));
-                QueryFilters.preprocessExistentialFilters(
-                    operands,
-                    bindings,
-                    queryEngine,
-                    dataset,
-                    env,
-                    (err, preprocessedOperands) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        filter.value.summands = preprocessedOperands.map((operand) => operand.value);
-                        preProcessedFilters.push(filter);
-                        k();
-                    },
-                );
-            } else if (filter.value.expressionType === "relationalexpression") {
-                const operands = [{ value: filter.value.op1 }, { value: filter.value.op2 }];
-                QueryFilters.preprocessExistentialFilters(
-                    operands,
-                    bindings,
-                    queryEngine,
-                    dataset,
-                    env,
-                    (err, preprocessedOperands) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        filter.value.op1 = preprocessedOperands[0].value;
-                        filter.value.op2 = preprocessedOperands[1].value;
-                        preProcessedFilters.push(filter);
-                        k();
-                    },
-                );
-            } else if (filter.value.expressionType === "irireforfunction" || filter.value.expressionType === "custom") {
-                if (filter.value.args != null) {
-                    const operands = Utils.map(filter.value.args, (operand) => ({ value: operand }));
-                    QueryFilters.preprocessExistentialFilters(
-                        operands,
-                        bindings,
-                        queryEngine,
-                        dataset,
-                        env,
-                        (err, preprocessedOperands) => {
-                            if (err != null) {
-                                return k(err);
-                            }
-                            filter.value.args = preprocessedOperands.map((operand) => operand.value);
-                            preProcessedFilters.push(filter);
-                            k();
-                        },
-                    );
-                } else {
-                    preProcessedFilters.push(filter);
-                    k();
+                    queryEngine.abstractQueryTree.bind(pattern.pattern, patternBindings);
+                } catch (e) {
+                    return k(Utils.toError(e));
                 }
-            } else {
-                preProcessedFilters.push(filter);
+                // an EXISTS inside the pattern gets these bindings too
+                const existsEnv = { ...env, existsBindings: patternBindings };
+                queryEngine.executeSelectUnit([{ kind: "*" }], dataset, pattern.pattern, existsEnv, (err, result) => {
+                    if (err != null) {
+                        return k(err);
+                    }
+                    const found = result.length !== 0;
+                    results[Terms.solutionKey(denormBinding)] = QueryFilters.ebvBoolean(
+                        call.builtincall === "exists" ? found : !found,
+                    );
+                    k();
+                });
+            },
+            (err) => callback(err, results),
+        );
+    });
+};
+
+// Evaluates every EXISTS / NOT EXISTS of the filters for each solution, so that the filters can run synchronously:
+// each call gets its results as args, which runBuiltInCall reads
+QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEngine, dataset, env, cb) {
+    const calls = filters.flatMap((filter) => AbstractQueryTree.existsCalls(filter.value));
+    Utils.eachSeries(
+        calls,
+        (call, k) => {
+            existsResults(call, bindings, queryEngine, dataset, env, (err, results) => {
+                if (err != null) {
+                    return k(err);
+                }
+                call.args = results;
                 k();
-            }
+            });
         },
-        (err) => {
-            cb(err, preProcessedFilters);
-        },
+        (err) => cb(err, filters),
     );
 };
 

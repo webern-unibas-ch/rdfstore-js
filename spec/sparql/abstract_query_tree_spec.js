@@ -28,6 +28,7 @@ describe("AbstractQueryTree", () => {
             exported: ["AbstractQueryTree", "NonSupportedSparqlFeatureError", "SparqlParserError"],
             AbstractQueryTree: {
                 statics: [
+                    "existsCalls",
                     "inScopeVariables",
                     "normalizePath",
                     "pathLinks",
@@ -445,6 +446,54 @@ describe("AbstractQueryTree", () => {
             const call = () => aqt.collectBasicTriples({ kind: "unknown" });
 
             expect(call).toThrowError("Unknown pattern: unknown");
+        });
+    });
+
+    describe("#existsCalls()", () => {
+        // calls: the EXISTS and NOT EXISTS calls inside the expression
+        describe("... should find the EXISTS and NOT EXISTS calls of an expression", () => {
+            [
+                { name: "for EXISTS", filter: "EXISTS { ?s :p ?o }", calls: (filter) => [filter] },
+                { name: "for NOT EXISTS", filter: "NOT EXISTS { ?s :p ?o }", calls: (filter) => [filter] },
+                {
+                    name: "for calls at any depth",
+                    filter: "!EXISTS { ?s :p ?o } && STR(NOT EXISTS { ?s :q ?o }) = 'false'",
+                    calls: (filter) => [filter.operands[0].expression, filter.operands[1].op1.args[0]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const filter = expression(testCase.filter);
+
+                    const result = AbstractQueryTree.existsCalls(filter);
+
+                    expect(result).toEqual(testCase.calls(filter));
+                });
+            });
+        });
+
+        // the inner one is evaluated with the pattern of the outer one
+        it("... should not look inside the pattern of an EXISTS", () => {
+            const filter = expression("EXISTS { ?s :p ?o FILTER EXISTS { ?s :q ?o } }");
+
+            const result = AbstractQueryTree.existsCalls(filter);
+
+            expect(result).toEqual([filter]);
+        });
+
+        it("... should add the calls to the list it is given", () => {
+            const filter = expression("EXISTS { ?s :p ?o }");
+            const acum = ["before"];
+
+            const result = AbstractQueryTree.existsCalls(filter, acum);
+
+            expect(result).toBe(acum);
+            expect(result).toEqual(["before", filter]);
+        });
+
+        it("... should find no call in an expression without EXISTS", () => {
+            const result = AbstractQueryTree.existsCalls(expression("BOUND(?x) && ?y"));
+
+            expect(result).toEqual([]);
         });
     });
 

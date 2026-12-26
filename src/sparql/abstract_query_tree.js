@@ -428,24 +428,36 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
     return patterns;
 };
 
+const isExistsCall = (expression) =>
+    expression.expressionType === "builtincall" &&
+    (expression.builtincall === "exists" || expression.builtincall === "notexists");
+
+/**
+ * Adds the EXISTS / NOT EXISTS calls of an expression to acum, at any depth, but not those inside the pattern of
+ * one: they are evaluated with that pattern.
+ */
+AbstractQueryTree.existsCalls = function (expression, acum = []) {
+    if (expression == null || typeof expression !== "object") {
+        return acum;
+    }
+    if (isExistsCall(expression)) {
+        acum.push(expression);
+    } else {
+        for (const p in expression) {
+            AbstractQueryTree.existsCalls(expression[p], acum);
+        }
+    }
+    return acum;
+};
+
 /**
  * Records the active graph on every EXISTS / NOT EXISTS in a filter expression of a group inside GRAPH.
  * QueryFilters.preprocessExistentialFilters builds the EXISTS pattern per solution with that graph, an
  * internal graph variable replaced by its value in the solution.
  */
 AbstractQueryTree.setExistsGraph = function (expression, graph) {
-    if (expression == null || typeof expression !== "object") {
-        return;
-    }
-    if (
-        expression.expressionType === "builtincall" &&
-        (expression.builtincall === "exists" || expression.builtincall === "notexists")
-    ) {
-        expression.graph = Utils.copyTerm(graph);
-    } else {
-        for (const p in expression) {
-            AbstractQueryTree.setExistsGraph(expression[p], graph);
-        }
+    for (const call of AbstractQueryTree.existsCalls(expression)) {
+        call.graph = Utils.copyTerm(graph);
     }
 };
 
@@ -537,63 +549,53 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
     return acum;
 };
 
+// the value of a bound variable, otherwise the term itself
+const boundTerm = (term, bindings) =>
+    term?.token === "var" && bindings[term.value] != null ? bindings[term.value] : term;
+
 /**
- * Replaces bindings in an AQT
+ * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
+ * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution.
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
-    if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
-        aqt.graph = bindings[aqt.graph.value];
+    if (aqt.graph != null) {
+        aqt.graph = boundTerm(aqt.graph, bindings);
     }
     if (aqt.kind === "FILTER" || aqt.kind === "LEFT_JOIN") {
-        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
+        for (const filter of aqt.filter) {
+            this._bindFilter(filter.value, bindings);
+        }
     }
-    if (aqt.kind === "select") {
-        aqt.pattern = this.bind(aqt.pattern, bindings);
-    } else if (aqt.kind === "BGP") {
-        aqt.value = this._bindTripleContext(aqt.value, bindings);
-    } else if (aqt.kind === "PATH") {
-        if (aqt.subject.token === "var" && bindings[aqt.subject.value] != null) {
-            aqt.subject = bindings[aqt.subject.value];
-        }
-        if (aqt.object.token === "var" && bindings[aqt.object.value] != null) {
-            aqt.object = bindings[aqt.object.value];
-        }
-    } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map((part) => this.bind(part, bindings));
-    } else if (aqt.kind === "UNION") {
-        aqt.value[0] = this.bind(aqt.value[0], bindings);
-        aqt.value[1] = this.bind(aqt.value[1], bindings);
-    } else if (aqt.kind === "GRAPH") {
-        if (aqt.internal != null && aqt.graph.token !== "var") {
-            // ?g was bound above: the patterns inside match that graph
-            const graphBindings = {};
-            for (const v in bindings) {
-                graphBindings[v] = bindings[v];
+    let innerBindings = bindings;
+    switch (aqt.kind) {
+        case "select":
+            this.bind(aqt.pattern, bindings);
+            return aqt;
+        case "BGP":
+            this._bindTripleContext(aqt.value, bindings);
+            return aqt;
+        case "PATH":
+            aqt.subject = boundTerm(aqt.subject, bindings);
+            aqt.object = boundTerm(aqt.object, bindings);
+            return aqt;
+        case "GRAPH":
+            if (aqt.internal != null && aqt.graph.token !== "var") {
+                // ?g was bound above: the patterns inside match that graph
+                innerBindings = { ...bindings, [aqt.internal.value]: aqt.graph };
+                aqt.internal = null;
             }
-            graphBindings[aqt.internal.value] = aqt.graph;
-            aqt.internal = null;
-            aqt.value = this.bind(aqt.value, graphBindings);
-        } else {
-            aqt.value = this.bind(aqt.value, bindings);
-        }
-    } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
-        aqt.lvalue = this.bind(aqt.lvalue, bindings);
-        aqt.rvalue = this.bind(aqt.rvalue, bindings);
-    } else if (aqt.kind === "FILTER") {
-        aqt.value = this.bind(aqt.value, bindings);
-    } else if (aqt.kind === "EXTEND") {
-        aqt.value = this.bind(aqt.value, bindings);
-        aqt.binds = aqt.binds.map((b) => ({
-            token: "bind",
-            expression: this._bindFilter(b.expression, bindings),
-            as: b.as,
-        }));
-    } else if (aqt.kind === "EMPTY_PATTERN") {
-        // nothing
-    } else {
-        throw new Error("Unknown pattern: " + aqt.kind);
+            break;
+        case "EXTEND":
+            for (const bind of aqt.binds) {
+                this._bindFilter(bind.expression, bindings);
+            }
+            break;
+        default:
+        // the other kinds have nothing to bind but their patterns
     }
-
+    for (const child of childPatterns(aqt)) {
+        this.bind(child, innerBindings);
+    }
     return aqt;
 };
 
@@ -602,58 +604,29 @@ AbstractQueryTree.prototype._bindTripleContext = function (triples, bindings) {
         // the graph stays: a bound graph variable is replaced like the other components
         delete triple["variables"];
         for (const p in triple) {
-            const comp = triple[p];
-            if (comp?.token === "var" && bindings[comp.value] != null) {
-                triple[p] = bindings[comp.value];
-            }
+            triple[p] = boundTerm(triple[p], bindings);
         }
     }
 
     return triples;
 };
 
+/**
+ * Replaces the bound variables of an expression by their values, in place, at any depth but inside the pattern of
+ * an EXISTS (see bind).
+ */
 AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
-    if (filterExpr.expressionType != null) {
-        const expressionType = filterExpr.expressionType;
-        if (expressionType == "relationalexpression") {
-            filterExpr.op1 = this._bindFilter(filterExpr.op1, bindings);
-            filterExpr.op2 = this._bindFilter(filterExpr.op2, bindings);
-        } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            for (let i = 0; i < filterExpr.operands.length; i++) {
-                filterExpr.operands[i] = this._bindFilter(filterExpr.operands[i], bindings);
-            }
-        } else if (expressionType == "additiveexpression") {
-            filterExpr.summand = this._bindFilter(filterExpr.summand, bindings);
-            for (const summand of filterExpr.summands) {
-                summand.expression = this._bindFilter(summand.expression, bindings);
-            }
-        } else if (expressionType == "builtincall") {
-            for (let i = 0; i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
-            }
-        } else if (expressionType == "multiplicativeexpression") {
-            filterExpr.factor = this._bindFilter(filterExpr.factor, bindings);
-            for (const factor of filterExpr.factors) {
-                factor.expression = this._bindFilter(factor.expression, bindings);
-            }
-        } else if (expressionType == "unaryexpression") {
-            filterExpr.expression = this._bindFilter(filterExpr.expression, bindings);
-        } else if (expressionType == "irireforfunction") {
-            for (let i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
-            }
-        } else if (expressionType == "atomic") {
-            if (filterExpr.primaryexpression == "var") {
-                // lookup the var in the bindings
-                if (bindings[filterExpr.value.value] != null) {
-                    const val = bindings[filterExpr.value.value];
-                    if (val.token === "uri") {
-                        filterExpr.primaryexpression = "iri";
-                    } else {
-                        filterExpr.primaryexpression = "literal";
-                    }
-                    filterExpr.value = val;
-                }
+    if (filterExpr.expressionType === "atomic") {
+        const value = filterExpr.primaryexpression === "var" ? bindings[filterExpr.value.value] : null;
+        if (value != null) {
+            filterExpr.primaryexpression = value.token === "uri" ? "iri" : "literal";
+            filterExpr.value = value;
+        }
+    } else if (!isExistsCall(filterExpr)) {
+        for (const p in filterExpr) {
+            const part = filterExpr[p];
+            if (part != null && typeof part === "object") {
+                this._bindFilter(part, bindings);
             }
         }
     }
