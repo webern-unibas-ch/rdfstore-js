@@ -49,6 +49,7 @@ describe("Utils", () => {
                 "each",
                 "eachSeries",
                 "forEach",
+                "groupBy",
                 "guid",
                 "include",
                 "isIri",
@@ -258,6 +259,48 @@ describe("Utils", () => {
     describe("#forEach()", () => {
         it("... should be the same function as each", () => {
             expect(Utils.forEach).toBe(Utils.each);
+        });
+    });
+
+    describe("#groupBy()", () => {
+        it("... should group the items by their key, in the order of the items", () => {
+            const items = [{ k: "a" }, { k: "b" }, { k: "a" }];
+
+            const result = Utils.groupBy(items, (item) => item.k);
+
+            expect([...result.entries()]).toEqual([
+                ["a", [items[0], items[2]]],
+                ["b", [items[1]]],
+            ]);
+            expect(result.get("a")[0]).toBe(items[0]);
+        });
+
+        it("... should group what the value function gives for each item", () => {
+            const pairs = [
+                [1, "x"],
+                [2, "y"],
+                [1, "z"],
+            ];
+
+            const result = Utils.groupBy(
+                pairs,
+                ([key]) => key,
+                ([, value]) => value,
+            );
+
+            expect([...result.entries()]).toEqual([
+                [1, ["x", "z"]],
+                [2, ["y"]],
+            ]);
+        });
+
+        it("... should take any iterable", () => {
+            const result = Utils.groupBy(["a", "b", "c"].keys(), (index) => index % 2);
+
+            expect([...result.entries()]).toEqual([
+                [0, [0, 2]],
+                [1, [1]],
+            ]);
         });
     });
 

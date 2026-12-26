@@ -45,6 +45,27 @@ const distinctBy = function (items, key) {
 };
 
 /**
+ * The items grouped by their key, each group in the order of the items.
+ * @param items an iterable
+ * @param key the function giving an item's key
+ * @param value the function giving what an item adds to its group, by default the item
+ * @returns {Map} key -> array
+ */
+const groupBy = function (items, key, value = (item) => item) {
+    const groups = new Map();
+    for (const item of items) {
+        const itemKey = key(item);
+        const group = groups.get(itemKey);
+        if (group === undefined) {
+            groups.set(itemKey, [value(item)]);
+        } else {
+            group.push(value(item));
+        }
+    }
+    return groups;
+};
+
+/**
  * The IRI of a URI term: a prefixed name expanded with the prefixes of env (env.namespaces), resolved against
  * env.base. Null for a prefix env doesn't declare.
  * @param term the URI term, prefixed ({prefix, suffix}) or not ({value})
@@ -480,6 +501,7 @@ module.exports = {
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     distinctBy: distinctBy,
+    groupBy: groupBy,
     keys: keys,
     values: values,
     map: map,

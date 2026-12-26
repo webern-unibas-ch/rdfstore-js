@@ -22,6 +22,7 @@ describe("QueryPlanBindings", () => {
                 "mergeBindings",
                 "unionBindings",
                 "unionManyBindings",
+                "variablesOf",
             ],
         });
     });
@@ -615,6 +616,20 @@ describe("QueryPlanBindings", () => {
             const result = QueryPlan.unionManyBindings([]);
 
             expect(result).toEqual([]);
+        });
+    });
+
+    describe("#variablesOf()", () => {
+        it("... should give every variable of the solutions, also an unbound one", () => {
+            const result = QueryPlan.variablesOf([{ x: 1 }, { x: 2, y: null }, { z: literal("a") }]);
+
+            expect(result).toEqual({ x: true, y: true, z: true });
+        });
+
+        it("... should give no variables for no solutions", () => {
+            const result = QueryPlan.variablesOf([]);
+
+            expect(result).toEqual({});
         });
     });
 });

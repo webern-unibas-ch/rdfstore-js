@@ -178,15 +178,11 @@ const reachable = function (adjacency, start) {
 // the transitive closure of a relation (path+), distinct pairs; only from the start nodes or to the end nodes
 const closure = function (pairs, ends) {
     const backwards = ends.starts === undefined && ends.ends !== undefined;
-    const adjacency = new Map();
-    for (const [start, end] of pairs) {
-        const from = backwards ? end : start;
-        const to = backwards ? start : end;
-        if (!adjacency.has(from)) {
-            adjacency.set(from, []);
-        }
-        adjacency.get(from).push(to);
-    }
+    const adjacency = Utils.groupBy(
+        pairs,
+        ([start, end]) => (backwards ? end : start),
+        ([start, end]) => (backwards ? start : end),
+    );
     const starts = ends.starts || ends.ends || Array.from(adjacency.keys());
     const acum = [];
     for (const start of starts) {
@@ -199,14 +195,11 @@ const closure = function (pairs, ends) {
 
 // joins two relations on the end of the first and the start of the second
 const compose = function (left, right) {
-    const byStart = new Map();
-    for (const [start, end] of right) {
-        const key = Terms.termKey(start);
-        if (!byStart.has(key)) {
-            byStart.set(key, []);
-        }
-        byStart.get(key).push(end);
-    }
+    const byStart = Utils.groupBy(
+        right,
+        ([start]) => Terms.termKey(start),
+        ([, end]) => end,
+    );
     const acum = [];
     for (const [start, middle] of left) {
         const ends = byStart.get(Terms.termKey(middle));

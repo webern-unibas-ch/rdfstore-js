@@ -43,28 +43,7 @@ QueryPlanBindings.mergeBindings = function (bindingsA, bindingsB) {
     return merged;
 };
 
-// The solutions of both sides with the same values for the join variables, merged: for each right solution in turn,
-// the left solutions with its values, in their order.
-QueryPlanBindings.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
-    const joinKey = (bindings) => JSON.stringify(bindingVars.map((variable) => Terms.termKey(bindings[variable])));
-    const leftByKey = new Map();
-    for (const bindings of bindingsA) {
-        const key = joinKey(bindings);
-        if (leftByKey.has(key)) {
-            leftByKey.get(key).push(bindings);
-        } else {
-            leftByKey.set(key, [bindings]);
-        }
-    }
-
-    const joined = [];
-    for (const bindings of bindingsB) {
-        for (const matched of leftByKey.get(joinKey(bindings)) ?? []) {
-            joined.push(QueryPlan.mergeBindings(matched, bindings));
-        }
-    }
-    return joined;
-};
+const NONE = Object.freeze([]);
 
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
 const oidKey = function (vars, bindings) {
@@ -79,36 +58,29 @@ const oidKey = function (vars, bindings) {
     return key;
 };
 
-// The variables of a list of solutions, as an object variable -> true
-const variablesOf = function (rows) {
-    const variables = {};
-    for (const row of rows) {
-        for (const variable in row) {
-            variables[variable] = true;
-        }
-    }
-    return variables;
-};
+// The solutions of both sides with the same values for the join variables, merged: for each right solution in turn,
+// the left solutions with its values, in their order.
+QueryPlanBindings.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
+    // the OID key, else the terms' keys as a JSON array, which no OID key equals
+    const joinKey = (bindings) =>
+        oidKey(bindingVars, bindings) ??
+        JSON.stringify(bindingVars.map((variable) => Terms.termKey(bindings[variable])));
+    const leftByKey = Utils.groupBy(bindingsA, joinKey);
 
-// The indexes of the rows by their OID key over the given variables, and those without one, both ascending
-const indexesByKey = function (rows, vars) {
-    const buckets = new Map();
-    const wildcards = [];
-    for (const [index, row] of rows.entries()) {
-        const key = oidKey(vars, row);
-        if (key === null) {
-            wildcards.push(index);
-        } else if (buckets.has(key)) {
-            buckets.get(key).push(index);
-        } else {
-            buckets.set(key, [index]);
+    const joined = [];
+    for (const bindings of bindingsB) {
+        for (const matched of leftByKey.get(joinKey(bindings)) ?? NONE) {
+            joined.push(QueryPlan.mergeBindings(matched, bindings));
         }
     }
-    return { buckets, wildcards };
+    return joined;
 };
 
 // Two ascending lists of indexes as one ascending list
 const mergeAscending = function (indexesA, indexesB) {
+    if (indexesB.length === 0) {
+        return indexesA;
+    }
     const merged = [];
     let a = 0;
     let b = 0;
@@ -128,17 +100,19 @@ const mergeAscending = function (indexesA, indexesB) {
 // non-OID value (e.g. a BIND result). A left solution without an OID key is compared with all.
 // An optional leftSolutions Map receives each merged solution -> the left solution it came from.
 QueryPlanBindings.hashJoinBindings = function (bindingsA, bindingsB, leftOuter, leftSolutions) {
-    const varsA = variablesOf(bindingsA);
-    const varsB = variablesOf(bindingsB);
+    const varsA = QueryPlan.variablesOf(bindingsA);
+    const varsB = QueryPlan.variablesOf(bindingsB);
     const sharedVars = Object.keys(varsB).filter((variable) => varsA[variable] === true);
-    const { buckets, wildcards } = indexesByKey(bindingsB, sharedVars);
+    // ascending indexes of the right solutions by OID key; null: those without one
+    const buckets = Utils.groupBy(bindingsB.keys(), (index) => oidKey(sharedVars, bindingsB[index]));
+    const wildcards = buckets.get(null) ?? NONE;
     const allIndexes = [...bindingsB.keys()];
 
     const result = [];
     for (const bindingA of bindingsA) {
         const key = oidKey(sharedVars, bindingA);
         // the nested loop's order: the bucket and the wildcards merged by index
-        const candidates = key === null ? allIndexes : mergeAscending(buckets.get(key) ?? [], wildcards);
+        const candidates = key === null ? allIndexes : mergeAscending(buckets.get(key) ?? NONE, wildcards);
         let matched = false;
         for (const index of candidates) {
             if (QueryPlan.areCompatibleBindings(bindingA, bindingsB[index])) {
@@ -169,6 +143,17 @@ QueryPlanBindings.augmentMissingBindings = function (bindingA, bindingB) {
         }
     }
     return bindingA;
+};
+
+// The variables of a list of solutions, as an object variable -> true (the form augmentMissingBindings takes)
+QueryPlanBindings.variablesOf = function (bindingsList) {
+    const variables = {};
+    for (const bindings of bindingsList) {
+        for (const variable in bindings) {
+            variables[variable] = true;
+        }
+    }
+    return variables;
 };
 
 QueryPlanBindings.leftOuterJoinBindings = function (bindingsA, bindingsB, leftSolutions) {

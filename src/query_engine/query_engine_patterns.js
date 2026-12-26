@@ -272,12 +272,7 @@ const restoreFailedLeftSolutions = function (bindings, leftSolutions, set2) {
         }
     }
 
-    const rightVars = {};
-    for (const solution of set2) {
-        for (const p in solution) {
-            rightVars[p] = true;
-        }
-    }
+    const rightVars = QueryPlan.variablesOf(set2);
     for (const merged of failed) {
         // an unmatched left solution was not merged
         const left = leftSolutions.get(merged) || merged;
