@@ -14,7 +14,6 @@ const KNOWN_FAILURES = {
         "syntax-subquery-03.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "syntax-SELECTscope1.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "syntax-SELECTscope3.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-minus-01.rq": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
         "syntax-bindings-02a.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
         "syntax-bindings-03a.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
         "syntax-bindings-05a.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },

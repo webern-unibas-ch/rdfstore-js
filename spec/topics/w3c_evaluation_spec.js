@@ -86,16 +86,7 @@ const KNOWN_FAILURES = {
         group07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     "json-res": {},
-    negation: {
-        "subset-by-exclusion-minus-1": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "subset-01": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "subset-02": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "set-equals-1": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "subset-03": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "full-minuend": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "partial-minuend": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-        "graph-minus": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
-    },
+    negation: {},
     "project-expression": {},
     "property-path": {
         pp10: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },

@@ -20,6 +20,7 @@ describe("QueryPlanBindings", () => {
                 "joinBindings2",
                 "leftOuterJoinBindings",
                 "mergeBindings",
+                "minusBindings",
                 "unionBindings",
                 "unionManyBindings",
                 "variablesOf",
@@ -594,6 +595,139 @@ describe("QueryPlanBindings", () => {
             QueryPlan.mergeBindings(left, { y: 2 });
 
             expect(left).toEqual({ x: 1 });
+        });
+    });
+
+    describe("#minusBindings()", () => {
+        // left: the one left solution; right: the right solutions (numbers are OIDs); notShared: the variable passed as
+        // not shared, if any
+        describe("... should remove a left solution", () => {
+            [
+                { name: "for a compatible right solution with a shared variable", left: { x: 1 }, right: [{ x: 1 }] },
+                {
+                    name: "for a compatible right solution among others",
+                    left: { x: 1, y: 2 },
+                    right: [{ x: 2 }, { y: 2, z: 3 }],
+                },
+                {
+                    name: "for a shared variable besides the one not shared",
+                    left: { g: 5, x: 1 },
+                    right: [{ g: 5, x: 1 }],
+                    notShared: "g",
+                },
+                {
+                    name: "for a compatible right solution with a variable unbound",
+                    left: { x: 1, y: 2 },
+                    right: [{ x: 1, y: null }],
+                },
+                {
+                    name: "for a left solution with a variable unbound and a compatible right one",
+                    left: { x: 1, y: null },
+                    right: [{ x: 1, y: 2 }],
+                },
+                {
+                    name: "for the same term as values that are no OIDs",
+                    left: { x: literal("a") },
+                    right: [{ x: literal("a") }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.minusBindings([testCase.left], testCase.right, testCase.notShared);
+
+                    expect(result).toEqual([]);
+                });
+            });
+        });
+
+        describe("... should keep a left solution", () => {
+            [
+                { name: "for an incompatible right solution", left: { x: 1, y: 2 }, right: [{ x: 1, y: 3 }] },
+                {
+                    name: "for an incompatible right solution with a value that is no OID",
+                    left: { x: 1, y: 2 },
+                    right: [{ x: 1, y: literal("2") }],
+                },
+                {
+                    name: "for an incompatible right solution for a left one with a value that is no OID",
+                    left: { x: literal("a") },
+                    right: [{ x: literal("b") }],
+                },
+                { name: "for a shared variable unbound on the left", left: { x: 1, y: null }, right: [{ y: 2 }] },
+                { name: "for a shared variable unbound on the right", left: { x: 1 }, right: [{ x: null, y: 2 }] },
+                {
+                    name: "for only the variable not shared bound in both",
+                    left: { g: 5, x: 1 },
+                    right: [{ g: 5, x: null }],
+                    notShared: "g",
+                },
+                {
+                    name: "for an incompatible value of the variable not shared",
+                    left: { g: 5, x: 1 },
+                    right: [{ g: 6, x: 1 }],
+                    notShared: "g",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.minusBindings([testCase.left], testCase.right, testCase.notShared);
+
+                    expect(result).toEqual([testCase.left]);
+                });
+            });
+        });
+
+        it("... should keep the remaining left solutions in their order", () => {
+            const result = QueryPlan.minusBindings([{ x: 3 }, { x: 1 }, { x: 2 }], [{ x: 1 }]);
+
+            expect(result).toEqual([{ x: 3 }, { x: 2 }]);
+        });
+
+        it("... should keep the left solutions that no right solution with an OID key matches, among others", () => {
+            const result = QueryPlan.minusBindings(
+                [{ x: 1 }, { x: 2 }, { x: 3 }],
+                [{ x: 2 }, { x: literal("a") }, { x: 3, y: 4 }],
+            );
+
+            expect(result).toEqual([{ x: 1 }]);
+        });
+
+        it("... should compare a left solution with an OID key only with the right solutions without one", () => {
+            const wildcard = { x: literal("a") };
+            const compatible = spyOn(QueryPlan, "areCompatibleBindings").and.callThrough();
+
+            QueryPlan.minusBindings([{ x: 3 }], [{ x: 1 }, wildcard, { x: 2 }]);
+
+            expect(compatible).toHaveBeenCalledOnceWith({ x: 3 }, wildcard);
+        });
+
+        // a MINUS without a shared variable removes nothing
+        describe("... should give the left solutions themselves", () => {
+            [
+                { name: "for no right solutions", left: [{ x: 1 }], right: [] },
+                { name: "for no variable in common", left: [{ x: 1 }], right: [{ y: 1 }] },
+                { name: "for the empty solution", left: [{}], right: [{ x: 1 }] },
+                {
+                    name: "for only the variable not shared in common (graph-minus)",
+                    left: [{ g: 5, a: 1 }],
+                    right: [{ g: 5, b: 1 }],
+                    notShared: "g",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.minusBindings(testCase.left, testCase.right, testCase.notShared);
+
+                    expect(result).toBe(testCase.left);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should keep every solution for a MINUS without shared variables", async () => {
+                const engine = await engineWith(":a :p 1 . :b :q 3");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o MINUS { ?x :q ?y } }", ["s"]);
+
+                expect(rows).toEqual(["s=a"]);
+            });
         });
     });
 

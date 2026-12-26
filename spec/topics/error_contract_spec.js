@@ -57,12 +57,12 @@ describe("Error contract", () => {
                 },
                 {
                     name: "for an unsupported feature in a query",
-                    query: 'SELECT * { ?s ?p ?o MINUS { ?s ?p "1" } }',
+                    query: "SELECT * { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
                     name: "for an unsupported feature in an update, found while it runs",
-                    query: 'DELETE { ?s ?p ?o } WHERE { ?s ?p ?o MINUS { ?s ?p "1" } }',
+                    query: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
                     errorName: "NonSupportedSparqlFeatureError",
                 },
             ].forEach((testCase) => {

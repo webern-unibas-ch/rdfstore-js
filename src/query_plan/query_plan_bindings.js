@@ -43,6 +43,16 @@ QueryPlanBindings.mergeBindings = function (bindingsA, bindingsB) {
     return merged;
 };
 
+// Whether two solutions share a variable bound in both, other than notShared
+const shareVariable = function (bindingsA, bindingsB, notShared) {
+    for (const variable in bindingsA) {
+        if (bindingsA[variable] != null && bindingsB[variable] != null && variable !== notShared) {
+            return true;
+        }
+    }
+    return false;
+};
+
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
 const oidKey = function (vars, bindings) {
     let key = "";
@@ -54,6 +64,33 @@ const oidKey = function (vars, bindings) {
         key += value + "_";
     }
     return key;
+};
+
+/**
+ * The left solutions without those that a right solution is compatible with and shares a variable with, in their
+ * order (SPARQL 1.1 18.5, Minus). notShared: a variable that must match but doesn't count as shared (the internal
+ * variable of an enclosing GRAPH ?g, see AbstractQueryTree). Like hashJoinBindings, a left solution is compared
+ * only with the right solutions that can match it; a right solution with its OID key matches it.
+ */
+QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
+    const varsA = QueryPlan.variablesOf(bindingsA);
+    const commonVars = Object.keys(QueryPlan.variablesOf(bindingsB)).filter((variable) => varsA[variable] === true);
+    if (!commonVars.some((variable) => variable !== notShared)) {
+        return bindingsA;
+    }
+    // the right solutions by OID key; null: those without one
+    const buckets = Utils.groupBy(bindingsB, (bindings) => oidKey(commonVars, bindings));
+    const wildcards = buckets.get(null) ?? [];
+    const matches = (left, right) =>
+        shareVariable(left, right, notShared) && QueryPlan.areCompatibleBindings(left, right);
+
+    return bindingsA.filter((left) => {
+        const key = oidKey(commonVars, left);
+        if (key !== null && buckets.has(key)) {
+            return false;
+        }
+        return !(key === null ? bindingsB : wildcards).some((right) => matches(left, right));
+    });
 };
 
 // The solutions of both sides with the same values for the join variables, merged: for each right solution in turn,

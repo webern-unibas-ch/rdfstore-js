@@ -41,6 +41,9 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         case "LEFT_JOIN":
             this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
             break;
+        case "MINUS":
+            this.executeMINUS(projection, dataset, pattern, env, callback);
+            break;
         case "PATH":
             PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
             break;
@@ -338,6 +341,17 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
                     }
                 });
             }
+        }
+    });
+};
+
+// The solutions of the left pattern but those that match one of the right pattern (QueryPlan.minusBindings)
+QueryEnginePatterns.executeMINUS = function (projection, dataset, pattern, env, callback) {
+    this.executeSelectUnits(projection, dataset, pattern.lvalue, pattern.rvalue, env, true, (err, set1, set2) => {
+        if (err != null) {
+            callback(err);
+        } else {
+            callback(null, QueryPlan.minusBindings(set1, set2, pattern.internal?.value));
         }
     });
 };

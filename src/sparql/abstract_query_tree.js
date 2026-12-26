@@ -62,7 +62,6 @@ const IMPLEMENTED_BUILTINS = new Set([
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([
     ["inlineData", ["VALUES", "VALUES is not supported"]],
-    ["minusgraphpattern", ["MINUS", "MINUS is not supported"]],
     ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
     ["subselect", ["subquery", "Subqueries are not supported"]],
 ]);
@@ -402,6 +401,13 @@ const joinPattern = function (patterns, pattern, graph) {
     return { kind: "JOIN", lvalue: patterns, rvalue: pattern };
 };
 
+// The patterns so far minus the pattern of a MINUS, whose variables are not in scope after it. Inside GRAPH ?g both
+// sides bind its internal variable, which doesn't count as shared (W3C graph-minus): the MINUS node names it.
+const minus = function (patterns, pattern, graph) {
+    const internal = graph?.token === "var" ? graph : null;
+    return { kind: "MINUS", lvalue: patterns, rvalue: pattern, internal: internal };
+};
+
 AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph) {
     let patterns = groupStart(graph, node.filters);
     // variables in scope of the patterns so far
@@ -417,6 +423,8 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
             patterns = extendWithBind(patterns, pattern, scope);
         } else if (pattern.token === "optionalgraphpattern") {
             patterns = leftJoin(patterns, buildInScope(pattern.value));
+        } else if (pattern.token === "minusgraphpattern") {
+            patterns = minus(patterns, this.build(pattern.value, env, graph), graph);
         } else {
             patterns = joinPattern(patterns, buildInScope(pattern), graph);
         }
@@ -471,6 +479,7 @@ const childPatterns = function (aqt) {
             return [aqt.value];
         case "JOIN":
         case "LEFT_JOIN":
+        case "MINUS":
             return [aqt.lvalue, aqt.rvalue];
         case "EMPTY_PATTERN":
             return [];
@@ -481,10 +490,13 @@ const childPatterns = function (aqt) {
 
 /**
  * Adds the variables in scope of an algebra expression to acum (SPARQL 1.1 18.2.1). Inside GRAPH ?g the
- * patterns match an internal graph variable, and ?g is in scope only after the GRAPH.
+ * patterns match an internal graph variable, and ?g is in scope only after the GRAPH. Of a MINUS, only the left
+ * side's variables are in scope.
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
-    if (aqt.kind === "BGP") {
+    if (aqt.kind === "MINUS") {
+        AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
+    } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
                 if (triple[component]?.token === "var") {

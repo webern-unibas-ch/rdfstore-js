@@ -592,7 +592,7 @@ describe("CallbacksBackend", () => {
                 },
                 {
                     name: "for an unsupported feature",
-                    query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://example/o1> } }",
+                    query: "SELECT ?o { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
