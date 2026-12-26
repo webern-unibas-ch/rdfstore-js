@@ -3,6 +3,7 @@
 const { QueryFilters } = require("../query_filters/query_filters");
 const RDFModel = require("../rdf/rdf_model");
 const { NonSupportedSparqlFeatureError } = require("../sparql/abstract_query_tree");
+const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 const Utils = require("../utils");
 
@@ -174,13 +175,13 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                         if (unit.group == null || unit.group === "") {
                             let foundUniqueGroup = unit.having != null;
                             for (const projected of unit.projection) {
-                                if (QueryEngineGroupPlan.containsAggregate(projected.expression)) {
+                                if (GroupCheck.containsAggregate(projected.expression)) {
                                     foundUniqueGroup = true;
                                 }
                             }
                             if (order != null) {
                                 for (const orderCondition of order) {
-                                    if (QueryEngineGroupPlan.containsAggregate(orderCondition.expression)) {
+                                    if (GroupCheck.containsAggregate(orderCondition.expression)) {
                                         foundUniqueGroup = true;
                                     }
                                 }
@@ -190,7 +191,7 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                             }
                         }
                         if (unit.group && unit.group != "") {
-                            if (QueryEngineGroupPlan.checkGroupSemantics(unit.group, projection)) {
+                            if (GroupCheck.checkGroupSemantics(unit.group, projection)) {
                                 const plan = QueryEngineGroupPlan.planGroups(
                                     unit.group,
                                     projection,

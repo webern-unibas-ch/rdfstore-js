@@ -1,10 +1,9 @@
 "use strict";
 
 const { QueryFilters } = require("../query_filters/query_filters");
+const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 const Utils = require("../utils");
-
-const QueryEngineGroupPlan = require("./query_engine_group_plan");
 
 const QueryEngineModifiers = {};
 
@@ -122,7 +121,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
         if (projection[j].kind === "aliased") {
             aliased.push(projection[j]);
-            QueryEngineGroupPlan.expressionVariables(projection[j].expression, used);
+            GroupCheck.expressionVariables(projection[j].expression, used);
         }
     }
     if (aliased.length === 0) {
