@@ -2,7 +2,7 @@ const { QueryPlan } = require("../../src/query_plan/query_plan");
 
 const { engineWith, patternInput, queryRows, solutionRows } = require("../helpers/engine_helper");
 const { mixinSetup } = require("../helpers/module_helper");
-const { rejection, settle } = require("../helpers/promises_helper");
+const { settle } = require("../helpers/promises_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
 // the mixin modules query_plan_*.js that query_plan.js copies onto QueryPlan, with their checks and the functions
@@ -16,10 +16,10 @@ const DATA = ":a :p :b . :b :p :c . :c :q :d . :e :r :f";
 // the planner reads every component as a term)
 const pattern = (subject, predicate, object) => ({ subject, predicate: iri(NS.ex + predicate), object });
 
-// a pattern with a term the engine can't normalize: executeBGPDatasets calls back with null for it under a graph
-// variable with FROM NAMED graphs (no query reaches this)
-const nullPattern = () => quad(variable("s"), unknownTerm(), variable("o"), variable("g"));
-const NULL_QUERY = "SELECT * FROM NAMED <http://example/g1> {}";
+// a pattern with a term the engine can't normalize, under a graph variable, matched in the FROM NAMED graph of
+// UNKNOWN_QUERY (no query reaches this: the parser gives no such term)
+const unknownPattern = () => quad(variable("s"), unknownTerm(), variable("o"), variable("g"));
+const UNKNOWN_QUERY = "SELECT * FROM NAMED <http://example/g1> {}";
 
 // a plan as the planner builds it: its id (the numbers of its patterns, as _0_1_), variables and cost
 const plan = (i, vars, cost) => ({ i, vars, cost });
@@ -172,6 +172,15 @@ describe("QueryPlan", () => {
                     vars: ["s", "o", "x", "y"],
                     rows: [],
                 },
+                {
+                    name: "for patterns with a null graph, as quad() builds them",
+                    patterns: [
+                        quad(variable("s"), iri(NS.ex + "p"), variable("o")),
+                        quad(variable("o"), iri(NS.ex + "p"), variable("x")),
+                    ],
+                    vars: ["s", "o", "x"],
+                    rows: ["s=a o=b x=c"],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
@@ -216,13 +225,13 @@ describe("QueryPlan", () => {
             expect(solutions).toBe(null);
         });
 
-        it("... should pass on an error for a group whose patterns give null", async () => {
+        it("... should give no solutions for a pattern with a term it can't normalize", async () => {
             const engine = await engineWith(DATA);
-            const input = await patternInput(engine, NULL_QUERY);
+            const input = await patternInput(engine, UNKNOWN_QUERY);
 
-            const err = await rejection(executeAndBGPsDPSizePromise(engine, [nullPattern()], input));
+            const solutions = await executeAndBGPsDPSizePromise(engine, [unknownPattern()], input);
 
-            expect(err && err.message).toBe("Error executing bushy tree");
+            expect(solutions).toEqual([]);
         });
 
         describe("via a query", () => {
@@ -290,24 +299,15 @@ describe("QueryPlan", () => {
     });
 
     describe("#executeBushyTree()", () => {
-        describe("... should match the pattern of a leaf", () => {
-            [
-                { name: "on its left side", tree: { left: pattern(variable("s"), "q", variable("o")), right: null } },
-                {
-                    name: "on its right side (a form no caller builds)",
-                    tree: { left: null, right: pattern(variable("s"), "q", variable("o")) },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(DATA);
-                    const input = await patternInput(engine, "SELECT * {}");
+        it("... should match the pattern of a leaf", async () => {
+            const engine = await engineWith(DATA);
+            const input = await patternInput(engine, "SELECT * {}");
+            const tree = { left: pattern(variable("s"), "q", variable("o")), right: null };
 
-                    const solutions = await executeBushyTreePromise(engine, testCase.tree, input);
-                    const rows = await solutionRows(engine, solutions, ["s", "o"]);
+            const solutions = await executeBushyTreePromise(engine, tree, input);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
 
-                    expect(rows).toEqual(["s=c o=d"]);
-                });
-            });
+            expect(rows).toEqual(["s=c o=d"]);
         });
 
         it("... should join the solutions of its subtrees on the join variables", async () => {
@@ -325,13 +325,13 @@ describe("QueryPlan", () => {
             expect(rows).toEqual(["s=b o=c x=d"]);
         });
 
-        // no query reaches these: see nullPattern
-        describe("... should call back with null for a subtree that gives null", () => {
+        // no query reaches these: see unknownPattern
+        describe("... should give no solutions for a subtree with a term it can't normalize", () => {
             [
                 {
                     name: "on the left",
                     tree: {
-                        left: { left: nullPattern(), right: null },
+                        left: { left: unknownPattern(), right: null },
                         right: { left: pattern(variable("s"), "p", variable("o")), right: null },
                         join: ["s", "o"],
                     },
@@ -340,18 +340,18 @@ describe("QueryPlan", () => {
                     name: "on the right",
                     tree: {
                         left: { left: pattern(variable("s"), "p", variable("o")), right: null },
-                        right: { left: nullPattern(), right: null },
+                        right: { left: unknownPattern(), right: null },
                         join: ["s", "o"],
                     },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
-                    const input = await patternInput(engine, NULL_QUERY);
+                    const input = await patternInput(engine, UNKNOWN_QUERY);
 
                     const solutions = await executeBushyTreePromise(engine, testCase.tree, input);
 
-                    expect(solutions).toBe(null);
+                    expect(solutions).toEqual([]);
                 });
             });
         });

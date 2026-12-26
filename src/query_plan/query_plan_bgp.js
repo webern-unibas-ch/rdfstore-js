@@ -6,6 +6,47 @@ const { QueryPlan } = require("./query_plan_base");
 
 const QueryPlanBgp = {};
 
+// The variable of each component of a triple pattern that matches like a variable, as { component: name }: a variable,
+// or a blank node as blank:<label>; a blank node with an OID is a bound blank node of the store (EXISTS), so a constant
+const patternVariables = function (bgp) {
+    const variables = {};
+    for (const comp in bgp) {
+        const term = bgp[comp];
+        if (term?.token === "var") {
+            variables[comp] = term.value;
+        } else if (term?.token === "blank" && term.oid == null) {
+            variables[comp] = "blank:" + term.value;
+        }
+    }
+    return variables;
+};
+
+// The binding of a range key to the variables of the pattern, or null if a variable repeated in the pattern gets
+// different values
+const rangeBinding = function (result, variables) {
+    const binding = {};
+    for (const comp in variables) {
+        const name = variables[comp];
+        if (binding[name] != null && binding[name] !== result[comp]) {
+            return null;
+        }
+        binding[name] = result[comp];
+    }
+    return binding;
+};
+
+// The graphs of a dataset, each once
+const distinctGraphs = function (graphs) {
+    const oids = new Set();
+    return graphs.filter((graph) => {
+        if (oids.has(graph.oid)) {
+            return false;
+        }
+        oids.add(graph.oid);
+        return true;
+    });
+};
+
 /**
  * Finds variable in a BGP. Variables can be actual variables or blank nodes.
  * The variables are returned as an array and assigned as a property of the BGP object.
@@ -14,109 +55,47 @@ const QueryPlanBgp = {};
  */
 QueryPlanBgp.variablesInBGP = function (bgp) {
     // may be cached in the pattern
-    let variables = bgp.variables;
-    if (variables) {
-        return variables;
-    }
-
-    const components = bgp.value || bgp;
-    variables = [];
-    for (const comp in components) {
-        if (components[comp]?.token === "var") {
-            variables.push(components[comp].value);
-        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
-            // a blank node with an OID is a bound blank node of the store (EXISTS), so a constant
-            variables.push("blank:" + components[comp].value);
-        }
-    }
-    bgp.variables = variables;
-
-    return variables;
+    bgp.variables ??= Object.values(patternVariables(bgp));
+    return bgp.variables;
 };
 
 QueryPlanBgp.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv, callback) {
     return QueryPlan.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
 };
 
+// Calls back with the solutions of a triple pattern in each graph, as one list per graph; the pattern is matched as a
+// copy in that graph, so a graph variable binds to the graph of the range key
+const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
+    const acum = [];
+    Utils.eachSeries(
+        distinctGraphs(graphs),
+        (graph, k) => {
+            queryEngine.rangeQuery({ ...bgp, graph }, queryEnv, (results) => {
+                acum.push(QueryPlan.buildBindingsFromRange(results, bgp));
+                k();
+            });
+        },
+        () => {
+            callback(acum);
+        },
+    );
+};
+
 QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv, callback) {
-    // avoid duplicate queries in the same graph
-    // merge of graphs is not guaranteed here.
-    const duplicates = {};
-
     if (bgp.graph == null) {
-        //union through all default graph(s)
-        const acum = [];
-        Utils.eachSeries(
-            dataset.implicit,
-            (implicitGraph, k) => {
-                if (duplicates[implicitGraph.oid] == null) {
-                    duplicates[implicitGraph.oid] = true;
-                    bgp.graph = implicitGraph; //.oid
-                    queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                        results = QueryPlan.buildBindingsFromRange(results, bgp);
-                        acum.push(results);
-                        k();
-                    });
-                } else {
-                    k();
-                }
-            },
-            () => {
-                // the default graph is the RDF merge of these graphs: a triple in several of them counts once
-                callback(acum.length > 1 ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
-            },
-        );
+        matchInGraphs(bgp, dataset.implicit, queryEngine, queryEnv, (acum) => {
+            // the default graph is the RDF merge of these graphs: a triple in several of them counts once
+            callback(acum.length > 1 ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
+        });
     } else if (bgp.graph.token === "var") {
-        // union through all named datasets
-        const graphVar = bgp.graph.value;
-        let acum = [];
-
-        Utils.eachSeries(
-            dataset.named,
-            (graph, k) => {
-                if (duplicates[graph.oid] == null) {
-                    duplicates[graph.oid] = true;
-                    bgp.graph = graph; //.oid
-                    if (acum != null) {
-                        queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                            if (results != null) {
-                                results = QueryPlan.buildBindingsFromRange(results, bgp);
-                                // add the graph bound variable to the result
-                                for (const result of results) {
-                                    result[graphVar] = graph.oid;
-                                }
-                                acum.push(results);
-                            } else {
-                                acum = null;
-                            }
-                            k();
-                        });
-                    } else {
-                        k();
-                    }
-                } else {
-                    k();
-                }
-            },
-            () => {
-                if (acum == null) {
-                    callback(null);
-                } else {
-                    const acumBindings = QueryPlan.unionManyBindings(acum);
-                    callback(acumBindings);
-                }
-            },
-        );
+        matchInGraphs(bgp, dataset.named, queryEngine, queryEnv, (acum) => {
+            callback(QueryPlan.unionManyBindings(acum));
+        });
     } else {
         // a graph IRI: match it, if the query names named graphs only one of them
         const match = function () {
             queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                if (results != null) {
-                    results = QueryPlan.buildBindingsFromRange(results, bgp);
-                    callback(results);
-                } else {
-                    callback(null);
-                }
+                callback(QueryPlan.buildBindingsFromRange(results, bgp));
             });
         };
         if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
@@ -133,39 +112,18 @@ QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv,
     }
 };
 
+// The solutions of a triple pattern from its range keys; a pattern with a term the engine can't normalize has none
+// (null)
 QueryPlanBgp.buildBindingsFromRange = function (results, bgp) {
-    QueryPlan.variablesInBGP(bgp);
-
-    const components = bgp.value || bgp;
-    const bindings = {};
-    for (const comp in components) {
-        if (components[comp]?.token === "var") {
-            bindings[comp] = components[comp].value;
-        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
-            bindings[comp] = "blank:" + components[comp].value;
+    const variables = patternVariables(bgp);
+    const bindings = [];
+    for (const result of results ?? []) {
+        const binding = rangeBinding(result, variables);
+        if (binding != null) {
+            bindings.push(binding);
         }
     }
-
-    const resultsBindings = [];
-
-    if (results != null) {
-        for (const result of results) {
-            const binding = {};
-            let duplicated = false;
-            for (const comp in bindings) {
-                const value = result[comp];
-                if (binding[bindings[comp]] == null || binding[bindings[comp]] === value) {
-                    binding[bindings[comp]] = value;
-                } else {
-                    duplicated = true;
-                    break;
-                }
-            }
-            if (!duplicated) resultsBindings.push(binding);
-        }
-    }
-
-    return resultsBindings;
+    return bindings;
 };
 
 module.exports = QueryPlanBgp;

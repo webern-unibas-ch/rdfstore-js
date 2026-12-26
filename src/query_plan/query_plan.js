@@ -25,6 +25,17 @@ QueryPlan.connected = function (leftPlan, rightPlan) {
     return false;
 };
 
+// Whether any of the variables of a pattern is among the variables of a group, written as /a/b/
+const detectVarsInGroup = function (bgpVars, varsOfGroup) {
+    for (const variable of bgpVars) {
+        if (varsOfGroup.includes("/" + variable + "/")) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 /**
  * All BGPs sharing variables are grouped together.
  */
@@ -34,19 +45,6 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
     let groupId = 0;
     let vars;
 
-    // Returns true if the any of the passed vars are in the vars
-    // associated to the group.
-    const detectVarsInGroup = function (bgpVars, varsOfGroup) {
-        for (const variable of bgpVars) {
-            const thisVar = "/" + variable + "/";
-            if (varsOfGroup.includes(thisVar)) {
-                return true;
-            }
-        }
-
-        return false;
-    };
-
     // Creates a new group merging the vars and the groups
     const mergeGroups = function (bgp, toJoin, newGroups, newGroupVars) {
         let acumGroups = [];
@@ -55,7 +53,7 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
         for (const gid in toJoin) {
             acumId = acumId + gid; // new group id
             acumGroups = acumGroups.concat(groups[gid]);
-            acumVars = acumVars + groupVars[gid]; // @todo bug here? we were not adding...
+            acumVars = acumVars + groupVars[gid];
         }
 
         acumVars = acumVars + vars.join("/") + "/";
@@ -108,9 +106,9 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
  * @returns 0 or 1 if there's an intersection
  */
 QueryPlan.intersectionSize = function (leftPlan, rightPlan) {
+    // the first and last ids are empty: they match nothing, as no plan id contains "__"
     const idsRight = rightPlan.i.split("_");
     for (const id of idsRight) {
-        if (id == "") continue;
         if (leftPlan.i.includes("_" + id + "_")) {
             return 1; // we just need to know if this value is >0
         }
@@ -177,25 +175,60 @@ QueryPlan.createJoinTree = function (leftPlan, rightPlan) {
  * @returns {*}
  */
 QueryPlan.executeBushyTree = function (queryPlan, dataset, queryEngine, env, callback) {
-    if (queryPlan.left == null) {
-        QueryPlan.executeEmptyJoinBGP(queryPlan.right, dataset, queryEngine, env, callback);
-    } else if (queryPlan.right == null) {
+    if (queryPlan.right == null) {
+        // a leaf: its pattern is on the left
         QueryPlan.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
     } else {
         QueryPlan.executeBushyTree(queryPlan.left, dataset, queryEngine, env, (resultsLeft) => {
-            if (resultsLeft != null) {
-                QueryPlan.executeBushyTree(queryPlan.right, dataset, queryEngine, env, (resultsRight) => {
-                    if (resultsRight != null) {
-                        callback(QueryPlan.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
-                    } else {
-                        callback(null);
-                    }
-                });
-            } else {
-                callback(null);
-            }
+            QueryPlan.executeBushyTree(queryPlan.right, dataset, queryEngine, env, (resultsRight) => {
+                callback(QueryPlan.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
+            });
         });
     }
+};
+
+// The joins of a plan with each of the right plans that has no pattern in common with it and shares a variable with it
+const joinsWith = function (left, rights) {
+    return rights
+        .filter((right) => QueryPlan.intersectionSize(left, right) === 0 && QueryPlan.connected(left, right))
+        .map((right) => QueryPlan.createJoinTree(left, right));
+};
+
+// The plans of a size: the joins of the smaller plans with the plans of the rest of the size; plansOfSize[n] holds the
+// plans of n patterns, each set of patterns once
+const joinPlans = function (plansOfSize, size) {
+    const plans = [];
+    const ids = new Set();
+    for (let leftSize = 1; leftSize < size; leftSize++) {
+        for (const left of plansOfSize[leftSize]) {
+            for (const plan of joinsWith(left, plansOfSize[size - leftSize])) {
+                if (!ids.has(plan.i)) {
+                    ids.add(plan.i);
+                    plans.push(plan);
+                }
+            }
+        }
+    }
+    return plans;
+};
+
+// The plan of a group of patterns sharing variables, by dynamic programming over the number of patterns: a tree that
+// joins each pattern once, on shared variables; a group is connected, so there is a plan of all its patterns
+const groupPlan = function (bgps) {
+    const plansOfSize = [
+        [],
+        bgps.map((bgp, i) => ({
+            left: bgp,
+            right: null,
+            cost: bgp._cost,
+            i: "_" + i + "_",
+            vars: QueryPlan.variablesInBGP(bgp),
+        })),
+    ];
+    for (let size = 2; size <= bgps.length; size++) {
+        plansOfSize.push(joinPlans(plansOfSize, size));
+    }
+    return plansOfSize[bgps.length][0];
 };
 
 QueryPlan.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, env, callback) {
@@ -205,137 +238,24 @@ QueryPlan.executeAndBGPsDPSize = function (allBgps, dataset, queryEngine, env, c
     Utils.eachSeries(
         groups,
         (groupBgps, k) => {
-            // @todo
-            // this lambda function should be moved to its named function
-
-            // Build bushy tree for this group
             queryEngine.computeCosts(groupBgps, env, (bgps) => {
-                const bestPlans = {};
-                const plans = {};
-                const sizes = {};
-
-                let maxSize = 1;
-                let maxPlan = null;
-
-                const cache = {};
-
-                sizes["1"] = [];
-
-                // Building plans of size 1
-                for (const [i, bgp] of bgps.entries()) {
-                    const vars = [];
-
-                    delete bgp["variables"];
-                    for (const comp in bgp) {
-                        if (comp != "_cost") {
-                            if (bgp[comp].token === "var") {
-                                vars.push(bgp[comp].value);
-                            } else if (bgp[comp].token === "blank" && bgp[comp].oid == null) {
-                                // named like the bindings (buildBindingsFromRange), so blank nodes join
-                                vars.push("blank:" + bgp[comp].value);
-                            }
-                        }
-                    }
-
-                    plans["_" + i + "_"] = {
-                        left: bgp,
-                        right: null,
-                        cost: bgp._cost,
-                        i: "_" + i + "_",
-                        vars: vars,
-                    };
-                    const plan = { left: bgp, right: null, cost: bgp._cost, i: "_" + i + "_", vars: vars };
-                    bestPlans["_" + i + "_"] = plan;
-                    delete bgp["_cost"];
-                    cache["_" + i + "_"] = true;
-                    sizes["1"].push("_" + i + "_");
-                    if (maxPlan == null || maxPlan.cost > plan.cost) {
-                        maxPlan = plan;
-                    }
-                }
-
-                // dynamic programming -> build plans of increasing size
-                for (let s = 2; s <= bgps.length; s++) {
-                    // size
-                    for (let sl = 1; sl < s; sl++) {
-                        // size left plan
-                        const sr = s - sl; // size right plan
-                        const leftPlans = sizes["" + sl] || [];
-                        const rightPlans = sizes["" + sr] || [];
-                        for (const leftId of leftPlans) {
-                            for (const rightId of rightPlans) {
-                                if (leftId === rightId) continue;
-                                const leftPlan = plans[leftId];
-                                const rightPlan = plans[rightId];
-
-                                // condition (1)
-                                if (QueryPlan.intersectionSize(leftPlan, rightPlan) == 0) {
-                                    // condition (2)
-
-                                    if (QueryPlan.connected(leftPlan, rightPlan)) {
-                                        maxSize = s;
-                                        const p1 = bestPlans[leftPlan.i]; //QueryPlanAsync.bestPlan(leftPlan, bestPlans);
-                                        const p2 = bestPlans[rightPlan.i]; //QueryPlanAsync.bestPlan(rightPlan, bestPlans);
-
-                                        const currPlan = QueryPlan.createJoinTree(p1, p2);
-                                        if (!cache[currPlan.i]) {
-                                            cache[currPlan.i] = true;
-
-                                            let costUnion = currPlan.cost + 1;
-                                            if (bestPlans[currPlan.i] != null) {
-                                                costUnion = bestPlans[currPlan.i].cost;
-                                            }
-
-                                            const acum = sizes[s] || [];
-                                            acum.push(currPlan.i);
-                                            plans[currPlan.i] = currPlan;
-                                            sizes[s] = acum;
-
-                                            if (costUnion > currPlan.cost) {
-                                                if (maxSize === s) {
-                                                    maxPlan = currPlan;
-                                                }
-                                                bestPlans[currPlan.i] = currPlan;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                groupResults.push(maxPlan);
+                groupResults.push(groupPlan(bgps));
                 k();
             });
         },
         () => {
-            // now execute the Bushy trees and perform
-            // cross products between groups
+            // execute the plan of each group; groups share no variables, so their solutions combine as the cross product
             let acum = null;
             Utils.eachSeries(
                 groupResults,
                 (tree, k) => {
                     QueryPlan.executeBushyTree(tree, dataset, queryEngine, env, (result) => {
-                        if (result) {
-                            if (acum == null) {
-                                acum = result;
-                                k();
-                            } else {
-                                acum = QueryPlan.crossProductBindings(acum, result);
-                                k();
-                            }
-                        } else {
-                            k(new Error("Error executing bushy tree"));
-                        }
+                        acum = acum == null ? result : QueryPlan.crossProductBindings(acum, result);
+                        k();
                     });
                 },
-                (err) => {
-                    if (err) {
-                        callback(err);
-                    } else {
-                        callback(null, acum);
-                    }
+                () => {
+                    callback(null, acum);
                 },
             );
         },
