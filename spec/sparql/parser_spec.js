@@ -1162,6 +1162,65 @@ describe("SparqlParser", () => {
             });
         });
 
+        // pattern: where the VALUES block is, inside the pattern or after the query; values: the parsed block
+        describe("... should parse a VALUES block as variables and rows, UNDEF as null", () => {
+            const one = { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" };
+            [
+                {
+                    name: "for one variable inside a pattern",
+                    query: "SELECT * { VALUES ?x { 1 <http://example/a> UNDEF } }",
+                    values: {
+                        token: "inlineData",
+                        variables: [variable("x")],
+                        rows: [[one], [parsedIri(NS.ex + "a")], [null]],
+                    },
+                },
+                {
+                    name: "for one variable without values",
+                    query: "SELECT * { VALUES ?x { } }",
+                    values: { token: "inlineData", variables: [variable("x")], rows: [] },
+                },
+                {
+                    name: "for a list of variables, undef in lower case",
+                    query: "SELECT * { VALUES (?a ?b) { (1 UNDEF) (undef <http://example/b>) } }",
+                    values: {
+                        token: "inlineData",
+                        variables: [variable("a"), variable("b")],
+                        rows: [
+                            [one, null],
+                            [null, parsedIri(NS.ex + "b")],
+                        ],
+                    },
+                },
+                {
+                    name: "for no variables after the query",
+                    query: "SELECT * { } VALUES () { () ( ) }",
+                    after: true,
+                    values: { token: "inlineData", variables: [], rows: [[], []] },
+                },
+                {
+                    name: "for one variable after the query",
+                    query: "SELECT * { } VALUES ?x { 1 }",
+                    after: true,
+                    values: { token: "inlineData", variables: [variable("x")], rows: [[one]] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = SparqlParser.parse(testCase.query).units[0];
+                    const values = testCase.after ? unit.values : unit.pattern.patterns[0];
+
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should give a query without VALUES after it no values", () => {
+            const result = SparqlParser.parse("SELECT * { }");
+
+            expect(result.units[0].values).toBeUndefined();
+            expect(Object.keys(result)).toEqual(["token", "kind", "prologue", "units"]);
+        });
+
         it("... should parse 20000 update operations without a stack overflow", () => {
             const query = Array.from({ length: 20000 }, () => "CLEAR DEFAULT").join(" ; ");
 
@@ -1485,6 +1544,37 @@ describe("SparqlParser", () => {
                         const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            // start: the position of the row
+            describe("... should reject a VALUES row without one value per variable", () => {
+                [
+                    {
+                        name: "for too few values (W3C syn-bad-values-too-few)",
+                        query: "SELECT * WHERE { VALUES (?a ?b) { (1) } }",
+                        start: { line: 1, column: 35 },
+                    },
+                    {
+                        name: "for too many values in a later row after the query",
+                        query: "SELECT * { } VALUES (?a) {\n  (1)\n  (1 2)\n}",
+                        start: { line: 3, column: 3 },
+                    },
+                    {
+                        name: "for a value without variables",
+                        query: "SELECT * { } VALUES () { (1) }",
+                        start: { line: 1, column: 26 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe("VALUES needs one value per variable in each row");
                         expect(error && error.location && error.location.start).toEqual(
                             jasmine.objectContaining(testCase.start),
                         );

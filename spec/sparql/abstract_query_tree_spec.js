@@ -16,7 +16,7 @@ const {
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, thrown } = require("../helpers/promises_helper");
-const { iri, literal, NS, quad, variable } = require("../helpers/term_helper");
+const { iri, literal, NS, parsedIri, quad, variable } = require("../helpers/term_helper");
 
 const aqt = new AbstractQueryTree();
 
@@ -221,6 +221,29 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
+        it("... should keep the rows of a VALUES that a bound variable matches, with its value for UNDEF", () => {
+            const pattern = executableUnit(
+                "SELECT * { VALUES (?s ?o) { (<http://example/a> <http://example/x>) (<http://example/b> <http://example/y>) (UNDEF <http://example/z>) } }",
+            ).pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a") });
+
+            expect(result.kind).toBe("VALUES");
+            expect(result.variables).toEqual([variable("s"), variable("o")]);
+            expect(result.rows).toEqual([
+                [iri(NS.ex + "a"), parsedIri(NS.ex + "x")],
+                [iri(NS.ex + "a"), parsedIri(NS.ex + "z")],
+            ]);
+        });
+
+        it("... should keep the rows of a VALUES unchanged without a bound variable of it", () => {
+            const pattern = executableUnit("SELECT * { VALUES ?o { <http://example/x> UNDEF } }").pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a") });
+
+            expect(result.rows).toEqual([[parsedIri(NS.ex + "x")], [null]]);
+        });
+
         it("... should bind the filters and the pattern of a FILTER", () => {
             const pattern = executableUnit("SELECT * { ?s :p ?o FILTER(?o) }").pattern;
 
@@ -325,6 +348,18 @@ describe("AbstractQueryTree", () => {
             expect(result.value.value[0].graph).toEqual(result.internal);
         });
 
+        it("... should build VALUES of the variables and rows of a VALUES block", () => {
+            const node = selectUnit("SELECT * { VALUES (?a ?b) { (<http://example/x> UNDEF) } }").pattern.patterns[0];
+
+            const result = aqt.build(node, {}, null);
+
+            expect(result).toEqual({
+                kind: "VALUES",
+                variables: [variable("a"), variable("b")],
+                rows: [[parsedIri(NS.ex + "x"), null]],
+            });
+        });
+
         it("... should give the triple patterns of a basic graph pattern the active graph", () => {
             const node = selectUnit("SELECT * { ?s :p ?o }").pattern.patterns[0];
 
@@ -427,6 +462,7 @@ describe("AbstractQueryTree", () => {
                 },
                 { name: "for a join", query: "SELECT * { { ?s :p ?o } { ?s :q ?o } }", predicates: ["p", "q"] },
                 { name: "for a MINUS", query: "SELECT * { ?s :p ?o MINUS { ?s :q ?o } }", predicates: ["p", "q"] },
+                { name: "for VALUES", query: "SELECT * { ?s :p ?o VALUES ?o { :q } }", predicates: ["p"] },
                 { name: "for a FILTER", query: "SELECT * { ?s :p ?o FILTER(?o) }", predicates: ["p"] },
                 { name: "for a BIND", query: "SELECT * { ?s :p ?o BIND(?o AS ?a) }", predicates: ["p"] },
                 {
@@ -535,6 +571,11 @@ describe("AbstractQueryTree", () => {
                     name: "for a MINUS, only its left side",
                     query: "SELECT * { ?a :p ?b MINUS { ?a :q ?c } }",
                     variables: ["a", "b"],
+                },
+                {
+                    name: "for VALUES, all its variables",
+                    query: "SELECT * { ?a :p ?b VALUES (?b ?c) { (1 UNDEF) } }",
+                    variables: ["a", "b", "c"],
                 },
                 { name: "for GRAPH ?g", query: "SELECT * { GRAPH ?g { ?s :p ?o } }", variables: ["g", "o", "s"] },
                 { name: "for GRAPH <iri>", query: "SELECT * { GRAPH :g { ?s :p ?o } }", variables: ["o", "s"] },
@@ -804,46 +845,17 @@ describe("AbstractQueryTree", () => {
             });
         });
 
-        // not as a syntax error
-        describe("... should reject VALUES after a query as unsupported", () => {
+        describe("... should accept VALUES", () => {
             [
-                {
-                    name: "for a variable",
-                    query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }",
-                },
-                {
-                    name: "for a variable and a line break at the end",
-                    query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
-                },
-                {
-                    name: "for a list of variables",
-                    query: "SELECT * { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
-                },
-                { name: "for a variable and a prefixed IRI", query: "SELECT * { ?s ?p ?o } VALUES ?s { :a }" },
-                {
-                    name: "for a list of variables and a prefixed IRI",
-                    query: "SELECT * { ?s ?p ?o } VALUES (?s) { (:a) }",
-                },
+                { name: "after a query", query: "SELECT * { ?s ?p ?o } VALUES ?s { <http://example/a> }\n" },
+                { name: "after a query, for a list of variables", query: "SELECT * { ?s ?p ?o } VALUES (?s) { (:a) }" },
+                { name: "inside a query", query: "SELECT * { VALUES ?s { :a } ?s ?p ?o }" },
+                { name: "inside an update", query: "DELETE { ?s ?p ?o } WHERE { VALUES ?s { :a } ?s ?p ?o }" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const call = () => aqt.parseQueryString(testCase.query);
+                    const result = aqt.parseQueryString(testCase.query);
 
-                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "VALUES is not supported");
-                });
-            });
-        });
-
-        // not as a syntax error
-        describe("... should reject VALUES inside a query as unsupported", () => {
-            [
-                { name: "for a variable", query: "SELECT * { VALUES ?s { <http://example/a> } ?s ?p ?o }" },
-                { name: "for a variable and a prefixed IRI", query: "SELECT * { VALUES ?s { :a } ?s ?p ?o }" },
-                { name: "for a list of variables", query: "SELECT * { VALUES (?s) { (:a) } ?s ?p ?o }" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const call = () => aqt.parseQueryString(testCase.query);
-
-                    expect(call).toThrowError(NonSupportedSparqlFeatureError, "VALUES is not supported");
+                    expect(result.units.length).toBe(1);
                 });
             });
         });
@@ -902,10 +914,10 @@ describe("AbstractQueryTree", () => {
                     message: "Negated property sets (!) in property paths are not supported",
                 },
                 {
-                    name: "for VALUES in the second operation of an update",
-                    query: "CLEAR DEFAULT ; DELETE { ?s :p ?o } WHERE { VALUES ?s { :a } ?s :p ?o }",
-                    feature: "VALUES",
-                    message: "VALUES is not supported",
+                    name: "for a subquery in the second operation of an update",
+                    query: "CLEAR DEFAULT ; DELETE { ?s :p ?o } WHERE { { SELECT ?s { ?s :q ?x } } ?s :p ?o }",
+                    feature: "subquery",
+                    message: "Subqueries are not supported",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -1160,6 +1172,35 @@ describe("AbstractQueryTree", () => {
             expect(result).toBe(null);
         });
 
+        // SPARQL 1.1 18.2.4.3: joined after the grouping, which without grouping is the join with the pattern
+        it("... should join VALUES after an ungrouped query with its pattern", () => {
+            const unit = selectUnit("SELECT * { ?s :p ?o } VALUES ?o { <http://example/x> }");
+
+            const result = aqt.parseSelect(unit);
+
+            expect(result.pattern.kind).toBe("JOIN");
+            expect(result.pattern.lvalue.kind).toBe("BGP");
+            expect(result.pattern.rvalue).toEqual({
+                kind: "VALUES",
+                variables: [variable("o")],
+                rows: [[parsedIri(NS.ex + "x")]],
+            });
+            expect(result.values).toBeUndefined();
+        });
+
+        it("... should keep VALUES after a grouped query on the unit, built", () => {
+            const unit = selectUnit("SELECT ?s ?v { ?s :p ?o } GROUP BY ?s VALUES ?v { <http://example/x> }");
+
+            const result = aqt.parseSelect(unit);
+
+            expect(result.pattern.kind).toBe("BGP");
+            expect(result.values).toEqual({
+                kind: "VALUES",
+                variables: [variable("v")],
+                rows: [[parsedIri(NS.ex + "x")]],
+            });
+        });
+
         describe("... should throw a SparqlParserError for an expression variable already in scope", () => {
             [
                 {
@@ -1176,6 +1217,16 @@ describe("AbstractQueryTree", () => {
                     name: "in SELECT, from GROUP BY",
                     query: "SELECT (COUNT(?o) AS ?k) { ?s :p ?o } GROUP BY (STR(?s) AS ?k)",
                     message: "SELECT: variable ?k is already in scope",
+                },
+                {
+                    name: "in SELECT, from VALUES after the query",
+                    query: "SELECT (1 AS ?v) { ?s :p ?o } VALUES ?v { 1 }",
+                    message: "SELECT: variable ?v is already in scope",
+                },
+                {
+                    name: "in SELECT, from VALUES after a grouped query (W3C syn-group-by-values-scope-03)",
+                    query: "SELECT ?s (COUNT(*) AS ?c) { ?s :p ?o } GROUP BY ?s VALUES ?c { 0 1 2 }",
+                    message: "SELECT: variable ?c is already in scope",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -1262,6 +1313,10 @@ describe("AbstractQueryTree", () => {
                     {
                         name: "for a variable only in a MINUS",
                         query: "SELECT ?s (1 AS ?x) { ?s :p ?o MINUS { ?s :q ?x } } LIMIT 1",
+                    },
+                    {
+                        name: "for an expression over a VALUES variable after a grouped query",
+                        query: "SELECT ?s (STR(?v) AS ?w) { ?s :p ?o } GROUP BY ?s VALUES ?v { 1 }",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -1767,6 +1822,50 @@ describe("AbstractQueryTree", () => {
 
             expect(result.kind).toBe("EXTEND");
             expect(result.value.kind).toBe("MINUS");
+        });
+
+        it("... should join VALUES with the patterns before it", () => {
+            const node = selectUnit("SELECT * { ?s :p ?o VALUES ?o { :x } }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("JOIN");
+            expect(result.lvalue.kind).toBe("BGP");
+            expect(result.rvalue.kind).toBe("VALUES");
+        });
+
+        // graph: the active graph the group is built with; kind: the expected kind of the group. Inside GRAPH the
+        // start of the group matches the active graph, which VALUES doesn't.
+        describe("... should start a group with VALUES", () => {
+            [
+                { name: "outside GRAPH, as the group", graph: null, kind: "VALUES" },
+                {
+                    name: "inside GRAPH <iri>, joined with the start of the group",
+                    graph: iri(NS.ex + "g"),
+                    kind: "JOIN",
+                },
+                {
+                    name: "inside GRAPH ?g, joined with the start of the group",
+                    graph: variable("graph:7"),
+                    kind: "JOIN",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit("SELECT * { VALUES ?o { :x } }").pattern;
+
+                    const result = aqt._buildGroupGraphPattern(node, {}, testCase.graph);
+
+                    expect(result.kind).toBe(testCase.kind);
+                });
+            });
+        });
+
+        it("... should put the variables of VALUES in scope", () => {
+            const node = selectUnit("SELECT * { VALUES ?x { 1 } BIND(2 AS ?x) }").pattern;
+
+            const call = () => aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(call).toThrowError(SparqlParserError, "BIND: variable ?x is already in scope");
         });
 
         describe("via a query", () => {

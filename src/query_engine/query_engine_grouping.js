@@ -1,6 +1,7 @@
 "use strict";
 
 const { QueryFilters } = require("../query_filters/query_filters");
+const { QueryPlan } = require("../query_plan/query_plan");
 const Terms = require("../terms");
 const Utils = require("../utils");
 
@@ -15,7 +16,8 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
     const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
     this.groupSolution(solutions, group, dataset, env, (groups) => {
         this.groupScopes(plan, groups, dataset, env, (scopes) => {
-            this.applyOrderBy(plan.order, scopes, dataset, env, (orderedScopes) => {
+            const joined = unit.values == null ? scopes : this.joinGroupValues(plan, scopes, unit.values, dataset, env);
+            this.applyOrderBy(plan.order, joined, dataset, env, (orderedScopes) => {
                 const rows = this.projectBindings(unit.projection, orderedScopes);
                 const modifiedRows = this.applyModifier(unit.modifier, rows);
                 callback(null, {
@@ -204,12 +206,48 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
             projected.expression == null
                 ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
                 : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
-        // an error leaves the variable unbound
-        if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = Terms.resultTerm(value);
-        }
+        setProjected(scope, projected.name, value);
     }
     return scope;
+};
+
+// Binds a projected name to its value; an error leaves it unbound
+const setProjected = function (scope, name, value) {
+    if (QueryFilters.isEbvError(value)) {
+        delete scope[name];
+    } else {
+        scope[name] = Terms.resultTerm(value);
+    }
+};
+
+/**
+ * The scopes of the groups joined with the rows of the VALUES after the query, which comes after HAVING and before the
+ * SELECT expressions (SPARQL 1.1 18.2.4.3): the expressions are evaluated again on the joined scopes. Both sides hold
+ * terms, the rows without the variables of UNDEF.
+ */
+QueryEngineGrouping.joinGroupValues = function (plan, scopes, values, dataset, env) {
+    const rows = values.rows.map((row) => {
+        const solution = {};
+        values.variables.forEach((variable, i) => {
+            if (row[i] != null) {
+                solution[variable.value] = row[i];
+            }
+        });
+        return solution;
+    });
+    const joined = QueryPlan.joinBindings(scopes, rows);
+    for (const scope of joined) {
+        for (const projected of plan.projection) {
+            if (projected.expression != null) {
+                setProjected(
+                    scope,
+                    projected.name,
+                    QueryFilters.runFilter(projected.expression, scope, this, dataset, env),
+                );
+            }
+        }
+    }
+    return joined;
 };
 
 module.exports = QueryEngineGrouping;

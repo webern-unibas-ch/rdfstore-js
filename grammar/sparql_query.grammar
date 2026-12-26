@@ -199,12 +199,15 @@ QueryUnit
  */
 Query
     = p:Prologue q:( SelectQuery / ConstructQuery / DescribeQuery / AskQuery ) v:ValuesClause WS* {
+    // the VALUES block after the query belongs to its unit
+    if(v != null) {
+	q.values = v;
+    }
     return {
 	token: 'query',
 	kind: 'query',
 	prologue: p,
-	units: [q],
-	inlineData: v
+	units: [q]
     }
 }
 
@@ -1199,38 +1202,45 @@ DataBlock
 */
 InlineDataOneVar
     = WS* v:Var WS* '{' WS* d:DataBlockValue* '}' {
-    var result =  {
+    return {
 	token: 'inlineData',
-	values: [{
-	    'var': v,
-	    'value': d
-	}]
+	variables: [v],
+	rows: d.map(function(value) { return [value]; })
     };
-
-    return result;
 }
 
 /*
-    @todo: match the vars to values and return them in a single array of inline data bindings, beware of UNDEF values @see [65]
     [64]	InlineDataFull	  ::=	( NIL | '(' Var* ')' ) '{' ( '(' DataBlockValue* ')' | NIL )* '}'
+    NIL is '(' ')', so the lists below cover it.
 */
 
 InlineDataFull
-    = WS* vars:( NIL/'(' WS* Var* WS* ')') WS* '{' WS* vals:( WS* '(' WS* DataBlockValue* WS* ')' WS* / NIL)* WS* '}' {
-    var result = {
+    = WS* '(' WS* vars:Var* WS* ')' WS* '{' WS* rows:( @InlineDataRow WS* )* '}' {
+    for(var i=0; i<rows.length; i++) {
+	if(rows[i].values.length !== vars.length) {
+	    error("VALUES needs one value per variable in each row", rows[i].location);
+	}
+    }
+    return {
 	token: 'inlineData',
-	values: [],
-	todo: true
+	variables: vars,
+	rows: rows.map(function(row) { return row.values; })
     };
-    return result;
+}
+
+// the values of a row, and its location for the error of a wrong number of values
+InlineDataRow
+    = '(' WS* values:DataBlockValue* WS* ')' {
+    return { values: values, location: location() };
 }
 
 /*
     [65]	DataBlockValue	  ::=	iri | RDFLiteral | NumericLiteral | BooleanLiteral | 'UNDEF'
+    UNDEF, the unbound value, is null.
 */
 
 DataBlockValue
-    = WS* v:(IRIref / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i) WS* {
+    = WS* v:(IRIref / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i { return null; }) WS* {
     return v;
 }
 

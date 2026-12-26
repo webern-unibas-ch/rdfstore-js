@@ -90,7 +90,6 @@ const KNOWN_FAILURES = {
     "project-expression": {},
     "property-path": {
         pp10: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
-        values_and_path: { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
         nps_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
         nps_direct_and_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
         nps_a: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },

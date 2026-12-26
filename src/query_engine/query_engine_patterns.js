@@ -50,6 +50,9 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         case "UNION":
             this.executeUNION(projection, dataset, pattern.value, env, callback);
             break;
+        case "VALUES":
+            this.executeVALUES(projection, dataset, pattern, env, callback);
+            break;
         default:
             callback(new NonSupportedSparqlFeatureError(pattern.kind));
     }
@@ -432,41 +435,72 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     }
                 }
             }
-            // An IRI, literal or blank node of the store gets its OID, like a term matched by a triple pattern, so such a
-            // term object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and
-            // DISTINCT can then compare OIDs and term objects as they are.
-            // lexical form -> OID or -1, for values that repeat (e.g. a constant)
-            const oids = new Map();
-            Utils.eachSeries(
-                terms,
-                (entry, k) => {
-                    const key =
-                        entry.term.token === "uri"
-                            ? "u" + entry.term.value
-                            : "l" + Terms.canonicalLiteralKey(entry.term);
-                    const replace = function (oid) {
-                        if (oid != null && oid !== -1) {
-                            entry.solution[entry.variable] = oid;
-                        }
-                        k();
-                    };
-                    if (oids.has(key)) {
-                        replace(oids.get(key));
-                    } else {
-                        this.normalizeTerm(entry.term, env, false, (oid) => {
-                            oids.set(key, oid);
-                            replace(oid);
-                        });
-                    }
-                },
-                () => {
-                    callback(null, bindings);
-                },
-            );
+            this.replaceTermsByOids(terms, env, () => {
+                callback(null, bindings);
+            });
         });
     } else {
         callback(null, bindings);
     }
+};
+
+/**
+ * Replaces the IRIs and literals of the store in solutions by their OIDs, like a term matched by a triple pattern, so
+ * that a term object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and DISTINCT can
+ * then compare OIDs and term objects as they are. entries: { solution, variable, term } for each such term.
+ */
+QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
+    // lexical form -> OID or -1, for values that repeat (e.g. a constant)
+    const oids = new Map();
+    Utils.eachSeries(
+        entries,
+        (entry, k) => {
+            const key =
+                entry.term.token === "uri" ? "u" + entry.term.value : "l" + Terms.canonicalLiteralKey(entry.term);
+            const replace = function (oid) {
+                if (oid != null && oid !== -1) {
+                    entry.solution[entry.variable] = oid;
+                }
+                k();
+            };
+            if (oids.has(key)) {
+                replace(oids.get(key));
+            } else {
+                this.normalizeTerm(entry.term, env, false, (oid) => {
+                    oids.set(key, oid);
+                    replace(oid);
+                });
+            }
+        },
+        () => callback(),
+    );
+};
+
+/**
+ * The solutions of a VALUES block, one per row (SPARQL 1.1 18.2.2.6), without the variables of UNDEF. IRIs and
+ * literals of the store get their OID (replaceTermsByOids), a blank node of the store that EXISTS bound into the
+ * block (AbstractQueryTree.bind) its OID too; other terms stay term objects, as BIND leaves them.
+ */
+QueryEnginePatterns.executeVALUES = function (projection, dataset, pattern, env, callback) {
+    const entries = [];
+    const solutions = pattern.rows.map((row) => {
+        const solution = {};
+        pattern.variables.forEach((variable, i) => {
+            const term = row[i];
+            if (term?.token === "blank" && term.oid != null) {
+                solution[variable.value] = term.oid;
+            } else if (term != null) {
+                solution[variable.value] = term;
+                if (term.token === "uri" || term.token === "literal") {
+                    entries.push({ solution: solution, variable: variable.value, term: term });
+                }
+            }
+        });
+        return solution;
+    });
+    this.replaceTermsByOids(entries, env, () => {
+        callback(null, solutions);
+    });
 };
 
 QueryEnginePatterns.computeCosts = function (quads, env, callback) {

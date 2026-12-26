@@ -65,6 +65,14 @@ describe("GroupCheck", () => {
                 });
             });
         });
+
+        it("... should accept a projected variable of the VALUES after the query", () => {
+            const unit = selectUnit("SELECT ?c ?v {} GROUP BY ?c");
+
+            const result = GroupCheck.checkGroupSemantics(unit.group, unit.projection, ["v"]);
+
+            expect(result).toBe(true);
+        });
     });
 
     describe("#containsAggregate()", () => {
@@ -194,6 +202,14 @@ describe("GroupCheck", () => {
                 { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
                 { name: "for an alias of a SELECT alias", query: "SELECT (COUNT(?s) AS ?n) (?n AS ?m) {} GROUP BY ?c" },
                 { name: "for the single group", query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?n > 1)" },
+                {
+                    name: "for a variable of the VALUES after the query (W3C syn-group-by-values-scope-01)",
+                    query: "SELECT ?c ?v {} GROUP BY ?c VALUES ?v { 1 }",
+                },
+                {
+                    name: "for an expression over a variable of the VALUES after the query",
+                    query: "SELECT ?c (STR(?v) AS ?x) {} GROUP BY ?c VALUES ?v { 1 }",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -203,6 +219,14 @@ describe("GroupCheck", () => {
                     expect(result).toBe(null);
                 });
             });
+        });
+
+        it("... should not take the variables of VALUES inside the pattern as grouped", () => {
+            const unit = selectUnit("SELECT ?v { VALUES ?v { 1 } } GROUP BY ?c");
+
+            const result = GroupCheck.groupProblem(unit);
+
+            expect(result).toBe("Incompatible Group and Projection variables");
         });
 
         describe("via a query", () => {
@@ -312,11 +336,14 @@ describe("GroupCheck", () => {
             });
         });
 
-        describe("... should return null for a SELECT that is not grouped", () => {
+        describe("... should return null for a unit that is not grouped", () => {
             [
                 { name: "for variables", query: "SELECT ?s {} ORDER BY ?s" },
                 { name: "for all variables (SELECT *)", query: "SELECT * {}" },
                 { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {}" },
+                // the parser gives ASK and CONSTRUCT no projection
+                { name: "for an ASK", query: "ASK { ?s ?p ?o }" },
+                { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s ?p ?o }" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -421,6 +448,28 @@ describe("GroupCheck", () => {
                     const result = GroupCheck.ungroupedVariable(unit.group, unit.projection, unit.having, unit.order);
 
                     expect(result).toBe(null);
+                });
+            });
+        });
+
+        // valuesVars: the variables of the VALUES after the query, joined after HAVING (SPARQL 1.1 18.2.4.3)
+        describe("... should take the variables of the VALUES after the query", () => {
+            [
+                {
+                    name: "as grouped in SELECT and ORDER BY",
+                    query: "SELECT ?c (STR(?v) AS ?x) {} GROUP BY ?c ORDER BY ?v",
+                    variable: null,
+                },
+                { name: "as ungrouped in HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (?v > 1)", variable: "v" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.ungroupedVariable(unit.group, unit.projection, unit.having, unit.order, [
+                        "v",
+                    ]);
+
+                    expect(result).toBe(testCase.variable);
                 });
             });
         });

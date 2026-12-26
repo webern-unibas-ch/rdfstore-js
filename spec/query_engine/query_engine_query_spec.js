@@ -127,6 +127,12 @@ describe("QueryEngineQuery", () => {
                         variables: ["s", "n"],
                         rows: ["s=a n=2^^integer", "s=b n=1^^integer"],
                     },
+                    {
+                        name: "for groups joined with the VALUES after the query",
+                        query: "SELECT ?s (COUNT(?o) AS ?n) ?v { ?s :p ?o } GROUP BY ?s ORDER BY ?s VALUES (?s ?v) { (:a 1) (:a 2) (:c 3) }",
+                        variables: ["s", "n", "v"],
+                        rows: ["s=a n=2^^integer v=1^^integer", "s=a n=2^^integer v=2^^integer"],
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(':a :p "d" , "e" . :b :p "f"');
@@ -144,6 +150,22 @@ describe("QueryEngineQuery", () => {
                 const result = await queryResults(engine, 'ASK { :a :p "d" }');
 
                 expect(result).toBe(true);
+            });
+
+            // query: an ASK with VALUES after it; result: its answer
+            describe("... should join the VALUES after an ASK with its pattern", () => {
+                [
+                    { name: "for a matching row", query: 'ASK { :a :p ?o } VALUES ?o { "x" "d" }', result: true },
+                    { name: "for no matching row", query: 'ASK { :a :p ?o } VALUES ?o { "x" }', result: false },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "d"');
+
+                        const result = await queryResults(engine, testCase.query);
+
+                        expect(result).toBe(testCase.result);
+                    });
+                });
             });
 
             it("... should answer false for an ASK whose pattern has none", async () => {
@@ -205,6 +227,11 @@ describe("QueryEngineQuery", () => {
                     name: "... should give an empty graph for an empty CONSTRUCT WHERE",
                     query: "CONSTRUCT WHERE { }",
                     triples: [],
+                },
+                {
+                    name: "... should build the template for the solutions joined with the VALUES after the query",
+                    query: 'CONSTRUCT { ?s :q ?o } WHERE { ?s :p ?o } VALUES ?o { "e" }',
+                    triples: ['<b> <q> "e"'],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {

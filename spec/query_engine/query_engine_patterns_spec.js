@@ -18,7 +18,7 @@ const {
 const { resolveUri } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
+const { blank, iri, literal, NS, parsedIri, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
 // engineWith, queryResults and queryRows for the upstream specs: Dublin Core 1.0 and 1.1, FOAF, and the vocabularies
 // of the W3C negation tests and the BIND example
@@ -68,6 +68,10 @@ const executeMINUSPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeMINUS(null, input.dataset, pattern, input.env, settle(resolve, reject));
     });
+const executeVALUESPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeVALUES(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
 const executeSelectUnitPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeSelectUnit(null, input.dataset, pattern, input.env, settle(resolve, reject));
@@ -93,6 +97,10 @@ const rangeQueryPromise = (engine, pattern) =>
     new Promise((resolve) => {
         engine.rangeQuery(pattern, queryEnv(), resolve);
     });
+const replaceTermsByOidsPromise = (engine, entries) =>
+    new Promise((resolve) => {
+        engine.replaceTermsByOids(entries, queryEnv(), resolve);
+    });
 const runBindsPromise = (engine, input, bindings) =>
     new Promise((resolve, reject) => {
         engine.runBinds(input.pattern.binds, bindings, input.dataset, input.env, settle(resolve, reject));
@@ -117,8 +125,10 @@ describe("QueryEnginePatterns", () => {
                 "executeSelectUnit",
                 "executeSelectUnits",
                 "executeUNION",
+                "executeVALUES",
                 "quadCost",
                 "rangeQuery",
+                "replaceTermsByOids",
                 "runBinds",
             ],
         });
@@ -1597,6 +1607,11 @@ describe("QueryEnginePatterns", () => {
                 },
                 { name: "for an EMPTY_PATTERN", query: "SELECT * {}", rows: ["s=- o=-"] },
                 {
+                    name: "for VALUES",
+                    query: "SELECT * { VALUES (?s ?o) { (<http://example/a> <http://example/new>) } }",
+                    rows: ["s=a o=new"],
+                },
+                {
                     name: "for a BGP_SCOPE",
                     query: "SELECT * { ?s <http://example/p>+ ?o . ?s <http://example/q> ?x }",
                     rows: ["s=a o=b", "s=a o=c"],
@@ -1783,6 +1798,139 @@ describe("QueryEnginePatterns", () => {
         });
     });
 
+    describe("#executeVALUES()", () => {
+        it("... should give one solution per row, without the variables of UNDEF", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(
+                engine,
+                "SELECT * { VALUES (?s ?o) { (<http://example/a> UNDEF) (UNDEF <http://example/new>) } }",
+            );
+
+            const solutions = await executeVALUESPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+            const variables = solutions.map((solution) => Object.keys(solution));
+
+            expect(rows).toEqual(["s=a o=-", "s=- o=new"]);
+            expect(variables).toEqual([["s"], ["o"]]);
+        });
+
+        // a term of the store gets its OID, as a triple pattern gives it; others stay terms
+        it("... should give a term of the store its OID", async () => {
+            const engine = await engineWith(':a :p "v"');
+            const input = await patternInput(
+                engine,
+                'SELECT * { VALUES (?s ?o ?x) { (<http://example/a> "v" <http://example/new>) } }',
+            );
+
+            const solutions = await executeVALUESPromise(engine, input, input.pattern);
+
+            expect(solutions).toEqual([
+                { s: jasmine.any(Number), o: jasmine.any(Number), x: parsedIri(NS.ex + "new") },
+            ]);
+        });
+
+        // query: the VALUES block; solutions: the expected solutions
+        describe("... should give the solutions of a VALUES block without terms", () => {
+            [
+                { name: "for no rows, none", query: "SELECT * { VALUES ?x { } }", solutions: [] },
+                { name: "for a row without variables, the empty one", query: "SELECT * { } VALUES () { () }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const input = await patternInput(engine, testCase.query);
+                    const pattern = input.pattern.kind === "JOIN" ? input.pattern.rvalue : input.pattern;
+
+                    const solutions = await executeVALUESPromise(engine, input, pattern);
+
+                    expect(solutions).toEqual(testCase.solutions ?? [{}]);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // the store: :a :p 1 . :b :p 2 . :c :p "x"; rows: the expected results, sorted
+            [
+                {
+                    name: "... should join VALUES with the triple patterns after it",
+                    query: "SELECT ?s ?o { VALUES ?s { :a :b } ?s :p ?o }",
+                    variables: ["s", "o"],
+                    rows: ["s=a o=1^^integer", "s=b o=2^^integer"],
+                },
+                {
+                    name: "... should join VALUES with the triple patterns before it",
+                    query: "SELECT ?s { ?s :p ?o VALUES ?o { 2 } }",
+                    variables: ["s"],
+                    rows: ["s=b"],
+                },
+                {
+                    name: "... should match no triple with a term not in the store",
+                    query: "SELECT ?o { VALUES ?s { :new } ?s :p ?o }",
+                    variables: ["o"],
+                    rows: [],
+                },
+                {
+                    name: "... should join UNDEF with any value",
+                    query: "SELECT ?s ?o { VALUES (?s ?o) { (UNDEF 2) (:a UNDEF) } ?s :p ?o }",
+                    variables: ["s", "o"],
+                    rows: ["s=a o=1^^integer", "s=b o=2^^integer"],
+                },
+                {
+                    name: "... should match a simple literal and an xsd:string as the same term",
+                    query: 'SELECT ?s { VALUES ?o { "x"^^<http://www.w3.org/2001/XMLSchema#string> } ?s :p ?o }',
+                    variables: ["s"],
+                    rows: ["s=c"],
+                },
+                {
+                    name: "... should join VALUES after the query with the solutions of the pattern",
+                    query: "SELECT ?s { ?s :p ?o } VALUES ?o { 1 2 3 }",
+                    variables: ["s"],
+                    rows: ["s=a", "s=b"],
+                },
+                {
+                    name: "... should give the rows of VALUES alone as results",
+                    query: "SELECT * { VALUES (?x ?y) { (1 :new) (UNDEF 2) } }",
+                    variables: ["x", "y"],
+                    rows: ["x=- y=2^^integer", "x=1^^integer y=new"],
+                },
+                {
+                    name: "... should evaluate VALUES inside GRAPH ?g once for each named graph",
+                    query: "SELECT ?g ?x FROM NAMED :g FROM NAMED :h { GRAPH ?g { VALUES ?x { 1 } } }",
+                    variables: ["g", "x"],
+                    rows: ["g=g x=1^^integer", "g=h x=1^^integer"],
+                },
+                {
+                    name: "... should evaluate VALUES inside GRAPH <iri> only for a graph of the dataset",
+                    query: "SELECT ?x FROM NAMED :g { GRAPH :h { VALUES ?x { 1 } } }",
+                    variables: ["x"],
+                    rows: [],
+                },
+                {
+                    name: "... should join VALUES in EXISTS with the outer solution",
+                    query: "SELECT ?s { ?s :p ?o FILTER EXISTS { VALUES ?o { 1 2 } } }",
+                    variables: ["s"],
+                    rows: ["s=a", "s=b"],
+                },
+                {
+                    name: "... should join VALUES in NOT EXISTS with the outer solution",
+                    query: "SELECT ?s { ?s :p ?o FILTER NOT EXISTS { VALUES (?s ?o) { (UNDEF 1) } } }",
+                    variables: ["s"],
+                    rows: ["s=b", "s=c"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(
+                        ':a :p 1 . :b :p 2 . :c :p "x" . GRAPH :g { :a :q 1 } GRAPH :h { :b :q 1 }',
+                    );
+
+                    const rows = await queryRows(engine, testCase.query, testCase.variables);
+                    const sorted = [...rows].sort();
+
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
+        });
+    });
+
     describe("#quadCost()", () => {
         it("... should give every quad the cost 1", () => {
             const cost = QueryEnginePatterns.quadCost(quad(variable("s"), iri(NS.ex + "p"), variable("o")), queryEnv());
@@ -1823,6 +1971,38 @@ describe("QueryEnginePatterns", () => {
             const quads = await rangeQueryPromise(engine, quad(variable("s"), unknownTerm(), variable("o")));
 
             expect(quads).toBe(null);
+        });
+    });
+
+    describe("#replaceTermsByOids()", () => {
+        it("... should replace a term of the store by its OID and keep the others", async () => {
+            const engine = await engineWith(':a :p "v"');
+            const solution = { s: iri(NS.ex + "a"), o: literal("v"), x: iri(NS.ex + "new") };
+            const entries = ["s", "o", "x"].map((name) => ({
+                solution: solution,
+                variable: name,
+                term: solution[name],
+            }));
+
+            await replaceTermsByOidsPromise(engine, entries);
+
+            expect(solution).toEqual({ s: jasmine.any(Number), o: jasmine.any(Number), x: iri(NS.ex + "new") });
+        });
+
+        it("... should look up a repeated term in the lexicon only once", async () => {
+            const engine = await engineWith(":a :p :b");
+            const solutions = [{}, {}];
+            const entries = solutions.map((solution) => ({
+                solution: solution,
+                variable: "x",
+                term: iri(NS.ex + "b"),
+            }));
+            spyOn(engine, "normalizeTerm").and.callThrough();
+
+            await replaceTermsByOidsPromise(engine, entries);
+
+            expect(solutions).toEqual([{ x: jasmine.any(Number) }, { x: jasmine.any(Number) }]);
+            expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -1917,21 +2097,6 @@ describe("QueryEnginePatterns", () => {
                     expect(solutions[0].x).toBe(solutions[0].r);
                 });
             });
-        });
-
-        it("... should look up a repeated term in the lexicon only once", async () => {
-            const engine = await engineWith(":a :p :b");
-            const input = await patternInput(engine, "SELECT * { BIND(<http://example/b> AS ?x) }");
-            spyOn(engine, "normalizeTerm").and.callThrough();
-
-            const solutions = await runBindsPromise(engine, input, [
-                { o: literal("1", NS.xsd + "integer") },
-                { o: literal("2", NS.xsd + "integer") },
-            ]);
-            const oids = solutions.map((solution) => solution.x);
-
-            expect(oids).toEqual([jasmine.any(Number), jasmine.any(Number)]);
-            expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
         });
 
         describe("via a query", () => {

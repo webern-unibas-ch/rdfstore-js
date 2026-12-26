@@ -75,26 +75,37 @@ GroupCheck.implicitGroup = function (unit) {
     if (unit.group != null) {
         return unit.group;
     }
-    const expressions = clauseExpressions(unit.projection, null, unit.order);
+    // ASK and CONSTRUCT have no projection
+    const expressions = clauseExpressions(unit.projection ?? [], null, unit.order);
     return unit.having != null || GroupCheck.containsAggregate(expressions) ? "singleGroup" : null;
 };
 
 // The first variable that SELECT expressions, HAVING or ORDER BY of a grouped query use outside aggregates and
 // that is neither a group variable nor, more leniently than SPARQL, a projected name; null if there is none.
-GroupCheck.ungroupedVariable = function (group, projection, having, order) {
-    const inScope = new Set(GroupCheck.groupVariables(group).concat(projection.map(GroupCheck.projectedName)));
-    const used = GroupCheck.expressionVariables(clauseExpressions(projection, having, order), []);
-    return used.find((variable) => !inScope.has(variable)) ?? null;
+// valuesVars: the variables of the VALUES after the query, which SELECT and ORDER BY may use too, as it is joined
+// after HAVING (SPARQL 1.1 18.2.4.3).
+GroupCheck.ungroupedVariable = function (group, projection, having, order, valuesVars = []) {
+    const grouped = new Set(GroupCheck.groupVariables(group).concat(projection.map(GroupCheck.projectedName)));
+    const joined = new Set([...grouped, ...valuesVars]);
+    const firstOutside = (expressions, inScope) =>
+        GroupCheck.expressionVariables(expressions, []).find((variable) => !inScope.has(variable));
+    return (
+        firstOutside(clauseExpressions(projection, null, null), joined) ??
+        firstOutside(having ?? [], grouped) ??
+        firstOutside(clauseExpressions([], null, order), joined) ??
+        null
+    );
 };
 
-// false for SELECT * and for a projected variable that GROUP BY doesn't bind; expressions, aliased variables
-// included, are checked by ungroupedVariable. The single group binds no variables.
-GroupCheck.checkGroupSemantics = function (group, projection) {
+// false for SELECT * and for a projected variable that neither GROUP BY nor the VALUES after the query (valuesVars)
+// binds; expressions, aliased variables included, are checked by ungroupedVariable. The single group binds no
+// variables.
+GroupCheck.checkGroupSemantics = function (group, projection, valuesVars = []) {
     if (projection[0].kind === "*") {
         return false;
     }
-    const groupVars = new Set(GroupCheck.groupVariables(group));
-    return projection.every((item) => item.kind !== "var" || groupVars.has(item.value.value));
+    const bound = new Set([...GroupCheck.groupVariables(group), ...valuesVars]);
+    return projection.every((item) => item.kind !== "var" || bound.has(item.value.value));
 };
 
 // Why a SELECT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't grouped.
@@ -103,10 +114,11 @@ GroupCheck.groupProblem = function (unit) {
     if (group == null) {
         return null;
     }
-    if (!GroupCheck.checkGroupSemantics(group, unit.projection)) {
+    const valuesVars = (unit.values?.variables ?? []).map((variable) => variable.value);
+    if (!GroupCheck.checkGroupSemantics(group, unit.projection, valuesVars)) {
         return "Incompatible Group and Projection variables";
     }
-    const ungrouped = GroupCheck.ungroupedVariable(group, unit.projection, unit.having, unit.order);
+    const ungrouped = GroupCheck.ungroupedVariable(group, unit.projection, unit.having, unit.order, valuesVars);
     return ungrouped == null ? null : "Variable ?" + ungrouped + " is neither grouped nor aggregated";
 };
 

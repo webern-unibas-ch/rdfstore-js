@@ -61,7 +61,6 @@ const IMPLEMENTED_BUILTINS = new Set([
 
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([
-    ["inlineData", ["VALUES", "VALUES is not supported"]],
     ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
     ["subselect", ["subquery", "Subqueries are not supported"]],
 ]);
@@ -142,7 +141,7 @@ const rejectUngroupable = function (unit) {
 };
 
 // Throws a SparqlParserError for a variable of a GROUP BY or SELECT expression that is in scope of the built pattern
-// or of the expressions before it (SPARQL 1.1 18.2.1)
+// or of the expressions before it (SPARQL 1.1 18.2.1); the VALUES of a grouped query comes before SELECT
 const rejectReassignedVariables = function (unit) {
     const scope = AbstractQueryTree.inScopeVariables(unit.pattern, {});
     const introduce = function (clause, variable) {
@@ -156,10 +155,33 @@ const rejectReassignedVariables = function (unit) {
             introduce("GROUP BY", condition.alias);
         }
     }
+    if (unit.values != null) {
+        AbstractQueryTree.inScopeVariables(unit.values, scope);
+    }
     for (const projected of unit.projection ?? []) {
         if (projected.kind === "aliased") {
             introduce("SELECT", projected.alias);
         }
+    }
+};
+
+// The VALUES pattern of a VALUES block: its variables and rows, null for UNDEF
+const valuesPattern = (node) => ({ kind: "VALUES", variables: node.variables, rows: node.rows });
+
+/**
+ * The VALUES after a query is joined after the grouping (SPARQL 1.1 18.2.4.3): without grouping it joins the
+ * pattern, a grouped query keeps it as its VALUES pattern (QueryEngineGrouping.selectGroups).
+ */
+const joinTrailingValues = function (unit) {
+    if (unit.values == null) {
+        return;
+    }
+    const values = valuesPattern(unit.values);
+    if (GroupCheck.implicitGroup(unit) == null) {
+        unit.pattern = { kind: "JOIN", lvalue: unit.pattern, rvalue: values };
+        delete unit.values;
+    } else {
+        unit.values = values;
     }
 };
 
@@ -168,6 +190,7 @@ AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
         return null;
     }
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, graph);
+    joinTrailingValues(syntaxTree);
     rejectReassignedVariables(syntaxTree);
     rejectUngroupable(syntaxTree);
     return syntaxTree;
@@ -205,6 +228,8 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
             kind: "UNION",
             value: [a, b],
         };
+    } else if (node.token === "inlineData") {
+        return valuesPattern(node);
     } else if (node.token === "graphgraphpattern") {
         let internal = null;
         if (node.graph.token === "var") {
@@ -393,9 +418,13 @@ const leftJoin = function (patterns, optional) {
 };
 
 // The patterns so far, joined with the next pattern. The first pattern replaces the start of the group, as inside
-// GRAPH it binds the active graph too, except an inner GRAPH: it joins the start of the group (W3C graph-nested-2/3)
+// GRAPH it matches the active graph too, except an inner GRAPH (W3C graph-nested-2/3) and VALUES, which match none:
+// they join the start of the group
 const joinPattern = function (patterns, pattern, graph) {
-    if (patterns.kind === "EMPTY_PATTERN" && (graph == null || pattern.kind !== "GRAPH")) {
+    if (
+        patterns.kind === "EMPTY_PATTERN" &&
+        (graph == null || (pattern.kind !== "GRAPH" && pattern.kind !== "VALUES"))
+    ) {
         return pattern;
     }
     return { kind: "JOIN", lvalue: patterns, rvalue: pattern };
@@ -482,6 +511,7 @@ const childPatterns = function (aqt) {
         case "MINUS":
             return [aqt.lvalue, aqt.rvalue];
         case "EMPTY_PATTERN":
+        case "VALUES":
             return [];
         default:
             throw new Error("Unknown pattern: " + aqt.kind);
@@ -514,15 +544,26 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
         for (const child of childPatterns(aqt)) {
             AbstractQueryTree.inScopeVariables(child, acum);
         }
-        if (aqt.kind === "GRAPH" && aqt.graph.token === "var") {
-            acum[aqt.graph.value] = true;
-        } else if (aqt.kind === "EXTEND") {
-            for (const bind of aqt.binds) {
-                acum[bind.as.value] = true;
-            }
+        for (const variable of ownVariables(aqt)) {
+            acum[variable.value] = true;
         }
     }
     return acum;
+};
+
+// The variables a pattern puts in scope besides those of its child patterns: ?g of GRAPH ?g, those of BIND and
+// VALUES
+const ownVariables = function (aqt) {
+    switch (aqt.kind) {
+        case "GRAPH":
+            return aqt.graph.token === "var" ? [aqt.graph] : [];
+        case "EXTEND":
+            return aqt.binds.map((bind) => bind.as);
+        case "VALUES":
+            return aqt.variables;
+        default:
+            return [];
+    }
 };
 
 /**
@@ -561,6 +602,18 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
 const boundTerm = (term, bindings) =>
     term?.token === "var" && bindings[term.value] != null ? bindings[term.value] : term;
 
+// The rows of a VALUES pattern that the bound variables match, with their values for UNDEF: its join with the bindings
+const boundRows = function (values, bindings) {
+    const rows = [];
+    for (const row of values.rows) {
+        const bound = values.variables.map((variable, i) => bindings[variable.value] ?? row[i]);
+        if (bound.every((term, i) => row[i] == null || Terms.termKey(term) === Terms.termKey(row[i]))) {
+            rows.push(bound);
+        }
+    }
+    return rows;
+};
+
 /**
  * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
  * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution.
@@ -598,6 +651,9 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
                 this._bindFilter(bind.expression, bindings);
             }
             break;
+        case "VALUES":
+            aqt.rows = boundRows(aqt, bindings);
+            return aqt;
         default:
         // the other kinds have nothing to bind but their patterns
     }
