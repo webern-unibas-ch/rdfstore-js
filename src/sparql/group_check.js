@@ -83,32 +83,27 @@ GroupCheck.ungroupedVariable = function (group, projection, having, order) {
     return used.find((variable) => !inScope.has(variable)) ?? null;
 };
 
-// false for SELECT * and for a projected variable, plain or aliased, that GROUP BY doesn't bind; expressions
-// are checked by ungroupedVariable
-GroupCheck.checkGroupSemantics = function (groupVars, projectionVars) {
-    if (projectionVars[0].kind === "*") {
+// false for SELECT * and for a projected variable that GROUP BY doesn't bind; expressions, aliased variables
+// included, are checked by ungroupedVariable. The single group binds no variables.
+GroupCheck.checkGroupSemantics = function (group, projection) {
+    if (projection[0].kind === "*") {
         return false;
     }
-    // aggregates without GROUP BY ('singleGroup') have no group variables: nothing may be projected without being aggregated
-    const projection = {};
-    const names = GroupCheck.groupVariables(groupVars);
-    for (const name of names) {
-        projection[name] = true;
-    }
+    const groupVars = new Set(GroupCheck.groupVariables(group));
+    return projection.every((item) => item.kind !== "var" || groupVars.has(item.value.value));
+};
 
-    for (const projectionVar of projectionVars) {
-        if (projectionVar.kind === "var") {
-            if (projection[projectionVar.value.value] == null) {
-                return false;
-            }
-        } else if (projectionVar.kind === "aliased" && projectionVar.expression?.primaryexpression === "var") {
-            if (projection[projectionVar.expression.value.value] == null) {
-                return false;
-            }
-        }
+// Why a SELECT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't grouped.
+GroupCheck.groupProblem = function (unit) {
+    const group = GroupCheck.implicitGroup(unit);
+    if (group == null) {
+        return null;
     }
-
-    return true;
+    if (!GroupCheck.checkGroupSemantics(group, unit.projection)) {
+        return "Incompatible Group and Projection variables";
+    }
+    const ungrouped = GroupCheck.ungroupedVariable(group, unit.projection, unit.having, unit.order);
+    return ungrouped == null ? null : "Variable ?" + ungrouped + " is neither grouped nor aggregated";
 };
 
 module.exports = GroupCheck;

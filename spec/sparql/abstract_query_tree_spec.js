@@ -1134,6 +1134,38 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        // message: the problem GroupCheck.groupProblem names
+        describe("... should throw a SparqlParserError for a SELECT that can't be grouped", () => {
+            [
+                {
+                    name: "for a projected variable that is not grouped",
+                    query: "SELECT ?o { ?s :p ?o } GROUP BY ?s",
+                    message: "Incompatible Group and Projection variables",
+                },
+                {
+                    name: "for an expression over a variable that is not grouped",
+                    query: "SELECT (STR(?o) AS ?x) { ?s :p ?o } GROUP BY ?s",
+                    message: "Variable ?o is neither grouped nor aggregated",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const call = () => aqt.parseSelect(unit);
+
+                    expect(call).toThrowError(SparqlParserError, testCase.message);
+                });
+            });
+        });
+
+        it("... should leave the groups of a CONSTRUCT unchecked", () => {
+            const unit = selectUnit("CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s");
+
+            const result = aqt.parseSelect(unit);
+
+            expect(result).toBe(unit);
+        });
+
         describe("via a query", () => {
             describe("... should reject an expression variable that is already in scope", () => {
                 [

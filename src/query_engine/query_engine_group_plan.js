@@ -40,7 +40,7 @@ QueryEngineGroupPlan.extractAggregates = function (expression, aggregates) {
 
 // How a grouped query evaluates its expressions. Aggregates inside SELECT expressions, HAVING and ORDER BY
 // become variables of each group's scope (see QueryEngineGrouping.groupScope). Assumes a query that passes
-// GroupCheck.checkGroupSemantics and GroupCheck.ungroupedVariable.
+// GroupCheck.groupProblem.
 QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
     const aggregates = [];
     const extract = (expression) => QueryEngineGroupPlan.extractAggregates(expression, aggregates);

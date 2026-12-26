@@ -417,30 +417,6 @@ describe("QueryEngineQuery", () => {
             });
         });
 
-        describe("... should reject a projection that the groups don't give", () => {
-            [
-                {
-                    name: "for a variable that is not grouped",
-                    query: "SELECT ?o { ?s <http://example/p> ?o } GROUP BY ?s",
-                    message: "Incompatible Group and Projection variables",
-                },
-                {
-                    name: "for an expression over a variable that is not grouped",
-                    query: "SELECT (STR(?o) AS ?x) { ?s <http://example/p> ?o } GROUP BY ?s",
-                    message: "Variable ?o is neither grouped nor aggregated",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(data);
-                    const unit = executableUnit(testCase.query);
-
-                    const err = await rejection(executeSelectPromise(engine, unit));
-
-                    expect(err && err.message).toBe(testCase.message);
-                });
-            });
-        });
-
         it("... should keep only the groups that pass HAVING", async () => {
             const engine = await engineWith(data);
             const unit = executableUnit("SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)");

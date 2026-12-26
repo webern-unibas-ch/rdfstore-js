@@ -3,6 +3,7 @@
 const Terms = require("../terms");
 const Utils = require("../utils");
 
+const GroupCheck = require("./group_check");
 const SparqlParser = require("./parser");
 
 class NonSupportedSparqlFeatureError extends Error {
@@ -139,6 +140,15 @@ AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
     }
 };
 
+// Throws a SparqlParserError for a SELECT that can't be grouped (GroupCheck.groupProblem): a grouped SELECT may
+// project and use only group variables, aggregates and SELECT aliases. Other units are left unchecked.
+const rejectUngroupable = function (unit) {
+    const problem = unit.kind === "select" ? GroupCheck.groupProblem(unit) : null;
+    if (problem != null) {
+        throw new SparqlParserError(problem);
+    }
+};
+
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
     if (syntaxTree == null) {
         return null;
@@ -168,6 +178,7 @@ AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
                 }
             }
         }
+        rejectUngroupable(syntaxTree);
         return syntaxTree;
     }
 };

@@ -3,7 +3,7 @@ const QueryEngineGrouping = require("../../src/query_engine/query_engine_groupin
 
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { rejection, settle } = require("../helpers/promises_helper");
+const { settle } = require("../helpers/promises_helper");
 const { iri, literal, NS } = require("../helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
@@ -496,31 +496,6 @@ describe("QueryEngineGrouping", () => {
                     const rows = termRows(result.bindings, ["c"]);
 
                     expect(rows).toEqual(testCase.rows);
-                });
-            });
-        });
-
-        // query: a grouped SELECT; message: the error it fails with
-        describe("... should reject a query the groups can't give", () => {
-            [
-                {
-                    name: "for a projected variable that is not grouped",
-                    query: "SELECT ?s {} GROUP BY ?c",
-                    message: "Incompatible Group and Projection variables",
-                },
-                {
-                    name: "for an expression over a variable that is not grouped",
-                    query: "SELECT (STR(?s) AS ?x) {} GROUP BY ?c",
-                    message: "Variable ?s is neither grouped nor aggregated",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const unit = selectUnit(testCase.query);
-
-                    const err = await rejection(selectGroupsPromise(engine, unit, unit.group, classSolutions()));
-
-                    expect(err && err.message).toBe(testCase.message);
                 });
             });
         });

@@ -24,8 +24,6 @@ const KNOWN_FAILURES = {
         "syn-bad-values-too-few.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
         "syn-bad-values-too-many.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
         "syn-group-by-values-scope-03.rq": { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },
-        "syn-bad-01.rq": { errorName: null, reason: "SELECT * with GROUP BY is accepted (#628)" },
-        "syn-bad-02.rq": { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
     },
     "syntax-update-1": {
         "syntax-update-54.ru": { errorName: null, reason: "a blank node label shared by two operations is accepted" },

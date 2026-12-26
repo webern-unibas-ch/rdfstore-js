@@ -12,6 +12,8 @@ const { synchronously } = require("./helpers/utils_helper");
 // it is written
 const OBSERVED_A = "SELECT ?o { <http://example/a> <http://example/p> ?o }";
 const OBSERVED_B = "SELECT ?o { <http://example/b> <http://example/p> ?o }";
+// a query that parses, but fails when it runs
+const CONSTRUCT_GROUPED = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s";
 
 // the component order of SPOG, and a quad with made-up OIDs, for the specs of _searchCallbacksInIndex and
 // _searchQueriesInIndex
@@ -185,8 +187,8 @@ describe("CallbacksBackend", () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            // parses, but fails when it runs: ?o is neither grouped nor aggregated; it stays registered (#546)
-            await rejection(observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", listener));
+            // parses, but fails when it runs: CONSTRUCT can't be grouped; it stays registered (#546)
+            await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, listener));
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
@@ -558,11 +560,11 @@ describe("CallbacksBackend", () => {
             const failing = jasmine.createSpy("failing listener");
             const listener = jasmine.createSpy("listener");
 
-            // parses, but fails when it runs: ?o is neither grouped nor aggregated
-            const err = await rejection(observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", failing));
+            // parses, but fails when it runs: CONSTRUCT can't be grouped
+            const err = await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, failing));
 
             expect(err).toEqual(jasmine.any(Error));
-            expect(err && err.message).toBe("Incompatible Group and Projection variables");
+            expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
             expect(failing).not.toHaveBeenCalled();
 
             await observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o }", listener);
@@ -582,6 +584,11 @@ describe("CallbacksBackend", () => {
                     name: "for an undeclared prefix",
                     query: "SELECT ?o { ex:a ex:p ?o }",
                     errorName: "SyntaxError",
+                },
+                {
+                    name: "for a SELECT that can't be grouped",
+                    query: "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
+                    errorName: "SparqlParserError",
                 },
                 {
                     name: "for an unsupported feature",
