@@ -115,28 +115,21 @@ AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns
 };
 
 AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
-    if (executableUnit.kind === "select") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "ask") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "modify") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "construct") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "insertdata") {
-        return executableUnit;
-    } else if (executableUnit.kind === "deletedata") {
-        return executableUnit;
-    } else if (executableUnit.kind === "load") {
-        return executableUnit;
-    } else if (executableUnit.kind === "clear") {
-        return executableUnit;
-    } else if (executableUnit.kind === "drop") {
-        return executableUnit;
-    } else if (executableUnit.kind === "create") {
-        return executableUnit;
-    } else {
-        throw new Error("unknown executable unit: " + executableUnit.kind);
+    switch (executableUnit.kind) {
+        case "select":
+        case "ask":
+        case "modify":
+        case "construct":
+            return this.parseSelect(executableUnit);
+        case "insertdata":
+        case "deletedata":
+        case "load":
+        case "clear":
+        case "drop":
+        case "create":
+            return executableUnit;
+        default:
+            throw new Error("unknown executable unit: " + executableUnit.kind);
     }
 };
 
@@ -457,8 +450,8 @@ AbstractQueryTree.setExistsGraph = function (expression, graph) {
 };
 
 // The patterns an algebra expression is built from; throws for a kind not listed here, so that a new kind is added
-// here first (BGP and PATH, which hold triple patterns and a path, are handled by the callers first). Not every child puts its variables in scope:
-// inScopeVariables handles such kinds itself.
+// here first. The callers handle BGP and PATH (triple patterns, a path) before. Not every child puts its variables
+// in scope: inScopeVariables handles such kinds itself.
 const childPatterns = function (aqt) {
     switch (aqt.kind) {
         case "BGP_SCOPE":
@@ -518,7 +511,9 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
  */
 AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
     if (aqt.kind === "BGP") {
-        acum.push(...aqt.value);
+        for (const triple of aqt.value) {
+            acum.push(triple);
+        }
     } else if (aqt.kind === "PATH") {
         for (const link of AbstractQueryTree.pathLinks(aqt.path, [])) {
             const triple = {

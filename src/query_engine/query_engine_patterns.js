@@ -61,17 +61,11 @@ QueryEnginePatterns.executeEMPTY_PATTERN = function (projection, dataset, patter
     if (pattern.graph == null) {
         callback(null, [{}]);
     } else if (pattern.graph.token === "var") {
-        const solutions = [];
-        const seen = {};
-        for (const graph of dataset.named) {
-            if (seen[graph.oid] == null) {
-                seen[graph.oid] = true;
-                const solution = {};
-                solution[pattern.graph.value] = graph.oid;
-                solutions.push(solution);
-            }
-        }
-        callback(null, solutions);
+        const graphs = Utils.distinctBy(dataset.named, (graph) => graph.oid);
+        callback(
+            null,
+            graphs.map((graph) => ({ [pattern.graph.value]: graph.oid })),
+        );
     } else {
         this.isDatasetGraph(pattern.graph, dataset, env, (inDataset) => {
             callback(null, inDataset ? [{}] : []);
@@ -81,8 +75,8 @@ QueryEnginePatterns.executeEMPTY_PATTERN = function (projection, dataset, patter
 
 // Evaluates the inner pattern and passes its solutions to next; an error goes to the callback, and an inner pattern
 // without solutions (null) gives none
-const withInnerSolutions = function (engine, projection, dataset, pattern, env, callback, next) {
-    engine.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
+const withInnerSolutions = function (engine, projection, dataset, inner, env, callback, next) {
+    engine.executeSelectUnit(projection, dataset, inner, env, (err, results) => {
         if (err != null) {
             callback(err);
         } else if (results != null) {
@@ -95,14 +89,14 @@ const withInnerSolutions = function (engine, projection, dataset, pattern, env, 
 
 // Extends the solutions of the inner pattern with the BINDs of the pattern
 QueryEnginePatterns.executeEXTEND = function (projection, dataset, pattern, env, callback) {
-    withInnerSolutions(this, projection, dataset, pattern, env, callback, (results) => {
+    withInnerSolutions(this, projection, dataset, pattern.value, env, callback, (results) => {
         this.runBinds(pattern.binds, results, dataset, env, callback);
     });
 };
 
 // Keeps the solutions of the inner pattern that pass the filters of the pattern
 QueryEnginePatterns.executeFILTER = function (projection, dataset, pattern, env, callback) {
-    withInnerSolutions(this, projection, dataset, pattern, env, callback, (results) => {
+    withInnerSolutions(this, projection, dataset, pattern.value, env, callback, (results) => {
         QueryFilters.checkFilters(pattern, results, false, dataset, env, this, callback);
     });
 };
