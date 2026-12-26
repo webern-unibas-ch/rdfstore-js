@@ -1716,6 +1716,28 @@ describe("AbstractQueryTree", () => {
             expect(result.kind).toBe("MINUS");
             expect(result.lvalue.value[0].object).toEqual(variable("o"));
             expect(result.rvalue.value[0].object).toEqual(variable("x"));
+            expect(result.internal).toBe(null);
+        });
+
+        // graph: the active graph the group is built with; internal: the expected internal variable of the MINUS
+        describe("... should give a MINUS the internal variable of an enclosing GRAPH ?g", () => {
+            [
+                {
+                    name: "for GRAPH ?g, its internal variable",
+                    graph: variable("graph:7"),
+                    internal: variable("graph:7"),
+                },
+                { name: "for GRAPH <iri>, none", graph: iri(NS.ex + "g"), internal: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
+
+                    const result = aqt._buildGroupGraphPattern(node, {}, testCase.graph);
+
+                    expect(result.kind).toBe("MINUS");
+                    expect(result.internal).toEqual(testCase.internal);
+                });
+            });
         });
 
         it("... should keep the filters of a MINUS on its right side", () => {

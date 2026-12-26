@@ -401,6 +401,13 @@ const joinPattern = function (patterns, pattern, graph) {
     return { kind: "JOIN", lvalue: patterns, rvalue: pattern };
 };
 
+// The patterns so far minus the pattern of a MINUS, whose variables are not in scope after it. Inside GRAPH ?g both
+// sides bind its internal variable, which doesn't count as shared (W3C graph-minus): the MINUS node names it.
+const minus = function (patterns, pattern, graph) {
+    const internal = graph?.token === "var" ? graph : null;
+    return { kind: "MINUS", lvalue: patterns, rvalue: pattern, internal: internal };
+};
+
 AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph) {
     let patterns = groupStart(graph, node.filters);
     // variables in scope of the patterns so far
@@ -417,8 +424,7 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
         } else if (pattern.token === "optionalgraphpattern") {
             patterns = leftJoin(patterns, buildInScope(pattern.value));
         } else if (pattern.token === "minusgraphpattern") {
-            // its variables are not in scope after it
-            patterns = { kind: "MINUS", lvalue: patterns, rvalue: this.build(pattern.value, env, graph) };
+            patterns = minus(patterns, this.build(pattern.value, env, graph), graph);
         } else {
             patterns = joinPattern(patterns, buildInScope(pattern), graph);
         }

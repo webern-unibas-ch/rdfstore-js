@@ -351,7 +351,7 @@ QueryEnginePatterns.executeMINUS = function (projection, dataset, pattern, env, 
         if (err != null) {
             callback(err);
         } else {
-            callback(null, QueryPlan.minusBindings(set1, set2));
+            callback(null, QueryPlan.minusBindings(set1, set2, pattern.internal?.value));
         }
     });
 };

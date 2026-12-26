@@ -43,24 +43,14 @@ QueryPlanBindings.mergeBindings = function (bindingsA, bindingsB) {
     return merged;
 };
 
-// Whether two solutions share a variable bound in both. The internal variable of GRAPH ?g (graph:) doesn't count: it
-// binds every pattern inside GRAPH, while ?g itself is not in their scope (W3C graph-minus).
-const shareVariable = function (bindingsA, bindingsB) {
+// Whether two solutions share a variable bound in both, other than notShared
+const shareVariable = function (bindingsA, bindingsB, notShared) {
     for (const variable in bindingsA) {
-        if (bindingsA[variable] != null && bindingsB[variable] != null && !variable.startsWith("graph:")) {
+        if (bindingsA[variable] != null && bindingsB[variable] != null && variable !== notShared) {
             return true;
         }
     }
     return false;
-};
-
-// The left solutions without those that a right solution is compatible with and shares a variable with, in their
-// order (SPARQL 1.1 18.5, Minus)
-QueryPlanBindings.minusBindings = function (bindingsA, bindingsB) {
-    return bindingsA.filter(
-        (left) =>
-            !bindingsB.some((right) => shareVariable(left, right) && QueryPlan.areCompatibleBindings(left, right)),
-    );
 };
 
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
@@ -74,6 +64,34 @@ const oidKey = function (vars, bindings) {
         key += value + "_";
     }
     return key;
+};
+
+/**
+ * The left solutions without those that a right solution is compatible with and shares a variable with, in their
+ * order (SPARQL 1.1 18.5, Minus). notShared: a variable that must match but doesn't count as shared (the internal
+ * variable of an enclosing GRAPH ?g, see AbstractQueryTree). Like hashJoinBindings, a left solution is compared
+ * only with the right solutions that can match it; one with the OID key of a right solution matches it: the
+ * variables of both sides are bound to the same OIDs, and one of them is shared.
+ */
+QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
+    const varsA = QueryPlan.variablesOf(bindingsA);
+    const commonVars = Object.keys(QueryPlan.variablesOf(bindingsB)).filter((variable) => varsA[variable] === true);
+    if (!commonVars.some((variable) => variable !== notShared)) {
+        return bindingsA;
+    }
+    // the right solutions by OID key; null: those without one
+    const buckets = Utils.groupBy(bindingsB, (bindings) => oidKey(commonVars, bindings));
+    const wildcards = buckets.get(null) ?? [];
+    const matches = (left, right) =>
+        shareVariable(left, right, notShared) && QueryPlan.areCompatibleBindings(left, right);
+
+    return bindingsA.filter((left) => {
+        const key = oidKey(commonVars, left);
+        if (key === null) {
+            return !bindingsB.some((right) => matches(left, right));
+        }
+        return !buckets.has(key) && !wildcards.some((right) => matches(left, right));
+    });
 };
 
 // The solutions of both sides with the same values for the join variables, merged: for each right solution in turn,
