@@ -247,33 +247,38 @@ describe("QueryFilters", () => {
                     filter: "?o > 0 && (?o > 1 || EXISTS { ?s <http://example/q> ?o })",
                     call: (value) => value.operands[1].operands[1],
                 },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(data);
-                    const { input, filters } = await filtersOf(engine, testCase.filter);
-
-                    const result = await preprocessExistentialFiltersPromise(engine, input, filters, [
-                        SOLUTION_A,
-                        SOLUTION_B,
-                    ]);
-                    const exists = testCase.call(result[0].value);
-
-                    expect(exists.args).toEqual(resultsBySolution(true, false));
-                });
-            });
-        });
-
-        // arithmetic on the boolean result of EXISTS is an error either way; the walk over a sum or a product takes the
-        // pairs of operator and operand for operands and skips the first operand
-        describe("... should leave an EXISTS inside a sum or a product unevaluated", () => {
-            [
                 {
-                    name: "for a sum",
+                    name: "for a negation",
+                    filter: "!EXISTS { ?s <http://example/q> ?o }",
+                    call: (value) => value.expression,
+                },
+                {
+                    name: "for an argument of a built-in call",
+                    filter: "sameTerm(EXISTS { ?s <http://example/q> ?o }, true)",
+                    call: (value) => value.args[0],
+                },
+                {
+                    name: "for the text of a regex",
+                    filter: 'regex(STR(EXISTS { ?s <http://example/q> ?o }), "true")',
+                    call: (value) => value.text.args[0],
+                },
+                {
+                    name: "for the first operand of a sum",
+                    filter: "EXISTS { ?s <http://example/q> ?o } + 1 = 1",
+                    call: (value) => value.op1.summand,
+                },
+                {
+                    name: "for a later operand of a sum",
                     filter: "1 + EXISTS { ?s <http://example/q> ?o } = 1",
                     call: (value) => value.op1.summands[0].expression,
                 },
                 {
-                    name: "for a product",
+                    name: "for the first operand of a product",
+                    filter: "EXISTS { ?s <http://example/q> ?o } * 1 = 1",
+                    call: (value) => value.op1.factor,
+                },
+                {
+                    name: "for a later operand of a product",
                     filter: "1 * EXISTS { ?s <http://example/q> ?o } = 1",
                     call: (value) => value.op1.factors[0].expression,
                 },
@@ -288,7 +293,7 @@ describe("QueryFilters", () => {
                     ]);
                     const exists = testCase.call(result[0].value);
 
-                    expect(exists.args).toEqual([jasmine.objectContaining({ token: "groupgraphpattern" })]);
+                    expect(exists.args).toEqual(resultsBySolution(true, false));
                 });
             });
         });
@@ -544,13 +549,12 @@ describe("QueryFilters", () => {
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
 
-            // preprocessExistentialFilters looks for EXISTS only in the filter itself, in ||, &&, comparisons and
-            // function calls (#533)
-            describe("... should not evaluate an EXISTS inside a negation or a built-in call (#533)", () => {
+            // :a has :q 1, :b has none
+            describe("... should evaluate an EXISTS inside a negation or a built-in call (#533)", () => {
                 [
-                    { name: "for !EXISTS", filter: "!EXISTS { ?s :q ?o }" },
-                    { name: "for sameTerm", filter: "sameTerm(EXISTS { ?s :q ?o }, true)" },
-                    { name: "for STR", filter: 'STR(EXISTS { ?s :q ?o }) = "true"' },
+                    { name: "for !EXISTS (syntax-exists-03)", filter: "!EXISTS { ?s :q ?o }", rows: ["s=b"] },
+                    { name: "for sameTerm", filter: "sameTerm(EXISTS { ?s :q ?o }, true)", rows: ["s=a"] },
+                    { name: "for STR", filter: 'STR(EXISTS { ?s :q ?o }) = "true"', rows: ["s=a"] },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
@@ -561,7 +565,62 @@ describe("QueryFilters", () => {
                             ["s"],
                         );
 
-                        expect(rows).toEqual([]);
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // the outer EXISTS binds ?s, which the inner one matches; :a has :q 1, :b has none
+            describe("... should give a nested EXISTS the variables of the outer solution (#584)", () => {
+                [
+                    { name: "for EXISTS inside EXISTS", outer: "EXISTS", inner: "EXISTS", rows: ["s=a"] },
+                    { name: "for NOT EXISTS inside EXISTS", outer: "EXISTS", inner: "NOT EXISTS", rows: ["s=b"] },
+                    { name: "for EXISTS inside NOT EXISTS", outer: "NOT EXISTS", inner: "EXISTS", rows: ["s=b"] },
+                    {
+                        name: "for NOT EXISTS inside NOT EXISTS",
+                        outer: "NOT EXISTS",
+                        inner: "NOT EXISTS",
+                        rows: ["s=a"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 ; :q 1 . :b :p 2");
+
+                        const rows = await queryRows(
+                            engine,
+                            `SELECT ?s { ?s :p ?o FILTER ${testCase.outer} { ?s :p ?y FILTER ${testCase.inner} ` +
+                                "{ ?s :q ?x } } } ORDER BY ?s",
+                            ["s"],
+                        );
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // ?o is bound by the outer solution only; :a has "x1", :b has "y"
+            describe("... should give the filters inside EXISTS the variables of the outer solution", () => {
+                [
+                    {
+                        name: "for a filter of a nested EXISTS (#584)",
+                        filter: "EXISTS { ?s :q ?y FILTER EXISTS { ?z :q ?x FILTER(?o = 'x1') } }",
+                    },
+                    { name: "for regex", filter: "EXISTS { ?s :q ?x FILTER regex(?o, '^x') }" },
+                    { name: "for a custom function", filter: "EXISTS { ?s :q ?x FILTER custom:startsWithX(?o) }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "x1" ; :q 1 . :b :p "y" ; :q 2');
+                        engine.setCustomFunctions({
+                            startsWithX: (queryFilters, args) => queryFilters.ebvBoolean(args[0].value.startsWith("x")),
+                        });
+
+                        const rows = await queryRows(
+                            engine,
+                            `SELECT ?s { ?s :p ?o FILTER ${testCase.filter} } ORDER BY ?s`,
+                            ["s"],
+                        );
+
+                        expect(rows).toEqual(["s=a"]);
                     });
                 });
             });

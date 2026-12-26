@@ -1498,6 +1498,36 @@ describe("AbstractQueryTree", () => {
             expect(result.args).toEqual([atomic("iri", iri(NS.ex + "a"))]);
         });
 
+        // call: the bound variable inside the expression
+        describe("... should bind a variable inside an expression", () => {
+            [
+                { name: "for the text of a regex", filter: 'regex(?x, "a")', call: (result) => result.text },
+                {
+                    name: "for an argument of a custom function",
+                    filter: "custom:f(?x)",
+                    call: (result) => result.args[0],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const filter = expression(testCase.filter);
+
+                    const result = aqt._bindFilter(filter, { x: iri(NS.ex + "a") });
+
+                    expect(testCase.call(result)).toEqual(atomic("iri", iri(NS.ex + "a")));
+                });
+            });
+        });
+
+        // a nested EXISTS gets the outer solution when it is evaluated (QueryFilters.preprocessExistentialFilters)
+        it("... should leave the pattern of an EXISTS unchanged", () => {
+            const filter = expression("EXISTS { ?x <http://example/p> ?y }");
+            const copy = structuredClone(filter);
+
+            const result = aqt._bindFilter(filter, { x: iri(NS.ex + "a") });
+
+            expect(result).toEqual(copy);
+        });
+
         it("... should leave an IRI without arguments unchanged", () => {
             const filter = expression("<http://example/f>");
             const copy = structuredClone(filter);
