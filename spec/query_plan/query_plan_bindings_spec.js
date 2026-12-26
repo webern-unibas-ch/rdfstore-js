@@ -1,6 +1,7 @@
 const { QueryPlan } = require("../../src/query_plan/query_plan");
 const QueryPlanBindings = require("../../src/query_plan/query_plan_bindings");
 
+const { engineWith, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { iri, literal, NS } = require("../helpers/term_helper");
 
@@ -446,11 +447,28 @@ describe("QueryPlanBindings", () => {
             expect(result).toEqual([{ x: 1, y: 3, a: 11, b: 12 }]);
         });
 
+        it("... should join on three variables", () => {
+            const result = QueryPlan.joinBindings2(
+                ["x", "y", "z"],
+                [
+                    { x: 1, y: 2, z: 3, a: 10 },
+                    { x: 1, y: 2, z: 4, a: 11 },
+                ],
+                [{ x: 1, y: 2, z: 4, b: 12 }],
+            );
+
+            expect(result).toEqual([{ x: 1, y: 2, z: 4, a: 11, b: 12 }]);
+        });
+
         describe("... should give no solutions for an unmatched variable", () => {
-            // the second value of an unmatched first variable is no first-level key: if it were, the call
-            // throws (#535)
             [
                 { name: "for an unmatched first variable", left: [{ x: 1, y: 2 }], right: [{ x: 3, y: 2 }] },
+                // the right solution's second value is the left solution's first one
+                {
+                    name: "for an unmatched first variable whose second value is a first value on the left",
+                    left: [{ x: 1, y: 2 }],
+                    right: [{ x: 3, y: 1 }],
+                },
                 { name: "for an unmatched last variable", left: [{ x: 1, y: 2 }], right: [{ x: 1, y: 3 }] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -475,6 +493,48 @@ describe("QueryPlanBindings", () => {
                 { x: 1, a: 10, b: 12 },
                 { x: 1, a: 11, b: 12 },
             ]);
+        });
+
+        it("... should give the solutions in the order of the right side", () => {
+            const result = QueryPlan.joinBindings2(
+                ["x"],
+                [
+                    { x: 1, a: 10 },
+                    { x: 2, a: 11 },
+                ],
+                [
+                    { x: 2, b: 12 },
+                    { x: 1, b: 13 },
+                ],
+            );
+
+            expect(result).toEqual([
+                { x: 2, a: 11, b: 12 },
+                { x: 1, a: 10, b: 13 },
+            ]);
+        });
+
+        describe("via a query", () => {
+            describe("... should join two patterns on both their variables", () => {
+                // rows: the expected results
+                [
+                    {
+                        name: "for a solution of each pattern on both variables",
+                        data: ":a :p :b . :a :q :b . :c :q :a",
+                        rows: ["x=a y=b"],
+                    },
+                    // the second pattern's ?y is a value of the first pattern's ?x
+                    { name: "for no solution of the second pattern on ?x", data: ":a :p :b . :c :q :a", rows: [] },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(testCase.data);
+
+                        const rows = await queryRows(engine, "SELECT * { ?x :p ?y . ?x :q ?y }", ["x", "y"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 
