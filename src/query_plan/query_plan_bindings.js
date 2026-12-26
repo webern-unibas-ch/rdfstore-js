@@ -70,8 +70,7 @@ const oidKey = function (vars, bindings) {
  * The left solutions without those that a right solution is compatible with and shares a variable with, in their
  * order (SPARQL 1.1 18.5, Minus). notShared: a variable that must match but doesn't count as shared (the internal
  * variable of an enclosing GRAPH ?g, see AbstractQueryTree). Like hashJoinBindings, a left solution is compared
- * only with the right solutions that can match it; one with the OID key of a right solution matches it: the
- * variables of both sides are bound to the same OIDs, and one of them is shared.
+ * only with the right solutions that can match it; a right solution with its OID key matches it.
  */
 QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
     const varsA = QueryPlan.variablesOf(bindingsA);
@@ -87,10 +86,10 @@ QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
 
     return bindingsA.filter((left) => {
         const key = oidKey(commonVars, left);
-        if (key === null) {
-            return !bindingsB.some((right) => matches(left, right));
+        if (key !== null && buckets.has(key)) {
+            return false;
         }
-        return !buckets.has(key) && !wildcards.some((right) => matches(left, right));
+        return !(key === null ? bindingsB : wildcards).some((right) => matches(left, right));
     });
 };
 

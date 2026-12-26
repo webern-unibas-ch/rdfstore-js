@@ -1536,7 +1536,7 @@ describe("QueryEnginePatterns", () => {
                     rows: ["s=-"],
                 },
                 {
-                    name: "... should apply several MINUS in their order",
+                    name: "... should apply each of several MINUS",
                     data: ":a :p 1 . :b :p 2 . :c :p 3 . :a :q 1 . :b :r 1",
                     query: "SELECT ?s { ?s :p ?o MINUS { ?s :q ?x } MINUS { ?s :r ?y } }",
                     variables: ["s"],

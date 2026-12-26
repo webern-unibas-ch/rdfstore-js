@@ -1720,14 +1720,14 @@ describe("AbstractQueryTree", () => {
         });
 
         // graph: the active graph the group is built with; internal: the expected internal variable of the MINUS
-        describe("... should give a MINUS the internal variable of an enclosing GRAPH ?g", () => {
+        describe("... should give a MINUS the internal variable of the active graph", () => {
             [
                 {
-                    name: "for GRAPH ?g, its internal variable",
+                    name: "for GRAPH ?g",
                     graph: variable("graph:7"),
                     internal: variable("graph:7"),
                 },
-                { name: "for GRAPH <iri>, none", graph: iri(NS.ex + "g"), internal: null },
+                { name: "for GRAPH <iri>", graph: iri(NS.ex + "g"), internal: null },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const node = selectUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
