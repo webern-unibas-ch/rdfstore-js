@@ -660,7 +660,71 @@ describe("QueryEngineModifiers", () => {
             expect(result).toEqual([{ x: iri(NS.ex + "a"), e: null }]);
         });
 
+        // query: a SELECT whose second expression uses the alias of the first; extended: the solution over x = 1
+        describe("... should evaluate an expression on the aliases before it", () => {
+            [
+                {
+                    name: "for an alias",
+                    query: "SELECT (STR(?x) AS ?k) (?k AS ?m) {}",
+                    extended: { x: literal("1", NS.xsd + "integer"), k: literal("1"), m: literal("1") },
+                },
+                {
+                    name: "for an expression over an alias",
+                    query: "SELECT (?x + 1 AS ?k) (?k + 1 AS ?m) {}",
+                    extended: {
+                        x: literal("1", NS.xsd + "integer"),
+                        k: literal("2", NS.xsd + "integer"),
+                        m: literal("3", NS.xsd + "integer"),
+                    },
+                },
+                {
+                    name: "for an alias left unbound by an error",
+                    query: "SELECT (LANG(<http://example/a>) AS ?k) (BOUND(?k) AS ?m) {}",
+                    extended: {
+                        x: literal("1", NS.xsd + "integer"),
+                        k: null,
+                        m: literal("false", NS.xsd + "boolean"),
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const projection = selectUnit(testCase.query).projection;
+
+                    const result = await extendBindingsPromise(engine, projection, [
+                        { x: literal("1", NS.xsd + "integer") },
+                    ]);
+
+                    expect(result).toEqual([testCase.extended]);
+                });
+            });
+        });
+
         describe("via a query", () => {
+            // rows: the results over :a :p 1 (#542)
+            describe("... should evaluate an expression on the aliases before it (projexp03)", () => {
+                [
+                    {
+                        name: "for an alias",
+                        query: "SELECT (STR(?o) AS ?k) (?k AS ?m) { ?s :p ?o }",
+                        rows: ["k=1 m=1"],
+                    },
+                    {
+                        name: "for an expression over an alias",
+                        query: "SELECT (?o + 1 AS ?k) (?k + 1 AS ?m) { ?s :p ?o }",
+                        rows: ["k=2^^integer m=3^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const rows = await queryRows(engine, testCase.query, ["k", "m"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
             it("... should order by a projected expression (OrderByProjectedExpression)", async () => {
                 const engine = await engineWith(":b :p 2 . :c :p 3 . :d :p :u");
 

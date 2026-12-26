@@ -113,8 +113,9 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
     return 0;
 };
 
-// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY). Expressions are
-// evaluated on the terms of the variables they use, not on OIDs; an error leaves the alias unbound.
+// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY), in order, so that an
+// expression sees the aliases before it. Expressions are evaluated on the terms of the variables they use, not on
+// OIDs; an error leaves the alias unbound.
 QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
     const aliased = [];
     const used = [];
@@ -142,9 +143,12 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
             for (const p in result) {
                 extendedResult[p] = result[p];
             }
+            const scope = denormResults[i];
             for (const item of aliased) {
-                const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);
-                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
+                const ebv = QueryFilters.runFilter(item.expression, scope, this, dataset, expressionEnv);
+                const value = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
+                extendedResult[item.alias.value] = value;
+                scope[item.alias.value] = value;
             }
             extended.push(extendedResult);
         }
