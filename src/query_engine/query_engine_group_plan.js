@@ -39,14 +39,14 @@ QueryEngineGroupPlan.extractAggregates = function (expression, aggregates) {
 };
 
 // How a grouped query evaluates its expressions. Aggregates inside SELECT expressions, HAVING and ORDER BY
-// become variables of each group's scope (see QueryEngineGrouping.groupScope). The query is checked before
-// (GroupCheck.checkGroupSemantics, ungroupedVariable).
+// become variables of each group's scope (see QueryEngineGrouping.groupScope). Assumes a query that passes
+// GroupCheck.checkGroupSemantics and GroupCheck.ungroupedVariable.
 QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
     const aggregates = [];
     const extract = (expression) => QueryEngineGroupPlan.extractAggregates(expression, aggregates);
     // a single aggregate is computed over the group, any other expression evaluated on the group's scope
     const planProjection = projection.map((item) => ({
-        name: item.alias ? item.alias.value : item.value.value,
+        name: GroupCheck.projectedName(item),
         item: item,
         expression:
             item.expression != null && item.expression.expressionType !== "aggregate" ? extract(item.expression) : null,

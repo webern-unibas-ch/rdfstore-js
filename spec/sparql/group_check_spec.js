@@ -15,6 +15,7 @@ describe("GroupCheck", () => {
                 "expressionVariables",
                 "groupVariables",
                 "implicitGroup",
+                "projectedName",
                 "ungroupedVariable",
             ],
         });
@@ -249,6 +250,25 @@ describe("GroupCheck", () => {
                     const result = GroupCheck.implicitGroup(unit);
 
                     expect(result).toBe(null);
+                });
+            });
+        });
+    });
+
+    describe("#projectedName()", () => {
+        // query: a SELECT with one projected item; binds: the name it binds
+        describe("... should return the name a projected item binds", () => {
+            [
+                { name: "for a variable", query: "SELECT ?s {}", binds: "s" },
+                { name: "for an aliased variable", query: "SELECT (?s AS ?x) {}", binds: "x" },
+                { name: "for an aliased expression", query: "SELECT (STR(?s) AS ?x) {}", binds: "x" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.projectedName(unit.projection[0]);
+
+                    expect(result).toBe(testCase.binds);
                 });
             });
         });

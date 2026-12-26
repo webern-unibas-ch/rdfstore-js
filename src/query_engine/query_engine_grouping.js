@@ -24,13 +24,7 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
     this.groupSolution(solutions, group, dataset, env, (groups) => {
         this.groupScopes(plan, groups, dataset, env, (scopes) => {
             this.applyOrderBy(plan.order, scopes, dataset, env, (orderedScopes) => {
-                const rows = orderedScopes.map((scope) => {
-                    const row = {};
-                    for (const column of plan.projection) {
-                        row[column.name] = scope[column.name];
-                    }
-                    return row;
-                });
+                const rows = this.projectBindings(unit.projection, orderedScopes);
                 const modifiedRows = this.applyModifier(unit.modifier, rows);
                 callback(null, {
                     bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),

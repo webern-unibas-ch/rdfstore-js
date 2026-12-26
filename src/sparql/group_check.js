@@ -53,32 +53,34 @@ GroupCheck.groupVariables = function (group) {
     return vars;
 };
 
+// The expressions of SELECT, HAVING and ORDER BY (undefined for a projected variable)
+const clauseExpressions = (projection, having, order) => [
+    ...projection.map((item) => item.expression),
+    ...(having ?? []),
+    ...(order ?? []).map((orderCondition) => orderCondition.expression),
+];
+
+// The name a projected item binds: its alias or its variable.
+GroupCheck.projectedName = function (item) {
+    return item.alias ? item.alias.value : item.value.value;
+};
+
 // The group of a SELECT: its GROUP BY conditions, 'singleGroup' for aggregates (in SELECT or ORDER BY) or HAVING
 // without GROUP BY, null for an ungrouped query.
 GroupCheck.implicitGroup = function (unit) {
     if (unit.group != null) {
         return unit.group;
     }
-    const expressions = unit.projection.map((projected) => projected.expression);
-    if (unit.order != null) {
-        expressions.push(...unit.order.map((orderCondition) => orderCondition.expression));
-    }
+    const expressions = clauseExpressions(unit.projection, null, unit.order);
     return unit.having != null || GroupCheck.containsAggregate(expressions) ? "singleGroup" : null;
 };
 
 // The first variable that SELECT expressions, HAVING or ORDER BY of a grouped query use outside aggregates and
 // that is neither a group variable nor, more leniently than SPARQL, a projected name; null if there is none.
 GroupCheck.ungroupedVariable = function (group, projection, having, order) {
-    const expressions = projection.map((projected) => projected.expression);
-    if (having != null) {
-        expressions.push(...having);
-    }
-    if (order != null) {
-        expressions.push(...order.map((orderCondition) => orderCondition.expression));
-    }
-    const projected = projection.map((item) => (item.alias ? item.alias.value : item.value.value));
-    const inScope = new Set(GroupCheck.groupVariables(group).concat(projected));
-    return GroupCheck.expressionVariables(expressions, []).find((variable) => !inScope.has(variable)) ?? null;
+    const inScope = new Set(GroupCheck.groupVariables(group).concat(projection.map(GroupCheck.projectedName)));
+    const used = GroupCheck.expressionVariables(clauseExpressions(projection, having, order), []);
+    return used.find((variable) => !inScope.has(variable)) ?? null;
 };
 
 // false for SELECT * and for a projected variable, plain or aliased, that GROUP BY doesn't bind; expressions

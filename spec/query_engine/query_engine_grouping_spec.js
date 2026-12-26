@@ -15,26 +15,26 @@ const planOf = (query) => {
     return QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 };
 
-// the callback methods as promises; those of groupSolution and groupScopes take no error argument
-const groupSolutionPromise = (engine, bindings, group) =>
-    new Promise((resolve) => {
-        engine.groupSolution(bindings, group, null, queryEnv(), resolve);
-    });
-const groupScopesPromise = (engine, plan, groups) =>
-    new Promise((resolve) => {
-        engine.groupScopes(plan, groups, null, queryEnv(), resolve);
-    });
-const selectGroupsPromise = (engine, unit, group, solutions) =>
-    new Promise((resolve, reject) => {
-        engine.selectGroups(unit, group, solutions, null, queryEnv(), settle(resolve, reject));
-    });
-
 // the solutions of three instances of the classes :c1 (two) and :c2 (one)
 const classSolutions = () => [
     { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s1") },
     { c: iri(NS.ex + "c2"), s: iri(NS.ex + "s2") },
     { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s3") },
 ];
+
+// the callback methods as promises; those of groupScopes and groupSolution take no error argument
+const groupScopesPromise = (engine, plan, groups) =>
+    new Promise((resolve) => {
+        engine.groupScopes(plan, groups, null, queryEnv(), resolve);
+    });
+const groupSolutionPromise = (engine, bindings, group) =>
+    new Promise((resolve) => {
+        engine.groupSolution(bindings, group, null, queryEnv(), resolve);
+    });
+const selectGroupsPromise = (engine, unit, group, solutions) =>
+    new Promise((resolve, reject) => {
+        engine.selectGroups(unit, group, solutions, null, queryEnv(), settle(resolve, reject));
+    });
 
 describe("QueryEngineGrouping", () => {
     it("... should provide its functions", () => {
@@ -153,8 +153,9 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
 
             const scopes = await groupScopesPromise(engine, plan, classGroups());
+            const rows = termRows(scopes, ["c", "n"]);
 
-            expect(termRows(scopes, ["c", "n"])).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
+            expect(rows).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
         });
 
         it("... should give no scopes for no groups", async () => {
@@ -180,8 +181,9 @@ describe("QueryEngineGrouping", () => {
                     const plan = planOf(testCase.query);
 
                     const scopes = await groupScopesPromise(engine, plan, classGroups());
+                    const rows = termRows(scopes, ["c"]);
 
-                    expect(termRows(scopes, ["c"])).toEqual(["c=c1"]);
+                    expect(rows).toEqual(["c=c1"]);
                 });
             });
         });
@@ -435,9 +437,10 @@ describe("QueryEngineGrouping", () => {
             const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
 
             const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+            const rows = termRows(result.bindings, ["c", "n"]);
 
             expect(result.denorm).toBe(true);
-            expect(termRows(result.bindings, ["c", "n"])).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
+            expect(rows).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
         });
 
         it("... should project only the projected names, not the group variables and aggregates of the plan", async () => {
@@ -445,7 +448,6 @@ describe("QueryEngineGrouping", () => {
             const unit = selectUnit("SELECT ((COUNT(?s) * 2) AS ?d) {} GROUP BY ?c");
 
             const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
-
             const names = result.bindings.map((row) => Object.keys(row));
 
             expect(names).toEqual([["d"], ["d"]]);
@@ -456,8 +458,9 @@ describe("QueryEngineGrouping", () => {
             const unit = selectUnit("SELECT (COUNT(?s) AS ?n) {}");
 
             const result = await selectGroupsPromise(engine, unit, "singleGroup", classSolutions());
+            const rows = termRows(result.bindings, ["n"]);
 
-            expect(termRows(result.bindings, ["n"])).toEqual(["n=3^^integer"]);
+            expect(rows).toEqual(["n=3^^integer"]);
         });
 
         // query: a grouped SELECT over classSolutions; rows: the rows it gives, in order
@@ -490,8 +493,9 @@ describe("QueryEngineGrouping", () => {
                     const unit = selectUnit(testCase.query);
 
                     const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+                    const rows = termRows(result.bindings, ["c"]);
 
-                    expect(termRows(result.bindings, ["c"])).toEqual(testCase.rows);
+                    expect(rows).toEqual(testCase.rows);
                 });
             });
         });

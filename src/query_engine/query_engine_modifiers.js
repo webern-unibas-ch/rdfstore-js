@@ -160,7 +160,7 @@ QueryEngineModifiers.projectBindings = function (projection, results) {
     return results.map((result) => {
         const projected = {};
         for (const item of projection) {
-            const name = item.kind === "aliased" ? item.alias.value : item.value.value;
+            const name = GroupCheck.projectedName(item);
             projected[name] = result[name];
         }
         return projected;
