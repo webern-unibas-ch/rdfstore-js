@@ -43,6 +43,26 @@ QueryPlanBindings.mergeBindings = function (bindingsA, bindingsB) {
     return merged;
 };
 
+// Whether two solutions share a variable bound in both. The internal variable of GRAPH ?g (graph:) doesn't count: it
+// binds every pattern inside GRAPH, while ?g itself is not in their scope (W3C graph-minus).
+const shareVariable = function (bindingsA, bindingsB) {
+    for (const variable in bindingsA) {
+        if (bindingsA[variable] != null && bindingsB[variable] != null && !variable.startsWith("graph:")) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// The left solutions without those that a right solution is compatible with and shares a variable with, in their
+// order (SPARQL 1.1 18.5, Minus)
+QueryPlanBindings.minusBindings = function (bindingsA, bindingsB) {
+    return bindingsA.filter(
+        (left) =>
+            !bindingsB.some((right) => shareVariable(left, right) && QueryPlan.areCompatibleBindings(left, right)),
+    );
+};
+
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
 const oidKey = function (vars, bindings) {
     let key = "";

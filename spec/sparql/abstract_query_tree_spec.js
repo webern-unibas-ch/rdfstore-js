@@ -211,6 +211,16 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
+        it("... should bind both sides of a MINUS", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a") });
+
+            expect(result.kind).toBe("MINUS");
+            expect(result.lvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
+            expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
+        });
+
         it("... should bind the filters and the pattern of a FILTER", () => {
             const pattern = executableUnit("SELECT * { ?s :p ?o FILTER(?o) }").pattern;
 
@@ -416,6 +426,7 @@ describe("AbstractQueryTree", () => {
                     predicates: ["p", "q"],
                 },
                 { name: "for a join", query: "SELECT * { { ?s :p ?o } { ?s :q ?o } }", predicates: ["p", "q"] },
+                { name: "for a MINUS", query: "SELECT * { ?s :p ?o MINUS { ?s :q ?o } }", predicates: ["p", "q"] },
                 { name: "for a FILTER", query: "SELECT * { ?s :p ?o FILTER(?o) }", predicates: ["p"] },
                 { name: "for a BIND", query: "SELECT * { ?s :p ?o BIND(?o AS ?a) }", predicates: ["p"] },
                 {
@@ -520,6 +531,11 @@ describe("AbstractQueryTree", () => {
                     variables: ["a", "b", "c"],
                 },
                 { name: "for a join", query: "SELECT * { { ?a :p ?b } { ?a :q ?c } }", variables: ["a", "b", "c"] },
+                {
+                    name: "for a MINUS, only its left side",
+                    query: "SELECT * { ?a :p ?b MINUS { ?a :q ?c } }",
+                    variables: ["a", "b"],
+                },
                 { name: "for GRAPH ?g", query: "SELECT * { GRAPH ?g { ?s :p ?o } }", variables: ["g", "o", "s"] },
                 { name: "for GRAPH <iri>", query: "SELECT * { GRAPH :g { ?s :p ?o } }", variables: ["o", "s"] },
                 { name: "for a FILTER", query: "SELECT * { ?s :p ?o FILTER(?x) }", variables: ["o", "s"] },
@@ -862,10 +878,10 @@ describe("AbstractQueryTree", () => {
         describe("... should reject an unsupported pattern anywhere in the request", () => {
             [
                 {
-                    name: "for MINUS after a triple pattern",
-                    query: "SELECT * { ?s :p ?o MINUS { ?s :q ?o } }",
-                    feature: "MINUS",
-                    message: "MINUS is not supported",
+                    name: "for SERVICE after a triple pattern",
+                    query: "SELECT * { ?s :p ?o SERVICE :g { ?s :q ?o } }",
+                    feature: "SERVICE",
+                    message: "SERVICE is not supported",
                 },
                 {
                     name: "for a subquery inside GRAPH",
@@ -1242,6 +1258,10 @@ describe("AbstractQueryTree", () => {
                     {
                         name: "for a projected GROUP BY variable",
                         query: "SELECT ?k (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY (STR(?s) AS ?k) LIMIT 1",
+                    },
+                    {
+                        name: "for a variable only in a MINUS",
+                        query: "SELECT ?s (1 AS ?x) { ?s :p ?o MINUS { ?s :q ?x } } LIMIT 1",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -1686,6 +1706,45 @@ describe("AbstractQueryTree", () => {
             const call = () => aqt._buildGroupGraphPattern(node, {}, null);
 
             expect(call).toThrowError(SparqlParserError, "BIND: variable ?o is already in scope");
+        });
+
+        it("... should build a MINUS of the patterns before it and its pattern", () => {
+            const node = selectUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("MINUS");
+            expect(result.lvalue.value[0].object).toEqual(variable("o"));
+            expect(result.rvalue.value[0].object).toEqual(variable("x"));
+        });
+
+        it("... should keep the filters of a MINUS on its right side", () => {
+            const node = selectUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x FILTER(?x < 3) } }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("MINUS");
+            expect(result.rvalue.kind).toBe("FILTER");
+            expect(result.rvalue.filter[0].value.operator).toBe("<");
+        });
+
+        it("... should subtract a MINUS at the start of a group from the empty pattern", () => {
+            const node = selectUnit("SELECT * { MINUS { ?s :q ?x } }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("MINUS");
+            expect(result.lvalue).toEqual({ kind: "EMPTY_PATTERN" });
+            expect(result.rvalue.kind).toBe("BGP");
+        });
+
+        it("... should not put the variables of a MINUS in scope", () => {
+            const node = selectUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } BIND(1 AS ?x) }").pattern;
+
+            const result = aqt._buildGroupGraphPattern(node, {}, null);
+
+            expect(result.kind).toBe("EXTEND");
+            expect(result.value.kind).toBe("MINUS");
         });
 
         describe("via a query", () => {

@@ -64,6 +64,10 @@ const executeLEFT_JOINPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeLEFT_JOIN(null, input.dataset, pattern, input.env, settle(resolve, reject));
     });
+const executeMINUSPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeMINUS(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
 const executeSelectUnitPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeSelectUnit(null, input.dataset, pattern, input.env, settle(resolve, reject));
@@ -109,6 +113,7 @@ describe("QueryEnginePatterns", () => {
                 "executeGRAPH",
                 "executeJOIN",
                 "executeLEFT_JOIN",
+                "executeMINUS",
                 "executeSelectUnit",
                 "executeSelectUnits",
                 "executeUNION",
@@ -1442,6 +1447,114 @@ describe("QueryEnginePatterns", () => {
         });
     });
 
+    describe("#executeMINUS()", () => {
+        it("... should remove the left solutions a right solution is compatible with and shares a variable with", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 3");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/p> ?o MINUS { ?s <http://example/q> ?x } }",
+            );
+
+            const solutions = await executeMINUSPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o", "x"]);
+
+            expect(rows).toEqual(["s=a o=1^^integer x=-"]);
+        });
+
+        it("... should not evaluate the right pattern if the left one has no solutions", async () => {
+            const engine = await engineWith(":a :p 1");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/nothing> ?o }");
+
+            const solutions = await executeMINUSPromise(engine, input, {
+                kind: "MINUS",
+                lvalue: input.pattern,
+                rvalue: unknownPattern,
+            });
+
+            expect(solutions).toEqual([]);
+        });
+
+        // pattern: the MINUS evaluated, built from the parsed pattern
+        describe("... should pass on an error of a pattern", () => {
+            [
+                {
+                    name: "for the left pattern",
+                    pattern: (parsed) => ({ kind: "MINUS", lvalue: unknownPattern, rvalue: parsed }),
+                },
+                {
+                    name: "for the right pattern",
+                    pattern: (parsed) => ({ kind: "MINUS", lvalue: parsed, rvalue: unknownPattern }),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1");
+                    const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o }");
+
+                    const err = await rejection(executeMINUSPromise(engine, input, testCase.pattern(input.pattern)));
+
+                    expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // data: the triples inserted before the query; rows: the expected results, sorted
+            [
+                {
+                    name: "... should not count the graph of GRAPH ?g as a shared variable (graph-minus)",
+                    data: "GRAPH :g { :a :p :o }",
+                    query: "SELECT ?a FROM NAMED :g { GRAPH ?g { ?a :p :o MINUS { ?b :p :o } } }",
+                    variables: ["a"],
+                    rows: ["a=a"],
+                },
+                {
+                    name: "... should remove only the solutions that match the MINUS pattern inside GRAPH ?g",
+                    data: "GRAPH :g { :a :p 1 . :b :p 2 . :b :q 3 } GRAPH :h { :a :q 4 }",
+                    query: "SELECT ?g ?s FROM NAMED :g FROM NAMED :h { GRAPH ?g { ?s :p ?o MINUS { ?s :q ?x } } }",
+                    variables: ["g", "s"],
+                    rows: ["g=g s=a"],
+                },
+                {
+                    name: "... should apply the filters of the MINUS group to its right side",
+                    data: ":a :p 1 . :a :q 1 . :b :p 2 . :b :q 9",
+                    query: "SELECT ?s { ?s :p ?o MINUS { ?s :q ?x FILTER(?x > 5) } }",
+                    variables: ["s"],
+                    rows: ["s=a"],
+                },
+                {
+                    name: "... should not count a variable an OPTIONAL left unbound as shared",
+                    data: ":a :p 1 . :b :p 2 . :b :r 7 . :c :q 7",
+                    query: "SELECT ?s { ?s :p ?o OPTIONAL { ?s :r ?x } MINUS { ?y :q ?x } }",
+                    variables: ["s"],
+                    rows: ["s=a"],
+                },
+                {
+                    name: "... should keep the empty solution for a MINUS at the start of a group",
+                    data: ":a :p 1",
+                    query: "SELECT ?s { MINUS { ?s :p ?o } }",
+                    variables: ["s"],
+                    rows: ["s=-"],
+                },
+                {
+                    name: "... should apply several MINUS in their order",
+                    data: ":a :p 1 . :b :p 2 . :c :p 3 . :a :q 1 . :b :r 1",
+                    query: "SELECT ?s { ?s :p ?o MINUS { ?s :q ?x } MINUS { ?s :r ?y } }",
+                    variables: ["s"],
+                    rows: ["s=c"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+
+                    const rows = await queryRows(engine, testCase.query, testCase.variables);
+                    const sorted = [...rows].sort();
+
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
+        });
+    });
+
     describe("#executeSelectUnit()", () => {
         // the store: :a :p :b . :b :p :c . :a :q 1, and :a :p :d in graph :g; rows: the solutions for s, o (sorted)
         describe("... should evaluate each kind of pattern", () => {
@@ -1461,6 +1574,11 @@ describe("QueryEnginePatterns", () => {
                     name: "for a LEFT_JOIN",
                     query: "SELECT * { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
                     rows: ["s=a o=b", "s=b o=c"],
+                },
+                {
+                    name: "for a MINUS",
+                    query: "SELECT * { ?s <http://example/p> ?o MINUS { ?s <http://example/q> ?x } }",
+                    rows: ["s=b o=c"],
                 },
                 {
                     name: "for a FILTER",

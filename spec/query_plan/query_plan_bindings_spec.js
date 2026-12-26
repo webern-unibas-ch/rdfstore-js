@@ -20,6 +20,7 @@ describe("QueryPlanBindings", () => {
                 "joinBindings2",
                 "leftOuterJoinBindings",
                 "mergeBindings",
+                "minusBindings",
                 "unionBindings",
                 "unionManyBindings",
                 "variablesOf",
@@ -594,6 +595,93 @@ describe("QueryPlanBindings", () => {
             QueryPlan.mergeBindings(left, { y: 2 });
 
             expect(left).toEqual({ x: 1 });
+        });
+    });
+
+    describe("#minusBindings()", () => {
+        // left: the one left solution; right: the right solutions; numbers are OIDs
+        describe("... should remove a left solution", () => {
+            [
+                { name: "for a compatible right solution with a shared variable", left: { x: 1 }, right: [{ x: 1 }] },
+                {
+                    name: "for a compatible right solution among others",
+                    left: { x: 1, y: 2 },
+                    right: [{ x: 2 }, { y: 2, z: 3 }],
+                },
+                {
+                    name: "for a shared variable besides the internal graph variable",
+                    left: { "graph:0": 5, x: 1 },
+                    right: [{ "graph:0": 5, x: 1 }],
+                },
+                {
+                    name: "for the same term as values that are no OIDs",
+                    left: { x: literal("a") },
+                    right: [{ x: literal("a") }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.minusBindings([testCase.left], testCase.right);
+
+                    expect(result).toEqual([]);
+                });
+            });
+        });
+
+        describe("... should keep a left solution", () => {
+            [
+                { name: "for no right solutions", left: { x: 1 }, right: [] },
+                { name: "for a right solution with disjoint variables", left: { x: 1 }, right: [{ y: 1 }] },
+                { name: "for an incompatible right solution", left: { x: 1, y: 2 }, right: [{ x: 1, y: 3 }] },
+                { name: "for a shared variable unbound on the left", left: { x: 1, y: null }, right: [{ y: 2 }] },
+                { name: "for a shared variable unbound on the right", left: { x: 1 }, right: [{ x: null, y: 2 }] },
+                {
+                    name: "for only the internal graph variable shared (graph-minus)",
+                    left: { "graph:0": 5, a: 1 },
+                    right: [{ "graph:0": 5, b: 1 }],
+                },
+                { name: "for the empty solution", left: {}, right: [{ x: 1 }] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryPlan.minusBindings([testCase.left], testCase.right);
+
+                    expect(result).toEqual([testCase.left]);
+                });
+            });
+        });
+
+        it("... should keep the remaining left solutions in their order", () => {
+            const result = QueryPlan.minusBindings([{ x: 3 }, { x: 1 }, { x: 2 }], [{ x: 1 }]);
+
+            expect(result).toEqual([{ x: 3 }, { x: 2 }]);
+        });
+
+        describe("via a query", () => {
+            // data: the triples inserted before the query; rows: the expected results, sorted
+            [
+                {
+                    name: "... should remove the solutions that match the MINUS pattern",
+                    data: ":a :p 1 . :b :p 2 . :b :q 3",
+                    query: "SELECT ?s { ?s :p ?o MINUS { ?s :q ?x } }",
+                    variables: ["s"],
+                    rows: ["s=a"],
+                },
+                {
+                    name: "... should keep every solution for a MINUS without shared variables",
+                    data: ":a :p 1 . :b :q 3",
+                    query: "SELECT ?s { ?s :p ?o MINUS { ?x :q ?y } }",
+                    variables: ["s"],
+                    rows: ["s=a"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+
+                    const rows = await queryRows(engine, testCase.query, testCase.variables);
+                    const sorted = [...rows].sort();
+
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
         });
     });
 

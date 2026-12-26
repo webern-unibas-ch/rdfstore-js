@@ -47,14 +47,14 @@ describe("W3CHelper", () => {
             },
             {
                 name: "... should give the error for an unsupported feature",
-                queryText: "SELECT * { ?s ?p ?o MINUS { ?s ?p 1 } }",
+                queryText: "SELECT * { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
                 errorName: "NonSupportedSparqlFeatureError",
             },
             {
                 name: "... should give the error for an unsupported feature in a later operation",
                 queryText:
                     "INSERT DATA { <http://example/s> <http://example/p> 1 } ;\n" +
-                    "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o MINUS { ?s ?p 1 } }",
+                    "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
                 errorName: "NonSupportedSparqlFeatureError",
             },
         ].forEach((testCase) => {
@@ -909,7 +909,7 @@ describe("W3CHelper", () => {
         const SYNTAX_ERROR = { name: "SyntaxError", toString: () => "SyntaxError: unexpected" };
         const UNSUPPORTED = {
             name: "NonSupportedSparqlFeatureError",
-            toString: () => "NonSupportedSparqlFeatureError: MINUS",
+            toString: () => "NonSupportedSparqlFeatureError: SERVICE",
         };
         const TYPE_ERROR = new TypeError("broken");
         const KNOWN_ACCEPTED = { errorName: null, reason: "accepted as known" };
@@ -980,7 +980,7 @@ describe("W3CHelper", () => {
                     test: NEGATIVE,
                     error: UNSUPPORTED,
                     known: undefined,
-                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS",
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: SERVICE",
                 },
                 {
                     name: "for a known positive test that passes",
@@ -1015,7 +1015,7 @@ describe("W3CHelper", () => {
                     test: NEGATIVE,
                     error: UNSUPPORTED,
                     known: KNOWN_ACCEPTED,
-                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS, not as known: accepted as known",
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: SERVICE, not as known: accepted as known",
                 },
                 {
                     name: "for a test known as unsupported that is accepted",
@@ -1036,7 +1036,7 @@ describe("W3CHelper", () => {
                     test: POSITIVE,
                     error: UNSUPPORTED,
                     known: KNOWN_SYNTAX_ERROR,
-                    reason: "the query is rejected with NonSupportedSparqlFeatureError: MINUS, not as known: a known syntax error",
+                    reason: "the query is rejected with NonSupportedSparqlFeatureError: SERVICE, not as known: a known syntax error",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

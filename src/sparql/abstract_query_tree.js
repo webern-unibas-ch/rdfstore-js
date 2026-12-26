@@ -62,7 +62,6 @@ const IMPLEMENTED_BUILTINS = new Set([
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([
     ["inlineData", ["VALUES", "VALUES is not supported"]],
-    ["minusgraphpattern", ["MINUS", "MINUS is not supported"]],
     ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
     ["subselect", ["subquery", "Subqueries are not supported"]],
 ]);
@@ -417,6 +416,9 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
             patterns = extendWithBind(patterns, pattern, scope);
         } else if (pattern.token === "optionalgraphpattern") {
             patterns = leftJoin(patterns, buildInScope(pattern.value));
+        } else if (pattern.token === "minusgraphpattern") {
+            // its variables are not in scope after it
+            patterns = { kind: "MINUS", lvalue: patterns, rvalue: this.build(pattern.value, env, graph) };
         } else {
             patterns = joinPattern(patterns, buildInScope(pattern), graph);
         }
@@ -471,6 +473,7 @@ const childPatterns = function (aqt) {
             return [aqt.value];
         case "JOIN":
         case "LEFT_JOIN":
+        case "MINUS":
             return [aqt.lvalue, aqt.rvalue];
         case "EMPTY_PATTERN":
             return [];
@@ -481,10 +484,13 @@ const childPatterns = function (aqt) {
 
 /**
  * Adds the variables in scope of an algebra expression to acum (SPARQL 1.1 18.2.1). Inside GRAPH ?g the
- * patterns match an internal graph variable, and ?g is in scope only after the GRAPH.
+ * patterns match an internal graph variable, and ?g is in scope only after the GRAPH. Of a MINUS, only the left
+ * side's variables are in scope.
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
-    if (aqt.kind === "BGP") {
+    if (aqt.kind === "MINUS") {
+        AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
+    } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
                 if (triple[component]?.token === "var") {
