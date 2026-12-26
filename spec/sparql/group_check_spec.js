@@ -16,6 +16,7 @@ describe("GroupCheck", () => {
                 "groupProblem",
                 "groupVariables",
                 "implicitGroup",
+                "isExistsCall",
                 "projectedName",
                 "ungroupedVariable",
             ],
@@ -323,6 +324,34 @@ describe("GroupCheck", () => {
                     const result = GroupCheck.implicitGroup(unit);
 
                     expect(result).toBe(null);
+                });
+            });
+        });
+    });
+
+    describe("#isExistsCall()", () => {
+        describe("... should give true", () => {
+            [
+                { name: "for EXISTS", text: "EXISTS { ?s ?p ?o }" },
+                { name: "for NOT EXISTS", text: "NOT EXISTS { ?s ?p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = GroupCheck.isExistsCall(expression(testCase.text));
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should give false", () => {
+            [
+                { name: "for another built-in call", text: "BOUND(?x)" },
+                { name: "for a negated EXISTS", text: "!EXISTS { ?s ?p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = GroupCheck.isExistsCall(expression(testCase.text));
+
+                    expect(result).toBe(false);
                 });
             });
         });

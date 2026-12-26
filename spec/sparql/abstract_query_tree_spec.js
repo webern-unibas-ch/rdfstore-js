@@ -1531,25 +1531,15 @@ describe("AbstractQueryTree", () => {
             expect(result).toEqual(copy);
         });
 
-        it("... should bind the operand of a unary expression", () => {
-            const filter = expression("!?x");
-
-            const result = aqt._bindFilter(filter, { x: iri(NS.ex + "a") });
-
-            expect(result.expression).toEqual(atomic("iri", iri(NS.ex + "a")));
-        });
-
-        it("... should bind the arguments of a function call", () => {
-            const filter = expression("<http://example/f>(?x)");
-
-            const result = aqt._bindFilter(filter, { x: iri(NS.ex + "a") });
-
-            expect(result.args).toEqual([atomic("iri", iri(NS.ex + "a"))]);
-        });
-
         // call: the bound variable inside the expression
         describe("... should bind a variable inside an expression", () => {
             [
+                { name: "for the operand of a unary expression", filter: "!?x", call: (result) => result.expression },
+                {
+                    name: "for an argument of a function call",
+                    filter: "<http://example/f>(?x)",
+                    call: (result) => result.args[0],
+                },
                 { name: "for the text of a regex", filter: 'regex(?x, "a")', call: (result) => result.text },
                 {
                     name: "for an argument of a custom function",

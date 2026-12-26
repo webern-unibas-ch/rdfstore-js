@@ -108,7 +108,7 @@ const BUILTINS = {
 
 QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
     if (builtincall === "notexists" || builtincall === "exists") {
-        // args holds the results checkFilters computed per solution, so this function stays synchronous
+        // args holds the results preprocessExistentialFilters computed per solution, so this function stays synchronous
         return args[Terms.solutionKey(bindings)];
     }
     const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);

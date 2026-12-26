@@ -20,7 +20,7 @@ describe("QueryFiltersBuiltins", () => {
     });
 
     describe("#runBuiltInCall()", () => {
-        // EXISTS and NOT EXISTS get the results checkFilters computed, by solution
+        // EXISTS and NOT EXISTS get the results preprocessExistentialFilters computed, by solution
         describe("... should return the result computed for the solution", () => {
             [
                 { name: "for exists", builtincall: "exists" },

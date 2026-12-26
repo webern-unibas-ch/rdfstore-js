@@ -428,10 +428,6 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
     return patterns;
 };
 
-const isExistsCall = (expression) =>
-    expression.expressionType === "builtincall" &&
-    (expression.builtincall === "exists" || expression.builtincall === "notexists");
-
 /**
  * Adds the EXISTS / NOT EXISTS calls of an expression to acum, at any depth, but not those inside the pattern of
  * one: they are evaluated with that pattern.
@@ -440,7 +436,7 @@ AbstractQueryTree.existsCalls = function (expression, acum = []) {
     if (expression == null || typeof expression !== "object") {
         return acum;
     }
-    if (isExistsCall(expression)) {
+    if (GroupCheck.isExistsCall(expression)) {
         acum.push(expression);
     } else {
         for (const p in expression) {
@@ -622,7 +618,7 @@ AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
             filterExpr.primaryexpression = value.token === "uri" ? "iri" : "literal";
             filterExpr.value = value;
         }
-    } else if (!isExistsCall(filterExpr)) {
+    } else if (!GroupCheck.isExistsCall(filterExpr)) {
         for (const p in filterExpr) {
             const part = filterExpr[p];
             if (part != null && typeof part === "object") {

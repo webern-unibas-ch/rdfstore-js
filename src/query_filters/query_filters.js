@@ -199,15 +199,25 @@ const EXPRESSIONS = {
         const op2 = QueryFilters.runFilter(e.op2, bindings, queryEngine, dataset, env);
         return QueryFilters.runRelationalFilter(e, op1, op2, bindings, queryEngine, dataset, env);
     },
-    conditionalor: (e, ...context) => QueryFilters.runOrFunction(e, ...context),
-    conditionaland: (e, ...context) => QueryFilters.runAndFunction(e, ...context),
-    additiveexpression: (e, ...context) => QueryFilters.runAddition(e.summand, e.summands, ...context),
-    builtincall: (e, ...context) => QueryFilters.runBuiltInCall(e.builtincall, e.args, ...context),
-    multiplicativeexpression: (e, ...context) => QueryFilters.runMultiplication(e.factor, e.factors, ...context),
-    unaryexpression: (e, ...context) => QueryFilters.runUnaryExpression(e.unaryexpression, e.expression, ...context),
-    irireforfunction: (e, ...context) => QueryFilters.runIriRefOrFunction(e.iriref, e.args, ...context),
-    regex: (e, ...context) => QueryFilters.runRegex(e.text, e.pattern, e.flags, ...context),
-    custom: (e, ...context) => QueryFilters.runCustomFunction(e.name, e.args, ...context),
+    // the arguments written out, not spread: this runs for every expression of every solution
+    conditionalor: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runOrFunction(e, bindings, queryEngine, dataset, env),
+    conditionaland: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runAndFunction(e, bindings, queryEngine, dataset, env),
+    additiveexpression: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runAddition(e.summand, e.summands, bindings, queryEngine, dataset, env),
+    builtincall: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runBuiltInCall(e.builtincall, e.args, bindings, queryEngine, dataset, env),
+    multiplicativeexpression: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runMultiplication(e.factor, e.factors, bindings, queryEngine, dataset, env),
+    unaryexpression: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runUnaryExpression(e.unaryexpression, e.expression, bindings, queryEngine, dataset, env),
+    irireforfunction: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runIriRefOrFunction(e.iriref, e.args, bindings, queryEngine, dataset, env),
+    regex: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runRegex(e.text, e.pattern, e.flags, bindings, queryEngine, dataset, env),
+    custom: (e, bindings, queryEngine, dataset, env) =>
+        QueryFilters.runCustomFunction(e.name, e.args, bindings, queryEngine, dataset, env),
     // a variable is looked up in the bindings; a constant has its IRI or datatype resolved
     // (QueryEngineTerms.resolveTerms)
     atomic: (e, bindings) => (e.primaryexpression === "var" ? bindings[e.value.value] : e.value),

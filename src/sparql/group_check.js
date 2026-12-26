@@ -18,6 +18,14 @@ GroupCheck.containsAggregate = function (expression) {
     return false;
 };
 
+// true for an EXISTS / NOT EXISTS call; the walks over an expression stop there, as its pattern is evaluated apart
+GroupCheck.isExistsCall = function (expression) {
+    return (
+        expression.expressionType === "builtincall" &&
+        (expression.builtincall === "exists" || expression.builtincall === "notexists")
+    );
+};
+
 // The variables used in an expression, without those inside aggregates and the patterns of EXISTS / NOT EXISTS.
 GroupCheck.expressionVariables = function (expression, vars) {
     if (expression == null || typeof expression !== "object") {
@@ -25,11 +33,7 @@ GroupCheck.expressionVariables = function (expression, vars) {
     }
     if (expression.token === "var") {
         vars.push(expression.value);
-    } else if (
-        expression.expressionType !== "aggregate" &&
-        expression.builtincall !== "exists" &&
-        expression.builtincall !== "notexists"
-    ) {
+    } else if (expression.expressionType !== "aggregate" && !GroupCheck.isExistsCall(expression)) {
         for (const key in expression) {
             GroupCheck.expressionVariables(expression[key], vars);
         }
