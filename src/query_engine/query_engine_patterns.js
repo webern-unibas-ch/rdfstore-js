@@ -12,94 +12,127 @@ const { PropertyPaths } = require("./property_paths");
 const QueryEnginePatterns = {};
 
 /**
- * Here, all the constructions of the SPARQL algebra are handled
+ * Evaluates a pattern of the SPARQL algebra by its kind; a kind the engine doesn't know fails with a
+ * NonSupportedSparqlFeatureError
  */
 QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, env, callback) {
-    if (pattern.kind === "BGP") {
-        this.executeAndBGP(projection, dataset, pattern, env, callback);
-    } else if (pattern.kind === "UNION") {
-        this.executeUNION(projection, dataset, pattern.value, env, callback);
-    } else if (pattern.kind === "JOIN") {
-        this.executeJOIN(projection, dataset, pattern, env, callback);
-    } else if (pattern.kind === "LEFT_JOIN") {
-        this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
-    } else if (pattern.kind === "FILTER") {
-        // Some components may have the filter inside the unit
-        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
-            if (err != null) {
-                callback(err);
-            } else if (results != null) {
-                QueryFilters.checkFilters(pattern, results, false, dataset, env, this, callback);
-            } else {
-                callback(null, []);
+    switch (pattern.kind) {
+        case "BGP":
+            this.executeAndBGP(projection, dataset, pattern, env, callback);
+            break;
+        case "BGP_SCOPE":
+            this.executeBGPScope(projection, dataset, pattern.value, env, callback);
+            break;
+        case "EMPTY_PATTERN":
+            this.executeEMPTY_PATTERN(projection, dataset, pattern, env, callback);
+            break;
+        case "EXTEND":
+            this.executeEXTEND(projection, dataset, pattern, env, callback);
+            break;
+        case "FILTER":
+            this.executeFILTER(projection, dataset, pattern, env, callback);
+            break;
+        case "GRAPH":
+            this.executeGRAPH(projection, dataset, pattern, env, callback);
+            break;
+        case "JOIN":
+            this.executeJOIN(projection, dataset, pattern, env, callback);
+            break;
+        case "LEFT_JOIN":
+            this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
+            break;
+        case "PATH":
+            PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
+            break;
+        case "UNION":
+            this.executeUNION(projection, dataset, pattern.value, env, callback);
+            break;
+        default:
+            callback(new NonSupportedSparqlFeatureError(pattern.kind));
+    }
+};
+
+/**
+ * The empty group has one solution without variables (its filters are a FILTER node around it, see DAWG
+ * algebra/filter-nested-2). Under GRAPH, like for triple patterns (QueryPlan.executeBGPDatasets), a graph
+ * variable takes each named graph of the dataset, and an IRI must be a graph of the dataset.
+ */
+QueryEnginePatterns.executeEMPTY_PATTERN = function (projection, dataset, pattern, env, callback) {
+    if (pattern.graph == null) {
+        callback(null, [{}]);
+    } else if (pattern.graph.token === "var") {
+        const solutions = [];
+        const seen = {};
+        for (const graph of dataset.named) {
+            if (seen[graph.oid] == null) {
+                seen[graph.oid] = true;
+                const solution = {};
+                solution[pattern.graph.value] = graph.oid;
+                solutions.push(solution);
             }
+        }
+        callback(null, solutions);
+    } else {
+        this.isDatasetGraph(pattern.graph, dataset, env, (inDataset) => {
+            callback(null, inDataset ? [{}] : []);
         });
-    } else if (pattern.kind === "EXTEND") {
-        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
-            if (err != null) {
-                callback(err);
-            } else if (results != null) {
-                this.runBinds(pattern.binds, results, dataset, env, callback);
-            } else {
-                callback(null, []);
-            }
-        });
-    } else if (pattern.kind === "GRAPH") {
-        // GRAPH ?g: the patterns inside matched an internal variable, which becomes ?g here, as the join with
-        // ?g -> graph of SPARQL 1.1 18.6 (a ?g bound inside to another value drops the solution)
-        this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
-            if (err != null || results == null || pattern.internal == null) {
-                callback(err, results);
-            } else {
-                const name = pattern.graph.value;
-                const internal = pattern.internal.value;
-                const solutions = [];
-                for (const solution of results) {
-                    const graph = solution[internal];
-                    delete solution[internal];
-                    if (graph == null) {
-                        // not reached: every pattern inside GRAPH binds its graph
-                        solutions.push(solution);
-                    } else if (solution[name] == null) {
-                        solution[name] = graph;
-                        solutions.push(solution);
-                    } else if (solution[name] === graph) {
-                        solutions.push(solution);
-                    }
-                }
-                callback(null, solutions);
-            }
-        });
-    } else if (pattern.kind === "EMPTY_PATTERN") {
-        // the empty group has one solution without variables (its filters are a FILTER node around it, see
-        // DAWG algebra/filter-nested-2). Under GRAPH, like for triple patterns (QueryPlan.executeBGPDatasets),
-        // a graph variable takes each named graph of the dataset, and an IRI must be a graph of the dataset.
-        if (pattern.graph == null) {
-            callback(null, [{}]);
-        } else if (pattern.graph.token === "var") {
+    }
+};
+
+// Evaluates the inner pattern and passes its solutions to next; an error goes to the callback, and an inner pattern
+// without solutions (null) gives none
+const withInnerSolutions = function (engine, projection, dataset, pattern, env, callback, next) {
+    engine.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
+        if (err != null) {
+            callback(err);
+        } else if (results != null) {
+            next(results);
+        } else {
+            callback(null, []);
+        }
+    });
+};
+
+// Extends the solutions of the inner pattern with the BINDs of the pattern
+QueryEnginePatterns.executeEXTEND = function (projection, dataset, pattern, env, callback) {
+    withInnerSolutions(this, projection, dataset, pattern, env, callback, (results) => {
+        this.runBinds(pattern.binds, results, dataset, env, callback);
+    });
+};
+
+// Keeps the solutions of the inner pattern that pass the filters of the pattern
+QueryEnginePatterns.executeFILTER = function (projection, dataset, pattern, env, callback) {
+    withInnerSolutions(this, projection, dataset, pattern, env, callback, (results) => {
+        QueryFilters.checkFilters(pattern, results, false, dataset, env, this, callback);
+    });
+};
+
+/**
+ * GRAPH ?g: the patterns inside matched an internal variable, which becomes ?g here, as the join with ?g -> graph
+ * of SPARQL 1.1 18.6 (a ?g bound inside to another value drops the solution). Every pattern inside GRAPH binds
+ * the internal variable. The solutions of GRAPH <iri> stay as they are.
+ */
+QueryEnginePatterns.executeGRAPH = function (projection, dataset, pattern, env, callback) {
+    this.executeSelectUnit(projection, dataset, pattern.value, env, (err, results) => {
+        if (err != null || results == null || pattern.internal == null) {
+            callback(err, results);
+        } else {
+            const name = pattern.graph.value;
+            const internal = pattern.internal.value;
             const solutions = [];
-            const seen = {};
-            for (const graph of dataset.named) {
-                if (seen[graph.oid] == null) {
-                    seen[graph.oid] = true;
-                    const solution = {};
-                    solution[pattern.graph.value] = graph.oid;
+            for (const solution of results) {
+                const graph = solution[internal];
+                delete solution[internal];
+                if (solution[name] == null) {
+                    solution[name] = graph;
+                }
+                if (solution[name] === graph) {
                     solutions.push(solution);
                 }
             }
             callback(null, solutions);
-        } else {
-            this.isDatasetGraph(pattern.graph, dataset, env, (inDataset) => {
-                callback(null, inDataset ? [{}] : []);
-            });
         }
-    } else if (pattern.kind === "PATH") {
-        PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
-    } else if (pattern.kind === "BGP_SCOPE") {
-        this.executeBGPScope(projection, dataset, pattern.value, env, callback);
-    } else {
-        callback(new NonSupportedSparqlFeatureError(pattern.kind));
-    }
+    });
 };
 
 // Evaluates two sub-patterns one after the other; stops at the first error. With skipIfFirstEmpty

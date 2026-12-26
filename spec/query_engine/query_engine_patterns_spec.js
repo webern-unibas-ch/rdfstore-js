@@ -40,6 +40,22 @@ const executeBGPScopePromise = (engine, input, parts) =>
     new Promise((resolve, reject) => {
         engine.executeBGPScope(null, input.dataset, parts, input.env, settle(resolve, reject));
     });
+const executeEMPTY_PATTERNPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeEMPTY_PATTERN(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+const executeEXTENDPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeEXTEND(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+const executeFILTERPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeFILTER(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
+const executeGRAPHPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeGRAPH(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
 const executeJOINPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeJOIN(null, input.dataset, pattern, input.env, settle(resolve, reject));
@@ -87,6 +103,10 @@ describe("QueryEnginePatterns", () => {
                 "computeCosts",
                 "executeAndBGP",
                 "executeBGPScope",
+                "executeEMPTY_PATTERN",
+                "executeEXTEND",
+                "executeFILTER",
+                "executeGRAPH",
                 "executeJOIN",
                 "executeLEFT_JOIN",
                 "executeSelectUnit",
@@ -442,6 +462,662 @@ describe("QueryEnginePatterns", () => {
                 const sorted = [...rows].sort();
 
                 expect(sorted).toEqual(["g=g1 o=x1", "g=g1 o=x2"]);
+            });
+        });
+    });
+
+    describe("#executeEMPTY_PATTERN()", () => {
+        // query: gives the dataset; graph: the active graph of the empty group, if any; rows: its solutions for g
+        describe("... should give one solution, or under GRAPH one per graph of the dataset", () => {
+            [
+                { name: "for no active graph", query: "SELECT * {}", graph: undefined, rows: ["g=-"] },
+                {
+                    name: "for a graph variable, each named graph once",
+                    query: "SELECT * FROM NAMED <http://example/g> FROM NAMED <http://example/g> FROM NAMED <http://example/h> {}",
+                    graph: variable("g"),
+                    rows: ["g=g", "g=h"],
+                },
+                {
+                    name: "for an IRI of the dataset",
+                    query: "SELECT * FROM NAMED <http://example/g> {}",
+                    graph: iri(NS.ex + "g"),
+                    rows: ["g=-"],
+                },
+                {
+                    name: "for an IRI not in the dataset",
+                    query: "SELECT * FROM NAMED <http://example/h> {}",
+                    graph: iri(NS.ex + "g"),
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
+                    const input = await patternInput(engine, testCase.query);
+                    const pattern = { kind: "EMPTY_PATTERN", graph: testCase.graph };
+
+                    const solutions = await executeEMPTY_PATTERNPromise(engine, input, pattern);
+                    const rows = await solutionRows(engine, solutions, ["g"]);
+
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // the empty group has one solution, without variables
+            describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
+                [
+                    { name: "for SELECT *", query: "SELECT * {}", variables: [], rows: [""] },
+                    {
+                        name: "for a FILTER that passes",
+                        query: "SELECT ?x { FILTER(true) }",
+                        variables: ["x"],
+                        rows: ["x=-"],
+                    },
+                    {
+                        name: "for a FILTER that fails",
+                        query: "SELECT ?x { FILTER(false) }",
+                        variables: ["x"],
+                        rows: [],
+                    },
+                    // ?v is not in scope inside the inner group (W3C algebra/filter-nested-2)
+                    {
+                        name: "for a FILTER in an inner group",
+                        query: "SELECT ?v { :x :p ?v . { FILTER(?v = 1) } }",
+                        variables: ["v"],
+                        rows: [],
+                    },
+                    {
+                        name: "for an OPTIONAL without a match",
+                        query: "SELECT * { OPTIONAL { :nothing :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=-"],
+                    },
+                    {
+                        name: "for a BIND",
+                        query: "SELECT ?x { BIND(1 AS ?x) }",
+                        variables: ["x"],
+                        rows: ["x=1^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":x :p 1");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+
+                it("for ASK", async () => {
+                    const engine = await engineWith(":x :p 1");
+
+                    const answer = await queryResults(engine, "ASK {}");
+
+                    expect(answer).toBe(true);
+                });
+            });
+
+            it("... should insert the template once for the empty group (EmptyGroupPattern)", async () => {
+                const engine = await engineWith(":x :p 1");
+
+                await queryResults(engine, "INSERT { :n :p :m } WHERE {}");
+
+                const rows = await queryRows(engine, "SELECT ?o { :n :p ?o }", ["o"]);
+
+                expect(rows).toEqual(["o=m"]);
+            });
+
+            // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be a graph
+            // of the store
+            describe("... should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", () => {
+                [
+                    {
+                        name: "for a variable and FROM NAMED",
+                        query: "SELECT ?g FROM NAMED :g1 { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: ["g=g1"],
+                    },
+                    {
+                        name: "for a variable without FROM NAMED",
+                        query: "SELECT ?g { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :x :y :z }");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+
+                it("for a graph of the store", async () => {
+                    const engine = await engineWith("GRAPH :g1 { :x :y :z }");
+
+                    const answer = await queryResults(engine, "ASK { GRAPH :g1 {} }");
+
+                    expect(answer).toBe(true);
+                });
+
+                it("for a graph not in the store", async () => {
+                    const engine = await engineWith("GRAPH :g1 { :x :y :z }");
+
+                    const answer = await queryResults(engine, "ASK { GRAPH :nothing {} }");
+
+                    expect(answer).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#executeEXTEND()", () => {
+        it("... should extend the solutions of the inner pattern with its BINDs", async () => {
+            const engine = await engineWith(":a :q 1 . :b :q 2");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/q> ?x BIND(?x + 1 AS ?o) }");
+
+            const solutions = await executeEXTENDPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+            const sorted = [...rows].sort();
+
+            expect(sorted).toEqual(["s=a o=2^^integer", "s=b o=3^^integer"]);
+        });
+
+        it("... should pass on an error of the inner pattern", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "EXTEND", value: unknownPattern, binds: [] };
+
+            const err = await rejection(executeEXTENDPromise(engine, input, pattern));
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        // the inner pattern is a BGP without triples, which calls back with null
+        it("... should give no solutions for an inner pattern without solutions (null)", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "EXTEND", value: { kind: "BGP", value: [] }, binds: [] };
+
+            const solutions = await executeEXTENDPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([]);
+        });
+
+        describe("via a query", () => {
+            describe("... should evaluate BIND inside GRAPH (BindInGraph)", () => {
+                [
+                    {
+                        name: "for a BIND alone",
+                        query: "SELECT ?g ?x FROM NAMED :g1 { GRAPH ?g { BIND(1 AS ?x) } }",
+                        variables: ["g", "x"],
+                        rows: ["g=g1 x=1^^integer"],
+                    },
+                    {
+                        name: "for a BIND after a triple pattern",
+                        query: "SELECT ?g ?k FROM NAMED :g1 { GRAPH ?g { ?s :p ?o BIND(STR(?o) AS ?k) } }",
+                        variables: ["g", "k"],
+                        rows: ["g=g1 k=1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+        });
+    });
+
+    describe("#executeFILTER()", () => {
+        it("... should keep the solutions of the inner pattern that pass its filters", async () => {
+            const engine = await engineWith(":a :p :b . :b :p :c");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s <http://example/p> ?o FILTER(?s = <http://example/b>) }",
+            );
+
+            const solutions = await executeFILTERPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
+            expect(rows).toEqual(["s=b o=c"]);
+        });
+
+        it("... should pass on an error of the inner pattern", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "FILTER", value: unknownPattern, filter: [] };
+
+            const err = await rejection(executeFILTERPromise(engine, input, pattern));
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        // the inner pattern is a BGP without triples, which calls back with null
+        it("... should give no solutions for an inner pattern without solutions (null)", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "FILTER", value: { kind: "BGP", value: [] }, filter: [] };
+
+            const solutions = await executeFILTERPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([]);
+        });
+    });
+
+    describe("#executeGRAPH()", () => {
+        it("... should pass on an error of the inner pattern", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = {
+                kind: "GRAPH",
+                value: unknownPattern,
+                graph: variable("g"),
+                internal: variable("graph:0"),
+            };
+
+            const err = await rejection(executeGRAPHPromise(engine, input, pattern));
+
+            expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+
+        // the inner pattern is a BGP without triples, which calls back with null
+        it("... should pass on null for an inner pattern without solutions", async () => {
+            const engine = await engineWith(":a :p :b");
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = {
+                kind: "GRAPH",
+                value: { kind: "BGP", value: [] },
+                graph: variable("g"),
+                internal: variable("graph:0"),
+            };
+
+            const solutions = await executeGRAPHPromise(engine, input, pattern);
+
+            expect(solutions).toBe(null);
+        });
+
+        it("... should return the solutions of GRAPH <iri> as they are", async () => {
+            const engine = await engineWith("GRAPH :g { :a :p :b }");
+            const input = await patternInput(
+                engine,
+                "SELECT * { GRAPH <http://example/g> { ?s <http://example/p> ?o } }",
+            );
+
+            const solutions = await executeGRAPHPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
+            expect(rows).toEqual(["s=a o=b"]);
+        });
+
+        // GRAPH ?g over a BIND to ?g inside: the graph the inner patterns matched joins with that value
+        describe("... should join the graph of GRAPH ?g with the value of ?g inside", () => {
+            [
+                { name: "for ?g unbound inside", bind: "", rows: ["g=g s=a"] },
+                { name: "for ?g bound to the same graph", bind: "BIND(<http://example/g> AS ?g)", rows: ["g=g s=a"] },
+                { name: "for ?g bound to another graph", bind: "BIND(<http://example/h> AS ?g)", rows: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
+                    const input = await patternInput(
+                        engine,
+                        "SELECT * FROM NAMED <http://example/g> { GRAPH ?g { ?s <http://example/p> ?o " +
+                            testCase.bind +
+                            " } }",
+                    );
+
+                    const solutions = await executeGRAPHPromise(engine, input, input.pattern);
+                    const rows = await solutionRows(engine, solutions, ["g", "s"]);
+                    const internal = solutions.flatMap((solution) =>
+                        Object.keys(solution).filter((v) => v.startsWith("graph:")),
+                    );
+
+                    expect(rows).toEqual(testCase.rows);
+                    expect(internal).toEqual([]);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // every pattern inside GRAPH matches the active graph, and EXISTS inside GRAPH does too
+            describe("... should match every nested pattern against the active graph (GraphNestedPatterns)", () => {
+                const named = "FROM NAMED :g1 FROM NAMED :g2 FROM NAMED :g3 ";
+                [
+                    {
+                        name: "for an OPTIONAL",
+                        query:
+                            "SELECT ?g ?s ?q " +
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s", "q"],
+                        rows: ["g=g1 s=a q=q1", "g=g1 s=x q=-", "g=g2 s=a q=q2", "g=g2 s=b q=-"],
+                    },
+                    {
+                        name: "for a UNION",
+                        query:
+                            "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } UNION { :b :p ?o } } } ORDER BY ?g ?o",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=a1", "g=g2 o=a2", "g=g2 o=b2"],
+                    },
+                    {
+                        name: "for an inner group",
+                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } } } ORDER BY ?g",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=a1", "g=g2 o=a2"],
+                    },
+                    // a graph without a match keeps its solution
+                    {
+                        name: "for an OPTIONAL alone",
+                        query: "SELECT ?g ?q " + named + "{ GRAPH ?g { OPTIONAL { :a :q ?q } } } ORDER BY ?g",
+                        variables: ["g", "q"],
+                        rows: ["g=g1 q=q1", "g=g2 q=q2", "g=g3 q=-"],
+                    },
+                    {
+                        name: "for an OPTIONAL in GRAPH <iri>",
+                        query: "SELECT ?s ?q { GRAPH :g2 { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?s",
+                        variables: ["s", "q"],
+                        rows: ["s=a q=q2", "s=b q=-"],
+                    },
+                    // an inner GRAPH keeps its own graph
+                    {
+                        name: "for an inner GRAPH",
+                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?x GRAPH :g3 { :b :q ?o } } } ORDER BY ?g",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=q3", "g=g2 o=q3"],
+                    },
+                    {
+                        name: "for FILTER EXISTS",
+                        query:
+                            "SELECT ?g ?s " +
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o FILTER EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=a", "g=g2 s=a"],
+                    },
+                    {
+                        name: "for FILTER NOT EXISTS",
+                        query:
+                            "SELECT ?g ?s " +
+                            named +
+                            "{ GRAPH ?g { ?s :p ?o FILTER NOT EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=x", "g=g2 s=b"],
+                    },
+                    {
+                        name: "for a nested FILTER EXISTS",
+                        query:
+                            "SELECT ?g ?s " +
+                            named +
+                            "{ GRAPH ?g { ?s :q ?q FILTER EXISTS { ?s :p ?o FILTER EXISTS { :b :p ?y } } } }",
+                        variables: ["g", "s"],
+                        rows: ["g=g2 s=a"],
+                    },
+                    // GRAPH inside EXISTS, also without an outer GRAPH
+                    {
+                        name: "for GRAPH inside EXISTS with a match",
+                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :b :p ?x } } }",
+                        variables: ["o"],
+                        rows: ["o=d"],
+                    },
+                    {
+                        name: "for GRAPH inside EXISTS without a match",
+                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :d :q ?x } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    // ?g is bound only after the patterns inside: a BIND to it there must give the same graph
+                    {
+                        name: "for a BIND to the graph variable that gives its graph",
+                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(:g1 AS ?g) } } ORDER BY ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=a", "g=g1 s=x"],
+                    },
+                    {
+                        name: "for a BIND to the graph variable that gives no graph",
+                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(1 AS ?g) } }",
+                        variables: ["g", "s"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            GRAPH :g1 {
+                                :a :p "a1" .
+                                :a :q "q1" .
+                                :x :p "x1" .
+                            }
+                            GRAPH :g2 {
+                                :a :p "a2" .
+                                :b :p "b2" .
+                                :a :q "q2" .
+                            }
+                            GRAPH :g3 { :b :q "q3" }
+                            :d :p "d" .
+                            :d :q "dq" .
+                        `);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // W3C rdf-tests sparql10/graph (graph-nested-1…4, graph-variable-scope, graph-variable-join, graph-optional)
+            // and sparql11/exists (exists03, exists-graph-variable), with graph names in http://example/
+            describe("... should pass the W3C GRAPH and EXISTS cases (GraphW3C)", () => {
+                const nested = "FROM NAMED :n1 FROM NAMED :n2 ";
+                [
+                    {
+                        name: "for graph-nested-1",
+                        query: "SELECT ?g ?s ?o " + nested + "{ GRAPH ?g { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s", "o"],
+                        rows: ["g=n1 s=s o=o", "g=n1 s=s1 o=o1", "g=n2 s=s o=o", "g=n2 s=s2 o=o2"],
+                    },
+                    {
+                        name: "for graph-nested-2",
+                        query:
+                            "SELECT ?g1 ?g0 ?s " +
+                            nested +
+                            "{ GRAPH ?g1 { GRAPH ?g0 { ?s :p ?o } } } ORDER BY ?g1 ?g0 ?s",
+                        variables: ["g1", "g0", "s"],
+                        rows: [
+                            "g1=n1 g0=n1 s=s",
+                            "g1=n1 g0=n1 s=s1",
+                            "g1=n1 g0=n2 s=s",
+                            "g1=n1 g0=n2 s=s2",
+                            "g1=n2 g0=n1 s=s",
+                            "g1=n2 g0=n1 s=s1",
+                            "g1=n2 g0=n2 s=s",
+                            "g1=n2 g0=n2 s=s2",
+                        ],
+                    },
+                    {
+                        name: "for graph-nested-3",
+                        query: "SELECT ?g ?s " + nested + "{ GRAPH ?g { GRAPH :n1 { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s1"],
+                    },
+                    {
+                        name: "for graph-nested-4",
+                        query: "SELECT ?g ?s " + nested + "{ GRAPH :n1 { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
+                        variables: ["g", "s"],
+                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s2"],
+                    },
+                    // ?g is not in scope inside the GRAPH
+                    {
+                        name: "for graph-variable-scope",
+                        query: "SELECT ?g FROM NAMED :w1 FROM NAMED :n1 { GRAPH ?g { FILTER(BOUND(?g)) } }",
+                        variables: ["g"],
+                        rows: [],
+                    },
+                    {
+                        name: "for graph-variable-join",
+                        query: "SELECT ?g FROM NAMED :vj FROM NAMED :w1 { GRAPH ?g { ?g :p ?o } }",
+                        variables: ["g"],
+                        rows: ["g=vj"],
+                    },
+                    {
+                        name: "for graph-optional",
+                        query: "SELECT ?g ?s FROM NAMED :opt FROM NAMED :w1 { GRAPH ?g { ?s ?p ?o OPTIONAL { ?s ?p ?g } } }",
+                        variables: ["g", "s"],
+                        rows: ["g=opt s=s2"],
+                    },
+                    {
+                        name: "for exists03",
+                        query: "SELECT ?s { GRAPH :e2 { ?s ?p :o1 FILTER EXISTS { ?s ?p :o2 } } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for exists-graph-variable",
+                        query: "SELECT ?s { ?s :p ?g FILTER EXISTS { GRAPH ?g { ?s2 :p ?o2 } } }",
+                        variables: ["s"],
+                        rows: ["s=s1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            GRAPH :n1 {
+                                :s :p :o .
+                                :s1 :p :o1 .
+                            }
+                            GRAPH :n2 {
+                                :s :p :o .
+                                :s2 :p :o2 .
+                            }
+                            GRAPH :opt {
+                                :s :p :o .
+                                :s2 :p :opt .
+                            }
+                            GRAPH :vj { :vj :p :o }
+                            GRAPH :w1 {
+                                :x :p 1 .
+                                :a :p 9 .
+                            }
+                            GRAPH :e2 {
+                                :a :p :o1 .
+                                :b :p :o1, :o2 .
+                            }
+                            :a :p :o2 .
+                            :s1 :p :eg .
+                            :s2 :p :o2 .
+                            GRAPH :eg {
+                                :s1 :p :eg .
+                                :s2 :p :o2 .
+                            }
+                        `);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // if the query names named graphs, GRAPH <iri> matches only one of them; without, any graph of the store
+            describe("... should restrict GRAPH <iri> to the named graphs of FROM NAMED (GraphIriInDataset)", () => {
+                [
+                    {
+                        name: "for a graph not named",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a named graph",
+                        query: "SELECT ?o FROM NAMED :g1 { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=1^^integer"],
+                    },
+                    {
+                        name: "for no named graphs",
+                        query: "SELECT ?o { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: ["o=1^^integer"],
+                    },
+                    {
+                        name: "for an OPTIONAL in a graph not named",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { OPTIONAL { :a :p ?o } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a graph not named inside EXISTS",
+                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g2 { :a :p ?o FILTER EXISTS { GRAPH :g1 { :a :p 1 } } } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+
+                it("for an empty group in a named graph", async () => {
+                    const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                    const answer = await queryResults(engine, "ASK FROM NAMED :g1 { GRAPH :g1 {} }");
+
+                    expect(answer).toBe(true);
+                });
+
+                it("for an empty group in a graph not named", async () => {
+                    const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                    const answer = await queryResults(engine, "ASK FROM NAMED :g2 { GRAPH :g1 {} }");
+
+                    expect(answer).toBe(false);
+                });
+            });
+
+            it("... should restrict GRAPH <iri> in the WHERE of an update to the named graphs of USING NAMED (GraphIriInDataset)", async () => {
+                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                await queryResults(
+                    engine,
+                    "DELETE { GRAPH :g1 { :a :p ?o } } USING NAMED :g2 WHERE { GRAPH :g1 { :a :p ?o } }",
+                );
+
+                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer"]);
+            });
+
+            it("... should match GRAPH <iri> in the WHERE of an update without named graphs (GraphIriInDataset)", async () => {
+                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+                await queryResults(engine, "DELETE WHERE { GRAPH :g1 { :a :p ?o } }");
+
+                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
+
+                expect(rows).toEqual([]);
+            });
+
+            // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
+            describe("... should restrict GRAPH <iri> to the named graphs passed to execute (GraphIriInDatasetArguments)", () => {
+                [
+                    { name: "for another graph", named: "g2", count: 0 },
+                    { name: "for the graph", named: "g1", count: 1 },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
+                        const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
+
+                        const results = await execute(engine, query, [], [iri(NS.ex + testCase.named)]);
+
+                        expect(results.length).toBe(testCase.count);
+                    });
+                });
             });
         });
     });
@@ -833,126 +1509,6 @@ describe("QueryEnginePatterns", () => {
             });
         });
 
-        describe("... should pass on an error of the inner pattern", () => {
-            ["FILTER", "EXTEND", "GRAPH"].forEach((kind) => {
-                it("for a " + kind, async () => {
-                    const engine = await engineWith(":a :p :b");
-                    const input = await patternInput(engine, "SELECT * {}");
-                    const pattern = {
-                        kind: kind,
-                        value: unknownPattern,
-                        filter: [],
-                        binds: [],
-                        graph: variable("g"),
-                        internal: variable("graph:0"),
-                    };
-
-                    const err = await rejection(executeSelectUnitPromise(engine, input, pattern));
-
-                    expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-                });
-            });
-        });
-
-        // the inner pattern is a BGP without triples, which calls back with null
-        describe("... should handle an inner pattern without solutions (null)", () => {
-            [
-                { name: "for a FILTER, with no solutions", kind: "FILTER", expected: [] },
-                { name: "for an EXTEND, with no solutions", kind: "EXTEND", expected: [] },
-                { name: "for a GRAPH, with null", kind: "GRAPH", expected: null },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(":a :p :b");
-                    const input = await patternInput(engine, "SELECT * {}");
-                    const pattern = {
-                        kind: testCase.kind,
-                        value: { kind: "BGP", value: [] },
-                        filter: [],
-                        binds: [],
-                        graph: variable("g"),
-                        internal: variable("graph:0"),
-                    };
-
-                    const solutions = await executeSelectUnitPromise(engine, input, pattern);
-
-                    expect(solutions).toEqual(testCase.expected);
-                });
-            });
-        });
-
-        it("... should return the solutions of GRAPH <iri> as they are", async () => {
-            const engine = await engineWith("GRAPH :g { :a :p :b }");
-            const input = await patternInput(
-                engine,
-                "SELECT * { GRAPH <http://example/g> { ?s <http://example/p> ?o } }",
-            );
-
-            const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
-            const rows = await solutionRows(engine, solutions, ["s", "o"]);
-
-            expect(rows).toEqual(["s=a o=b"]);
-        });
-
-        // GRAPH ?g over a BIND to ?g inside: the graph the inner patterns matched joins with that value
-        describe("... should join the graph of GRAPH ?g with the value of ?g inside", () => {
-            [
-                { name: "for ?g unbound inside", bind: "", rows: ["g=g s=a"] },
-                { name: "for ?g bound to the same graph", bind: "BIND(<http://example/g> AS ?g)", rows: ["g=g s=a"] },
-                { name: "for ?g bound to another graph", bind: "BIND(<http://example/h> AS ?g)", rows: [] },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
-                    const input = await patternInput(
-                        engine,
-                        "SELECT * FROM NAMED <http://example/g> { GRAPH ?g { ?s <http://example/p> ?o " +
-                            testCase.bind +
-                            " } }",
-                    );
-
-                    const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
-                    const rows = await solutionRows(engine, solutions, ["g", "s"]);
-                    const internal = solutions.flatMap((solution) =>
-                        Object.keys(solution).filter((v) => v.startsWith("graph:")),
-                    );
-
-                    expect(rows).toEqual(testCase.rows);
-                    expect(internal).toEqual([]);
-                });
-            });
-        });
-
-        // query: an empty group, under GRAPH or not; rows: its solutions for g
-        describe("... should give the empty group one solution, or under GRAPH one per graph of the dataset", () => {
-            [
-                { name: "for no GRAPH", query: "SELECT * {}", rows: ["g=-"] },
-                {
-                    name: "for GRAPH ?g, each named graph once",
-                    query: "SELECT * FROM NAMED <http://example/g> FROM NAMED <http://example/g> FROM NAMED <http://example/h> { GRAPH ?g {} }",
-                    rows: ["g=g", "g=h"],
-                },
-                {
-                    name: "for GRAPH <iri> of the dataset",
-                    query: "SELECT * FROM NAMED <http://example/g> { GRAPH <http://example/g> {} }",
-                    rows: ["g=-"],
-                },
-                {
-                    name: "for GRAPH <iri> not in the dataset",
-                    query: "SELECT * FROM NAMED <http://example/h> { GRAPH <http://example/g> {} }",
-                    rows: [],
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith("GRAPH :g { :a :p :b } GRAPH :h { :c :p :d }");
-                    const input = await patternInput(engine, testCase.query);
-
-                    const solutions = await executeSelectUnitPromise(engine, input, input.pattern);
-                    const rows = await solutionRows(engine, solutions, ["g"]);
-
-                    expect(rows).toEqual(testCase.rows);
-                });
-            });
-        });
-
         it("... should reject a pattern of a kind it doesn't know", async () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * {}");
@@ -960,476 +1516,6 @@ describe("QueryEnginePatterns", () => {
             const err = await rejection(executeSelectUnitPromise(engine, input, unknownPattern));
 
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-        });
-
-        describe("via a query", () => {
-            // the empty group has one solution, without variables
-            describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
-                [
-                    { name: "for SELECT *", query: "SELECT * {}", variables: [], rows: [""] },
-                    {
-                        name: "for a FILTER that passes",
-                        query: "SELECT ?x { FILTER(true) }",
-                        variables: ["x"],
-                        rows: ["x=-"],
-                    },
-                    {
-                        name: "for a FILTER that fails",
-                        query: "SELECT ?x { FILTER(false) }",
-                        variables: ["x"],
-                        rows: [],
-                    },
-                    // ?v is not in scope inside the inner group (W3C algebra/filter-nested-2)
-                    {
-                        name: "for a FILTER in an inner group",
-                        query: "SELECT ?v { :x :p ?v . { FILTER(?v = 1) } }",
-                        variables: ["v"],
-                        rows: [],
-                    },
-                    {
-                        name: "for an OPTIONAL without a match",
-                        query: "SELECT * { OPTIONAL { :nothing :p ?o } }",
-                        variables: ["o"],
-                        rows: ["o=-"],
-                    },
-                    {
-                        name: "for a BIND",
-                        query: "SELECT ?x { BIND(1 AS ?x) }",
-                        variables: ["x"],
-                        rows: ["x=1^^integer"],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":x :p 1");
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-
-                it("for ASK", async () => {
-                    const engine = await engineWith(":x :p 1");
-
-                    const answer = await queryResults(engine, "ASK {}");
-
-                    expect(answer).toBe(true);
-                });
-            });
-
-            it("... should insert the template once for the empty group (EmptyGroupPattern)", async () => {
-                const engine = await engineWith(":x :p 1");
-
-                await queryResults(engine, "INSERT { :n :p :m } WHERE {}");
-
-                const rows = await queryRows(engine, "SELECT ?o { :n :p ?o }", ["o"]);
-
-                expect(rows).toEqual(["o=m"]);
-            });
-
-            describe("... should evaluate BIND inside GRAPH (BindInGraph)", () => {
-                [
-                    {
-                        name: "for a BIND alone",
-                        query: "SELECT ?g ?x FROM NAMED :g1 { GRAPH ?g { BIND(1 AS ?x) } }",
-                        variables: ["g", "x"],
-                        rows: ["g=g1 x=1^^integer"],
-                    },
-                    {
-                        name: "for a BIND after a triple pattern",
-                        query: "SELECT ?g ?k FROM NAMED :g1 { GRAPH ?g { ?s :p ?o BIND(STR(?o) AS ?k) } }",
-                        variables: ["g", "k"],
-                        rows: ["g=g1 k=1"],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
-
-            // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be a graph
-            // of the store
-            describe("... should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", () => {
-                [
-                    {
-                        name: "for a variable and FROM NAMED",
-                        query: "SELECT ?g FROM NAMED :g1 { GRAPH ?g {} }",
-                        variables: ["g"],
-                        rows: ["g=g1"],
-                    },
-                    {
-                        name: "for a variable without FROM NAMED",
-                        query: "SELECT ?g { GRAPH ?g {} }",
-                        variables: ["g"],
-                        rows: [],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith("GRAPH :g1 { :x :y :z }");
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-
-                it("for a graph of the store", async () => {
-                    const engine = await engineWith("GRAPH :g1 { :x :y :z }");
-
-                    const answer = await queryResults(engine, "ASK { GRAPH :g1 {} }");
-
-                    expect(answer).toBe(true);
-                });
-
-                it("for a graph not in the store", async () => {
-                    const engine = await engineWith("GRAPH :g1 { :x :y :z }");
-
-                    const answer = await queryResults(engine, "ASK { GRAPH :nothing {} }");
-
-                    expect(answer).toBe(false);
-                });
-            });
-
-            // every pattern inside GRAPH matches the active graph, and EXISTS inside GRAPH does too
-            describe("... should match every nested pattern against the active graph (GraphNestedPatterns)", () => {
-                const named = "FROM NAMED :g1 FROM NAMED :g2 FROM NAMED :g3 ";
-                [
-                    {
-                        name: "for an OPTIONAL",
-                        query:
-                            "SELECT ?g ?s ?q " +
-                            named +
-                            "{ GRAPH ?g { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?g ?s",
-                        variables: ["g", "s", "q"],
-                        rows: ["g=g1 s=a q=q1", "g=g1 s=x q=-", "g=g2 s=a q=q2", "g=g2 s=b q=-"],
-                    },
-                    {
-                        name: "for a UNION",
-                        query:
-                            "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } UNION { :b :p ?o } } } ORDER BY ?g ?o",
-                        variables: ["g", "o"],
-                        rows: ["g=g1 o=a1", "g=g2 o=a2", "g=g2 o=b2"],
-                    },
-                    {
-                        name: "for an inner group",
-                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { { :a :p ?o } } } ORDER BY ?g",
-                        variables: ["g", "o"],
-                        rows: ["g=g1 o=a1", "g=g2 o=a2"],
-                    },
-                    // a graph without a match keeps its solution
-                    {
-                        name: "for an OPTIONAL alone",
-                        query: "SELECT ?g ?q " + named + "{ GRAPH ?g { OPTIONAL { :a :q ?q } } } ORDER BY ?g",
-                        variables: ["g", "q"],
-                        rows: ["g=g1 q=q1", "g=g2 q=q2", "g=g3 q=-"],
-                    },
-                    {
-                        name: "for an OPTIONAL in GRAPH <iri>",
-                        query: "SELECT ?s ?q { GRAPH :g2 { ?s :p ?o OPTIONAL { ?s :q ?q } } } ORDER BY ?s",
-                        variables: ["s", "q"],
-                        rows: ["s=a q=q2", "s=b q=-"],
-                    },
-                    // an inner GRAPH keeps its own graph
-                    {
-                        name: "for an inner GRAPH",
-                        query: "SELECT ?g ?o " + named + "{ GRAPH ?g { :a :p ?x GRAPH :g3 { :b :q ?o } } } ORDER BY ?g",
-                        variables: ["g", "o"],
-                        rows: ["g=g1 o=q3", "g=g2 o=q3"],
-                    },
-                    {
-                        name: "for FILTER EXISTS",
-                        query:
-                            "SELECT ?g ?s " +
-                            named +
-                            "{ GRAPH ?g { ?s :p ?o FILTER EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
-                        variables: ["g", "s"],
-                        rows: ["g=g1 s=a", "g=g2 s=a"],
-                    },
-                    {
-                        name: "for FILTER NOT EXISTS",
-                        query:
-                            "SELECT ?g ?s " +
-                            named +
-                            "{ GRAPH ?g { ?s :p ?o FILTER NOT EXISTS { ?s :q ?q } } } ORDER BY ?g ?s",
-                        variables: ["g", "s"],
-                        rows: ["g=g1 s=x", "g=g2 s=b"],
-                    },
-                    {
-                        name: "for a nested FILTER EXISTS",
-                        query:
-                            "SELECT ?g ?s " +
-                            named +
-                            "{ GRAPH ?g { ?s :q ?q FILTER EXISTS { ?s :p ?o FILTER EXISTS { :b :p ?y } } } }",
-                        variables: ["g", "s"],
-                        rows: ["g=g2 s=a"],
-                    },
-                    // GRAPH inside EXISTS, also without an outer GRAPH
-                    {
-                        name: "for GRAPH inside EXISTS with a match",
-                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :b :p ?x } } }",
-                        variables: ["o"],
-                        rows: ["o=d"],
-                    },
-                    {
-                        name: "for GRAPH inside EXISTS without a match",
-                        query: "SELECT ?o { :d :p ?o FILTER EXISTS { GRAPH :g2 { :d :q ?x } } }",
-                        variables: ["o"],
-                        rows: [],
-                    },
-                    // ?g is bound only after the patterns inside: a BIND to it there must give the same graph
-                    {
-                        name: "for a BIND to the graph variable that gives its graph",
-                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(:g1 AS ?g) } } ORDER BY ?s",
-                        variables: ["g", "s"],
-                        rows: ["g=g1 s=a", "g=g1 s=x"],
-                    },
-                    {
-                        name: "for a BIND to the graph variable that gives no graph",
-                        query: "SELECT ?g ?s " + named + "{ GRAPH ?g { ?s :p ?o BIND(1 AS ?g) } }",
-                        variables: ["g", "s"],
-                        rows: [],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(`
-                            GRAPH :g1 {
-                                :a :p "a1" .
-                                :a :q "q1" .
-                                :x :p "x1" .
-                            }
-                            GRAPH :g2 {
-                                :a :p "a2" .
-                                :b :p "b2" .
-                                :a :q "q2" .
-                            }
-                            GRAPH :g3 { :b :q "q3" }
-                            :d :p "d" .
-                            :d :q "dq" .
-                        `);
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
-
-            // W3C rdf-tests sparql10/graph (graph-nested-1…4, graph-variable-scope, graph-variable-join, graph-optional)
-            // and sparql11/exists (exists03, exists-graph-variable), with graph names in http://example/
-            describe("... should pass the W3C GRAPH and EXISTS cases (GraphW3C)", () => {
-                const nested = "FROM NAMED :n1 FROM NAMED :n2 ";
-                [
-                    {
-                        name: "for graph-nested-1",
-                        query: "SELECT ?g ?s ?o " + nested + "{ GRAPH ?g { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
-                        variables: ["g", "s", "o"],
-                        rows: ["g=n1 s=s o=o", "g=n1 s=s1 o=o1", "g=n2 s=s o=o", "g=n2 s=s2 o=o2"],
-                    },
-                    {
-                        name: "for graph-nested-2",
-                        query:
-                            "SELECT ?g1 ?g0 ?s " +
-                            nested +
-                            "{ GRAPH ?g1 { GRAPH ?g0 { ?s :p ?o } } } ORDER BY ?g1 ?g0 ?s",
-                        variables: ["g1", "g0", "s"],
-                        rows: [
-                            "g1=n1 g0=n1 s=s",
-                            "g1=n1 g0=n1 s=s1",
-                            "g1=n1 g0=n2 s=s",
-                            "g1=n1 g0=n2 s=s2",
-                            "g1=n2 g0=n1 s=s",
-                            "g1=n2 g0=n1 s=s1",
-                            "g1=n2 g0=n2 s=s",
-                            "g1=n2 g0=n2 s=s2",
-                        ],
-                    },
-                    {
-                        name: "for graph-nested-3",
-                        query: "SELECT ?g ?s " + nested + "{ GRAPH ?g { GRAPH :n1 { ?s :p ?o } } } ORDER BY ?g ?s",
-                        variables: ["g", "s"],
-                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s1"],
-                    },
-                    {
-                        name: "for graph-nested-4",
-                        query: "SELECT ?g ?s " + nested + "{ GRAPH :n1 { GRAPH ?g { ?s :p ?o } } } ORDER BY ?g ?s",
-                        variables: ["g", "s"],
-                        rows: ["g=n1 s=s", "g=n1 s=s1", "g=n2 s=s", "g=n2 s=s2"],
-                    },
-                    // ?g is not in scope inside the GRAPH
-                    {
-                        name: "for graph-variable-scope",
-                        query: "SELECT ?g FROM NAMED :w1 FROM NAMED :n1 { GRAPH ?g { FILTER(BOUND(?g)) } }",
-                        variables: ["g"],
-                        rows: [],
-                    },
-                    {
-                        name: "for graph-variable-join",
-                        query: "SELECT ?g FROM NAMED :vj FROM NAMED :w1 { GRAPH ?g { ?g :p ?o } }",
-                        variables: ["g"],
-                        rows: ["g=vj"],
-                    },
-                    {
-                        name: "for graph-optional",
-                        query: "SELECT ?g ?s FROM NAMED :opt FROM NAMED :w1 { GRAPH ?g { ?s ?p ?o OPTIONAL { ?s ?p ?g } } }",
-                        variables: ["g", "s"],
-                        rows: ["g=opt s=s2"],
-                    },
-                    {
-                        name: "for exists03",
-                        query: "SELECT ?s { GRAPH :e2 { ?s ?p :o1 FILTER EXISTS { ?s ?p :o2 } } }",
-                        variables: ["s"],
-                        rows: ["s=b"],
-                    },
-                    {
-                        name: "for exists-graph-variable",
-                        query: "SELECT ?s { ?s :p ?g FILTER EXISTS { GRAPH ?g { ?s2 :p ?o2 } } }",
-                        variables: ["s"],
-                        rows: ["s=s1"],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(`
-                            GRAPH :n1 {
-                                :s :p :o .
-                                :s1 :p :o1 .
-                            }
-                            GRAPH :n2 {
-                                :s :p :o .
-                                :s2 :p :o2 .
-                            }
-                            GRAPH :opt {
-                                :s :p :o .
-                                :s2 :p :opt .
-                            }
-                            GRAPH :vj { :vj :p :o }
-                            GRAPH :w1 {
-                                :x :p 1 .
-                                :a :p 9 .
-                            }
-                            GRAPH :e2 {
-                                :a :p :o1 .
-                                :b :p :o1, :o2 .
-                            }
-                            :a :p :o2 .
-                            :s1 :p :eg .
-                            :s2 :p :o2 .
-                            GRAPH :eg {
-                                :s1 :p :eg .
-                                :s2 :p :o2 .
-                            }
-                        `);
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-            });
-
-            // if the query names named graphs, GRAPH <iri> matches only one of them; without, any graph of the store
-            describe("... should restrict GRAPH <iri> to the named graphs of FROM NAMED (GraphIriInDataset)", () => {
-                [
-                    {
-                        name: "for a graph not named",
-                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { :a :p ?o } }",
-                        variables: ["o"],
-                        rows: [],
-                    },
-                    {
-                        name: "for a named graph",
-                        query: "SELECT ?o FROM NAMED :g1 { GRAPH :g1 { :a :p ?o } }",
-                        variables: ["o"],
-                        rows: ["o=1^^integer"],
-                    },
-                    {
-                        name: "for no named graphs",
-                        query: "SELECT ?o { GRAPH :g1 { :a :p ?o } }",
-                        variables: ["o"],
-                        rows: ["o=1^^integer"],
-                    },
-                    {
-                        name: "for an OPTIONAL in a graph not named",
-                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g1 { OPTIONAL { :a :p ?o } } }",
-                        variables: ["o"],
-                        rows: [],
-                    },
-                    {
-                        name: "for a graph not named inside EXISTS",
-                        query: "SELECT ?o FROM NAMED :g2 { GRAPH :g2 { :a :p ?o FILTER EXISTS { GRAPH :g1 { :a :p 1 } } } }",
-                        variables: ["o"],
-                        rows: [],
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-                        const rows = await queryRows(engine, testCase.query, testCase.variables);
-
-                        expect(rows).toEqual(testCase.rows);
-                    });
-                });
-
-                it("for an empty group in a named graph", async () => {
-                    const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-                    const answer = await queryResults(engine, "ASK FROM NAMED :g1 { GRAPH :g1 {} }");
-
-                    expect(answer).toBe(true);
-                });
-
-                it("for an empty group in a graph not named", async () => {
-                    const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-                    const answer = await queryResults(engine, "ASK FROM NAMED :g2 { GRAPH :g1 {} }");
-
-                    expect(answer).toBe(false);
-                });
-            });
-
-            it("... should restrict GRAPH <iri> in the WHERE of an update to the named graphs of USING NAMED (GraphIriInDataset)", async () => {
-                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-                await queryResults(
-                    engine,
-                    "DELETE { GRAPH :g1 { :a :p ?o } } USING NAMED :g2 WHERE { GRAPH :g1 { :a :p ?o } }",
-                );
-
-                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
-
-                expect(rows).toEqual(["o=1^^integer"]);
-            });
-
-            it("... should match GRAPH <iri> in the WHERE of an update without named graphs (GraphIriInDataset)", async () => {
-                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-                await queryResults(engine, "DELETE WHERE { GRAPH :g1 { :a :p ?o } }");
-
-                const rows = await queryRows(engine, "SELECT ?o { GRAPH :g1 { :a :p ?o } }", ["o"]);
-
-                expect(rows).toEqual([]);
-            });
-
-            // the named graphs passed to execute restrict GRAPH <iri> like FROM NAMED
-            describe("... should restrict GRAPH <iri> to the named graphs passed to execute (GraphIriInDatasetArguments)", () => {
-                [
-                    { name: "for another graph", named: "g2", count: 0 },
-                    { name: "for the graph", named: "g1", count: 1 },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith("GRAPH :g1 { :a :p 1 }");
-                        const query = "SELECT ?o { GRAPH <http://example/g1> { ?s ?p ?o } }";
-
-                        const results = await execute(engine, query, [], [iri(NS.ex + testCase.named)]);
-
-                        expect(results.length).toBe(testCase.count);
-                    });
-                });
-            });
         });
     });
 

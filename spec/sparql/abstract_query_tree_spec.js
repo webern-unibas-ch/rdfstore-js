@@ -39,7 +39,6 @@ describe("AbstractQueryTree", () => {
                     "build",
                     "collectBasicTriples",
                     "parseExecutableUnit",
-                    "parseInsertData",
                     "parseQueryString",
                     "parseSelect",
                     "_bindFilter",
@@ -498,6 +497,12 @@ describe("AbstractQueryTree", () => {
             expect(result).toBe(acum);
             expect(result).toEqual({ x: true, s: true, o: true });
         });
+
+        it("... should throw for an unknown kind of pattern", () => {
+            const call = () => AbstractQueryTree.inScopeVariables({ kind: "unknown" }, {});
+
+            expect(call).toThrowError("Unknown pattern: unknown");
+        });
     });
 
     describe("#normalizePath()", () => {
@@ -635,22 +640,6 @@ describe("AbstractQueryTree", () => {
             const call = () => aqt.parseExecutableUnit({ kind: "move" });
 
             expect(call).toThrowError("unknown executable unit: move");
-        });
-    });
-
-    describe("#parseInsertData()", () => {
-        it("... should return the unit unchanged", () => {
-            const unit = selectUnit("INSERT DATA { :a :p :b }");
-
-            const result = aqt.parseInsertData(unit);
-
-            expect(result).toBe(unit);
-        });
-
-        it("... should return null for a missing unit", () => {
-            const result = aqt.parseInsertData(null);
-
-            expect(result).toBe(null);
         });
     });
 
