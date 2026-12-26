@@ -193,95 +193,35 @@ QueryFilters.runFilter = function (filterExpr, bindings, queryEngine, dataset, e
     }
 };
 
+// The evaluation of each kind of expression, by expressionType
+const EXPRESSIONS = {
+    relationalexpression: (e, bindings, queryEngine, dataset, env) => {
+        const op1 = QueryFilters.runFilter(e.op1, bindings, queryEngine, dataset, env);
+        const op2 = QueryFilters.runFilter(e.op2, bindings, queryEngine, dataset, env);
+        return QueryFilters.runRelationalFilter(e, op1, op2, bindings, queryEngine, dataset, env);
+    },
+    conditionalor: (e, ...context) => QueryFilters.runOrFunction(e, ...context),
+    conditionaland: (e, ...context) => QueryFilters.runAndFunction(e, ...context),
+    additiveexpression: (e, ...context) => QueryFilters.runAddition(e.summand, e.summands, ...context),
+    builtincall: (e, ...context) => QueryFilters.runBuiltInCall(e.builtincall, e.args, ...context),
+    multiplicativeexpression: (e, ...context) => QueryFilters.runMultiplication(e.factor, e.factors, ...context),
+    unaryexpression: (e, ...context) => QueryFilters.runUnaryExpression(e.unaryexpression, e.expression, ...context),
+    irireforfunction: (e, ...context) => QueryFilters.runIriRefOrFunction(e.iriref, e.args, ...context),
+    regex: (e, ...context) => QueryFilters.runRegex(e.text, e.pattern, e.flags, ...context),
+    custom: (e, ...context) => QueryFilters.runCustomFunction(e.name, e.args, ...context),
+    // a variable is looked up in the bindings; a constant has its IRI or datatype resolved
+    // (QueryEngineTerms.resolveTerms)
+    atomic: (e, bindings) => (e.primaryexpression === "var" ? bindings[e.value.value] : e.value),
+};
+
 QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, dataset, env) {
-    if (filterExpr.expressionType != null) {
-        const expressionType = filterExpr.expressionType;
-        if (expressionType == "relationalexpression") {
-            const op1 = QueryFilters.runFilter(filterExpr.op1, bindings, queryEngine, dataset, env);
-            const op2 = QueryFilters.runFilter(filterExpr.op2, bindings, queryEngine, dataset, env);
-            return QueryFilters.runRelationalFilter(filterExpr, op1, op2, bindings, queryEngine, dataset, env);
-        } else if (expressionType == "conditionalor") {
-            return QueryFilters.runOrFunction(filterExpr, bindings, queryEngine, dataset, env);
-        } else if (expressionType == "conditionaland") {
-            return QueryFilters.runAndFunction(filterExpr, bindings, queryEngine, dataset, env);
-        } else if (expressionType == "additiveexpression") {
-            return QueryFilters.runAddition(
-                filterExpr.summand,
-                filterExpr.summands,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "builtincall") {
-            return QueryFilters.runBuiltInCall(
-                filterExpr.builtincall,
-                filterExpr.args,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "multiplicativeexpression") {
-            return QueryFilters.runMultiplication(
-                filterExpr.factor,
-                filterExpr.factors,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "unaryexpression") {
-            return QueryFilters.runUnaryExpression(
-                filterExpr.unaryexpression,
-                filterExpr.expression,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "irireforfunction") {
-            return QueryFilters.runIriRefOrFunction(
-                filterExpr.iriref,
-                filterExpr.args,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "regex") {
-            return QueryFilters.runRegex(
-                filterExpr.text,
-                filterExpr.pattern,
-                filterExpr.flags,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "custom") {
-            return QueryFilters.runCustomFunction(
-                filterExpr.name,
-                filterExpr.args,
-                bindings,
-                queryEngine,
-                dataset,
-                env,
-            );
-        } else if (expressionType == "atomic") {
-            if (filterExpr.primaryexpression == "var") {
-                // lookup the var in the bindings
-                return bindings[filterExpr.value.value];
-            } else {
-                // a constant, its IRI or datatype resolved (QueryEngineTerms.resolveTerms)
-                return filterExpr.value;
-            }
-        } else {
-            throw new Error("Unknown filter expression type");
-        }
-    } else {
+    if (filterExpr.expressionType == null) {
         throw new Error("Cannot find bound expressions in a no expression token");
     }
+    if (!Object.hasOwn(EXPRESSIONS, filterExpr.expressionType)) {
+        throw new Error("Unknown filter expression type");
+    }
+    return EXPRESSIONS[filterExpr.expressionType](filterExpr, bindings, queryEngine, dataset, env);
 };
 
 module.exports = {
