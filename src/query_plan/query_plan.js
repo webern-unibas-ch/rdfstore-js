@@ -8,6 +8,11 @@ const { QueryPlan } = require("./query_plan_base");
 // and a name may be defined only once across them.
 Object.assign(QueryPlan, require("./query_plan_bgp"), require("./query_plan_bindings"));
 
+// Whether any of the variables is among the variables written as /a/b/
+const sharesVariable = function (vars, slashedVars) {
+    return vars.some((variable) => slashedVars.includes("/" + variable + "/"));
+};
+
 /**
  * Checks if two plans are connected due to at least on common variable.
  * @param leftPlan
@@ -15,25 +20,7 @@ Object.assign(QueryPlan, require("./query_plan_bgp"), require("./query_plan_bind
  * @returns {boolean}
  */
 QueryPlan.connected = function (leftPlan, rightPlan) {
-    const varsLeft = "/" + leftPlan.vars.join("/") + "/";
-    for (const variable of rightPlan.vars) {
-        if (varsLeft.includes("/" + variable + "/")) {
-            return true;
-        }
-    }
-
-    return false;
-};
-
-// Whether any of the variables of a pattern is among the variables of a group, written as /a/b/
-const detectVarsInGroup = function (bgpVars, varsOfGroup) {
-    for (const variable of bgpVars) {
-        if (varsOfGroup.includes("/" + variable + "/")) {
-            return true;
-        }
-    }
-
-    return false;
+    return sharesVariable(rightPlan.vars, "/" + leftPlan.vars.join("/") + "/");
 };
 
 /**
@@ -43,10 +30,9 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
     let groups = {};
     let groupVars = {};
     let groupId = 0;
-    let vars;
 
     // Creates a new group merging the vars and the groups
-    const mergeGroups = function (bgp, toJoin, newGroups, newGroupVars) {
+    const mergeGroups = function (bgp, vars, toJoin, newGroups, newGroupVars) {
         let acumGroups = [];
         let acumId = "";
         let acumVars = "";
@@ -67,11 +53,11 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
         const newGroups = {};
         const newGroupVars = {};
 
-        vars = QueryPlan.variablesInBGP(bgp);
+        const vars = QueryPlan.variablesInBGP(bgp);
         const toJoin = {};
 
         for (const nextGroupId in groupVars) {
-            if (detectVarsInGroup(vars, groupVars[nextGroupId])) {
+            if (sharesVariable(vars, groupVars[nextGroupId])) {
                 // we need to merge this group fo the next iteration
                 toJoin[nextGroupId] = true;
             } else {
@@ -89,7 +75,7 @@ QueryPlan.executeAndBGPsGroups = function (bgps) {
             groupId++;
         } else {
             // We merge all the groups sharing vars with the BGP.
-            mergeGroups(bgp, toJoin, newGroups, newGroupVars);
+            mergeGroups(bgp, vars, toJoin, newGroups, newGroupVars);
         }
 
         groups = newGroups;
@@ -198,18 +184,12 @@ const joinsWith = function (left, rights) {
 // plans of n patterns, each set of patterns once
 const joinPlans = function (plansOfSize, size) {
     const plans = [];
-    const ids = new Set();
     for (let leftSize = 1; leftSize < size; leftSize++) {
         for (const left of plansOfSize[leftSize]) {
-            for (const plan of joinsWith(left, plansOfSize[size - leftSize])) {
-                if (!ids.has(plan.i)) {
-                    ids.add(plan.i);
-                    plans.push(plan);
-                }
-            }
+            plans.push(...joinsWith(left, plansOfSize[size - leftSize]));
         }
     }
-    return plans;
+    return Utils.distinctBy(plans, (plan) => plan.i);
 };
 
 // The plan of a group of patterns sharing variables, by dynamic programming over the number of patterns: a tree that

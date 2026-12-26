@@ -35,18 +35,6 @@ const rangeBinding = function (result, variables) {
     return binding;
 };
 
-// The graphs of a dataset, each once
-const distinctGraphs = function (graphs) {
-    const oids = new Set();
-    return graphs.filter((graph) => {
-        if (oids.has(graph.oid)) {
-            return false;
-        }
-        oids.add(graph.oid);
-        return true;
-    });
-};
-
 /**
  * Finds variable in a BGP. Variables can be actual variables or blank nodes.
  * The variables are returned as an array and assigned as a property of the BGP object.
@@ -63,12 +51,12 @@ QueryPlanBgp.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv
     return QueryPlan.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
 };
 
-// Calls back with the solutions of a triple pattern in each graph, as one list per graph; the pattern is matched as a
-// copy in that graph, so a graph variable binds to the graph of the range key
+// Calls back with the solutions of a triple pattern in each graph, as one list per graph; each graph is matched with a
+// copy of the pattern, so the pattern keeps its graph, and a graph variable binds to the graph of each range key
 const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     const acum = [];
     Utils.eachSeries(
-        distinctGraphs(graphs),
+        Utils.distinctBy(graphs, (graph) => graph.oid),
         (graph, k) => {
             queryEngine.rangeQuery({ ...bgp, graph }, queryEnv, (results) => {
                 acum.push(QueryPlan.buildBindingsFromRange(results, bgp));
@@ -112,8 +100,8 @@ QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv,
     }
 };
 
-// The solutions of a triple pattern from its range keys; a pattern with a term the engine can't normalize has none
-// (null)
+// The solutions of a triple pattern from its range keys; none for null, which rangeQuery gives for a pattern with a
+// term the engine can't normalize
 QueryPlanBgp.buildBindingsFromRange = function (results, bgp) {
     const variables = patternVariables(bgp);
     const bindings = [];
