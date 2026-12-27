@@ -539,7 +539,7 @@ const projectedVariables = function (subselect) {
     if (projection[0].kind === "*") {
         return Object.keys(AbstractQueryTree.inScopeVariables(subselect.unit.pattern, {}));
     }
-    return projection.map(GroupCheck.projectedName);
+    return projection.map((item) => GroupCheck.projectedName(item));
 };
 
 /**

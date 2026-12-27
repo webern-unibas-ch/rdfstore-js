@@ -185,7 +185,7 @@ const joinOuterBindings = function (engine, outer, solutions, dataset, env, call
     }
     const values = {
         kind: "VALUES",
-        variables: variables.map(Terms.variable),
+        variables: variables.map((variable) => Terms.variable(variable)),
         rows: [variables.map((variable) => outer[variable])],
     };
     engine.executeVALUES(null, dataset, values, env, (err, outerSolutions) => {
