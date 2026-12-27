@@ -367,12 +367,20 @@ describe("N3Parser", () => {
                 expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank("_:0__node"))]);
             });
 
-            it("... should give another blank node for the same name in another document", async () => {
-                await parsePromise("_:x <a> <b>.", null, {});
+            // without a prefix, N3.js gives the same name in two documents the same ID
+            describe("... should give another blank node for the same name in another document", () => {
+                [
+                    { name: "with the prefix of N3.js", options: {} },
+                    { name: "without a prefix", options: { blankNodePrefix: "" } },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        await parsePromise("_:x <a> <b>.", null, testCase.options);
 
-                const triples = await parsePromise("_:x <a> <b>.", null, {});
+                        const triples = await parsePromise("_:x <a> <b>.", null, testCase.options);
 
-                expect(triples).toEqual([quad(parsedBlank("_:1_x"), iri("a"), iri("b"))]);
+                        expect(triples).toEqual([quad(parsedBlank("_:1_x"), iri("a"), iri("b"))]);
+                    });
+                });
             });
         });
 
@@ -503,8 +511,7 @@ describe("N3Parser", () => {
     });
 
     describe("#resetBlankNodeIds()", () => {
-        // without a prefix, N3.js gives the same name in two documents the same ID
-        it("... should forget the earlier blank nodes and number new ones from 0", async () => {
+        it("... should number the blank nodes of the next document from 0", async () => {
             await parsePromise("_:x <a> _:y.", null, { blankNodePrefix: "" });
 
             N3Parser.parser.resetBlankNodeIds();
