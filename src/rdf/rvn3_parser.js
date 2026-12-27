@@ -4,9 +4,46 @@ const { Parser: N3Parser } = require("n3");
 
 const Terms = require("../terms");
 const Utils = require("../utils");
-//var N3Parser = require('../node_modules/n3/lib/N3Parser');
 
-// Add a wrapper around the N3.js parser
+// the labels given so far, by N3.js blank node id; numbered across documents until resetBlankNodeIds
+let blankNodeMap = {};
+let blankNodeCounter = 0;
+
+// The part of an N3.js blank node id kept in its label: the end of the name after the last inner underscore,
+// which drops the prefix N3.js adds (_:b0_name), or null for an id N3.js generated (_:n3-0) or a name like one.
+function blankName(id) {
+    const name = id.substring(2);
+    if (/^(n3-\d+|b\d+|\d+)$/.test(name)) return null;
+    const lastUnderscore = name.lastIndexOf("_");
+    return lastUnderscore > 0 && lastUnderscore < name.length - 1 ? name.substring(lastUnderscore + 1) : name;
+}
+
+// the label of a blank node: a number, then the kept part of its name, if any (_:0_name, _:1)
+function blankLabel(id) {
+    if (!blankNodeMap[id]) {
+        const name = blankName(id);
+        blankNodeMap[id] = "_:" + blankNodeCounter++ + (name === null ? "" : "_" + name);
+    }
+    return blankNodeMap[id];
+}
+
+// a term of N3.js as a term of this library
+function convertEntity(entity) {
+    switch (entity.termType) {
+        case "BlankNode":
+            return { blank: blankLabel(entity.id) };
+        case "NamedNode":
+            return Terms.iri(entity.id);
+        case "Literal":
+            return entity.language
+                ? Terms.literal(entity.value, null, entity.language)
+                : Terms.literal(entity.value, entity.datatype.id);
+        default:
+            return Terms.iri(entity.id || entity.value || entity);
+    }
+}
+
+// a wrapper around the N3.js parser
 const RVN3Parser = {};
 RVN3Parser.parser = {
     async: true,
@@ -20,14 +57,13 @@ RVN3Parser.parser = {
 
         // Make sure graph is an object
         if (graph && typeof graph === "string") graph = Terms.iri(graph);
-        if (options?.baseURI) {
-            options.baseIRI = options.baseURI;
-        }
+        // a copy, so the caller's options stay as they are
+        const parserOptions = options?.baseURI ? { ...options, baseIRI: options.baseURI } : options;
 
         // Parse triples into array; after an error the parser must not report anything else
         const triples = [];
         const done = Utils.once(callback);
-        new N3Parser(options).parse(data, (error, triple) => {
+        new N3Parser(parserOptions).parse(data, (error, triple) => {
             if (error) done(error);
             else if (!triple) done(null, triples);
             else
@@ -40,68 +76,12 @@ RVN3Parser.parser = {
         });
     },
 
+    // starts the numbering of blank node labels anew
     resetBlankNodeIds: function () {
-        // Reset blank node mapping for backward compatibility with tests
         blankNodeMap = {};
         blankNodeCounter = 0;
     },
 };
-
-// Add a blank node ID mapping system for backward compatibility
-let blankNodeMap = {};
-let blankNodeCounter = 0;
-
-// Converts an entity in N3.js representation to this library's representation
-function convertEntity(entity) {
-    // Handle modern N3.js object format
-    if (entity && typeof entity === "object" && entity.termType) {
-        switch (entity.termType) {
-            case "BlankNode": {
-                const blankId = entity.id;
-                if (!blankNodeMap[blankId]) {
-                    // Check if this is a user-defined named blank node (not N3.js internal)
-                    if (blankId.startsWith("_:") && blankId.length > 2) {
-                        let name = blankId.substring(2); // Remove '_:' prefix
-
-                        // Check if this looks like an N3.js internal ID (e.g., "n3-0", "b1", etc.)
-                        const isInternalId = /^(n3-\d+|b\d+|\d+)$/.test(name);
-
-                        if (!isInternalId) {
-                            // This appears to be a user-defined name
-                            // Remove any N3.js internal prefixes (pattern: prefix_userDefined)
-                            const lastUnderscore = name.lastIndexOf("_");
-                            if (lastUnderscore > 0 && lastUnderscore < name.length - 1) {
-                                name = name.substring(lastUnderscore + 1);
-                            }
-                            blankNodeMap[blankId] = "_:" + blankNodeCounter++ + "_" + name;
-                        } else {
-                            // N3.js internal ID - treat as anonymous
-                            blankNodeMap[blankId] = "_:" + blankNodeCounter++;
-                        }
-                    } else {
-                        // Anonymous blank node
-                        blankNodeMap[blankId] = "_:" + blankNodeCounter++;
-                    }
-                }
-                return { blank: blankNodeMap[blankId] };
-            }
-
-            case "NamedNode":
-                return Terms.iri(entity.id);
-
-            case "Literal":
-                return entity.language
-                    ? Terms.literal(entity.value, null, entity.language)
-                    : Terms.literal(entity.value, entity.datatype?.id);
-
-            default:
-                return Terms.iri(entity.id || entity.value || entity);
-        }
-    }
-
-    // Fallback for unexpected formats
-    return Terms.iri(String(entity));
-}
 
 module.exports = {
     RVN3Parser: RVN3Parser,

@@ -129,6 +129,14 @@ describe("RVN3Parser", () => {
                 });
             });
 
+            it("... should leave the options of the caller as they are", async () => {
+                const options = { baseURI: NS.ex + "uri/" };
+
+                await parsePromise("<a> <b> <c>.", null, options);
+
+                expect(options).toEqual({ baseURI: NS.ex + "uri/" });
+            });
+
             it("... should reject a syntax error after a triple", async () => {
                 const err = await rejection(parsePromise("<a> <b> <c>. bad", null, {}));
 
@@ -322,6 +330,7 @@ describe("RVN3Parser", () => {
                 [
                     { name: "for a name", data: "<a> <b> _:node.", label: "_:0_node" },
                     { name: "for a name with an underscore", data: "<a> <b> _:my_node.", label: "_:0_node" },
+                    { name: "for a name ending with a number", data: "<a> <b> _:node1.", label: "_:0_node1" },
                     // the prefix N3.js adds to the name is kept
                     {
                         name: "for a name ending with an underscore",

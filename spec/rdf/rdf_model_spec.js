@@ -717,6 +717,12 @@ describe("RDFModel", () => {
                         limit: 1,
                         matches: ["d p b"],
                     },
+                    {
+                        name: "for no limit, given as null",
+                        subject: "a",
+                        limit: null,
+                        matches: ["a p b", "a p c", "a q b"],
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const graph = graphOf(...PATTERN_DATA);

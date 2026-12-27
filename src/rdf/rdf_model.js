@@ -612,22 +612,24 @@ RDFModel.Graph.prototype.merge = function (g) {
     return new RDFModel.Graph().addAll(this).addAll(g);
 };
 
+// whether the triple matches the pattern of match and removeMatches: each given component equals its own
+const matchesPattern = function (triple, subject, predicate, object) {
+    return (
+        (subject == null || triple.subject.equals(subject)) &&
+        (predicate == null || triple.predicate.equals(predicate)) &&
+        (object == null || triple.object.equals(object))
+    );
+};
+
 RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
     const graph = new RDFModel.Graph();
 
     let matched = 0;
     for (const triple of this.triples) {
-        if (subject == null || triple.subject.equals(subject)) {
-            if (predicate == null || triple.predicate.equals(predicate)) {
-                if (object == null || triple.object.equals(object)) {
-                    if (limit == null || matched < limit) {
-                        matched++;
-                        graph.add(triple);
-                    } else {
-                        return graph;
-                    }
-                }
-            }
+        if (matchesPattern(triple, subject, predicate, object)) {
+            if (limit != null && matched >= limit) return graph;
+            matched++;
+            graph.add(triple);
         }
     }
 
@@ -635,16 +637,7 @@ RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
 };
 
 RDFModel.Graph.prototype.removeMatches = function (subject, predicate, object) {
-    const toRemove = [];
-    for (const triple of this.triples) {
-        if (subject == null || triple.subject.equals(subject)) {
-            if (predicate == null || triple.predicate.equals(predicate)) {
-                if (object == null || triple.object.equals(object)) {
-                    toRemove.push(triple);
-                }
-            }
-        }
-    }
+    const toRemove = this.triples.filter((triple) => matchesPattern(triple, subject, predicate, object));
 
     for (const triple of toRemove) {
         this.remove(triple);

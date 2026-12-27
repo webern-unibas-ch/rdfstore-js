@@ -24,29 +24,28 @@ const RDFLoader = function (params) {
         this.parsers["application/rdf+xml"] = RDFXMLParser.parser;
     }
 
-    if (params != null) {
-        for (const mime in params["parsers"]) {
-            this.parsers[mime] = params["parsers"][mime];
-        }
-    }
+    Object.assign(this.parsers, params?.parsers);
 
     if (params?.precedences != null) {
-        this.precedences = params["precedences"];
-        for (const mime in params["parsers"]) {
+        this.precedences = params.precedences;
+        for (const mime of Object.keys(params.parsers ?? {})) {
             if (!Utils.include(this.precedences, mime)) {
                 this.precedences.push(mime);
             }
         }
     }
 
-    this.acceptHeaderValue = "";
-    for (let i = 0; i < this.precedences.length; i++) {
-        if (i != 0) {
-            this.acceptHeaderValue = this.acceptHeaderValue + "," + this.precedences[i];
-        } else {
-            this.acceptHeaderValue = this.acceptHeaderValue + this.precedences[i];
-        }
-    }
+    this.acceptHeaderValue = this.precedences.join(",");
+};
+
+// Whether the parser registered for a media type reads a document of the media type mime (without parameters):
+// registered as type/* for any media type containing the type, as type/subtype for any containing the subtype
+// (application/x-turtle, but also application/sparql-results+json for application/json), without a slash for
+// any containing the name.
+const matchesMediaType = function (registered, mime) {
+    const [type, subtype] = registered.split("/");
+    if (subtype === undefined) return mime.includes(registered);
+    return mime.includes(subtype === "*" ? type : subtype);
 };
 
 RDFLoader.prototype.registerParser = function (mediaType, parser) {
@@ -75,35 +74,17 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
         return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
     }
     this.networkTransport.load(uri, this.acceptHeaderValue, (err, results) => {
-        if (err) {
-            callback(err);
-        } else {
-            const headers = results?.headers || {};
-            let mime = headers["Content-Type"] || headers["content-type"];
-            const data = results?.data;
-            if (mime != null) {
-                mime = mime.split(";")[0];
-                for (const m in this.parsers) {
-                    if (m.includes("/")) {
-                        const mimeParts = m.split("/");
-                        if (mimeParts[1] === "*") {
-                            if (mime.includes(mimeParts[0])) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            }
-                        } else if (mime.includes(mimeParts[1])) {
-                            // any media type containing the subtype matches: application/x-turtle,
-                            // but also application/sparql-results+json for application/json
-                            return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                        }
-                    } else if (mime.includes(m)) {
-                        return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                    }
-                }
-                callback(new Error("Unknown media type : " + mime));
-            } else {
-                callback(new Error("Unknown media type: no Content-Type header for " + uri));
-            }
+        if (err) return callback(err);
+        const headers = results?.headers || {};
+        const contentType = headers["Content-Type"] || headers["content-type"];
+        if (contentType == null) {
+            return callback(new Error("Unknown media type: no Content-Type header for " + uri));
         }
+        const mime = contentType.split(";")[0];
+        // the first registered parser that matches
+        const registered = Object.keys(this.parsers).find((mediaType) => matchesMediaType(mediaType, mime));
+        if (registered === undefined) return callback(new Error("Unknown media type : " + mime));
+        this.tryToParse(this.parsers[registered], graph, results.data, { documentURI: uri }, callback);
     });
 };
 
