@@ -47,6 +47,9 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         case "PATH":
             PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
             break;
+        case "SUBSELECT":
+            this.executeSUBSELECT(projection, dataset, pattern, env, callback);
+            break;
         case "UNION":
             this.executeUNION(projection, dataset, pattern.value, env, callback);
             break;
@@ -132,6 +135,101 @@ QueryEnginePatterns.executeGRAPH = function (projection, dataset, pattern, env, 
             }
             callback(null, solutions);
         }
+    });
+};
+
+/**
+ * The solutions of a subquery, joined like those of a pattern (SPARQL 1.1 18.2.1). Inside GRAPH it is evaluated with
+ * the active graph as its default graph (SPARQL 1.1 18.6), so its LIMIT and aggregates apply per graph: for GRAPH ?g
+ * once per named graph of the dataset, each solution binding the internal graph variable, which executeGRAPH maps to
+ * ?g; for GRAPH <iri> once, if the graph is in the dataset.
+ */
+QueryEnginePatterns.executeSUBSELECT = function (projection, dataset, pattern, env, callback) {
+    const graph = pattern.graph;
+    if (graph == null) {
+        subselectSolutions(this, pattern.unit, dataset, env, callback);
+    } else if (graph.token === "var") {
+        const solutions = [];
+        Utils.eachSeries(
+            Utils.distinctBy(dataset.named, (named) => named.oid),
+            (named, k) => {
+                subselectSolutions(this, pattern.unit, { ...dataset, implicit: [named] }, env, (err, results) => {
+                    for (const solution of results ?? []) {
+                        solution[graph.value] = named.oid;
+                        solutions.push(solution);
+                    }
+                    k(err);
+                });
+            },
+            (err) => {
+                if (err == null) {
+                    callback(null, solutions);
+                } else {
+                    callback(err);
+                }
+            },
+        );
+    } else {
+        this.isDatasetGraph(graph, dataset, env, (inDataset) => {
+            if (inDataset) {
+                this.normalizeTerm(graph, env, false, (oid) => {
+                    subselectSolutions(
+                        this,
+                        pattern.unit,
+                        { ...dataset, implicit: [{ ...graph, oid }] },
+                        env,
+                        callback,
+                    );
+                });
+            } else {
+                callback(null, []);
+            }
+        });
+    }
+};
+
+// The solutions of a subquery over a dataset, as those of a pattern (solutionsWithOids)
+const subselectSolutions = function (engine, unit, dataset, env, callback) {
+    engine.selectSolutions(unit, dataset, env, (err, result) => {
+        if (err == null) {
+            solutionsWithOids(engine, result, env, callback);
+        } else {
+            callback(err);
+        }
+    });
+};
+
+/**
+ * The rows of a subquery (selectSolutions) as solutions of a pattern: without unbound variables, and with the terms of
+ * the store as their OIDs, as a triple pattern binds them. Computed and grouped values come as terms: a blank node of
+ * the store is found by its label among those read in this query (env.outCache), IRIs and literals by
+ * replaceTermsByOids; a blank node from BNODE() stays a term, as BIND leaves it.
+ */
+const solutionsWithOids = function (engine, result, env, callback) {
+    const blankOids = new Map();
+    for (const [oid, term] of Object.entries(env.outCache)) {
+        if (term?.token === "blank") {
+            blankOids.set(term.value, Number(oid));
+        }
+    }
+    const entries = [];
+    const rows = result.denorm === true ? result.bindings : result;
+    const solutions = rows.map((row) => {
+        const solution = {};
+        for (const [variable, value] of Object.entries(row)) {
+            if (value?.token === "blank" && blankOids.has(value.value)) {
+                solution[variable] = blankOids.get(value.value);
+            } else if (value != null) {
+                solution[variable] = value;
+                if (typeof value === "object") {
+                    entries.push({ solution: solution, variable: variable, term: value });
+                }
+            }
+        }
+        return solution;
+    });
+    engine.replaceTermsByOids(entries, env, () => {
+        callback(null, solutions);
     });
 };
 

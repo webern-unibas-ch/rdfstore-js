@@ -2,20 +2,11 @@ const path = require("node:path");
 
 const { checkQuery, readSyntaxManifest, syntaxOutcome } = require("../helpers/w3c_helper");
 
-const UNSUPPORTED = "NonSupportedSparqlFeatureError";
-
 // The suites to run, each with the tests the store does not pass yet, by file. Such a test runs as pending while it
 // fails as described, and fails once it passes, so that it is removed from this list.
 // errorName: the name of the error the query is rejected with, null if it is accepted
 const KNOWN_FAILURES = {
-    "syntax-query": {
-        "syntax-subquery-01.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-subquery-02.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-subquery-03.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-SELECTscope1.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-SELECTscope3.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "syntax-SELECTscope2.rq": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-    },
+    "syntax-query": {},
     "syntax-update-1": {
         "syntax-update-54.ru": { errorName: null, reason: "a blank node label shared by two operations is accepted" },
     },

@@ -60,10 +60,7 @@ const IMPLEMENTED_BUILTINS = new Set([
 ]);
 
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
-const UNSUPPORTED_PATTERNS = new Map([
-    ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
-    ["subselect", ["subquery", "Subqueries are not supported"]],
-]);
+const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
 // Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
 // a graph pattern, property path or builtin and, given the registered custom functions, a custom:name call
@@ -233,6 +230,8 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
         };
     } else if (node.token === "inlineData") {
         return valuesPattern(node);
+    } else if (node.token === "subselect") {
+        return subselectPattern(this, node, graph);
     } else if (node.token === "graphgraphpattern") {
         let internal = null;
         if (node.graph.token === "var") {
@@ -254,6 +253,16 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
     } else {
         throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
     }
+};
+
+// The SUBSELECT of a subquery. Its pattern is built without the active graph: inside GRAPH,
+// QueryEngine.executeSUBSELECT evaluates the subquery with that graph as its default graph (SPARQL 1.1 18.6).
+const subselectPattern = function (tree, node, graph) {
+    const subselect = { kind: "SUBSELECT", unit: tree.parseSelect(node) };
+    if (graph != null) {
+        subselect.graph = Utils.copyTerm(graph);
+    }
+    return subselect;
 };
 
 /**
@@ -509,6 +518,8 @@ const childPatterns = function (aqt) {
         case "FILTER":
         case "GRAPH":
             return [aqt.value];
+        case "SUBSELECT":
+            return [aqt.unit.pattern];
         case "JOIN":
         case "LEFT_JOIN":
         case "MINUS":
@@ -521,14 +532,28 @@ const childPatterns = function (aqt) {
     }
 };
 
+// The names of the variables a subquery projects: those of its SELECT list, or with SELECT * those in scope of its
+// pattern
+const projectedVariables = function (subselect) {
+    const projection = subselect.unit.projection;
+    if (projection[0].kind === "*") {
+        return Object.keys(AbstractQueryTree.inScopeVariables(subselect.unit.pattern, {}));
+    }
+    return projection.map(GroupCheck.projectedName);
+};
+
 /**
  * Adds the variables in scope of an algebra expression to acum (SPARQL 1.1 18.2.1). Inside GRAPH ?g the
  * patterns match an internal graph variable, and ?g is in scope only after the GRAPH. Of a MINUS, only the left
- * side's variables are in scope.
+ * side's variables are in scope, of a subquery only those it projects.
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "MINUS") {
         AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        for (const name of projectedVariables(aqt)) {
+            acum[name] = true;
+        }
     } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
@@ -617,6 +642,17 @@ const boundRows = function (values, bindings) {
     return rows;
 };
 
+// The bindings of the variables a subquery projects: its other variables are not those of the outer solution
+const projectedBindings = function (subselect, bindings) {
+    const projected = {};
+    for (const name of projectedVariables(subselect)) {
+        if (Object.hasOwn(bindings, name)) {
+            projected[name] = bindings[name];
+        }
+    }
+    return projected;
+};
+
 /**
  * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
  * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution.
@@ -656,6 +692,9 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             break;
         case "VALUES":
             aqt.rows = boundRows(aqt, bindings);
+            return aqt;
+        case "SUBSELECT":
+            this.bind(aqt.unit.pattern, projectedBindings(aqt, bindings));
             return aqt;
         default:
         // the other kinds have nothing to bind but their patterns

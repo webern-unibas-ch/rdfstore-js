@@ -221,6 +221,25 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
+        it("... should bind only the projected variables inside a subquery", () => {
+            const pattern = executableUnit("SELECT * { { SELECT ?s { ?s :p ?o } } }").pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a"), o: iri(NS.ex + "b") });
+            const triple = result.unit.pattern.value[0];
+
+            expect(result.kind).toBe("SUBSELECT");
+            expect(triple.subject).toEqual(iri(NS.ex + "a"));
+            expect(triple.object).toEqual(variable("o"));
+        });
+
+        it("... should bind the variables in scope inside a subquery that projects all", () => {
+            const pattern = executableUnit("SELECT * { { SELECT * { ?s :p ?o } } }").pattern;
+
+            const result = aqt.bind(pattern, { o: iri(NS.ex + "b") });
+
+            expect(result.unit.pattern.value[0].object).toEqual(iri(NS.ex + "b"));
+        });
+
         it("... should keep the rows of a VALUES that a bound variable matches, with its value for UNDEF", () => {
             const pattern = executableUnit(
                 "SELECT * { VALUES (?s ?o) { (<http://example/a> <http://example/x>) (<http://example/b> <http://example/y>) (UNDEF <http://example/z>) } }",
@@ -369,12 +388,51 @@ describe("AbstractQueryTree", () => {
             expect(result.value[0].graph).toEqual(iri(NS.ex + "g"));
         });
 
+        it("... should build a SUBSELECT of the unit of a subquery", () => {
+            const node = selectUnit("SELECT * { SELECT ?s { ?s :p ?o } LIMIT 1 }").pattern;
+
+            const result = aqt.build(node, {}, null);
+
+            expect(result.kind).toBe("SUBSELECT");
+            expect(result.graph).toBe(undefined);
+            expect(result.unit.limit).toBe(1);
+            expect(result.unit.pattern.kind).toBe("BGP");
+            expect(result.unit.pattern.value[0].subject).toEqual(variable("s"));
+        });
+
+        // the subquery is evaluated per graph with that graph as its default graph (SPARQL 1.1 18.6)
+        describe("... should give a SUBSELECT inside GRAPH the active graph, but not its pattern", () => {
+            [
+                {
+                    name: "for GRAPH ?g, its internal variable",
+                    query: "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }",
+                    graph: (built) => built.internal,
+                },
+                {
+                    name: "for GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { SELECT ?s { ?s :p ?o } } }",
+                    graph: () => jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit(testCase.query).pattern;
+
+                    const result = aqt.build(node, {}, null);
+                    const subselect = result.value;
+
+                    expect(subselect.kind).toBe("SUBSELECT");
+                    expect(subselect.graph).toEqual(testCase.graph(result));
+                    expect(subselect.unit.pattern.value[0].graph).toBe(undefined);
+                });
+            });
+        });
+
         it("... should throw a NonSupportedSparqlFeatureError for an unknown kind of graph pattern", () => {
-            const call = () => aqt.build({ token: "subselect" }, {}, null);
+            const call = () => aqt.build({ token: "servicegraphpattern" }, {}, null);
 
             expect(call).toThrowError(
                 NonSupportedSparqlFeatureError,
-                "Non implemented SPARQL graph pattern: 'subselect'",
+                "Non implemented SPARQL graph pattern: 'servicegraphpattern'",
             );
         });
 
@@ -463,6 +521,11 @@ describe("AbstractQueryTree", () => {
                 { name: "for a join", query: "SELECT * { { ?s :p ?o } { ?s :q ?o } }", predicates: ["p", "q"] },
                 { name: "for a MINUS", query: "SELECT * { ?s :p ?o MINUS { ?s :q ?o } }", predicates: ["p", "q"] },
                 { name: "for VALUES", query: "SELECT * { ?s :p ?o VALUES ?o { :q } }", predicates: ["p"] },
+                {
+                    name: "for a subquery",
+                    query: "SELECT * { ?s :p ?o { SELECT ?s { ?s :q ?x } } }",
+                    predicates: ["p", "q"],
+                },
                 { name: "for a FILTER", query: "SELECT * { ?s :p ?o FILTER(?o) }", predicates: ["p"] },
                 { name: "for a BIND", query: "SELECT * { ?s :p ?o BIND(?o AS ?a) }", predicates: ["p"] },
                 {
@@ -576,6 +639,21 @@ describe("AbstractQueryTree", () => {
                     name: "for VALUES, all its variables",
                     query: "SELECT * { ?a :p ?b VALUES (?b ?c) { (1 UNDEF) } }",
                     variables: ["a", "b", "c"],
+                },
+                {
+                    name: "for a subquery, only its projected variables",
+                    query: "SELECT * { ?a :p ?b { SELECT ?c (STR(?d) AS ?e) { ?c :q ?d } } }",
+                    variables: ["a", "b", "c", "e"],
+                },
+                {
+                    name: "for a subquery that projects all, the variables in scope of its pattern",
+                    query: "SELECT * { { SELECT * { ?c :q ?d } } }",
+                    variables: ["c", "d"],
+                },
+                {
+                    name: "for a subquery inside GRAPH ?g, also ?g",
+                    query: "SELECT * { GRAPH ?g { SELECT ?c { ?c :q ?d } } }",
+                    variables: ["c", "g"],
                 },
                 { name: "for GRAPH ?g", query: "SELECT * { GRAPH ?g { ?s :p ?o } }", variables: ["g", "o", "s"] },
                 { name: "for GRAPH <iri>", query: "SELECT * { GRAPH :g { ?s :p ?o } }", variables: ["o", "s"] },
@@ -860,6 +938,24 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        describe("... should accept a subquery", () => {
+            [
+                { name: "inside a group", query: "SELECT * { ?s :p ?o { SELECT ?s { ?s :q ?x } } }" },
+                { name: "inside GRAPH", query: "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }" },
+                { name: "with VALUES after it", query: "SELECT * { { SELECT ?s { ?s :p ?o } VALUES ?s { :a } } }" },
+                {
+                    name: "inside an update",
+                    query: "DELETE { ?s :p ?o } WHERE { { SELECT ?s { ?s :q ?x } } ?s :p ?o }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = aqt.parseQueryString(testCase.query);
+
+                    expect(result.units.length).toBe(1);
+                });
+            });
+        });
+
         // not as a syntax error
         describe("... should reject SERVICE as unsupported", () => {
             [
@@ -896,16 +992,16 @@ describe("AbstractQueryTree", () => {
                     message: "SERVICE is not supported",
                 },
                 {
-                    name: "for a subquery inside GRAPH",
-                    query: "SELECT * { GRAPH ?g { SELECT ?s { ?s :p ?o } } }",
-                    feature: "subquery",
-                    message: "Subqueries are not supported",
+                    name: "for SERVICE inside GRAPH",
+                    query: "SELECT * { GRAPH ?g { SERVICE :g { ?s :p ?o } } }",
+                    feature: "SERVICE",
+                    message: "SERVICE is not supported",
                 },
                 {
-                    name: "for a subquery with VALUES after it",
-                    query: "SELECT * { { SELECT ?s { ?s :p ?o } VALUES ?s { :a } } }",
-                    feature: "subquery",
-                    message: "Subqueries are not supported",
+                    name: "for SERVICE inside a subquery",
+                    query: "SELECT * { { SELECT ?s { SERVICE :g { ?s :p ?o } } } }",
+                    feature: "SERVICE",
+                    message: "SERVICE is not supported",
                 },
                 {
                     name: "for SERVICE inside FILTER EXISTS",
@@ -920,10 +1016,10 @@ describe("AbstractQueryTree", () => {
                     message: "Negated property sets (!) in property paths are not supported",
                 },
                 {
-                    name: "for a subquery in the second operation of an update",
-                    query: "CLEAR DEFAULT ; DELETE { ?s :p ?o } WHERE { { SELECT ?s { ?s :q ?x } } ?s :p ?o }",
-                    feature: "subquery",
-                    message: "Subqueries are not supported",
+                    name: "for SERVICE in the second operation of an update",
+                    query: "CLEAR DEFAULT ; DELETE { ?s :p ?o } WHERE { SERVICE :g { ?s :q ?x } ?s :p ?o }",
+                    feature: "SERVICE",
+                    message: "SERVICE is not supported",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -1267,6 +1363,16 @@ describe("AbstractQueryTree", () => {
                     query: "SELECT ?s (COUNT(*) AS ?c) { ?s :p ?o } GROUP BY ?s VALUES ?c { 0 1 2 }",
                     message: "SELECT: variable ?c is already in scope",
                 },
+                {
+                    name: "in SELECT, from a subquery (W3C syntax-SELECTscope2)",
+                    query: "SELECT (1 AS ?x) { { SELECT ?x { ?x :p ?o } } }",
+                    message: "SELECT: variable ?x is already in scope",
+                },
+                {
+                    name: "in the SELECT of a subquery",
+                    query: "SELECT * { { SELECT (1 AS ?s) { ?s :p ?o } } }",
+                    message: "SELECT: variable ?s is already in scope",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1290,6 +1396,11 @@ describe("AbstractQueryTree", () => {
                     name: "for an expression over a variable that is not grouped",
                     query: "SELECT (STR(?o) AS ?x) { ?s :p ?o } GROUP BY ?s",
                     message: "Variable ?o is neither grouped nor aggregated",
+                },
+                {
+                    name: "for a subquery that can't be grouped",
+                    query: "SELECT * { { SELECT ?o { ?s :p ?o } GROUP BY ?s } }",
+                    message: "Incompatible Group and Projection variables",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -1352,6 +1463,10 @@ describe("AbstractQueryTree", () => {
                     {
                         name: "for a variable only in a MINUS",
                         query: "SELECT ?s (1 AS ?x) { ?s :p ?o MINUS { ?s :q ?x } } LIMIT 1",
+                    },
+                    {
+                        name: "for a variable a subquery doesn't project (W3C syntax-SELECTscope3)",
+                        query: "SELECT ?s (1 AS ?x) { { SELECT ?s { ?s :p ?x } } } LIMIT 1",
                     },
                     {
                         name: "for an expression over a VALUES variable after a grouped query",

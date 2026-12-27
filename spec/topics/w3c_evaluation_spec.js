@@ -17,23 +17,11 @@ const UNSUPPORTED = "NonSupportedSparqlFeatureError";
 // test's query is accepted
 const KNOWN_FAILURES = {
     aggregates: {
-        "agg-groupconcat-01": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-02": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-03": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-04": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-05": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-06": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-sum-01": { errorName: null, reason: "the SUM of decimals is a double sum, not exact (#478)" },
-        "agg-sample-01": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-err-02": { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
-        "agg-empty-group-count-graph": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-groupconcat-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "agg-sample-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     bind: {},
     bindings: {
-        inline2: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        "values-subquery-offset-limit": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "values-construct-group-by": {
             errorName: UNSUPPORTED,
             reason: "GROUP BY is not supported in CONSTRUCT queries (#650)",
@@ -91,7 +79,6 @@ const KNOWN_FAILURES = {
     },
     grouping: {
         group04: { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
-        group07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     "json-res": {},
     negation: {},
@@ -103,24 +90,7 @@ const KNOWN_FAILURES = {
         nps_a: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
         nps_a_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
     },
-    subquery: {
-        subquery01: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery02: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery03: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery04: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery05: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery06: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery08: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery09: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery10: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery11: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery12: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery13: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery14: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery15: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-        subquery16: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
-    },
+    subquery: {},
 };
 
 describe("W3C SPARQL 1.1 evaluation tests", () => {
