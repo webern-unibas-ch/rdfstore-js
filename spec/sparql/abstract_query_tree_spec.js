@@ -1172,6 +1172,30 @@ describe("AbstractQueryTree", () => {
             expect(result.pattern.value[0].graph).toEqual(iri(NS.ex + "g"));
         });
 
+        // query: a query form without a SELECT list
+        describe("... should project all variables", () => {
+            [
+                { name: "for an ASK", query: "ASK { ?s :p ?o }" },
+                { name: "for a CONSTRUCT", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = aqt.parseSelect(unit);
+
+                    expect(result.projection).toEqual([{ token: "variable", kind: "*" }]);
+                });
+            });
+        });
+
+        it("... should keep the SELECT list of a SELECT", () => {
+            const unit = selectUnit("SELECT ?s { ?s :p ?o }");
+
+            const result = aqt.parseSelect(unit);
+
+            expect(result.projection).toEqual([{ token: "variable", kind: "var", value: variable("s") }]);
+        });
+
         it("... should return null for a missing unit", () => {
             const result = aqt.parseSelect(null);
 

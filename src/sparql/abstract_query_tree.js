@@ -185,9 +185,14 @@ const joinTrailingValues = function (unit) {
     }
 };
 
+// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update); ASK and CONSTRUCT
+// project all variables
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
     if (syntaxTree == null) {
         return null;
+    }
+    if (syntaxTree.kind === "ask" || syntaxTree.kind === "construct") {
+        syntaxTree.projection = [{ token: "variable", kind: "*" }];
     }
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, graph);
     joinTrailingValues(syntaxTree);

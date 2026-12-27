@@ -15,87 +15,81 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
     // retrieval queries can only have 1 executable unit
     const aqt = this.abstractQueryTree.parseExecutableUnit(syntaxTree.units[0]);
 
-    // can be anything else but a select???
-    if (aqt.kind === "select") {
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
-            if (err == null) {
-                if (typeof result === "object" && result.denorm === true) {
-                    callback(null, this.resultBindingsList(result["bindings"]));
-                } else {
-                    this.denormalizeBindingsList(result, queryEnv, (denormBindings) => {
-                        callback(null, this.resultBindingsList(denormBindings));
-                    });
-                }
-            } else {
-                callback(err);
-            }
-        });
-    } else if (aqt.kind === "ask") {
-        aqt.projection = [{ token: "variable", kind: "*" }];
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
-            if (err == null) {
-                if (result.length > 0) {
-                    callback(null, true);
-                } else {
-                    callback(null, false);
-                }
-            } else {
-                callback(err);
-            }
-        });
-    } else if (aqt.kind === "construct") {
-        if (aqt.group != null || aqt.having != null) {
-            return callback(
-                new NonSupportedSparqlFeatureError(
-                    "GROUP BY in CONSTRUCT",
-                    "GROUP BY and HAVING are not supported in CONSTRUCT queries",
-                ),
-            );
+    if (aqt.kind === "construct" && (aqt.group != null || aqt.having != null)) {
+        return callback(
+            new NonSupportedSparqlFeatureError(
+                "GROUP BY in CONSTRUCT",
+                "GROUP BY and HAVING are not supported in CONSTRUCT queries",
+            ),
+        );
+    }
+    this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
+        if (err != null) {
+            callback(err);
+        } else if (aqt.kind === "select") {
+            selectRows(this, result, queryEnv, callback);
+        } else if (aqt.kind === "ask") {
+            callback(null, result.length > 0);
+        } else {
+            constructResult(this, aqt, result, queryEnv, callback);
         }
-        aqt.projection = [{ token: "variable", kind: "*" }];
-        this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
-            if (err == null) {
-                this.denormalizeBindingsList(result, queryEnv, (denormBindings) => {
-                    if (denormBindings != null) {
-                        const graph = new RDFModel.Graph();
+    });
+};
 
-                        let blankIdCounter = 1;
-                        const toClear = [];
-                        for (const bindings of denormBindings) {
-                            for (const blank of toClear) delete blank.valuetmp;
-
-                            for (const tripleTemplate of aqt.template.triplesContext) {
-                                // fresh IDs for blank nodes in the construct template
-                                const components = ["subject", "predicate", "object"];
-                                for (const component of components) {
-                                    if (tripleTemplate[component].token === "blank") {
-                                        if (!tripleTemplate[component].valuetmp) {
-                                            const blankId = "_:b" + blankIdCounter;
-                                            blankIdCounter++;
-                                            tripleTemplate[component].valuetmp = blankId;
-                                            toClear.push(tripleTemplate[component]);
-                                        }
-                                    }
-                                }
-                                const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings);
-                                const pred = RDFModel.buildRDFResource(tripleTemplate.predicate, bindings);
-                                const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings);
-                                if (s != null && pred != null && o != null) {
-                                    const triple = new RDFModel.Triple(s, pred, o);
-                                    graph.add(triple);
-                                }
-                            }
-                        }
-                        callback(null, graph);
-                    } else {
-                        callback(new Error("Error denormalizing bindings."));
-                    }
-                });
-            } else {
-                callback(err);
-            }
+// The rows of a SELECT as the caller gets them: groups come as terms ({ denorm: true }), other solutions as OIDs
+const selectRows = function (engine, result, env, callback) {
+    if (typeof result === "object" && result.denorm === true) {
+        callback(null, engine.resultBindingsList(result["bindings"]));
+    } else {
+        engine.denormalizeBindingsList(result, env, (denormBindings) => {
+            callback(null, engine.resultBindingsList(denormBindings));
         });
     }
+};
+
+// The graph of a CONSTRUCT from the solutions of its pattern
+const constructResult = function (engine, aqt, result, env, callback) {
+    engine.denormalizeBindingsList(result, env, (denormBindings) => {
+        if (denormBindings != null) {
+            callback(null, constructGraph(aqt, denormBindings));
+        } else {
+            callback(new Error("Error denormalizing bindings."));
+        }
+    });
+};
+
+// The template of a CONSTRUCT built for each solution; a template triple with an unbound variable is left out
+const constructGraph = function (aqt, denormBindings) {
+    const graph = new RDFModel.Graph();
+
+    let blankIdCounter = 1;
+    const toClear = [];
+    for (const bindings of denormBindings) {
+        for (const blank of toClear) delete blank.valuetmp;
+
+        for (const tripleTemplate of aqt.template.triplesContext) {
+            // fresh IDs for blank nodes in the construct template
+            const components = ["subject", "predicate", "object"];
+            for (const component of components) {
+                if (tripleTemplate[component].token === "blank") {
+                    if (!tripleTemplate[component].valuetmp) {
+                        const blankId = "_:b" + blankIdCounter;
+                        blankIdCounter++;
+                        tripleTemplate[component].valuetmp = blankId;
+                        toClear.push(tripleTemplate[component]);
+                    }
+                }
+            }
+            const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings);
+            const pred = RDFModel.buildRDFResource(tripleTemplate.predicate, bindings);
+            const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings);
+            if (s != null && pred != null && o != null) {
+                const triple = new RDFModel.Triple(s, pred, o);
+                graph.add(triple);
+            }
+        }
+    }
+    return graph;
 };
 
 // Calls back with the triples of a graph, or only those of a subject (null: all), as an RDFModel.Graph. Both are IRIs.
@@ -126,14 +120,11 @@ QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
     this.executeTree({ token: "query", kind: "query", prologue: prologue, units: [unit] }, callback);
 };
 
+// Evaluates a unit (SELECT, ASK, CONSTRUCT or the WHERE part of an update) over its dataset, or over the graphs passed
+// in place of it; a query without a dataset reads the default graph of the store (with unionDefaultGraph all graphs)
 QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
     if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
-        const projection = unit.projection;
         const dataset = unit.dataset;
-        const modifier = unit.modifier;
-        const limit = unit.limit;
-        const offset = unit.offset;
-        const order = unit.order;
 
         if (defaultDataset != null || namedDataset != null) {
             dataset.implicit = defaultDataset || [];
@@ -162,33 +153,46 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
 
         completeDataset(() => {
             this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
-                this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {
-                    if (err != null) {
-                        callback(err);
-                    } else if (result != null) {
-                        const group = GroupCheck.implicitGroup(unit);
-                        if (group != null) {
-                            this.selectGroups(unit, group, result, dataset, env, callback);
-                        } else {
-                            this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
-                                this.applyOrderBy(order, extendedBindings, dataset, env, (orderedBindings) => {
-                                    const projectedBindings = this.projectBindings(projection, orderedBindings);
-                                    const modifiedBindings = this.applyModifier(modifier, projectedBindings);
-                                    const limitedBindings = this.applyLimitOffset(offset, limit, modifiedBindings);
-                                    callback(null, limitedBindings);
-                                });
-                            });
-                        }
-                    } else {
-                        // fail selectUnit
-                        callback(new Error("Error executing SELECT query."));
-                    }
-                });
+                this.selectSolutions(unit, dataset, env, callback);
             });
         });
     } else {
         callback(new Error("Cannot execute " + unit.kind + " query as a select query"));
     }
+};
+
+// The solutions of a unit over a dataset whose graphs have their OIDs (normalizeDatasets): its pattern evaluated, then
+// grouped (selectGroups, which calls back with { bindings, denorm: true }, its rows as terms) or extended by the SELECT
+// expressions, ordered, projected, modified and limited
+QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
+    const projection = unit.projection;
+    const modifier = unit.modifier;
+    const limit = unit.limit;
+    const offset = unit.offset;
+    const order = unit.order;
+
+    this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {
+        if (err != null) {
+            callback(err);
+        } else if (result != null) {
+            const group = GroupCheck.implicitGroup(unit);
+            if (group != null) {
+                this.selectGroups(unit, group, result, dataset, env, callback);
+            } else {
+                this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
+                    this.applyOrderBy(order, extendedBindings, dataset, env, (orderedBindings) => {
+                        const projectedBindings = this.projectBindings(projection, orderedBindings);
+                        const modifiedBindings = this.applyModifier(modifier, projectedBindings);
+                        const limitedBindings = this.applyLimitOffset(offset, limit, modifiedBindings);
+                        callback(null, limitedBindings);
+                    });
+                });
+            }
+        } else {
+            // fail selectUnit
+            callback(new Error("Error executing SELECT query."));
+        }
+    });
 };
 
 module.exports = QueryEngineQuery;

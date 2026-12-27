@@ -5,6 +5,7 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    patternInput,
     queryEnv,
     queryResults,
     queryRows,
@@ -16,7 +17,8 @@ const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
 const { iri, NS, quad } = require("../helpers/term_helper");
 
-// the rows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
+// the rows of an executeSelect or selectSolutions result: groups come as terms ({ denorm: true }), other solutions as
+// OIDs
 const resultRows = (engine, result, variables) =>
     solutionRows(engine, result.denorm === true ? result.bindings : result, variables);
 
@@ -29,6 +31,10 @@ const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
         engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
     });
+const selectSolutionsPromise = (engine, unit, dataset, env) =>
+    new Promise((resolve, reject) => {
+        engine.selectSolutions(unit, dataset, env, settle(resolve, reject));
+    });
 const tripleGraphPromise = (engine, subject, graph) =>
     new Promise((resolve, reject) => {
         engine.tripleGraph(subject, graph, settle(resolve, reject));
@@ -38,7 +44,7 @@ describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
         const names = moduleNames(QueryEngineQuery);
 
-        expect(names).toEqual({ exported: ["executeQuery", "executeSelect", "tripleGraph"] });
+        expect(names).toEqual({ exported: ["executeQuery", "executeSelect", "selectSolutions", "tripleGraph"] });
     });
 
     describe("#executeQuery()", () => {
@@ -393,6 +399,37 @@ describe("QueryEngineQuery", () => {
             });
         });
 
+        it("... should pass the unit and its completed dataset on to selectSolutions", async () => {
+            const engine = await engineWith(data);
+            const selectSolutions = spyOn(engine, "selectSolutions").and.callThrough();
+            const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
+
+            await executeSelectPromise(engine, unit);
+
+            expect(selectSolutions).toHaveBeenCalledOnceWith(
+                unit,
+                { implicit: [engine.lexicon.defaultGraphUriTerm], named: [] },
+                jasmine.any(Object),
+                jasmine.any(Function),
+            );
+        });
+    });
+
+    describe("#selectSolutions()", () => {
+        // the data of the specs: "g" is in the named graph, the others in the default graph
+        const data = ':a :p "d" , "e" . :b :p "f" . GRAPH :g { :c :p "g" }';
+
+        it("... should read the dataset passed, not the dataset of the unit", async () => {
+            const engine = await engineWith(data);
+            const { dataset, env } = await patternInput(engine, "SELECT * FROM <http://example/g> {}");
+            const unit = executableUnit("SELECT ?o FROM <http://example/h> { ?s <http://example/p> ?o }");
+
+            const result = await selectSolutionsPromise(engine, unit, dataset, env);
+            const rows = await resultRows(engine, result, ["o"]);
+
+            expect(rows).toEqual(["o=g"]);
+        });
+
         // result: what the evaluation of the pattern calls back with
         describe("... should report a failed evaluation of the pattern", () => {
             [
@@ -404,9 +441,11 @@ describe("QueryEngineQuery", () => {
                     spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
                         callback(testCase.err, null);
                     });
-                    const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
+                    const query = "SELECT ?o { ?s <http://example/p> ?o }";
+                    const { dataset, env } = await patternInput(engine, query);
+                    const unit = executableUnit(query);
 
-                    const err = await rejection(executeSelectPromise(engine, unit));
+                    const err = await rejection(selectSolutionsPromise(engine, unit, dataset, env));
 
                     expect(err && err.message).toBe(testCase.message);
                 });
@@ -434,9 +473,10 @@ describe("QueryEngineQuery", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
+                    const { dataset, env } = await patternInput(engine, testCase.query);
                     const unit = executableUnit(testCase.query);
 
-                    const result = await executeSelectPromise(engine, unit);
+                    const result = await selectSolutionsPromise(engine, unit, dataset, env);
                     const rows = await resultRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
@@ -446,9 +486,11 @@ describe("QueryEngineQuery", () => {
 
         it("... should keep only the groups that pass HAVING", async () => {
             const engine = await engineWith(data);
-            const unit = executableUnit("SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)");
+            const query = "SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)";
+            const { dataset, env } = await patternInput(engine, query);
+            const unit = executableUnit(query);
 
-            const result = await executeSelectPromise(engine, unit);
+            const result = await selectSolutionsPromise(engine, unit, dataset, env);
             const rows = await resultRows(engine, result, ["s"]);
 
             expect(rows).toEqual(["s=a"]);
@@ -469,9 +511,10 @@ describe("QueryEngineQuery", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
+                    const { dataset, env } = await patternInput(engine, testCase.query);
                     const unit = executableUnit(testCase.query);
 
-                    const result = await executeSelectPromise(engine, unit);
+                    const result = await selectSolutionsPromise(engine, unit, dataset, env);
                     const rows = await resultRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
