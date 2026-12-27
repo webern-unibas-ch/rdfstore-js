@@ -86,6 +86,58 @@ describe("JSONLDParser", () => {
                     ]),
                 );
             });
+
+            it("... should put the triples of a named graph into its graph and the others into the given graph", async () => {
+                const data = [
+                    { "@id": NS.ex + "s", [NS.ex + "p"]: 1 },
+                    { "@id": NS.ex + "n", "@graph": [{ "@id": NS.ex + "s", [NS.ex + "p"]: 2 }] },
+                ];
+
+                const triples = await parsePromise(data, iri(NS.ex + "g"), {});
+
+                expect(triples).toEqual(
+                    jasmine.arrayWithExactContents([
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"), iri(NS.ex + "g")),
+                        quad(iri(NS.ex + "s"), iri(NS.ex + "p"), literal("2", NS.xsd + "integer"), iri(NS.ex + "n")),
+                    ]),
+                );
+            });
+
+            it("... should give one blank node for a label in two graphs", async () => {
+                const data = [
+                    { "@id": NS.ex + "m", "@graph": [{ "@id": "_:x", [NS.ex + "p"]: 1 }] },
+                    { "@id": NS.ex + "n", "@graph": [{ "@id": "_:x", [NS.ex + "p"]: 2 }] },
+                ];
+
+                const triples = await parsePromise(data, null, {});
+                const subjects = triples.map((parsed) => parsed.subject);
+
+                expect(subjects).toEqual([parsedBlank("_:b0"), parsedBlank("_:b0")]);
+            });
+
+            it("... should pass on the error for a graph named by a blank node", async () => {
+                const data = { "@id": "_:n", "@graph": [{ "@id": NS.ex + "s", [NS.ex + "p"]: 1 }] };
+
+                const err = await rejection(parsePromise(data, null, {}));
+
+                expect(err && err.message).toBe(
+                    "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                );
+            });
+
+            it("... should resolve relative IRIs against the baseURI option", async () => {
+                const data = { "@id": "#a", "http://base.example/p": { "@id": "c" } };
+
+                const triples = await parsePromise(data, null, { baseURI: "http://base.example/d/doc" });
+
+                expect(triples).toEqual([
+                    quad(
+                        iri("http://base.example/d/doc#a"),
+                        iri("http://base.example/p"),
+                        iri("http://base.example/d/c"),
+                    ),
+                ]);
+            });
         });
 
         describe("contexts", () => {

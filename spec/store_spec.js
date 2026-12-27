@@ -1055,6 +1055,11 @@ describe("Store", () => {
                     data: `<http://example/a> <http://example/p> "1" .
 <http://example/a> <http://example/p> "2" <http://example/g> .`,
                 },
+                {
+                    name: "for JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '[{ "@id": "http://example/a", "http://example/p": "1" }, { "@id": "http://example/g", "@graph": [{ "@id": "http://example/a", "http://example/p": "2" }] }]',
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
@@ -1114,7 +1119,13 @@ describe("Store", () => {
         describe("... should pass on the error for a term the store can't hold and store nothing", () => {
             [
                 {
-                    name: "for a graph named by a blank node",
+                    name: "for a graph named by a blank node in JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '[{ "@id": "http://example/a", "http://example/p": "1" }, { "@id": "_:n", "@graph": [{ "@id": "http://example/a", "http://example/p": "2" }] }]',
+                    message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                },
+                {
+                    name: "for a graph named by a blank node in TriG",
                     mediaType: "application/trig",
                     data: '<http://example/a> <http://example/p> "1" . GRAPH _:n { <http://example/a> <http://example/p> "2" }',
                     message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",

@@ -2,45 +2,16 @@
 
 const jsonld = require("jsonld");
 
-const Terms = require("../terms");
+const { RDFJSTerms } = require("./rdfjs_terms");
 
-const toTriples = async function (input, graph) {
-    let rval = null;
+// the label of a blank node of jsonld.js, whose value is the label without "_:"
+const blankLabel = (term) => "_:" + term.value;
 
-    // convert input to normalized RDF
-    const normalized = await jsonld.toRDF(input, {});
-
-    const parseTerm = function (term) {
-        if (term.termType === "BlankNode") {
-            // Ensure blank node values always start with "_:" prefix
-            const blankValue = term.value.startsWith("_:") ? term.value : "_:" + term.value;
-            return { blank: blankValue };
-        } else if (term.termType === "NamedNode") {
-            return Terms.iri(term.value);
-        } else if (term.termType === "Literal") {
-            return term.language
-                ? Terms.literal(term.value, null, term.language)
-                : Terms.literal(term.value, term.datatype?.value);
-        }
-    };
-
-    rval = [];
-    const callback = function (s, p, o) {
-        rval.push({
-            subject: parseTerm(s),
-            predicate: parseTerm(p),
-            object: parseTerm(o),
-            graph: graph,
-        });
-    };
-
-    // generate triples
-    const triples = normalized;
-    for (const triple of triples) {
-        callback(triple.subject, triple.predicate, triple.object);
-    }
-
-    return rval;
+// The quads of the document, relative IRIs resolved against base: the quads of a named graph in its graph, the others
+// in the graph of the load (RDFJSTerms.quad). Rejects for a term the store has no form for.
+const toQuads = async function (input, graph, base) {
+    const quads = await jsonld.toRDF(input, base == null ? {} : { base: base });
+    return quads.map((quad) => RDFJSTerms.quad(quad, graph, blankLabel));
 };
 
 // exports
@@ -59,10 +30,10 @@ JSONLDParser.parser = {
             return callback(error);
         }
         // call back outside the promise chain, so an exception in the callback is not turned into a rejection
-        toTriples(data, graph).then(
-            (triples) => {
+        toQuads(data, graph, options?.baseURI).then(
+            (quads) => {
                 queueMicrotask(() => {
-                    callback(null, triples);
+                    callback(null, quads);
                 });
             },
             (error) => {
