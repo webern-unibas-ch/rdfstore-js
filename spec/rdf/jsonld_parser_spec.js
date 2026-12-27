@@ -17,7 +17,7 @@ describe("JSONLDParser", () => {
         const parserNames = moduleNames(JSONLDParser.parser);
 
         expect(names).toEqual({ exported: ["parser"] });
-        expect(parserNames).toEqual({ exported: ["async", "parse"] });
+        expect(parserNames).toEqual({ exported: ["parse"] });
     });
 
     describe("#parse()", () => {

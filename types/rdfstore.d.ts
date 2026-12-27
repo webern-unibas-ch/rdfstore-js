@@ -161,7 +161,7 @@ export interface StoreOptions {
 }
 
 export interface LoadOptions {
-    /** Graph to load into; the default graph if missing. */
+    /** Graph to load into; the default graph if missing. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name. */
     graph?: string;
     /** Base IRI for relative IRIs in the data. */
     baseURI?: string;

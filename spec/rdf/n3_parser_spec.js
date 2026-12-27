@@ -37,7 +37,7 @@ describe("N3Parser", () => {
             "application/n-triples",
             "text/n3",
         ]);
-        expect(parserNames).toEqual({ exported: ["async", "parse"] });
+        expect(parserNames).toEqual({ exported: ["parse"] });
     });
 
     describe("#parse()", () => {

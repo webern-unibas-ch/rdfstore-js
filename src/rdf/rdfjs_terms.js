@@ -41,12 +41,10 @@ RDFJSTerms.term = function (term, blankLabel) {
         case "BlankNode":
             return { blank: blankLabel(term) };
         case "Literal":
-            if (term.direction) {
-                throw new Error("Cannot load a literal with a base direction: " + term.direction);
-            }
-            return term.language
-                ? Terms.literal(term.value, null, term.language)
-                : Terms.literal(term.value, term.datatype.value);
+            if (!term.language) return Terms.literal(term.value, term.datatype.value);
+            // only a literal with a language tag has a base direction
+            if (term.direction) throw new Error("Cannot load a literal with a base direction: " + term.direction);
+            return Terms.literal(term.value, null, term.language);
         case "Quad":
             throw new Error("Cannot load a triple term of RDF 1.2");
         case "Variable":

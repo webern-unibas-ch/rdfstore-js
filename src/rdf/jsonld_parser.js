@@ -19,8 +19,6 @@ exports.JSONLDParser = {};
 const JSONLDParser = exports.JSONLDParser;
 
 JSONLDParser.parser = {
-    async: true,
-
     parse: function (data, graph, options, callback) {
         try {
             if (typeof data === "string") {

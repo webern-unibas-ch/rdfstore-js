@@ -711,13 +711,14 @@ Store.prototype.registerDefaultProfileNamespaces = function () {
  *<br/>
  * An additional URI for the graph where the parsed data will be loaded and a callback function
  * can be also passed as parameters. If no graph is specified, triples will be loaded in the
- * default graph.<br/>
+ * default graph. The triples of a named graph in a TriG, N-Quads or JSON-LD document are loaded
+ * into the graph of that name.<br/>
  *<br/>
  * By default loading data will not trigger notification through the events API. If events needs to
  * be triggered, the function <code>setBatchLoadEvents</code> must be invoked with a true parameter.
  *
  * @arguments
- * @param {String} mediaType Media type (application/json, text/n3...) of the data to be parsed or the value <code>'remote'</code> if a URI for the data is passed instead
+ * @param {String} mediaType Media type of the data to be parsed (text/turtle, application/trig, application/n-quads, application/n-triples, text/n3, application/ld+json, application/json or that of a registered parser) or the value <code>'remote'</code> if a URI for the data is passed instead
  * @param {String} data RDF data to be parsed and loaded or an URI where the data will be retrieved after performing content negotiation
  * @param {String} [graph] Graph where the parsed triples will be inserted. If it is not specified, triples will be loaded in the default graph
  * @param {Function} callback that will be invoked with a success notification and the number of triples loaded.

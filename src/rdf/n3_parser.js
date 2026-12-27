@@ -23,11 +23,13 @@ function blankName(id) {
 // the label of a blank node in the document of labels (by N3.js blank node id): a number, then the kept part of its
 // name, if any (_:0_name, _:1)
 function blankLabel(labels, id) {
-    if (!labels.has(id)) {
+    let label = labels.get(id);
+    if (label === undefined) {
         const name = blankName(id);
-        labels.set(id, "_:" + blankNodeCounter++ + (name === null ? "" : "_" + name));
+        label = "_:" + blankNodeCounter++ + (name === null ? "" : "_" + name);
+        labels.set(id, label);
     }
-    return labels.get(id);
+    return label;
 }
 
 // A parser for store.registerParser that reads the format (a media type N3.js knows) strictly: the quads of the
@@ -35,7 +37,6 @@ function blankLabel(labels, id) {
 // Calls back with the first error, a syntax error or a term the store has no form for.
 function formatParser(format) {
     return {
-        async: true,
         parse: function (data, graph, options, callback) {
             // Shift arguments if necessary
             if (!callback) {

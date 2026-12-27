@@ -87,7 +87,7 @@ Some other features included in the library are the following:
 - SPARQL 1.1/Update support
 - Partial SPARQL 1.1 query support
 - JSON-LD parser
-- Turtle/N3 parser
+- Turtle, TriG, N-Quads, N-Triples and N3 parsers
 - W3C RDF Interfaces API
 - RDF graph events API
 - Custom filter functions
@@ -404,6 +404,10 @@ The browser bundles have no HTTP client of their own: give the store a network t
 
 `LOAD <uri>` adds the triples to the default graph, `LOAD <uri> INTO GRAPH <g>` to the graph `<g>`.
 
+*Since v0.9.18-alpha.27.*
+
+The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the graph of that name, also with `INTO GRAPH`.
+
 ### High level interface
 
 The following interface is a convenience API to work with Javascript code instead of using SPARQL query strings. It is built on top of the RDF Interfaces W3C API.
@@ -490,6 +494,8 @@ A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` an
 
 A parser registered with `registerParser` calls back with quads whose `subject`, `predicate`, `object` and `graph` are term objects, as SELECT results give them (`{ token: "uri", value }`, `{ token: "literal", value, type, lang }` with `type` and `lang` only when set, `{ token: "blank", value }`), or in the string forms `{ uri: "…" }`, `{ literal: '"v"' }`, `{ literal: '"v"@lang' }`, `{ literal: '"v"^^<datatype>' }` and `{ blank: "_:label" }`. In the string form of a literal, the language tag and the datatype can't hold a `"`; term objects have no such limit.
 
+`store.load` reads Turtle (`text/turtle`), TriG (`application/trig`), N-Quads (`application/n-quads`), N-Triples (`application/n-triples`), N3 (`text/n3`) and JSON-LD (`application/ld+json`, `application/json`), each strictly in its format: TriG or N-Quads loaded as `text/turtle` fail with a syntax error. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name, the others into the graph of the load. A load fails with an error and stores nothing for a document with a graph named by a blank node, an RDF 1.2 triple term, a literal with a base direction (`"x"@en--ltr`), or a variable or formula of N3. The `baseURI` option resolves relative IRIs in JSON-LD as in the other formats.
+
 ### RDF Interface API
 
 The store object includes a 'rdf' object implementing a RDF environment as described in the [RDF Interfaces 1.0](http://www.w3.org/TR/rdf-interfaces/) W3C's working draft.
@@ -539,7 +545,7 @@ A query or update that uses a prefix neither declared in it nor registered as a 
 
 ### JSON-LD Support
 
-rdfstore-js implements parsers for Turtle and JSON-LD. The specification of JSON-LD is still an ongoing effort. You may expect to find some inconsistencies between this implementation and the actual specification.
+rdfstore-js reads JSON-LD with [jsonld.js](https://github.com/digitalbazaar/jsonld.js), the other formats with [N3.js](https://github.com/rdfjs/N3.js).
 
 ```javascript
 		jsonld = {
