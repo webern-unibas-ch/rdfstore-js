@@ -31,6 +31,7 @@ const ANSWERS = {
     "/no-location": redirectTo(null),
     "/invalid-location": redirectTo("http://"),
     "/ftp-location": redirectTo("ftp://example/data.ttl"),
+    "/https-location": redirectTo("https://example/data.ttl"),
     // the bytes of "ü" arrive in two chunks
     "/split": (req, res) => {
         const body = Buffer.from('<http://example/s> <http://example/p> "Mü" .', "utf8");
@@ -216,6 +217,39 @@ describe("NetworkTransport", () => {
                     expect(err && err.message).toBe(testCase.message);
                 });
             });
+        });
+
+        it("... should reject a redirect from HTTPS to HTTP", async () => {
+            const response = {
+                statusCode: 302,
+                headers: { location: base + "/dir/data.ttl?x=1" },
+                resume: jasmine.createSpy("resume"),
+            };
+            spyOn(https, "request").and.callFake((params, onResponse) => {
+                onResponse(response);
+                return jasmine.createSpyObj("request", ["on", "end"]);
+            });
+
+            const err = await rejection(loadPromise("https://example/moved", "text/turtle"));
+
+            expect(err && err.message).toBe("Redirection from HTTPS to HTTP refused: " + base + "/dir/data.ttl?x=1");
+            expect(answer).not.toHaveBeenCalled();
+        });
+
+        it("... should follow a redirect from HTTP to HTTPS", async () => {
+            // resolves with the options of the HTTPS request
+            const requested = new Promise((resolve) => {
+                spyOn(https, "request").and.callFake((params) => {
+                    resolve(params);
+                    return jasmine.createSpyObj("request", ["on", "end"]);
+                });
+            });
+
+            NetworkTransport.load(base + "/https-location", "text/turtle", jasmine.createSpy("callback"));
+            const params = await requested;
+
+            expect(params.hostname).toBe("example");
+            expect(params.path).toBe("/data.ttl");
         });
 
         it("... should reject an invalid URI", async () => {

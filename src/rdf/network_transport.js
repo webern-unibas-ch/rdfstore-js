@@ -49,17 +49,23 @@ if (!Utils.isWorker()) {
         });
     };
 
-    // loads the location a request for uri redirects to, with redirection redirects left; a relative location is
-    // resolved against uri, an unresolvable one is passed on as is and reported as invalid
-    const followRedirect = (location, uri, accept, redirection, done) => {
+    // loads the location the request for parts redirects to, with redirection redirects left; a relative location is
+    // resolved against parts; HTTPS is never left for plain HTTP
+    const followRedirect = (location, parts, accept, redirection, done) => {
         if (redirection == 0) {
             return done(new Error("Too many redirections"));
         }
         if (location == null) {
             return done(new Error("Redirection without location header"));
         }
-        const target = URL.canParse(location, uri) ? new URL(location, uri).href : location;
-        NetworkTransport.load(target, accept, done, redirection - 1);
+        if (!URL.canParse(location, parts.href)) {
+            return done(new Error("Invalid URI: " + location));
+        }
+        const target = new URL(location, parts.href);
+        if (parts.protocol === "https:" && target.protocol === "http:") {
+            return done(new Error("Redirection from HTTPS to HTTP refused: " + target.href));
+        }
+        NetworkTransport.load(target.href, accept, done, redirection - 1);
     };
 
     const NetworkTransport = {
@@ -86,7 +92,7 @@ if (!Utils.isWorker()) {
                 // discard the body so the socket is freed
                 response.resume();
                 if (status === 3) {
-                    followRedirect(response.headers.location, uri, accept, redirection, done);
+                    followRedirect(response.headers.location, parts, accept, redirection, done);
                 } else {
                     done(new Error("HTTP error: " + response.statusCode));
                 }

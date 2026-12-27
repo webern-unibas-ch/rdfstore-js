@@ -412,6 +412,8 @@ The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the 
 
 The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, after a redirect against the URL of the target, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`. A transport set with `store.setNetworkTransport` can give the URL it loaded as `uri` in its result (`{ headers, data, uri }`); without it, relative IRIs resolve against the requested URL.
 
+The built-in transport follows at most three redirects and refuses one from HTTPS to HTTP. It follows redirects to any other host, also to addresses in a local network: a server that runs `LOAD` with URLs from its users should remove the transport with `store.setNetworkTransport(null)`, or set one that checks every URL it requests, redirect targets included.
+
 ### High level interface
 
 The following interface is a convenience API to work with Javascript code instead of using SPARQL query strings. It is built on top of the RDF Interfaces W3C API.
