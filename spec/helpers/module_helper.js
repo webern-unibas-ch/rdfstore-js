@@ -110,8 +110,7 @@ function moduleNames(exports) {
  */
 function sortedNames(object) {
     const names = Object.keys(object).sort((a, b) => a.localeCompare(b));
-    const isInternal = (name) => name.startsWith("_");
-    return [...names.filter((name) => !isInternal(name)), ...names.filter((name) => isInternal(name))];
+    return [...names.filter((name) => !name.startsWith("_")), ...names.filter((name) => name.startsWith("_"))];
 }
 
 module.exports = { mixinChecks, mixinSetup, moduleNames };
