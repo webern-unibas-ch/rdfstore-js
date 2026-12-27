@@ -408,6 +408,8 @@ The browser bundles have no HTTP client of their own: give the store a network t
 
 The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the graph of that name, also with `INTO GRAPH`.
 
+The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`.
+
 ### High level interface
 
 The following interface is a convenience API to work with Javascript code instead of using SPARQL query strings. It is built on top of the RDF Interfaces W3C API.
@@ -480,8 +482,8 @@ store.load('remote', remoteGraphUri, function(err, results) {});
 
 /* Registering a parser for a new media type */
 
-// The parser object must implement a 'parse' function
-// accepting the data to parse and a callback function.
+// The parser object implements parse(data, graph, options, callback)
+// and calls back with the parsed quads.
 
 store.registerParser("application/rdf+xml", rdXmlParser);
 ```
@@ -494,7 +496,9 @@ A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` an
 
 A parser registered with `registerParser` calls back with quads whose `subject`, `predicate`, `object` and `graph` are term objects, as SELECT results give them (`{ token: "uri", value }`, `{ token: "literal", value, type, lang }` with `type` and `lang` only when set, `{ token: "blank", value }`), or in the string forms `{ uri: "…" }`, `{ literal: '"v"' }`, `{ literal: '"v"@lang' }`, `{ literal: '"v"^^<datatype>' }` and `{ blank: "_:label" }`. In the string form of a literal, the language tag and the datatype can't hold a `"`; term objects have no such limit.
 
-`store.load` reads Turtle (`text/turtle`), TriG (`application/trig`), N-Quads (`application/n-quads`), N-Triples (`application/n-triples`), N3 (`text/n3`) and JSON-LD (`application/ld+json`, `application/json`), each strictly in its format: TriG or N-Quads loaded as `text/turtle` fail with a syntax error. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name, the others into the graph of the load. A load fails with an error and stores nothing for a document with a graph named by a blank node, an RDF 1.2 triple term, a literal with a base direction (`"x"@en--ltr`), or a variable or formula of N3. The `baseURI` option resolves relative IRIs in JSON-LD as in the other formats.
+The parser's `parse(data, graph, options, callback)` gets the graph of the load as an IRI term and the options of `load`, among them `baseURI` (for a remote document or a `file://` URL its URL, unless the caller gives one). It calls back with `callback(err)` or `callback(null, quads)`; a return value is ignored. The graph of each quad must be an IRI. A load calls back with an error and stores nothing when the parser calls back without a list of quads, or with a quad that lacks a term or whose graph is no IRI.
+
+`store.load` reads Turtle (`text/turtle`), TriG (`application/trig`), N-Quads (`application/n-quads`), N-Triples (`application/n-triples`), N3 (`text/n3`) and JSON-LD (`application/ld+json`, `application/json`), each strictly in its format: TriG or N-Quads loaded as `text/turtle` fail with a syntax error. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name, the others into the graph of the load. A load fails with an error and stores nothing for a document with a graph named by a blank node, an RDF 1.2 triple term, a literal with a base direction (`"x"@en--ltr`), or a variable or formula of N3. The `baseURI` option resolves relative IRIs in JSON-LD as in the other formats; a `file://` URL is the base of its document unless `baseURI` is given. `store.load(mediaType, data, null, callback)` loads into the default graph.
 
 ### RDF Interface API
 
