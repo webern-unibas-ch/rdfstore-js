@@ -106,6 +106,8 @@ async function wrongUse(store: Store): Promise<void> {
             const quad = { subject: { uri: "http://a" }, predicate: { uri: "http://p" }, object: { uri: "http://o" } };
             // @ts-expect-error a parsed quad needs a graph
             callback(null, [{ ...quad, graph: null }]);
+            // @ts-expect-error the graph of a parsed quad is an IRI
+            callback(null, [{ ...quad, graph: { blank: "_:g" } }]);
         },
     });
 }

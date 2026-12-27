@@ -226,6 +226,66 @@ describe("QueryEngineUpdate", () => {
             });
         });
 
+        // quads: what the parser calls back with instead of a list
+        describe("... should reject what is no list of quads", () => {
+            [
+                { name: "for null", quads: null },
+                { name: "for undefined", quads: undefined },
+                { name: "for a single quad", quads: loadedQuad(1, NS.ex + "g") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, testCase.quads));
+
+                    expect(err && err.message).toBe("A parser must call back with a list of quads");
+                });
+            });
+        });
+
+        // quad: the broken quad after a good one
+        describe("... should reject a batch with a quad that is no object, and store none of its quads", () => {
+            [
+                { name: "for null", quad: null },
+                { name: "for a string", quad: "<http://example/a> <http://example/p> 2 ." },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), testCase.quad]));
+
+                    expect(err && err.message).toBe("Cannot load a quad that is no object");
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
+        // graph: the graph of the broken quad
+        describe("... should reject a batch with a quad whose graph is no IRI, and store none of its quads", () => {
+            [
+                { name: "for a blank node", graph: { blank: "_:g" } },
+                { name: "for a blank node as a term object", graph: { token: "blank", value: "_:g" } },
+                { name: "for a literal", graph: { literal: '"g"' } },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const broken = loadedQuad(2, NS.ex + "g");
+                    broken.graph = testCase.graph;
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), broken]));
+
+                    expect(err && err.message).toBe("Cannot load a quad whose graph is no IRI");
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
         it("... should store the quads and give the number of new ones", async () => {
             const engine = await createEngine();
             const quads = [loadedQuad(1, NS.ex + "g"), loadedQuad(2, NS.ex + "g"), loadedQuad(1, NS.ex + "g")];

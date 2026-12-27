@@ -238,6 +238,12 @@ describe("Error contract", () => {
                     message: "Cannot load a quad without a predicate",
                 },
                 {
+                    name: "for a parser that calls back without a list of quads",
+                    mediaType: "x-test/none",
+                    data: "data",
+                    message: "A parser must call back with a list of quads",
+                },
+                {
                     name: "for an unknown media type",
                     mediaType: "x-test/unknown",
                     data: "data",
@@ -251,6 +257,7 @@ describe("Error contract", () => {
                             callback(null, [quad(iri(NS.ex + "a"), null, iri(NS.ex + "b"), graph)]);
                         },
                     });
+                    store.registerParser("x-test/none", { parse: (data, graph, options, callback) => callback(null) });
 
                     const callback = await calledBack((cb) => store.load(testCase.mediaType, testCase.data, cb));
                     const err = callback.calls.first().args[0];

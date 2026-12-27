@@ -743,7 +743,7 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(options);
             options = {};
         } else {
-            const { graph: graphUri, ...parseOptions } = options;
+            const { graph: graphUri, ...parseOptions } = options ?? {};
             graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
             options = parseOptions;
         }
@@ -781,10 +781,11 @@ Store.prototype.load = function () {
  * Registers a new parser associated to the provided media type. If there is a parser already registered for
  * that media type, the new parser will replace the old one.<br/>
  *<br/>
- * Parsers must implement a function *parse* accepting the data to be parsed as the
- * first parameter and the destination graph URI as the second one.
- * They must return an array of objects with properties: 'subject', 'predicate', 'object'
- * and 'graph', each a term object as SELECT results give it:
+ * Parsers must implement a function <code>parse(data, graph, options, callback)</code>: the data to parse, the
+ * graph of the load as an IRI term, the options of <code>load</code> (<code>baseURI</code> among them) and a
+ * callback. A return value is ignored: the parser calls <code>callback(err)</code> or
+ * <code>callback(null, quads)</code> with an array of objects with properties 'subject', 'predicate', 'object'
+ * and 'graph' (an IRI), each a term object as SELECT results give it:
  *<br/>
  *<ul>
  * <li><code>{token: 'uri', value: 'uri'}</code></li>

@@ -143,16 +143,25 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
     }
 };
 
+// What makes a quad of a parser unfit to store, or null: no object, a missing term, a graph that is no IRI
+const quadProblem = function (quad) {
+    if (quad == null || typeof quad !== "object") return "Cannot load a quad that is no object";
+    for (const component of ["subject", "predicate", "object", "graph"]) {
+        if (quad[component] == null || typeof quad[component] !== "object") {
+            return "Cannot load a quad without a " + component;
+        }
+    }
+    if (quad.graph.uri == null && quad.graph.token !== "uri") return "Cannot load a quad whose graph is no IRI";
+    return null;
+};
+
 // Stores parsed quads; calls back (err) or (null, number of new quads).
 QueryEngineUpdate.batchLoad = function (quads, callback) {
+    if (!Array.isArray(quads)) return callback(new Error("A parser must call back with a list of quads"));
     // check every quad first, so that a broken one does not leave the batch half stored
-    const components = ["subject", "predicate", "object", "graph"];
     for (const quad of quads) {
-        for (const component of components) {
-            if (quad[component] == null || typeof quad[component] !== "object") {
-                return callback(new Error("Cannot load a quad without a " + component));
-            }
-        }
+        const problem = quadProblem(quad);
+        if (problem !== null) return callback(new Error(problem));
     }
     // first the terms of stopped subscriptions and observed queries, inside this load and not alongside it
     this.callbacksBackend.releasePendingTerms(() => {

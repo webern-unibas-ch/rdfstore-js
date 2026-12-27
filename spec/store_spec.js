@@ -1366,6 +1366,20 @@ describe("Store", () => {
             });
         });
 
+        it("... should load into the default graph with null options", async () => {
+            const store = await Store.promises.create();
+            const data = '<http://example/a> <http://example/p> "1" .';
+
+            const count = await new Promise((resolve, reject) => {
+                store.load("text/turtle", data, null, settle(resolve, reject));
+            });
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=-"]);
+        });
+
         it("... should leave the caller's options unchanged", async () => {
             const store = await Store.promises.create();
             const options = { graph: NS.ex + "g", baseURI: NS.ex };

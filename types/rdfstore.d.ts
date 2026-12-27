@@ -174,17 +174,17 @@ export interface LoadOptions {
  */
 export type ParsedTerm = BindingValue | { uri: string } | { literal: string } | { blank: string };
 
-/** A quad a parser gives; `graph` is the graph `parse` received, or another one. */
+/** A quad a parser gives; `graph` is the graph `parse` received, or another one, always an IRI. */
 export interface ParsedQuad {
     subject: ParsedTerm;
     predicate: ParsedTerm;
     object: ParsedTerm;
-    graph: ParsedTerm;
+    graph: UriValue | { uri: string };
 }
 
-/** A parser for `registerParser`. */
+/** A parser for `registerParser`: calls back with the quads; a return value is ignored. */
 export interface Parser {
-    parse(data: any, graph: any, options: any, callback: Callback<ParsedQuad[]>): void;
+    parse(data: any, graph: UriValue, options: any, callback: Callback<ParsedQuad[]>): void;
 }
 
 /** Graph modification event passed to `subscribe` listeners. */
