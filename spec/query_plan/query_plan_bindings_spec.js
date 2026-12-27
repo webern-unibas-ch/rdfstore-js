@@ -3,7 +3,7 @@ const QueryPlanBindings = require("../../src/query_plan/query_plan_bindings");
 
 const { engineWith, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { iri, literal, NS } = require("../helpers/term_helper");
+const { iri, literal, NS, variable: varTerm } = require("../helpers/term_helper");
 
 describe("QueryPlanBindings", () => {
     it("... should provide its functions", () => {
@@ -23,6 +23,7 @@ describe("QueryPlanBindings", () => {
                 "minusBindings",
                 "unionBindings",
                 "unionManyBindings",
+                "valuesBindings",
                 "variablesOf",
             ],
         });
@@ -748,6 +749,29 @@ describe("QueryPlanBindings", () => {
 
         it("... should give no solutions for no lists", () => {
             const result = QueryPlan.unionManyBindings([]);
+
+            expect(result).toEqual([]);
+        });
+    });
+
+    describe("#valuesBindings()", () => {
+        it("... should give one solution per row, in order, without the variables of UNDEF", () => {
+            const values = {
+                variables: [varTerm("x"), varTerm("y")],
+                rows: [
+                    [iri(NS.ex + "a"), null],
+                    [null, literal("b")],
+                    [null, null],
+                ],
+            };
+
+            const result = QueryPlan.valuesBindings(values);
+
+            expect(result).toEqual([{ x: iri(NS.ex + "a") }, { y: literal("b") }, {}]);
+        });
+
+        it("... should give no solutions for no rows", () => {
+            const result = QueryPlan.valuesBindings({ variables: [varTerm("x")], rows: [] });
 
             expect(result).toEqual([]);
         });

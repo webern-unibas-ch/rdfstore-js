@@ -90,6 +90,17 @@ describe("QueryEngineGrouping", () => {
             expect(scope.d).toEqual(literal("4", NS.xsd + "integer"));
         });
 
+        // the projected variable of a VALUES after the query, bound only by the join (joinGroupValues)
+        it("... should not bind a projected variable that is no group variable", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ?s {} GROUP BY ?c");
+
+            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const variables = Object.keys(scope);
+
+            expect(variables).toEqual(["c"]);
+        });
+
         it("... should evaluate an expression on the group variables", async () => {
             const engine = await createEngine();
             const plan = planOf("SELECT (STR(?c) AS ?x) {} GROUP BY ?c");
@@ -446,9 +457,10 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT ?c ?v {} GROUP BY ?c");
             const values = valuesOf("SELECT * {} VALUES (?c ?v) { (UNDEF 1) (<http://example/c2> 2) }");
 
-            const rows = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const rows = termRows(scopes, ["c", "v"]);
 
-            expect(termRows(rows, ["c", "v"])).toEqual(["c=c1 v=1^^integer", "c=c2 v=1^^integer", "c=c2 v=2^^integer"]);
+            expect(rows).toEqual(["c=c1 v=1^^integer", "c=c2 v=1^^integer", "c=c2 v=2^^integer"]);
         });
 
         it("... should evaluate the SELECT expressions on the joined scopes", async () => {
@@ -456,9 +468,10 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT ?c ((COUNT(?s) + ?v) AS ?x) {} GROUP BY ?c");
             const values = valuesOf("SELECT * {} VALUES ?v { 10 }");
 
-            const rows = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const rows = termRows(scopes, ["c", "x"]);
 
-            expect(termRows(rows, ["c", "x"])).toEqual(["c=c1 x=12^^integer", "c=c2 x=11^^integer"]);
+            expect(rows).toEqual(["c=c1 x=12^^integer", "c=c2 x=11^^integer"]);
         });
 
         it("... should leave a SELECT expression unbound whose value is an error after the join", async () => {
@@ -467,9 +480,10 @@ describe("QueryEngineGrouping", () => {
             const scopes = [{ c: iri(NS.ex + "c1"), x: literal("4", NS.xsd + "integer") }];
             const values = valuesOf("SELECT * {} VALUES ?v { <http://example/a> }");
 
-            const rows = engine.joinGroupValues(plan, scopes, values, null, queryEnv());
+            const joined = engine.joinGroupValues(plan, scopes, values, null, queryEnv());
+            const variables = Object.keys(joined[0]);
 
-            expect(Object.keys(rows[0])).toEqual(["c", "v"]);
+            expect(variables).toEqual(["c", "v"]);
         });
 
         it("... should give no rows for no rows of VALUES", async () => {
@@ -578,6 +592,12 @@ describe("QueryEngineGrouping", () => {
                     query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c VALUES ?c { <http://example/c2> }",
                     variables: ["c", "n"],
                     rows: ["c=c2 n=1^^integer"],
+                },
+                {
+                    name: "for a variable of VALUES that the solutions bind, but GROUP BY doesn't",
+                    query: "SELECT ?s (COUNT(*) AS ?n) {} GROUP BY ?c VALUES ?s { <http://example/s3> }",
+                    variables: ["s", "n"],
+                    rows: ["s=s3 n=2^^integer", "s=s3 n=1^^integer"],
                 },
                 {
                     name: "for HAVING before the join",

@@ -180,6 +180,19 @@ QueryPlanBindings.augmentMissingBindings = function (bindingA, bindingB) {
     return bindingA;
 };
 
+// The solutions of a VALUES pattern (AbstractQueryTree): one per row, in order, without the variables of UNDEF (null)
+QueryPlanBindings.valuesBindings = function (values) {
+    return values.rows.map((row) => {
+        const bindings = {};
+        values.variables.forEach((variable, i) => {
+            if (row[i] != null) {
+                bindings[variable.value] = row[i];
+            }
+        });
+        return bindings;
+    });
+};
+
 // The variables of a list of solutions, as an object variable -> true (the form augmentMissingBindings takes)
 QueryPlanBindings.variablesOf = function (bindingsList) {
     const variables = {};

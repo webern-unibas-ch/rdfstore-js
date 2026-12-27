@@ -89,10 +89,12 @@ GroupCheck.ungroupedVariable = function (group, projection, having, order, value
     const joined = new Set([...grouped, ...valuesVars]);
     const firstOutside = (expressions, inScope) =>
         GroupCheck.expressionVariables(expressions, []).find((variable) => !inScope.has(variable));
+    const selectExpressions = projection.map((item) => item.expression);
+    const orderExpressions = (order ?? []).map((orderCondition) => orderCondition.expression);
     return (
-        firstOutside(clauseExpressions(projection, null, null), joined) ??
+        firstOutside(selectExpressions, joined) ??
         firstOutside(having ?? [], grouped) ??
-        firstOutside(clauseExpressions([], null, order), joined) ??
+        firstOutside(orderExpressions, joined) ??
         null
     );
 };

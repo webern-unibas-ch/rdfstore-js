@@ -68,10 +68,6 @@ const executeMINUSPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeMINUS(null, input.dataset, pattern, input.env, settle(resolve, reject));
     });
-const executeVALUESPromise = (engine, input, pattern) =>
-    new Promise((resolve, reject) => {
-        engine.executeVALUES(null, input.dataset, pattern, input.env, settle(resolve, reject));
-    });
 const executeSelectUnitPromise = (engine, input, pattern) =>
     new Promise((resolve, reject) => {
         engine.executeSelectUnit(null, input.dataset, pattern, input.env, settle(resolve, reject));
@@ -92,6 +88,10 @@ const executeSelectUnitsPromise = (engine, input, pattern1, pattern2, skipIfFirs
 const executeUNIONPromise = (engine, input, patterns) =>
     new Promise((resolve, reject) => {
         engine.executeUNION(null, input.dataset, patterns, input.env, settle(resolve, reject));
+    });
+const executeVALUESPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeVALUES(null, input.dataset, pattern, input.env, settle(resolve, reject));
     });
 const rangeQueryPromise = (engine, pattern) =>
     new Promise((resolve) => {
@@ -1829,25 +1829,51 @@ describe("QueryEnginePatterns", () => {
             ]);
         });
 
+        // EXISTS binds an outer blank node into a VALUES block as a term with its OID (AbstractQueryTree.bind)
+        it("... should give a blank node of the store its OID", async () => {
+            const engine = await createEngine();
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "VALUES", variables: [variable("x")], rows: [[blank("b", 7)]] };
+
+            const solutions = await executeVALUESPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([{ x: 7 }]);
+        });
+
         // query: the VALUES block; solutions: the expected solutions
         describe("... should give the solutions of a VALUES block without terms", () => {
             [
                 { name: "for no rows, none", query: "SELECT * { VALUES ?x { } }", solutions: [] },
-                { name: "for a row without variables, the empty one", query: "SELECT * { } VALUES () { () }" },
+                {
+                    name: "for a row without variables, the empty one",
+                    query: "SELECT * { VALUES () { () } }",
+                    solutions: [{}],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
                     const input = await patternInput(engine, testCase.query);
-                    const pattern = input.pattern.kind === "JOIN" ? input.pattern.rvalue : input.pattern;
 
-                    const solutions = await executeVALUESPromise(engine, input, pattern);
+                    const solutions = await executeVALUESPromise(engine, input, input.pattern);
 
-                    expect(solutions).toEqual(testCase.solutions ?? [{}]);
+                    expect(solutions).toEqual(testCase.solutions);
                 });
             });
         });
 
         describe("via a query", () => {
+            it("... should pass a blank node of the store from VALUES in EXISTS on to a nested EXISTS", async () => {
+                const engine = await engineWith("_:b :q 1");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?x { ?x :q ?o FILTER EXISTS { VALUES ?x { UNDEF } FILTER EXISTS { ?x :q ?o2 } } }",
+                    ["x"],
+                );
+
+                expect(rows).toEqual(["x=_:"]);
+            });
+
             // the store: :a :p 1 . :b :p 2 . :c :p "x"; rows: the expected results, sorted
             [
                 {
@@ -1975,10 +2001,10 @@ describe("QueryEnginePatterns", () => {
     });
 
     describe("#replaceTermsByOids()", () => {
-        it("... should replace a term of the store by its OID and keep the others", async () => {
-            const engine = await engineWith(':a :p "v"');
-            const solution = { s: iri(NS.ex + "a"), o: literal("v"), x: iri(NS.ex + "new") };
-            const entries = ["s", "o", "x"].map((name) => ({
+        it("... should replace an IRI or literal of the store by its OID and keep the others", async () => {
+            const engine = await engineWith(':a :p "v" , _:b');
+            const solution = { s: iri(NS.ex + "a"), o: literal("v"), x: iri(NS.ex + "new"), b: blank("b") };
+            const entries = ["s", "o", "x", "b"].map((name) => ({
                 solution: solution,
                 variable: name,
                 term: solution[name],
@@ -1986,7 +2012,12 @@ describe("QueryEnginePatterns", () => {
 
             await replaceTermsByOidsPromise(engine, entries);
 
-            expect(solution).toEqual({ s: jasmine.any(Number), o: jasmine.any(Number), x: iri(NS.ex + "new") });
+            expect(solution).toEqual({
+                s: jasmine.any(Number),
+                o: jasmine.any(Number),
+                x: iri(NS.ex + "new"),
+                b: blank("b"),
+            });
         });
 
         it("... should look up a repeated term in the lexicon only once", async () => {

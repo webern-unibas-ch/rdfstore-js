@@ -1216,9 +1216,10 @@ describe("SparqlParser", () => {
 
         it("... should give a query without VALUES after it no values", () => {
             const result = SparqlParser.parse("SELECT * { }");
+            const keys = Object.keys(result);
 
-            expect(result.units[0].values).toBeUndefined();
-            expect(Object.keys(result)).toEqual(["token", "kind", "prologue", "units"]);
+            expect(result.units[0].values).toBe(undefined);
+            expect(keys).toEqual(["token", "kind", "prologue", "units"]);
         });
 
         it("... should parse 20000 update operations without a stack overflow", () => {

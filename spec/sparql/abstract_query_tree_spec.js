@@ -1185,7 +1185,7 @@ describe("AbstractQueryTree", () => {
                 variables: [variable("o")],
                 rows: [[parsedIri(NS.ex + "x")]],
             });
-            expect(result.values).toBeUndefined();
+            expect(result.values).toBe(undefined);
         });
 
         it("... should keep VALUES after a grouped query on the unit, built", () => {
