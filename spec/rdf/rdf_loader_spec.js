@@ -4,9 +4,9 @@ const path = require("node:path");
 const url = require("node:url");
 
 const { JSONLDParser } = require("../../src/rdf/jsonld_parser");
+const { N3Parser } = require("../../src/rdf/n3_parser");
 const { NetworkTransport } = require("../../src/rdf/network_transport");
 const RDFLoaderModule = require("../../src/rdf/rdf_loader");
-const { RVN3Parser } = require("../../src/rdf/rvn3_parser");
 
 const { createEngine, execute, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -88,8 +88,8 @@ describe("RDFLoader", () => {
 
             expect(loader.networkTransport).toBe(NetworkTransport);
             expect(loader.parsers).toEqual({
-                "text/turtle": RVN3Parser.parser,
-                "text/n3": RVN3Parser.parser,
+                "text/turtle": N3Parser.parser,
+                "text/n3": N3Parser.parser,
                 "application/ld+json": JSONLDParser.parser,
                 "application/json": JSONLDParser.parser,
             });
@@ -120,7 +120,7 @@ describe("RDFLoader", () => {
 
             expect(loader.parsers["text/turtle"]).toBe(turtle);
             expect(loader.parsers["text/x-custom"]).toBe(custom);
-            expect(loader.parsers["text/n3"]).toBe(RVN3Parser.parser);
+            expect(loader.parsers["text/n3"]).toBe(N3Parser.parser);
         });
 
         // precedences: those given to the loader; parsers: the media types of the parsers given to it

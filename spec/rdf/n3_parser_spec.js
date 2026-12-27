@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { RVN3Parser } = require("../../src/rdf/rvn3_parser");
+const { N3Parser } = require("../../src/rdf/n3_parser");
 
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
@@ -15,18 +15,18 @@ const readData = (file) => fs.promises.readFile(path.resolve(__dirname, "..", "d
 // the callback method as a promise: takes its arguments without the callback
 const parsePromise = (...args) =>
     new Promise((resolve, reject) => {
-        RVN3Parser.parser.parse(...args, settle(resolve, reject));
+        N3Parser.parser.parse(...args, settle(resolve, reject));
     });
 
-describe("RVN3Parser", () => {
+describe("N3Parser", () => {
     // the labels of blank nodes are numbered across all documents
     beforeEach(() => {
-        RVN3Parser.parser.resetBlankNodeIds();
+        N3Parser.parser.resetBlankNodeIds();
     });
 
     it("... should provide its functions", () => {
-        const names = moduleNames(RVN3Parser);
-        const parserNames = moduleNames(RVN3Parser.parser);
+        const names = moduleNames(N3Parser);
+        const parserNames = moduleNames(N3Parser.parser);
 
         expect(names).toEqual({ exported: ["parser"] });
         expect(parserNames).toEqual({ exported: ["async", "parse", "resetBlankNodeIds"] });
@@ -148,7 +148,7 @@ describe("RVN3Parser", () => {
 
                 await new Promise((resolve) => {
                     callback.and.callFake(() => setImmediate(resolve));
-                    RVN3Parser.parser.parse("bad worse . bad", null, {}, callback);
+                    N3Parser.parser.parse("bad worse . bad", null, {}, callback);
                 });
 
                 expect(callback).toHaveBeenCalledOnceWith(jasmine.any(Error));
@@ -507,7 +507,7 @@ describe("RVN3Parser", () => {
         it("... should forget the earlier blank nodes and number new ones from 0", async () => {
             await parsePromise("_:x <a> _:y.", null, { blankNodePrefix: "" });
 
-            RVN3Parser.parser.resetBlankNodeIds();
+            N3Parser.parser.resetBlankNodeIds();
 
             const triples = await parsePromise("_:y <a> <b>.", null, { blankNodePrefix: "" });
 

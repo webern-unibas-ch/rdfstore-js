@@ -1,6 +1,6 @@
 "use strict";
 
-const { Parser: N3Parser } = require("n3");
+const { Parser } = require("n3");
 
 const Terms = require("../terms");
 const Utils = require("../utils");
@@ -44,8 +44,8 @@ function convertEntity(entity) {
 }
 
 // a wrapper around the N3.js parser
-const RVN3Parser = {};
-RVN3Parser.parser = {
+const N3Parser = {};
+N3Parser.parser = {
     async: true,
     parse: function (data, graph, options, callback) {
         // Shift arguments if necessary
@@ -63,7 +63,7 @@ RVN3Parser.parser = {
         // Parse triples into array; after an error the parser must not report anything else
         const triples = [];
         const done = Utils.once(callback);
-        new N3Parser(parserOptions).parse(data, (error, triple) => {
+        new Parser(parserOptions).parse(data, (error, triple) => {
             if (error) done(error);
             else if (!triple) done(null, triples);
             else
@@ -84,5 +84,5 @@ RVN3Parser.parser = {
 };
 
 module.exports = {
-    RVN3Parser: RVN3Parser,
+    N3Parser: N3Parser,
 };

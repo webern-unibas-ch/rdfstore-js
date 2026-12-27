@@ -4,16 +4,16 @@
 const Utils = require("../utils");
 
 const { JSONLDParser } = require("./jsonld_parser");
+const { N3Parser } = require("./n3_parser");
 const { NetworkTransport } = require("./network_transport");
-const { RVN3Parser } = require("./rvn3_parser");
 
 const RDFLoader = function (params) {
     // per store, replaced by Store#setNetworkTransport; undefined in a worker
     this.networkTransport = NetworkTransport;
     this.precedences = ["text/turtle", "text/n3", "application/ld+json", "application/json"];
     this.parsers = {
-        "text/turtle": RVN3Parser.parser,
-        "text/n3": RVN3Parser.parser,
+        "text/turtle": N3Parser.parser,
+        "text/n3": N3Parser.parser,
         "application/ld+json": JSONLDParser.parser,
         "application/json": JSONLDParser.parser,
     };
