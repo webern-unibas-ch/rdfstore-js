@@ -228,6 +228,7 @@ describe("AbstractQueryTree", () => {
             const triple = result.unit.pattern.value[0];
 
             expect(result.kind).toBe("SUBSELECT");
+            expect(result.outerBindings).toEqual({ s: iri(NS.ex + "a") });
             expect(triple.subject).toEqual(iri(NS.ex + "a"));
             expect(triple.object).toEqual(variable("o"));
         });
@@ -279,7 +280,17 @@ describe("AbstractQueryTree", () => {
 
             expect(result.binds[0].expression.value).toEqual(iri(NS.ex + "b"));
             expect(result.binds[0].as).toEqual(variable("a"));
+            expect(result.outerBindings).toEqual({});
             expect(result.value.value[0].object).toEqual(iri(NS.ex + "b"));
+        });
+
+        it("... should keep the outer value of the variable of a BIND", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o BIND(?o AS ?a) }").pattern;
+
+            const result = aqt.bind(pattern, { a: iri(NS.ex + "c") });
+
+            expect(result.outerBindings).toEqual({ a: iri(NS.ex + "c") });
+            expect(result.binds[0].as).toEqual(variable("a"));
         });
 
         it("... should leave an empty pattern unchanged", () => {
@@ -456,6 +467,21 @@ describe("AbstractQueryTree", () => {
                     name: "for GRAPH <iri>, the IRI",
                     query: "SELECT * { GRAPH <http://example/g> { ?s ?p ?o } }",
                     graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+                {
+                    name: "for a subquery inside GRAPH ?g, its internal variable",
+                    query: "SELECT * { GRAPH ?g { SELECT ?s { ?s ?p ?o } } }",
+                    graph: variable(jasmine.stringMatching(/^graph:\d+$/)),
+                },
+                {
+                    name: "for a subquery inside GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { SELECT ?s { ?s ?p ?o } } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+                {
+                    name: "for GRAPH <iri> inside a subquery inside GRAPH ?g, the inner IRI",
+                    query: "SELECT * { GRAPH ?g { SELECT ?s { GRAPH <http://example/h> { ?s ?p ?o } } } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "h")),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

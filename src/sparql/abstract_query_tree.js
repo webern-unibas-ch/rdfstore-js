@@ -594,6 +594,14 @@ const ownVariables = function (aqt) {
     }
 };
 
+// Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern is built without
+// it (subselectPattern)
+const subselectTriples = function (tree, subselect, acum) {
+    for (const triple of tree.collectBasicTriples(subselect.unit.pattern, [])) {
+        acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
+    }
+};
+
 /**
  * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, and one for each IRI of a property
  * path, so that observers see changes to them
@@ -617,6 +625,8 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
         }
     } else if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
         this.collectBasicTriples(aqt.pattern, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        subselectTriples(this, aqt, acum);
     } else {
         for (const child of childPatterns(aqt)) {
             this.collectBasicTriples(child, acum);
@@ -642,20 +652,23 @@ const boundRows = function (values, bindings) {
     return rows;
 };
 
-// The bindings of the variables a subquery projects: its other variables are not those of the outer solution
-const projectedBindings = function (subselect, bindings) {
-    const projected = {};
-    for (const name of projectedVariables(subselect)) {
-        if (Object.hasOwn(bindings, name)) {
-            projected[name] = bindings[name];
+// The bindings of the named variables that are bound
+const boundSubset = function (names, bindings) {
+    const subset = {};
+    for (const name of names) {
+        if (bindings[name] != null) {
+            subset[name] = bindings[name];
         }
     }
-    return projected;
+    return subset;
 };
 
 /**
  * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
- * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution.
+ * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution. A variable that BIND or
+ * the SELECT list of a subquery binds gets its value only after their pattern is matched: they keep its outer value
+ * as outerBindings, and QueryEngine.executeEXTEND and executeSUBSELECT keep only the solutions compatible with it.
+ * Inside a subquery only its projected variables are bound: its other variables are not those of the outer solution.
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph != null) {
@@ -689,12 +702,17 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             for (const bind of aqt.binds) {
                 this._bindFilter(bind.expression, bindings);
             }
+            aqt.outerBindings = boundSubset(
+                aqt.binds.map((bind) => bind.as.value),
+                bindings,
+            );
             break;
         case "VALUES":
             aqt.rows = boundRows(aqt, bindings);
             return aqt;
         case "SUBSELECT":
-            this.bind(aqt.unit.pattern, projectedBindings(aqt, bindings));
+            aqt.outerBindings = boundSubset(projectedVariables(aqt), bindings);
+            this.bind(aqt.unit.pattern, aqt.outerBindings);
             return aqt;
         default:
         // the other kinds have nothing to bind but their patterns

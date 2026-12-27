@@ -70,21 +70,24 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
 
 /**
  * Calls back with whether a graph IRI is a graph of the dataset: one of its named graphs if the query names
- * some (FROM NAMED, USING NAMED, the named graphs passed to execute), else any graph of the store. The store's
- * graphs are cached on the dataset, which belongs to one query or update operation.
+ * some (FROM NAMED, USING NAMED, the named graphs passed to execute), else any graph of the store; if it is,
+ * with its OID too. The store's graphs are cached on the dataset, which belongs to one query or update operation.
  */
 QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
     this.normalizeTerm(graph, env, false, (oid) => {
         if (oid == null || oid === -1) {
             callback(false);
         } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
-            callback(dataset.named.some((named) => named.oid === oid));
+            callback(
+                dataset.named.some((named) => named.oid === oid),
+                oid,
+            );
         } else if (dataset.registeredGraphs != null) {
-            callback(dataset.registeredGraphs.includes(oid));
+            callback(dataset.registeredGraphs.includes(oid), oid);
         } else {
             this.lexicon.registeredGraphs(false, (graphs) => {
                 dataset.registeredGraphs = graphs;
-                callback(graphs.includes(oid));
+                callback(graphs.includes(oid), oid);
             });
         }
     });

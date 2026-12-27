@@ -523,6 +523,16 @@ describe("QueryEnginePatterns", () => {
             });
         });
 
+        it("... should give an IRI of the dataset the solution without variables", async () => {
+            const engine = await engineWith("GRAPH :g { :a :p :b }");
+            const input = await patternInput(engine, "SELECT * FROM NAMED <http://example/g> {}");
+            const pattern = { kind: "EMPTY_PATTERN", graph: iri(NS.ex + "g") };
+
+            const solutions = await executeEMPTY_PATTERNPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([{}]);
+        });
+
         describe("via a query", () => {
             // the empty group has one solution, without variables
             describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
@@ -645,6 +655,18 @@ describe("QueryEnginePatterns", () => {
             expect(sorted).toEqual(["s=a o=2^^integer", "s=b o=3^^integer"]);
         });
 
+        // inside EXISTS, AbstractQueryTree.bind keeps the outer value of a BIND variable as outerBindings
+        it("... should keep only the solutions compatible with the outer values of its variables", async () => {
+            const engine = await engineWith(":a :q 1 . :b :q 2");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/q> ?x BIND(?x + 1 AS ?o) }");
+            const pattern = { ...input.pattern, outerBindings: { o: literal("2", NS.xsd + "integer") } };
+
+            const solutions = await executeEXTENDPromise(engine, input, pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
+            expect(rows).toEqual(["s=a o=2^^integer"]);
+        });
+
         it("... should pass on an error of the inner pattern", async () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * {}");
@@ -690,6 +712,18 @@ describe("QueryEnginePatterns", () => {
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            it("... should compare the variable of a BIND inside EXISTS with the outer value", async () => {
+                const engine = await engineWith(":a :p 1 ; :count 5 . :b :p 1 ; :count 1");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?s { ?s :count ?n FILTER EXISTS { ?s :p ?o BIND(1 AS ?n) } }",
+                    ["s"],
+                );
+
+                expect(rows).toEqual(["s=b"]);
             });
         });
     });
@@ -1812,29 +1846,12 @@ describe("QueryEnginePatterns", () => {
             expect(solutions).toEqual([{ v: literal(NS.ex + "c") }]);
         });
 
-        // pattern: the SUBSELECT evaluated, its unit built from the parsed one
+        // graph: the active graph of the SUBSELECT, whose pattern is replaced by one the engine doesn't know
         describe("... should pass on an error of the subquery", () => {
             [
-                {
-                    name: "without GRAPH",
-                    pattern: (parsed) => ({ ...parsed, unit: { ...parsed.unit, pattern: unknownPattern } }),
-                },
-                {
-                    name: "inside GRAPH ?g",
-                    pattern: (parsed) => ({
-                        ...parsed,
-                        unit: { ...parsed.unit, pattern: unknownPattern },
-                        graph: variable("graph:0"),
-                    }),
-                },
-                {
-                    name: "inside GRAPH <iri>",
-                    pattern: (parsed) => ({
-                        ...parsed,
-                        unit: { ...parsed.unit, pattern: unknownPattern },
-                        graph: iri(NS.ex + "g"),
-                    }),
-                },
+                { name: "without GRAPH", graph: undefined },
+                { name: "inside GRAPH ?g", graph: variable("graph:0") },
+                { name: "inside GRAPH <iri>", graph: iri(NS.ex + "g") },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith("GRAPH :g { :a :p 1 }");
@@ -1842,10 +1859,10 @@ describe("QueryEnginePatterns", () => {
                         engine,
                         "SELECT * FROM <http://example/g> FROM NAMED <http://example/g> { SELECT ?s { ?s ?p ?o } }",
                     );
+                    const unit = { ...input.pattern.unit, pattern: unknownPattern };
+                    const pattern = { kind: "SUBSELECT", unit: unit, graph: testCase.graph };
 
-                    const err = await rejection(
-                        executeSUBSELECTPromise(engine, input, testCase.pattern(input.pattern)),
-                    );
+                    const err = await rejection(executeSUBSELECTPromise(engine, input, pattern));
 
                     expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
                 });
@@ -1924,6 +1941,20 @@ describe("QueryEnginePatterns", () => {
                     query: "SELECT ?s FROM NAMED :g { GRAPH ?g { SELECT ?s ?g { ?s :in ?g } } }",
                     variables: ["s"],
                     rows: ["s=a"],
+                },
+                {
+                    name: "... should compare a SELECT expression of a subquery inside EXISTS with the outer value",
+                    data: ":a :p 1 , 2 ; :count 5 . :b :p 1 ; :count 1",
+                    query: "SELECT ?s { ?s :count ?n FILTER EXISTS { SELECT ?s (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY ?s } }",
+                    variables: ["s"],
+                    rows: ["s=b"],
+                },
+                {
+                    name: "... should not give a nested EXISTS inside a subquery the unprojected outer variables",
+                    data: ":a :p :z ; :q :o . :o :r :other",
+                    query: "SELECT ?s { ?s :p ?z FILTER EXISTS { SELECT ?s { ?s :q ?o FILTER NOT EXISTS { ?o :r ?z } } } }",
+                    variables: ["s"],
+                    rows: [],
                 },
                 {
                     name: "... should bind only the projected variables of a subquery inside EXISTS",

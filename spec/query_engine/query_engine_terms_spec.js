@@ -186,6 +186,18 @@ describe("QueryEngineTerms", () => {
             });
         });
 
+        // the callback is under test: its second argument
+        it("... should call back with the OID of a graph of the dataset too", async () => {
+            const engine = await engineWithGraphs();
+            const g1 = await resolveUri(engine.lexicon, NS.ex + "g1");
+
+            const args = await new Promise((resolve) => {
+                engine.isDatasetGraph(iri(NS.ex + "g1"), {}, queryEnv(), (...result) => resolve(result));
+            });
+
+            expect(args).toEqual([true, g1]);
+        });
+
         it("... should keep the graphs of the store on the dataset", async () => {
             const engine = await engineWithGraphs();
             const g1 = await resolveUri(engine.lexicon, NS.ex + "g1");
