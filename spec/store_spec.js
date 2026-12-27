@@ -1041,6 +1041,104 @@ describe("Store", () => {
             });
         });
 
+        // mediaType: that of the document; data: one triple in the default graph and one in the named graph g
+        describe("... should load the triples of a named graph into its graph and the others into the graph of the load", () => {
+            [
+                {
+                    name: "for TriG",
+                    mediaType: "application/trig",
+                    data: '<http://example/a> <http://example/p> "1" . GRAPH <http://example/g> { <http://example/a> <http://example/p> "2" }',
+                },
+                {
+                    name: "for N-Quads",
+                    mediaType: "application/n-quads",
+                    data: `<http://example/a> <http://example/p> "1" .
+<http://example/a> <http://example/p> "2" <http://example/g> .`,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const count = await store.promises.load(testCase.mediaType, testCase.data);
+
+                    const rows = await storedRows(store);
+
+                    expect(count).toBe(2);
+                    expect(rows).toEqual(["s=a o=1 g=-", "s=a o=2 g=g"]);
+                });
+            });
+        });
+
+        it("... should load N-Triples", async () => {
+            const store = await Store.promises.create();
+
+            const count = await store.promises.load(
+                "application/n-triples",
+                '<http://example/a> <http://example/p> "1" .',
+                NS.ex + "g",
+            );
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=g"]);
+        });
+
+        // data: a document in another format than Turtle
+        describe("... should pass on the syntax error of a document in another format as Turtle and store nothing", () => {
+            [
+                {
+                    name: "for TriG",
+                    data: '<http://example/a> <http://example/p> "1" . GRAPH <http://example/n> { <http://example/a> <http://example/p> "2" }',
+                },
+                {
+                    name: "for N-Quads",
+                    data: '<http://example/a> <http://example/p> "1" .\n<http://example/a> <http://example/p> "2" <http://example/n> .',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const err = await rejection(store.promises.load("text/turtle", testCase.data));
+
+                    const rows = await storedRows(store);
+
+                    expect(err).toEqual(jasmine.any(Error));
+                    expect(rows).toEqual([]);
+                });
+            });
+        });
+
+        // mediaType: that of the document; data: one triple the store can hold and one it can't; message: that of the
+        // error
+        describe("... should pass on the error for a term the store can't hold and store nothing", () => {
+            [
+                {
+                    name: "for a graph named by a blank node",
+                    mediaType: "application/trig",
+                    data: '<http://example/a> <http://example/p> "1" . GRAPH _:n { <http://example/a> <http://example/p> "2" }',
+                    message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                },
+                {
+                    name: "for a triple term of RDF 1.2",
+                    mediaType: "text/turtle",
+                    data: '<http://example/a> <http://example/p> "1" . <http://example/a> <http://example/p> <<( <http://example/a> <http://example/b> <http://example/c> )>> .',
+                    message: "Cannot load a triple term of RDF 1.2",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const err = await rejection(store.promises.load(testCase.mediaType, testCase.data));
+
+                    const rows = await storedRows(store);
+
+                    expect(err && err.message).toBe(testCase.message);
+                    expect(rows).toEqual([]);
+                });
+            });
+        });
+
         it("... should store a triple loaded twice once (DuplicatedParsing)", async () => {
             const store = await Store.promises.create();
             const data = { "@id": NS.ex + "a", [NS.ex + "p"]: "data" };

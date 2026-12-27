@@ -12,24 +12,32 @@ const rdf = (name) => iri(NS.rdf + name);
 
 const readData = (file) => fs.promises.readFile(path.resolve(__dirname, "..", "data", file), "utf8");
 
-// the callback method as a promise: takes its arguments without the callback
-const parsePromise = (...args) =>
+// the callback method of the parser for the media type as a promise: takes its arguments without the callback
+const parsePromise = (mediaType, ...args) =>
     new Promise((resolve, reject) => {
-        N3Parser.parser.parse(...args, settle(resolve, reject));
+        N3Parser.parsers[mediaType].parse(...args, settle(resolve, reject));
     });
 
 describe("N3Parser", () => {
     // the labels of blank nodes are numbered across all documents
     beforeEach(() => {
-        N3Parser.parser.resetBlankNodeIds();
+        N3Parser.resetBlankNodeIds();
     });
 
     it("... should provide its functions", () => {
         const names = moduleNames(N3Parser);
-        const parserNames = moduleNames(N3Parser.parser);
+        const mediaTypes = Object.keys(N3Parser.parsers);
+        const parserNames = moduleNames(N3Parser.parsers["text/turtle"]);
 
-        expect(names).toEqual({ exported: ["parser"] });
-        expect(parserNames).toEqual({ exported: ["async", "parse", "resetBlankNodeIds"] });
+        expect(names).toEqual({ exported: ["parsers", "resetBlankNodeIds"] });
+        expect(mediaTypes).toEqual([
+            "text/turtle",
+            "application/trig",
+            "application/n-quads",
+            "application/n-triples",
+            "text/n3",
+        ]);
+        expect(parserNames).toEqual({ exported: ["async", "parse"] });
     });
 
     describe("#parse()", () => {
@@ -38,7 +46,7 @@ describe("N3Parser", () => {
             it("... should parse N3 data with a provided graph", async () => {
                 const data = await readData("sp2b_10k.n3");
 
-                const triples = await parsePromise(data, NS.ex + "g", {});
+                const triples = await parsePromise("text/turtle", data, NS.ex + "g", {});
                 const graphs = new Set(triples.map((parsed) => parsed.graph.value));
 
                 expect(triples.length).toBe(43);
@@ -48,7 +56,7 @@ describe("N3Parser", () => {
             it("... should parse N3 data with comments", async () => {
                 const data = await readData("with_comments.n3");
 
-                const triples = await parsePromise(data, null, {});
+                const triples = await parsePromise("text/turtle", data, null, {});
 
                 expect(triples.length).toBe(9);
             });
@@ -71,7 +79,7 @@ describe("N3Parser", () => {
                     { name: "for neither a graph nor options", args: [null, null], graph: null },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const triples = await parsePromise("<a> <b> <c>.", ...testCase.args);
+                        const triples = await parsePromise("text/turtle", "<a> <b> <c>.", ...testCase.args);
 
                         expect(triples).toEqual([quad(iri("a"), iri("b"), iri("c"), testCase.graph)]);
                     });
@@ -115,15 +123,9 @@ describe("N3Parser", () => {
                     triples: [quad(iri(NS.ex + "uri/a"), iri(NS.ex + "uri/b"), iri(NS.ex + "uri/c"))],
                     options: { baseURI: NS.ex + "uri/", baseIRI: NS.ex + "iri/" },
                 },
-                {
-                    name: "... should give a variable of N3 as a URI",
-                    data: "?x <b> <c>.",
-                    triples: [quad(iri("?x"), iri("b"), iri("c"))],
-                    options: { format: "text/n3" },
-                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const triples = await parsePromise(testCase.data, null, testCase.options ?? {});
+                    const triples = await parsePromise("text/turtle", testCase.data, null, testCase.options ?? {});
 
                     expect(triples).toEqual(testCase.triples);
                 });
@@ -132,13 +134,13 @@ describe("N3Parser", () => {
             it("... should leave the options of the caller as they are", async () => {
                 const options = { baseURI: NS.ex + "uri/" };
 
-                await parsePromise("<a> <b> <c>.", null, options);
+                await parsePromise("text/turtle", "<a> <b> <c>.", null, options);
 
                 expect(options).toEqual({ baseURI: NS.ex + "uri/" });
             });
 
             it("... should reject a syntax error after a triple", async () => {
-                const err = await rejection(parsePromise("<a> <b> <c>. bad", null, {}));
+                const err = await rejection(parsePromise("text/turtle", "<a> <b> <c>. bad", null, {}));
 
                 expect(err).toEqual(jasmine.any(Error));
             });
@@ -148,7 +150,7 @@ describe("N3Parser", () => {
 
                 await new Promise((resolve) => {
                     callback.and.callFake(() => setImmediate(resolve));
-                    N3Parser.parser.parse("bad worse . bad", null, {}, callback);
+                    N3Parser.parsers["text/turtle"].parse("bad worse . bad", null, {}, callback);
                 });
 
                 expect(callback).toHaveBeenCalledOnceWith(jasmine.any(Error));
@@ -199,7 +201,7 @@ describe("N3Parser", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const triples = await parsePromise(testCase.data, null, {});
+                    const triples = await parsePromise("text/turtle", testCase.data, null, {});
 
                     expect(triples).toEqual(testCase.triples);
                 });
@@ -230,7 +232,7 @@ describe("N3Parser", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const triples = await parsePromise(testCase.data, null, {});
+                    const triples = await parsePromise("text/turtle", testCase.data, null, {});
 
                     expect(triples).toEqual(testCase.triples);
                 });
@@ -319,7 +321,7 @@ describe("N3Parser", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const triples = await parsePromise(testCase.data, null, {});
+                    const triples = await parsePromise("text/turtle", testCase.data, null, {});
 
                     expect(triples).toEqual(testCase.triples);
                 });
@@ -339,7 +341,7 @@ describe("N3Parser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const triples = await parsePromise(testCase.data, null, {});
+                        const triples = await parsePromise("text/turtle", testCase.data, null, {});
 
                         expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank(testCase.label))]);
                     });
@@ -354,7 +356,7 @@ describe("N3Parser", () => {
                     { name: "for 1", data: "<a> <b> _:1." },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const triples = await parsePromise(testCase.data, null, { blankNodePrefix: "" });
+                        const triples = await parsePromise("text/turtle", testCase.data, null, { blankNodePrefix: "" });
 
                         expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank("_:0"))]);
                     });
@@ -362,7 +364,7 @@ describe("N3Parser", () => {
             });
 
             it("... should keep the underscore at the start of a name", async () => {
-                const triples = await parsePromise("<a> <b> _:_node.", null, { blankNodePrefix: "" });
+                const triples = await parsePromise("text/turtle", "<a> <b> _:_node.", null, { blankNodePrefix: "" });
 
                 expect(triples).toEqual([quad(iri("a"), iri("b"), parsedBlank("_:0__node"))]);
             });
@@ -374,9 +376,9 @@ describe("N3Parser", () => {
                     { name: "without a prefix", options: { blankNodePrefix: "" } },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        await parsePromise("_:x <a> <b>.", null, testCase.options);
+                        await parsePromise("text/turtle", "_:x <a> <b>.", null, testCase.options);
 
-                        const triples = await parsePromise("_:x <a> <b>.", null, testCase.options);
+                        const triples = await parsePromise("text/turtle", "_:x <a> <b>.", null, testCase.options);
 
                         expect(triples).toEqual([quad(parsedBlank("_:1_x"), iri("a"), iri("b"))]);
                     });
@@ -502,21 +504,203 @@ describe("N3Parser", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const triples = await parsePromise(testCase.data, null, {});
+                    const triples = await parsePromise("text/turtle", testCase.data, null, {});
 
                     expect(triples).toEqual(testCase.triples);
                 });
+            });
+        });
+
+        describe("formats", () => {
+            // mediaType: that of the parser; data: the document; triples: the expected result, in the graph g of the load
+            describe("... should put the triples of a named graph into its graph and the others into the graph of the load", () => {
+                [
+                    {
+                        name: "for TriG",
+                        mediaType: "application/trig",
+                        data: "<http://example/s> <http://example/p> 1 . GRAPH <http://example/n> { <http://example/s> <http://example/p> 2 }",
+                    },
+                    {
+                        name: "for N-Quads",
+                        mediaType: "application/n-quads",
+                        data: `<http://example/s> <http://example/p> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<http://example/s> <http://example/p> "2"^^<http://www.w3.org/2001/XMLSchema#integer> <http://example/n> .`,
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const triples = await parsePromise(testCase.mediaType, testCase.data, NS.ex + "g", {});
+
+                        expect(triples).toEqual([
+                            quad(
+                                iri(NS.ex + "s"),
+                                iri(NS.ex + "p"),
+                                literal("1", NS.xsd + "integer"),
+                                iri(NS.ex + "g"),
+                            ),
+                            quad(
+                                iri(NS.ex + "s"),
+                                iri(NS.ex + "p"),
+                                literal("2", NS.xsd + "integer"),
+                                iri(NS.ex + "n"),
+                            ),
+                        ]);
+                    });
+                });
+            });
+
+            it("... should parse N-Triples", async () => {
+                const data = "<http://example/s> <http://example/p> <http://example/o> .";
+
+                const triples = await parsePromise("application/n-triples", data, NS.ex + "g", {});
+
+                expect(triples).toEqual([quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o"), iri(NS.ex + "g"))]);
+            });
+
+            it("... should give one blank node for a label in two graphs of a TriG document", async () => {
+                const data =
+                    "GRAPH <http://example/m> { _:x <http://example/p> 1 } GRAPH <http://example/n> { _:x <http://example/p> 2 }";
+
+                const triples = await parsePromise("application/trig", data, null, {});
+                const subjects = triples.map((parsed) => parsed.subject);
+
+                expect(subjects).toEqual([parsedBlank("_:0_x"), parsedBlank("_:0_x")]);
+            });
+
+            // mediaType: that of the parser; data: a document in another format
+            describe("... should pass on the syntax error of a document in another format", () => {
+                [
+                    {
+                        name: "for TriG as Turtle",
+                        mediaType: "text/turtle",
+                        data: "GRAPH <http://example/n> { <http://example/s> <http://example/p> 1 }",
+                    },
+                    {
+                        name: "for N-Quads as Turtle",
+                        mediaType: "text/turtle",
+                        data: "<http://example/s> <http://example/p> <http://example/o> <http://example/n> .",
+                    },
+                    {
+                        name: "for TriG as N3",
+                        mediaType: "text/n3",
+                        data: "GRAPH <http://example/n> { <http://example/s> <http://example/p> 1 }",
+                    },
+                    {
+                        name: "for TriG as N-Quads",
+                        mediaType: "application/n-quads",
+                        data: "GRAPH <http://example/n> { <http://example/s> <http://example/p> 1 }",
+                    },
+                    {
+                        name: "for N-Quads as N-Triples",
+                        mediaType: "application/n-triples",
+                        data: "<http://example/s> <http://example/p> <http://example/o> <http://example/n> .",
+                    },
+                    {
+                        name: "for Turtle as N-Triples",
+                        mediaType: "application/n-triples",
+                        data: "<http://example/s> <http://example/p> 1 .",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const err = await rejection(parsePromise(testCase.mediaType, testCase.data, null, {}));
+
+                        expect(err).toEqual(jasmine.any(Error));
+                    });
+                });
+            });
+
+            it("... should read the format of the parser, not that of the options", async () => {
+                const err = await rejection(
+                    parsePromise("text/turtle", "?x <http://example/p> <http://example/o> .", null, {
+                        format: "text/n3",
+                    }),
+                );
+
+                expect(err).toEqual(jasmine.any(Error));
+            });
+        });
+
+        describe("terms the store has no form for", () => {
+            // mediaType: that of the parser; data: the document; message: that of the error
+            describe("... should pass on the error", () => {
+                [
+                    {
+                        name: "for a triple term in Turtle",
+                        mediaType: "text/turtle",
+                        data: "<http://example/s> <http://example/p> <<( <http://example/a> <http://example/b> <http://example/c> )>> .",
+                        message: "Cannot load a triple term of RDF 1.2",
+                    },
+                    {
+                        name: "for a reified triple in Turtle",
+                        mediaType: "text/turtle",
+                        data: "<< <http://example/a> <http://example/b> <http://example/c> >> <http://example/p> <http://example/o> .",
+                        message: "Cannot load a triple term of RDF 1.2",
+                    },
+                    {
+                        name: "for a triple term in N-Triples",
+                        mediaType: "application/n-triples",
+                        data: "<http://example/s> <http://example/p> <<( <http://example/a> <http://example/b> <http://example/c> )>> .",
+                        message: "Cannot load a triple term of RDF 1.2",
+                    },
+                    {
+                        name: "for a literal with a base direction",
+                        mediaType: "text/turtle",
+                        data: '<http://example/s> <http://example/p> "x"@en--ltr .',
+                        message: "Cannot load a literal with a base direction: ltr",
+                    },
+                    {
+                        name: "for a variable of N3",
+                        mediaType: "text/n3",
+                        data: "?x <http://example/p> <http://example/o> .",
+                        message: "Cannot load the variable ?x",
+                    },
+                    {
+                        name: "for a formula of N3",
+                        mediaType: "text/n3",
+                        data: "{ <http://example/a> <http://example/b> <http://example/c> } <http://example/p> <http://example/o> .",
+                        message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                    },
+                    {
+                        name: "for a graph named by a blank node in TriG",
+                        mediaType: "application/trig",
+                        data: "GRAPH _:n { <http://example/s> <http://example/p> 1 }",
+                        message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                    },
+                    {
+                        name: "for a graph named by a blank node in N-Quads",
+                        mediaType: "application/n-quads",
+                        data: "<http://example/s> <http://example/p> <http://example/o> _:n .",
+                        message: "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const err = await rejection(parsePromise(testCase.mediaType, testCase.data, null, {}));
+
+                        expect(err && err.message).toBe(testCase.message);
+                    });
+                });
+            });
+
+            it("... should call back once for several such terms", async () => {
+                const callback = jasmine.createSpy("callback");
+                const data = "?x <http://example/p> ?y . ?z <http://example/p> <http://example/o> .";
+
+                await new Promise((resolve) => {
+                    callback.and.callFake(() => setImmediate(resolve));
+                    N3Parser.parsers["text/n3"].parse(data, null, {}, callback);
+                });
+
+                expect(callback).toHaveBeenCalledOnceWith(jasmine.any(Error));
             });
         });
     });
 
     describe("#resetBlankNodeIds()", () => {
         it("... should number the blank nodes of the next document from 0", async () => {
-            await parsePromise("_:x <a> _:y.", null, { blankNodePrefix: "" });
+            await parsePromise("text/turtle", "_:x <a> _:y.", null, { blankNodePrefix: "" });
 
-            N3Parser.parser.resetBlankNodeIds();
+            N3Parser.resetBlankNodeIds();
 
-            const triples = await parsePromise("_:y <a> <b>.", null, { blankNodePrefix: "" });
+            const triples = await parsePromise("text/turtle", "_:y <a> <b>.", null, { blankNodePrefix: "" });
 
             expect(triples).toEqual([quad(parsedBlank("_:0_y"), iri("a"), iri("b"))]);
         });

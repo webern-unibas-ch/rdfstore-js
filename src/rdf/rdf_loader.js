@@ -10,10 +10,17 @@ const { NetworkTransport } = require("./network_transport");
 const RDFLoader = function (params) {
     // per store, replaced by Store#setNetworkTransport; undefined in a worker
     this.networkTransport = NetworkTransport;
-    this.precedences = ["text/turtle", "text/n3", "application/ld+json", "application/json"];
+    this.precedences = [
+        "text/turtle",
+        "application/trig",
+        "application/n-quads",
+        "application/n-triples",
+        "text/n3",
+        "application/ld+json",
+        "application/json",
+    ];
     this.parsers = {
-        "text/turtle": N3Parser.parser,
-        "text/n3": N3Parser.parser,
+        ...N3Parser.parsers,
         "application/ld+json": JSONLDParser.parser,
         "application/json": JSONLDParser.parser,
     };

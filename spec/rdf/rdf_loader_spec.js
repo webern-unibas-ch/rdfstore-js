@@ -19,7 +19,8 @@ const SOURCE = NS.ex + "data";
 const GRAPH = iri(NS.ex + "g");
 
 // the Accept header for the parsers a loader has by default
-const DEFAULT_ACCEPT = "text/turtle,text/n3,application/ld+json,application/json";
+const DEFAULT_ACCEPT =
+    "text/turtle,application/trig,application/n-quads,application/n-triples,text/n3,application/ld+json,application/json";
 
 // a parser that gives the result for any data
 const parserOf = (result) => ({
@@ -83,17 +84,28 @@ describe("RDFLoader", () => {
     });
 
     describe("#RDFLoader()", () => {
-        it("... should use the default transport and the Turtle, N3 and JSON-LD parsers", () => {
+        it("... should use the default transport, the parsers of N3.js and the JSON-LD parser", () => {
             const loader = new RDFLoader();
 
             expect(loader.networkTransport).toBe(NetworkTransport);
             expect(loader.parsers).toEqual({
-                "text/turtle": N3Parser.parser,
-                "text/n3": N3Parser.parser,
+                "text/turtle": N3Parser.parsers["text/turtle"],
+                "application/trig": N3Parser.parsers["application/trig"],
+                "application/n-quads": N3Parser.parsers["application/n-quads"],
+                "application/n-triples": N3Parser.parsers["application/n-triples"],
+                "text/n3": N3Parser.parsers["text/n3"],
                 "application/ld+json": JSONLDParser.parser,
                 "application/json": JSONLDParser.parser,
             });
-            expect(loader.precedences).toEqual(["text/turtle", "text/n3", "application/ld+json", "application/json"]);
+            expect(loader.precedences).toEqual([
+                "text/turtle",
+                "application/trig",
+                "application/n-quads",
+                "application/n-triples",
+                "text/n3",
+                "application/ld+json",
+                "application/json",
+            ]);
             expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT);
         });
 
@@ -120,7 +132,7 @@ describe("RDFLoader", () => {
 
             expect(loader.parsers["text/turtle"]).toBe(turtle);
             expect(loader.parsers["text/x-custom"]).toBe(custom);
-            expect(loader.parsers["text/n3"]).toBe(N3Parser.parser);
+            expect(loader.parsers["text/n3"]).toBe(N3Parser.parsers["text/n3"]);
         });
 
         // precedences: those given to the loader; parsers: the media types of the parsers given to it
@@ -383,6 +395,9 @@ describe("RDFLoader", () => {
             expect(loader.parsers["text/x-custom"]).toBe(parser);
             expect(loader.precedences).toEqual([
                 "text/turtle",
+                "application/trig",
+                "application/n-quads",
+                "application/n-triples",
                 "text/n3",
                 "application/ld+json",
                 "application/json",
@@ -513,8 +528,22 @@ describe("RDFLoader", () => {
 
             const mediaTypes = Object.keys(loader.parsers);
 
-            expect(mediaTypes).toEqual(["text/turtle", "application/ld+json", "application/json"]);
-            expect(loader.precedences).toEqual(["text/turtle", "application/ld+json", "application/json"]);
+            expect(mediaTypes).toEqual([
+                "text/turtle",
+                "application/trig",
+                "application/n-quads",
+                "application/n-triples",
+                "application/ld+json",
+                "application/json",
+            ]);
+            expect(loader.precedences).toEqual([
+                "text/turtle",
+                "application/trig",
+                "application/n-quads",
+                "application/n-triples",
+                "application/ld+json",
+                "application/json",
+            ]);
         });
     });
 });
