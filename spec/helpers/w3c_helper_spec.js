@@ -446,7 +446,9 @@ describe("W3CHelper", () => {
 
                 const actual = await W3CHelper.evaluate(test);
 
-                expect(actual.error && actual.error.message).toBe("no graph named by a blank node in TriG data");
+                expect(actual.error && actual.error.message).toBe(
+                    "Cannot load a graph named by a blank node: the store names graphs by IRIs",
+                );
                 expect(actual.results).toBe(null);
             });
         });

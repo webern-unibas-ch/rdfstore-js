@@ -19,10 +19,9 @@ const RS_NS = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 // the parts of a query evaluation test's mf:action that evaluate runs
 const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
 
-// the media types of the data files by extension; TriG is read by trigParser (#658) and RDF/XML by rdfxmlParser, as
-// the store reads neither
+// the media types of the data files by extension; RDF/XML is read by rdfxmlParser, as the store doesn't
 const DATA_MEDIA_TYPES = {
-    ".nt": "text/turtle",
+    ".nt": "application/n-triples",
     ".rdf": "application/rdf+xml",
     ".trig": "application/trig",
     ".ttl": "text/turtle",
@@ -96,9 +95,6 @@ function decodeXml(text) {
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
-    // the named graphs of the test's dataset: the graph data files and the named graphs of TriG files
-    const named = new Set();
-    store.registerParser("application/trig", trigParser(named));
     store.registerParser("application/rdf+xml", rdfxmlParser());
     try {
         for (const data of test.data) {
@@ -106,13 +102,16 @@ async function evaluate(test) {
         }
         for (const graphData of test.graphData) {
             await loadFile(store, graphData, graphData.iri);
-            named.add(graphData.iri);
         }
+        // the named graphs of the test's dataset: the graph data files and the named graphs of TriG files
+        const defaultGraph = store.engine.lexicon.defaultGraphUri;
+        const graphs = await store.promises.registeredGraphs();
+        const named = graphs.map((graph) => graph.valueOf()).filter((name) => name !== defaultGraph);
         const query = "BASE <" + test.query.iri + ">\n" + test.query.text;
         // without a dataset, GRAPH ?g would match no graph (#480)
         const results =
-            named.size > 0 && !NAMES_DATASET.test(test.query.text)
-                ? await store.promises.execute(query, [store.engine.lexicon.defaultGraphUri], Array.from(named))
+            named.length > 0 && !NAMES_DATASET.test(test.query.text)
+                ? await store.promises.execute(query, [defaultGraph], named)
                 : await store.promises.execute(query);
         return { error: null, results: results };
     } catch (error) {
@@ -532,25 +531,6 @@ function syntaxOutcome(test, error, known) {
     const passes = test.isPositive ? error == null : error != null && !isUnsupported;
     const failure = error == null ? "the query is accepted" : "the query is rejected with " + error;
     return knownOutcome(passes, failure, error, known);
-}
-
-// A parser for store.registerParser that reads TriG, which the store doesn't (#658): the triples of the default graph
-// into the graph of the load, those of a named graph into the graph of its name, which it adds to the set names.
-// Throws for a graph named by a blank node, which the store can't hold.
-function trigParser(names) {
-    return {
-        parse: (data, graph, options, callback) => {
-            const quads = new N3.Parser({ format: "application/trig", baseIRI: options.baseURI }).parse(data);
-            const graphTerm = (term) => {
-                if (term.termType === "DefaultGraph") return graph;
-                if (term.termType !== "NamedNode") throw new Error("no graph named by a blank node in TriG data");
-                names.add(term.value);
-                return rdfTerm(term);
-            };
-            const loaded = quads.map((quad) => loadedQuad(quad, graphTerm(quad.graph)));
-            callback(null, loaded);
-        },
-    };
 }
 
 module.exports = {
