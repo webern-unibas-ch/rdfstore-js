@@ -1271,6 +1271,24 @@ describe("Store", () => {
             });
         });
 
+        it("... should load a remote document with options that hold a cycle", async () => {
+            const store = await Store.promises.create();
+            store.setNetworkTransport({
+                load: (uri, accept, callback) => {
+                    callback(null, {
+                        headers: { "content-type": "text/turtle" },
+                        data: '<http://example/a> <http://example/p> "1" .',
+                    });
+                },
+            });
+            const agent = { name: "agent" };
+            agent.self = agent;
+
+            const count = await store.promises.load("remote", NS.ex + "data", { agent: agent });
+
+            expect(count).toBe(1);
+        });
+
         it("... should run no SPARQL from the graph name of a remote document", async () => {
             const store = await Store.promises.create();
             const transport = {

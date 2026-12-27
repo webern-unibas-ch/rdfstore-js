@@ -755,7 +755,7 @@ Store.prototype.load = function () {
     const graphTerm = Terms.iri(graph.valueOf());
     if (mediaType === "remote") {
         const source = Terms.iri(resolved(this, data));
-        this.engine.loadInto(source, graphTerm, options.baseURI, callback);
+        this.engine.loadInto(source, graphTerm, options, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];
 

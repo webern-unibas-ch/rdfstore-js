@@ -2,7 +2,6 @@
 
 const { Parser } = require("n3");
 
-const Terms = require("../terms");
 const Utils = require("../utils");
 
 const { RDFJSTerms } = require("./rdfjs_terms");
@@ -38,15 +37,6 @@ function blankLabel(labels, id) {
 function formatParser(format) {
     return {
         parse: function (data, graph, options, callback) {
-            // Shift arguments if necessary
-            if (!callback) {
-                callback = options;
-                options = graph;
-                graph = null;
-            }
-
-            // Make sure graph is an object
-            if (graph && typeof graph === "string") graph = Terms.iri(graph);
             // a copy, so the caller's options stay as they are; the format is the parser's
             const parserOptions = { ...options, baseIRI: options?.baseURI ?? options?.baseIRI, format: format };
 

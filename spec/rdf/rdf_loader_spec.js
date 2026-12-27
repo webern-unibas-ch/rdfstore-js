@@ -106,7 +106,6 @@ describe("RDFLoader", () => {
                 "application/ld+json",
                 "application/json",
             ]);
-            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT);
         });
 
         it("... should add the RDF/XML parser if one is loaded", () => {
@@ -119,9 +118,10 @@ describe("RDFLoader", () => {
             } finally {
                 delete globalThis.RDFXMLParser;
             }
+            const accept = loader.precedences.join(",");
 
             expect(loader.parsers["application/rdf+xml"]).toBe(parser);
-            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT + ",application/rdf+xml");
+            expect(accept).toBe(DEFAULT_ACCEPT + ",application/rdf+xml");
         });
 
         it("... should add the given parsers to the default ones and replace those of the same media type", () => {
@@ -161,8 +161,9 @@ describe("RDFLoader", () => {
                     const parsers = Object.fromEntries(testCase.parsers.map((type) => [type, parserOf([])]));
 
                     const loader = new RDFLoader({ precedences: testCase.precedences, parsers: parsers });
+                    const accept = loader.precedences.join(",");
 
-                    expect(loader.acceptHeaderValue).toBe(testCase.accept);
+                    expect(accept).toBe(testCase.accept);
                 });
             });
         });
@@ -494,9 +495,10 @@ describe("RDFLoader", () => {
             const parser = parserOf([]);
 
             loader.registerParser("text/n3", parser);
+            const accept = loader.precedences.join(",");
 
             expect(loader.parsers["text/n3"]).toBe(parser);
-            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT);
+            expect(accept).toBe(DEFAULT_ACCEPT);
         });
 
         it("... should add the parser and put its media type last", () => {

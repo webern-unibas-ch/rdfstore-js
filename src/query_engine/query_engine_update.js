@@ -49,12 +49,12 @@ QueryEngineUpdate.insertQuads = function (quads, callback) {
 };
 
 // Loads the document at an IRI into a graph, both given as IRI terms (graph null: the default graph), as LOAD does;
-// its relative IRIs resolve against baseURI, if given, else against the source
-QueryEngineUpdate.loadInto = function (source, graph, baseURI, callback) {
+// its relative IRIs resolve against the baseURI of the options of store.load, if given, else against the source
+QueryEngineUpdate.loadInto = function (source, graph, options, callback) {
     const unit = { kind: "load", token: "executableunit", sourceGraph: source };
     if (graph != null) unit.destinyGraph = graph;
-    // not SPARQL: the base IRI the caller gives store.load
-    if (baseURI != null) unit.baseURI = baseURI;
+    // not SPARQL, and a string only: resolveTerms walks the objects of the tree
+    if (options?.baseURI != null) unit.baseURI = options.baseURI;
     this.executeTree(updateTree(unit), callback);
 };
 
@@ -123,11 +123,9 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
         callback(null, true);
     } else if (aqt.kind === "load") {
         // without INTO GRAPH, LOAD adds to the default graph (SPARQL 1.1 Update 3.1.4)
-        let graph = { uri: this.lexicon.defaultGraphUri };
-        if (aqt.destinyGraph != null) {
-            graph = { uri: aqt.destinyGraph.value };
-        }
-        this.rdfLoader.load(aqt.sourceGraph.value, graph, { baseURI: aqt.baseURI }, (err, result) => {
+        const graph = aqt.destinyGraph ?? Terms.iri(this.lexicon.defaultGraphUri);
+        const options = aqt.baseURI == null ? {} : { baseURI: aqt.baseURI };
+        this.rdfLoader.load(aqt.sourceGraph.value, graph, options, (err, result) => {
             if (err) {
                 callback(err);
             } else {
@@ -143,15 +141,19 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
     }
 };
 
+// the terms of a quad
+const QUAD_COMPONENTS = ["subject", "predicate", "object", "graph"];
+
 // What makes a quad of a parser unfit to store, or null: no object, a missing term, a graph that is no IRI
 const quadProblem = function (quad) {
     if (quad == null || typeof quad !== "object") return "Cannot load a quad that is no object";
-    for (const component of ["subject", "predicate", "object", "graph"]) {
+    for (const component of QUAD_COMPONENTS) {
         if (quad[component] == null || typeof quad[component] !== "object") {
             return "Cannot load a quad without a " + component;
         }
     }
-    if (quad.graph.uri == null && quad.graph.token !== "uri") return "Cannot load a quad whose graph is no IRI";
+    const iri = quad.graph.token === "uri" ? quad.graph.value : quad.graph.uri;
+    if (typeof iri !== "string") return "Cannot load a quad whose graph is no IRI";
     return null;
 };
 
@@ -172,7 +174,6 @@ QueryEngineUpdate.batchLoad = function (quads, callback) {
 QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
     let counter = 0;
     const blanks = {};
-    const components = ["subject", "predicate", "object", "graph"];
 
     if (this.eventsOnBatchLoad) this.callbacksBackend.startGraphModification();
 
@@ -239,7 +240,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
         (quad, k) => {
             const newQuad = {};
             Utils.eachSeries(
-                components,
+                QUAD_COMPONENTS,
                 (component, kk) => {
                     registerComponent(quad, component, newQuad, kk);
                 },
@@ -406,7 +407,6 @@ QueryEngineUpdate.instantiateTemplate = function (
     queryEnv,
     callback,
 ) {
-    const components = ["subject", "predicate", "object", "graph"];
     const instances = [];
     let index = 0;
     Utils.eachSeries(
@@ -430,7 +430,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                     const quad = {};
                     // [component, key in fresh]
                     const newTerms = [];
-                    for (const component of components) {
+                    for (const component of QUAD_COMPONENTS) {
                         const term = src[component];
                         if (component === "graph" && term == null) {
                             quad.graph = defaultGraph;

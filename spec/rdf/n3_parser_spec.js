@@ -46,7 +46,7 @@ describe("N3Parser", () => {
             it("... should parse N3 data with a provided graph", async () => {
                 const data = await readData("sp2b_10k.n3");
 
-                const triples = await parsePromise("text/turtle", data, NS.ex + "g", {});
+                const triples = await parsePromise("text/turtle", data, iri(NS.ex + "g"), {});
                 const graphs = new Set(triples.map((parsed) => parsed.graph.value));
 
                 expect(triples.length).toBe(43);
@@ -65,18 +65,12 @@ describe("N3Parser", () => {
             describe("... should put the triples into the graph", () => {
                 [
                     {
-                        name: "for an IRI",
-                        args: [NS.ex + "g", {}],
-                        graph: iri(NS.ex + "g"),
-                    },
-                    {
                         name: "for a term",
                         args: [iri(NS.ex + "g"), {}],
                         graph: iri(NS.ex + "g"),
                     },
                     { name: "for null", args: [null, {}], graph: null },
-                    { name: "for options without a graph", args: [{}], graph: null },
-                    { name: "for neither a graph nor options", args: [null, null], graph: null },
+                    { name: "for null and no options", args: [null, null], graph: null },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const triples = await parsePromise("text/turtle", "<a> <b> <c>.", ...testCase.args);
@@ -528,7 +522,7 @@ describe("N3Parser", () => {
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
-                        const triples = await parsePromise(testCase.mediaType, testCase.data, NS.ex + "g", {});
+                        const triples = await parsePromise(testCase.mediaType, testCase.data, iri(NS.ex + "g"), {});
 
                         expect(triples).toEqual([
                             quad(
@@ -551,7 +545,7 @@ describe("N3Parser", () => {
             it("... should parse N-Triples", async () => {
                 const data = "<http://example/s> <http://example/p> <http://example/o> .";
 
-                const triples = await parsePromise("application/n-triples", data, NS.ex + "g", {});
+                const triples = await parsePromise("application/n-triples", data, iri(NS.ex + "g"), {});
 
                 expect(triples).toEqual([quad(iri(NS.ex + "s"), iri(NS.ex + "p"), iri(NS.ex + "o"), iri(NS.ex + "g"))]);
             });

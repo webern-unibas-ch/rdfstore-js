@@ -269,6 +269,7 @@ describe("QueryEngineUpdate", () => {
                 { name: "for a blank node", graph: { blank: "_:g" } },
                 { name: "for a blank node as a term object", graph: { token: "blank", value: "_:g" } },
                 { name: "for a literal", graph: { literal: '"g"' } },
+                { name: "for an IRI term without a value", graph: { token: "uri" } },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
@@ -684,7 +685,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             // a loader that gives the quad a 1 for every source, in the graph LOAD names
             engine.rdfLoader = {
-                load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
             };
 
             const result = await loadIntoPromise(engine, iri(NS.ex + "src"), iri(NS.ex + "g"));
@@ -1658,7 +1659,7 @@ describe("QueryEngineUpdate", () => {
                     const engine = await createEngine();
                     // a loader that gives the quad a 1 for every source, in the graph LOAD names
                     engine.rdfLoader = {
-                        load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                        load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
                     };
 
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
@@ -1717,6 +1718,39 @@ describe("QueryEngineUpdate", () => {
                 expect(result).toBe(true);
             });
 
+            // update: the LOAD request; graph: the graph the loader gets
+            describe("... should give the loader the graph of LOAD as an IRI term", () => {
+                [
+                    {
+                        name: "for the default graph",
+                        update: "LOAD <http://example/src>",
+                        graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
+                    },
+                    {
+                        name: "for INTO GRAPH",
+                        update: "LOAD <http://example/src> INTO GRAPH <http://example/g>",
+                        graph: iri(NS.ex + "g"),
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const load = jasmine
+                            .createSpy("load")
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
+                        engine.rdfLoader = { load: load };
+
+                        await queryResults(engine, testCase.update);
+
+                        expect(load).toHaveBeenCalledOnceWith(
+                            NS.ex + "src",
+                            testCase.graph,
+                            jasmine.anything(),
+                            jasmine.any(Function),
+                        );
+                    });
+                });
+            });
+
             describe("... should load the source IRI of LOAD", () => {
                 [
                     { name: "for a full IRI", update: "LOAD <http://example/src>" },
@@ -1735,7 +1769,7 @@ describe("QueryEngineUpdate", () => {
                         expect(load).toHaveBeenCalledOnceWith(
                             "http://example/src",
                             jasmine.anything(),
-                            { baseURI: undefined },
+                            {},
                             jasmine.any(Function),
                         );
                     });
