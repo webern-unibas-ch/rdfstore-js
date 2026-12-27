@@ -136,6 +136,10 @@ Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, 
 
 *Since v0.9.18-alpha.27.*
 
+SPARQL 1.1 functions not listed in this section (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+
+*Since v0.9.18-alpha.28.*
+
 `MINUS` is supported: it removes the solutions that a solution of its pattern is compatible with and shares a variable with.
 
 `VALUES` is supported, inside a pattern and after the query: its rows are joined with the solutions, and `UNDEF` leaves a variable unbound. After a grouped query, the rows are joined with the groups after `HAVING`, so `SELECT` and `ORDER BY` can use its variables.
@@ -145,8 +149,6 @@ Subqueries are supported: their solutions, projected to their `SELECT` list, are
 The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCASE`, `STRSTARTS`, `STRENDS`, `CONTAINS`, `STRBEFORE`, `STRAFTER`, `ENCODE_FOR_URI`, `CONCAT` and `REPLACE`. They count characters outside the Basic Multilingual Plane as one character. The patterns of `REGEX` and `REPLACE` are JavaScript regular expressions over UTF-16 code units: `.` matches only half of such a character, and `\p{…}` classes are not supported.
 
 The aggregate `SAMPLE` is supported. Aggregates skip unbound values. `COUNT`, `MIN`, `MAX` and `SAMPLE` also skip values whose expression is an error; `SUM`, `AVG` and `GROUP_CONCAT` leave their variable unbound for such a value, as they do for a value they don't take: a value that is no number for `SUM` and `AVG`, one that is no string literal (an IRI, a blank node, a number) for `GROUP_CONCAT`. To concatenate such values, convert them first: `GROUP_CONCAT(STR(?v))`.
-
-The other SPARQL 1.1 functions (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
 DESCRIBE, SERVICE and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 
@@ -404,7 +406,7 @@ The browser bundles have no HTTP client of their own: give the store a network t
 
 `LOAD <uri>` adds the triples to the default graph, `LOAD <uri> INTO GRAPH <g>` to the graph `<g>`.
 
-*Since v0.9.18-alpha.27.*
+*Since v0.9.18-alpha.28.*
 
 The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the graph of that name, also with `INTO GRAPH`.
 
@@ -488,7 +490,7 @@ store.load('remote', remoteGraphUri, function(err, results) {});
 store.registerParser("application/rdf+xml", rdXmlParser);
 ```
 
-*Since v0.9.18-alpha.27.*
+*Since v0.9.18-alpha.28.*
 
 `store.insert` calls back with an error and inserts nothing if a term is invalid: an IRI with one of the characters `<>"{}|^\` or a backtick, a malformed language tag, or a predicate that is no IRI. An `INSERT DATA` request is checked the same way, for example a prefixed name that takes such a character from a namespace registered with `registerDefaultNamespace`; none of the request's operations runs. `DELETE DATA`, `CLEAR`, `DROP` and `LOAD` don't check their terms, so `store.delete` can remove an invalid IRI that a loaded document brought in. `toNT()` writes the characters that N-Triples doesn't allow in an IRI as `\uXXXX` and throws an error for a malformed language tag.
 
@@ -543,7 +545,7 @@ new Store({name:'test', overwrite:true}, function(err,store){
 });
 ```
 
-*Since v0.9.18-alpha.27.*
+*Since v0.9.18-alpha.28.*
 
 A query or update that uses a prefix neither declared in it nor registered as a default passes a `SyntaxError` to the callback, with the prefix in `err.message` and without `err.location`. None of its operations runs. `registerDefaultNamespace('', ns)` registers the empty prefix, as in `:a`.
 
@@ -636,6 +638,8 @@ The optional third argument of *startObservingQuery* is called once the initial 
 
 A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed. Without a third argument, `startObservingQuery` throws them.
 
+*Since v0.9.18-alpha.28.*
+
 ASK queries can be observed too: the listener gets `true` or `false`.
 
 ### Custom Filter Functions
@@ -693,6 +697,8 @@ new Store({name:'test', overwrite:true}, function(err,store) {
 
 A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. Custom functions and SPARQL built-ins never stand in for each other, even with the same name: a function registered as `coalesce` runs only for `custom:coalesce(…)`, never for `COALESCE(…)`, and `custom:coalesce(…)` never runs the built-in `COALESCE(…)`.
 
+*Since v0.9.18-alpha.28.*
+
 A custom function gets its arguments in the form of SELECT results: an `xsd:string` literal comes as a simple literal, without `type`, whether it is stored or computed in the query.
 
 ### Persistence
@@ -704,7 +710,7 @@ opened using different names.
 
 Persistence requires a native IndexedDB implementation (browser window or web worker). In Node.js, use the default in-memory store. (The SQLite-based IndexedDB emulation for Node.js was removed in v0.9.18-alpha.23.)
 
-*Since v0.9.18-alpha.27.*
+*Since v0.9.18-alpha.28.*
 
 The persistent store keeps literals in a new form. A store written by an earlier version can't be read: open it with `overwrite: true` and load its data again.
 
