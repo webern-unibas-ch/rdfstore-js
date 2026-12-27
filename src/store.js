@@ -44,9 +44,8 @@ const quadsOf = function (store, triples, graphTerm) {
 /**
  * Creates a new store.<br/>
  * <br/>
- * It accepts an optional map of configuration options for the
- * store and a callback function, which it requires: without one it
- * throws a TypeError.<br/>
+ * It takes an optional map of configuration options and a callback
+ * function; without the callback it throws a TypeError.<br/>
  *
  * @constructor
  * @param {Object} [params]
@@ -62,17 +61,8 @@ const quadsOf = function (store, triples, graphTerm) {
  * @param {Function} callback Callback that will be invoked when the store has been created
  */
 const Store = function (arg1, arg2) {
-    let callback = null;
-    let params = null;
-
-    if (arguments.length == 1) {
-        params = {};
-        callback = arg1;
-    } else {
-        // a copy: the store adds treeOrder, backend and lexicon to its params
-        params = { ...arg1 };
-        callback = arg2;
-    }
+    // a single argument is the callback; params is a copy, as the store adds treeOrder, backend and lexicon to it
+    const [params, callback] = arguments.length == 1 ? [{}, arg1] : [{ ...arg1 }, arg2];
     // without a callback the caller couldn't tell when the store is ready; checked before any step is deferred
     if (typeof callback !== "function") {
         throw new TypeError("An optional argument map and a callback must be provided");
@@ -924,7 +914,8 @@ const connect = function () {
  * be a map of configuration parameters for the
  * store, and the second one the callback function.<br/>
  * <br/>
- * Without a callback it throws a TypeError.
+ * Without a callback it throws a TypeError.<br/>
+ * <br/>
  * Take a look at the Store constructor function for
  * a detailed list of possible configuration parameters.<br/>
  *
