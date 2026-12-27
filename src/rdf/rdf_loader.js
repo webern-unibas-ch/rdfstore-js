@@ -38,10 +38,9 @@ const RDFLoader = function (params) {
     this.acceptHeaderValue = this.precedences.join(",");
 };
 
-// Whether the parser registered for a media type reads a document of the media type mime (without parameters):
-// registered as type/* for any media type containing the type, as type/subtype for any containing the subtype
-// (application/x-turtle, but also application/sparql-results+json for application/json), without a slash for
-// any containing the name.
+// whether a parser registered as type/*, type/subtype or a name without a slash reads the media type mime
+// (without parameters): mime contains the type, the subtype or the name, so application/json also matches
+// application/sparql-results+json
 const matchesMediaType = function (registered, mime) {
     const [type, subtype] = registered.split("/");
     if (subtype === undefined) return mime.includes(registered);
@@ -92,10 +91,7 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
     try {
         const fs = require("node:fs");
         const url = require("node:url");
-        const parseOptions = { documentURI: uri };
-        for (const option in options) {
-            parseOptions[option] = options[option];
-        }
+        const parseOptions = { documentURI: uri, ...options };
         // throws on an invalid file URL, which the catch reports
         fs.readFile(url.fileURLToPath(uri), (err, data) => {
             if (err) {

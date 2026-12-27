@@ -624,11 +624,9 @@ const matchesPattern = function (triple, subject, predicate, object) {
 RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
     const graph = new RDFModel.Graph();
 
-    let matched = 0;
     for (const triple of this.triples) {
         if (matchesPattern(triple, subject, predicate, object)) {
-            if (limit != null && matched >= limit) return graph;
-            matched++;
+            if (limit != null && graph.length >= limit) return graph;
             graph.add(triple);
         }
     }
