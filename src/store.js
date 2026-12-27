@@ -844,7 +844,9 @@ Store.prototype.getNetworkTransport = function () {
  * A network transport is an object implementing the <code>load(uri, accept, callback)</code>
  * function. It receives the URI to load and the value of the HTTP 'Accept' header for the
  * store's registered parsers, and calls <code>callback(err)</code> on failure or
- * <code>callback(null, {headers: {'content-type': ...}, data: string})</code> on success.
+ * <code>callback(null, {headers: {'content-type': ...}, data: string, uri: string})</code> on success.
+ * <code>uri</code>, the URI it loaded (after redirects), is optional: relative IRIs of the document
+ * resolve against it, else against the requested URI.
  *
  * @arguments
  * @param networkTransportImpl object implementing the transport *load* function.

@@ -5,9 +5,11 @@ if (!Utils.isWorker()) {
     const http = require("node:http");
     const https = require("node:https");
 
+    const CLIENTS = { "http:": http, "https:": https };
+
     // the HTTP client for the protocol of parts, or the error why there is none
     const clientFor = (parts, uri) => {
-        const client = { "http:": http, "https:": https }[parts.protocol];
+        const client = CLIENTS[parts.protocol];
         if (client == null) {
             return new Error("Unsupported protocol " + parts.protocol + " in URI: " + uri);
         }
@@ -19,10 +21,10 @@ if (!Utils.isWorker()) {
     };
 
     // the options of a GET request for parts, accepting the media types in accept
-    const requestParams = (parts, client, accept) => ({
+    const requestParams = (parts, accept) => ({
         // URL keeps the brackets of an IPv6 hostname, http.request expects it without them
         hostname: parts.hostname.replace(/^\[(.*)\]$/, "$1"),
-        port: parts.port || (client === http ? 80 : 443),
+        port: parts.port || (parts.protocol === "http:" ? 80 : 443),
         method: "GET",
         path: parts.pathname + parts.search,
         headers: { host: parts.host, Accept: accept },
@@ -76,7 +78,7 @@ if (!Utils.isWorker()) {
 
             // a dropped connection can report through the request, the response or both
             const done = Utils.once(callback);
-            const request = client.request(requestParams(parts, client, accept), (response) => {
+            const request = client.request(requestParams(parts, accept), (response) => {
                 const status = Math.floor(response.statusCode / 100);
                 if (status === 2) {
                     return readBody(response, uri, done);
