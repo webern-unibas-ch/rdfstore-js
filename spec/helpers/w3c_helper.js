@@ -179,6 +179,11 @@ function knownOutcome(passes, failure, error, known) {
     return { status: "failed", reason: failure + ", not as known: " + known.reason };
 }
 
+// An RDF/JS quad as a parser for store.registerParser calls back with it, in the graph (a store term)
+function loadedQuad(quad, graph) {
+    return { subject: rdfTerm(quad.subject), predicate: rdfTerm(quad.predicate), object: rdfTerm(quad.object), graph };
+}
+
 // Loads a data file ({iri, text}) of a format of DATA_MEDIA_TYPES in one load into the graph (null: the default
 // graph), its relative IRIs resolved against its IRI; rejects for a file of another format
 async function loadFile(store, file, graph) {
@@ -406,6 +411,24 @@ function rdfTerm(term) {
     return literal(term.value, isPlain ? null : term.datatype.value, term.language || null);
 }
 
+// A parser for store.registerParser that reads RDF/XML, which the store doesn't: its triples into the graph of the
+// load, relative IRIs resolved against the base IRI of the load
+function rdfxmlParser() {
+    return {
+        parse: (data, graph, options, callback) => {
+            const quads = [];
+            const parser = new RdfXmlParser({ baseIRI: options.baseURI });
+            parser.on("data", (quad) => quads.push(quad));
+            parser.on("error", (error) => callback(error));
+            parser.on("end", () => {
+                const loaded = quads.map((quad) => loadedQuad(quad, graph));
+                callback(null, loaded);
+            });
+            parser.end(data);
+        },
+    };
+}
+
 // The term of a node of the store's RDF model (RDFModel.NamedNode, BlankNode, Literal), as the store gives it in
 // solutions
 function modelTerm(node) {
@@ -511,28 +534,6 @@ function syntaxOutcome(test, error, known) {
     return knownOutcome(passes, failure, error, known);
 }
 
-// A parser for store.registerParser that reads RDF/XML, which the store doesn't: its triples into the graph of the
-// load, relative IRIs resolved against the base IRI of the load
-function rdfxmlParser() {
-    return {
-        parse: (data, graph, options, callback) => {
-            const loaded = [];
-            const parser = new RdfXmlParser({ baseIRI: options.baseURI });
-            parser.on("data", (quad) => {
-                loaded.push({
-                    subject: rdfTerm(quad.subject),
-                    predicate: rdfTerm(quad.predicate),
-                    object: rdfTerm(quad.object),
-                    graph: graph,
-                });
-            });
-            parser.on("error", (error) => callback(error));
-            parser.on("end", () => callback(null, loaded));
-            parser.end(data);
-        },
-    };
-}
-
 // A parser for store.registerParser that reads TriG, which the store doesn't (#658): the triples of the default graph
 // into the graph of the load, those of a named graph into the graph of its name, which it adds to the set names.
 // Throws for a graph named by a blank node, which the store can't hold.
@@ -546,12 +547,7 @@ function trigParser(names) {
                 names.add(term.value);
                 return rdfTerm(term);
             };
-            const loaded = quads.map((quad) => ({
-                subject: rdfTerm(quad.subject),
-                predicate: rdfTerm(quad.predicate),
-                object: rdfTerm(quad.object),
-                graph: graphTerm(quad.graph),
-            }));
+            const loaded = quads.map((quad) => loadedQuad(quad, graphTerm(quad.graph)));
             callback(null, loaded);
         },
     };

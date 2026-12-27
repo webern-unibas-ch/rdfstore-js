@@ -298,6 +298,8 @@ describe("W3CHelper", () => {
         });
 
         describe("... should resolve relative IRIs against the IRI of their file", () => {
+            // <s> <p> <> in RDF/XML
+            const RELATIVE_RDFXML = rdfXml('<rdf:Description rdf:about="s"><ex:p rdf:resource=""/></rdf:Description>');
             // value: the IRI ?o is bound to
             [
                 {
@@ -325,14 +327,7 @@ describe("W3CHelper", () => {
                     name: "for RDF/XML data",
                     test: {
                         query: { iri: QUERY_IRI, text: "SELECT ?o { <http://base.example/d/s> ?p ?o }" },
-                        data: [
-                            {
-                                iri: RDFXML_IRI,
-                                text: rdfXml(
-                                    '<rdf:Description rdf:about="s"><ex:p rdf:resource=""/></rdf:Description>',
-                                ),
-                            },
-                        ],
+                        data: [{ iri: RDFXML_IRI, text: RELATIVE_RDFXML }],
                         graphData: [],
                     },
                     value: RDFXML_IRI,
@@ -357,14 +352,7 @@ describe("W3CHelper", () => {
                             text: "SELECT ?o { GRAPH <" + RDFXML_GRAPH_IRI + "> { <http://base.example/g/s> ?p ?o } }",
                         },
                         data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
-                        graphData: [
-                            {
-                                iri: RDFXML_GRAPH_IRI,
-                                text: rdfXml(
-                                    '<rdf:Description rdf:about="s"><ex:p rdf:resource=""/></rdf:Description>',
-                                ),
-                            },
-                        ],
+                        graphData: [{ iri: RDFXML_GRAPH_IRI, text: RELATIVE_RDFXML }],
                     },
                     value: RDFXML_GRAPH_IRI,
                 },
