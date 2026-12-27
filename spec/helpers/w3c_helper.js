@@ -18,6 +18,9 @@ const RS_NS = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 // the parts of a query evaluation test's mf:action that evaluate runs
 const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
 
+// the media types of the data files by extension; TriG is read by trigParser, as the store doesn't read it (#658)
+const DATA_MEDIA_TYPES = { ".nt": "text/turtle", ".trig": "application/trig", ".ttl": "text/turtle" };
+
 // a query text that names its dataset (FROM or FROM NAMED, with an IRI or a prefixed name), and one that orders its
 // solutions. Text checks, not the parser under test, which could hide its own errors; a match in a comment or a
 // subquery takes the wrong branch. Ordered solutions are compared row by row, also rows the ORDER BY keys tie on.
@@ -75,30 +78,33 @@ function decodeXml(text) {
 }
 
 /**
- * Runs an evaluation test of readEvaluationManifest through a new store: loads each of its data files (Turtle) into
- * the default graph and each of its graphData files into the graph named by the file's IRI, then runs its query.
- * Relative IRIs in each file resolve against the file's IRI. The dataset of the query is the test's (the default
- * graph and the graphData files as named graphs), unless the query names its own (FROM, FROM NAMED). Resolves with
- * { error: null, results } or, if loading or the query fails, { error, results: null }.
+ * Runs an evaluation test of readEvaluationManifest through a new store: loads each of its data files into the
+ * default graph, the named graphs of a TriG file into the graphs of their names, and each of its graphData files into
+ * the graph named by the file's IRI, then runs its query. Relative IRIs in each file resolve against the file's IRI.
+ * Each file is one load, so a blank node label means one blank node across the graphs of a TriG file. The dataset of
+ * the query is the test's (the default graph, and as named graphs the graphData files and the named graphs of TriG
+ * files), unless the query names its own (FROM, FROM NAMED). Resolves with { error: null, results } or, if loading or
+ * the query fails (also for a file of another format than Turtle, N-Triples or TriG, and for a TriG graph named by a
+ * blank node), { error, results: null }.
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
+    // the named graphs of the test's dataset: the graph data files and the named graphs of TriG files
+    const named = new Set();
+    store.registerParser("application/trig", trigParser(named));
     try {
         for (const data of test.data) {
-            await store.promises.load("text/turtle", data.text, { baseURI: data.iri });
+            await loadFile(store, data, null);
         }
         for (const graphData of test.graphData) {
-            await store.promises.load("text/turtle", graphData.text, { graph: graphData.iri, baseURI: graphData.iri });
+            await loadFile(store, graphData, graphData.iri);
+            named.add(graphData.iri);
         }
         const query = "BASE <" + test.query.iri + ">\n" + test.query.text;
         // without a dataset, GRAPH ?g would match no graph (#480)
         const results =
-            test.graphData.length > 0 && !NAMES_DATASET.test(test.query.text)
-                ? await store.promises.execute(
-                      query,
-                      [store.engine.lexicon.defaultGraphUri],
-                      test.graphData.map((graphData) => graphData.iri),
-                  )
+            named.size > 0 && !NAMES_DATASET.test(test.query.text)
+                ? await store.promises.execute(query, [store.engine.lexicon.defaultGraphUri], Array.from(named))
                 : await store.promises.execute(query);
         return { error: null, results: results };
     } catch (error) {
@@ -163,6 +169,16 @@ function knownOutcome(passes, failure, error, known) {
     if (known == null) return { status: "failed", reason: failure };
     if ((error?.name ?? null) === known.errorName) return { status: "known", reason: known.reason };
     return { status: "failed", reason: failure + ", not as known: " + known.reason };
+}
+
+// Loads a data file ({iri, text}) of a format of DATA_MEDIA_TYPES in one load into the graph (null: the default
+// graph), its relative IRIs resolved against its IRI; rejects for a file of another format
+async function loadFile(store, file, graph) {
+    const mediaType = DATA_MEDIA_TYPES[path.extname(file.iri)];
+    if (mediaType == null) throw new Error("no reader for the data in " + file.iri);
+
+    const options = graph == null ? { baseURI: file.iri } : { graph: graph, baseURI: file.iri };
+    await store.promises.load(mediaType, file.text, options);
 }
 
 // The path of the file a manifest names by its IRI, which is in the manifest's folder; throws for another IRI
@@ -485,6 +501,30 @@ function syntaxOutcome(test, error, known) {
     const passes = test.isPositive ? error == null : error != null && !isUnsupported;
     const failure = error == null ? "the query is accepted" : "the query is rejected with " + error;
     return knownOutcome(passes, failure, error, known);
+}
+
+// A parser for store.registerParser that reads TriG, which the store doesn't (#658): the triples of the default graph
+// into the graph of the load, those of a named graph into the graph of its name, which it adds to the set names.
+// Throws for a graph named by a blank node, which the store can't hold.
+function trigParser(names) {
+    return {
+        parse: (data, graph, options, callback) => {
+            const quads = new N3.Parser({ format: "application/trig", baseIRI: options.baseURI }).parse(data);
+            const graphTerm = (term) => {
+                if (term.termType === "DefaultGraph") return graph;
+                if (term.termType !== "NamedNode") throw new Error("no graph named by a blank node in TriG data");
+                names.add(term.value);
+                return rdfTerm(term);
+            };
+            const loaded = quads.map((quad) => ({
+                subject: rdfTerm(quad.subject),
+                predicate: rdfTerm(quad.predicate),
+                object: rdfTerm(quad.object),
+                graph: graphTerm(quad.graph),
+            }));
+            callback(null, loaded);
+        },
+    };
 }
 
 module.exports = {

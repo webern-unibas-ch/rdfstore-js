@@ -70,6 +70,8 @@ describe("W3CHelper", () => {
         // the files of a test, at IRIs under a base other than http://example/, so that resolved IRIs show
         const QUERY_IRI = "http://base.example/q/query.rq";
         const DATA_IRI = "http://base.example/d/data.ttl";
+        const NTRIPLES_IRI = "http://base.example/d/data.nt";
+        const TRIG_IRI = "http://base.example/d/data.trig";
         const GRAPH_IRI = "http://base.example/g/graph.ttl";
         const OTHER_GRAPH_IRI = "http://base.example/g/other.ttl";
         const ONE = literal("1", NS.xsd + "integer");
@@ -103,6 +105,66 @@ describe("W3CHelper", () => {
             expect(actual).toEqual({ error: null, results: [{ o: ONE }, { o: TWO }] });
         });
 
+        it("... should load N-Triples data", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
+                data: [{ iri: NTRIPLES_IRI, text: "<http://example/s> <http://example/p> <http://example/o> .\n" }],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({ error: null, results: [{ o: iri("http://example/o") }] });
+        });
+
+        // the named graphs of TriG data are named graphs of the test's dataset, as the graph data files are
+        it("... should load the default graph of TriG data into the default graph and its named graphs into the graphs of their names", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?g ?o { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }" },
+                data: [
+                    {
+                        iri: TRIG_IRI,
+                        text: `<http://example/s> <http://example/p> 1 .
+                            GRAPH <${GRAPH_IRI}> { <http://example/s> <http://example/p> 2 }
+                            GRAPH <${OTHER_GRAPH_IRI}> { <http://example/s> <http://example/p> 3 }`,
+                    },
+                ],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({
+                error: null,
+                results: [
+                    { g: null, o: ONE },
+                    { g: iri(GRAPH_IRI), o: TWO },
+                    { g: iri(OTHER_GRAPH_IRI), o: THREE },
+                ],
+            });
+        });
+
+        it("... should keep a blank node of TriG data one node across its graphs", async () => {
+            const test = {
+                query: {
+                    iri: QUERY_IRI,
+                    text: "SELECT ?g { ?b <http://example/p> 1 GRAPH ?g { ?b <http://example/p> 2 } }",
+                },
+                data: [
+                    {
+                        iri: TRIG_IRI,
+                        text: `_:b <http://example/p> 1 .
+                            GRAPH <${GRAPH_IRI}> { _:b <http://example/p> 2 }`,
+                    },
+                ],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({ error: null, results: [{ g: iri(GRAPH_IRI) }] });
+        });
+
         it("... should load each graph data file into the graph named by its IRI", async () => {
             const test = {
                 query: { iri: QUERY_IRI, text: "SELECT ?g ?o { GRAPH ?g { ?s ?p ?o } }" },
@@ -121,6 +183,30 @@ describe("W3CHelper", () => {
                     { g: iri(GRAPH_IRI), o: TWO },
                     { g: iri(OTHER_GRAPH_IRI), o: THREE },
                 ],
+            });
+        });
+
+        it("... should take the named graphs of a TriG graph data file as named graphs of the dataset", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?g ?o { GRAPH ?g { ?s ?p ?o } }" },
+                data: [],
+                graphData: [
+                    {
+                        iri: TRIG_IRI,
+                        text: `<http://example/s> <http://example/p> 1 .
+                            GRAPH <${OTHER_GRAPH_IRI}> { <http://example/s> <http://example/p> 2 }`,
+                    },
+                ],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({
+                error: null,
+                results: jasmine.arrayWithExactContents([
+                    { g: iri(TRIG_IRI), o: ONE },
+                    { g: iri(OTHER_GRAPH_IRI), o: TWO },
+                ]),
             });
         });
 
@@ -192,6 +278,18 @@ describe("W3CHelper", () => {
                     value: DATA_IRI,
                 },
                 {
+                    name: "for TriG data",
+                    test: {
+                        query: {
+                            iri: QUERY_IRI,
+                            text: "SELECT ?o { GRAPH <http://base.example/d/g> { <http://base.example/d/s> ?p ?o } }",
+                        },
+                        data: [{ iri: TRIG_IRI, text: "GRAPH <g> { <s> <p> <> }" }],
+                        graphData: [],
+                    },
+                    value: TRIG_IRI,
+                },
+                {
                     name: "for the graph data",
                     test: {
                         query: {
@@ -258,6 +356,34 @@ describe("W3CHelper", () => {
                     expect(actual.error && actual.error.name).toBe(testCase.errorName);
                     expect(actual.results).toBe(null);
                 });
+            });
+
+            it("for data in a format it can't read", async () => {
+                const test = {
+                    query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
+                    data: [{ iri: "http://base.example/d/data.rdf", text: "<rdf:RDF/>" }],
+                    graphData: [],
+                };
+
+                const actual = await W3CHelper.evaluate(test);
+
+                expect(actual.error && actual.error.message).toBe(
+                    "no reader for the data in http://base.example/d/data.rdf",
+                );
+                expect(actual.results).toBe(null);
+            });
+
+            it("for TriG data with a graph named by a blank node", async () => {
+                const test = {
+                    query: { iri: QUERY_IRI, text: "SELECT * { GRAPH ?g { ?s ?p ?o } }" },
+                    data: [{ iri: TRIG_IRI, text: "_:g { <http://example/s> <http://example/p> 1 }" }],
+                    graphData: [],
+                };
+
+                const actual = await W3CHelper.evaluate(test);
+
+                expect(actual.error && actual.error.message).toBe("no graph named by a blank node in TriG data");
+                expect(actual.results).toBe(null);
             });
         });
     });

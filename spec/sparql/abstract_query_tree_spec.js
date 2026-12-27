@@ -902,6 +902,12 @@ describe("AbstractQueryTree", () => {
                     message: "Subqueries are not supported",
                 },
                 {
+                    name: "for a subquery with VALUES after it",
+                    query: "SELECT * { { SELECT ?s { ?s :p ?o } VALUES ?s { :a } } }",
+                    feature: "subquery",
+                    message: "Subqueries are not supported",
+                },
+                {
                     name: "for SERVICE inside FILTER EXISTS",
                     query: "SELECT * { ?s :p ?o FILTER EXISTS { SERVICE :g { ?s ?p ?o } } }",
                     feature: "SERVICE",

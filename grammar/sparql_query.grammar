@@ -295,10 +295,10 @@ SelectQuery
 }
 
 /*
- [7]	SubSelect	  ::=	SelectClause WhereClause SolutionModifier
+ [7]	SubSelect	  ::=	SelectClause WhereClause SolutionModifier ValuesClause
  */
 SubSelect
-    = s:SelectClause w:WhereClause sm:SolutionModifier {
+    = s:SelectClause w:WhereClause sm:SolutionModifier v:ValuesClause {
 
     var query = {};
     query.kind = 'select';
@@ -306,6 +306,11 @@ SubSelect
     query.projection = s.vars;
     query.modifier = s.modifier;
     query.pattern = w;
+
+    // the VALUES block after the subquery belongs to it, as after a query to its unit
+    if(v != null) {
+	query.values = v;
+    }
 
     if(sm!=null && sm.limit!=null) {
 	query.limit = sm.limit;

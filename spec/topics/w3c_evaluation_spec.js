@@ -31,6 +31,14 @@ const KNOWN_FAILURES = {
         "agg-sample-distinct": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     bind: {},
+    bindings: {
+        inline2: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "values-subquery-offset-limit": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        "values-construct-group-by": {
+            errorName: UNSUPPORTED,
+            reason: "GROUP BY is not supported in CONSTRUCT queries (#650)",
+        },
+    },
     cast: {
         "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
     },

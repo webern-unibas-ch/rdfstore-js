@@ -598,7 +598,7 @@ function peg$parse(input, options) {
 
     return query;
   }
-  function peg$f5(s, w, sm) {
+  function peg$f5(s, w, sm, v) {
 
     var query = {};
     query.kind = 'select';
@@ -606,6 +606,11 @@ function peg$parse(input, options) {
     query.projection = s.vars;
     query.modifier = s.modifier;
     query.pattern = w;
+
+    // the VALUES block after the subquery belongs to it, as after a query to its unit
+    if(v != null) {
+	query.values = v;
+    }
 
     if(sm!=null && sm.limit!=null) {
 	query.limit = sm.limit;
@@ -2462,7 +2467,7 @@ return fcall;
   }
 
   function peg$parseSubSelect() {
-    let s0, s1, s2, s3;
+    let s0, s1, s2, s3, s4;
 
     s0 = peg$currPos;
     s1 = peg$parseSelectClause();
@@ -2470,8 +2475,9 @@ return fcall;
       s2 = peg$parseWhereClause();
       if (s2 !== peg$FAILED) {
         s3 = peg$parseSolutionModifier();
+        s4 = peg$parseValuesClause();
         peg$savedPos = s0;
-        s0 = peg$f5(s1, s2, s3);
+        s0 = peg$f5(s1, s2, s3, s4);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;

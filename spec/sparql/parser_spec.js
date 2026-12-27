@@ -1214,6 +1214,18 @@ describe("SparqlParser", () => {
             });
         });
 
+        it("... should give a subquery the VALUES block after it", () => {
+            const result = SparqlParser.parse("SELECT * { { SELECT * { } VALUES ?x { 1 } } }");
+            const subquery = result.units[0].pattern.patterns[0];
+
+            expect(subquery.token).toBe("subselect");
+            expect(subquery.values).toEqual({
+                token: "inlineData",
+                variables: [variable("x")],
+                rows: [[{ token: "literal", value: "1", lang: null, type: NS.xsd + "integer" }]],
+            });
+        });
+
         it("... should give a query without VALUES after it no values", () => {
             const result = SparqlParser.parse("SELECT * { }");
             const keys = Object.keys(result);
