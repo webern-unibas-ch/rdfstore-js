@@ -107,17 +107,6 @@ describe("QueryEngineQuery", () => {
             });
         });
 
-        it("... should reject a CONSTRUCT whose solutions can't be denormalized", async () => {
-            const engine = await engineWith(':a :p "d"');
-            spyOn(engine, "denormalizeBindingsList").and.callFake((bindingsList, env, callback) => {
-                callback(null);
-            });
-
-            const err = await rejection(executeQueryPromise(engine, "CONSTRUCT WHERE { ?s <http://example/p> ?o }"));
-
-            expect(err && err.message).toBe("Error denormalizing bindings.");
-        });
-
         describe("via a query", () => {
             describe("... should return the solutions of a SELECT as rows", () => {
                 [

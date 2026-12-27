@@ -38,8 +38,8 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
 
 // The rows of a SELECT as the caller gets them: groups come as terms ({ denorm: true }), other solutions as OIDs
 const selectRows = function (engine, result, env, callback) {
-    if (typeof result === "object" && result.denorm === true) {
-        callback(null, engine.resultBindingsList(result["bindings"]));
+    if (result.denorm === true) {
+        callback(null, engine.resultBindingsList(result.bindings));
     } else {
         engine.denormalizeBindingsList(result, env, (denormBindings) => {
             callback(null, engine.resultBindingsList(denormBindings));
@@ -50,11 +50,7 @@ const selectRows = function (engine, result, env, callback) {
 // The graph of a CONSTRUCT from the solutions of its pattern
 const constructResult = function (engine, aqt, result, env, callback) {
     engine.denormalizeBindingsList(result, env, (denormBindings) => {
-        if (denormBindings != null) {
-            callback(null, constructGraph(aqt, denormBindings));
-        } else {
-            callback(new Error("Error denormalizing bindings."));
-        }
+        callback(null, constructGraph(aqt, denormBindings));
     });
 };
 
@@ -166,11 +162,6 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
 // expressions, ordered, projected, modified and limited
 QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
     const projection = unit.projection;
-    const modifier = unit.modifier;
-    const limit = unit.limit;
-    const offset = unit.offset;
-    const order = unit.order;
-
     this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {
         if (err != null) {
             callback(err);
@@ -180,10 +171,10 @@ QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
                 this.selectGroups(unit, group, result, dataset, env, callback);
             } else {
                 this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
-                    this.applyOrderBy(order, extendedBindings, dataset, env, (orderedBindings) => {
+                    this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderedBindings) => {
                         const projectedBindings = this.projectBindings(projection, orderedBindings);
-                        const modifiedBindings = this.applyModifier(modifier, projectedBindings);
-                        const limitedBindings = this.applyLimitOffset(offset, limit, modifiedBindings);
+                        const modifiedBindings = this.applyModifier(unit.modifier, projectedBindings);
+                        const limitedBindings = this.applyLimitOffset(unit.offset, unit.limit, modifiedBindings);
                         callback(null, limitedBindings);
                     });
                 });

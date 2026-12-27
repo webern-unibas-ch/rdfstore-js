@@ -311,7 +311,6 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             }
 
             aqt.dataset = {};
-            aqt.projection = [{ token: "variable", kind: "*" }];
 
             this.executeSelect(aqt, queryEnv, defaultGraph, namedGraph, (err, result) => {
                 if (err) {

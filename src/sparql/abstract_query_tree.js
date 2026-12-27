@@ -158,7 +158,7 @@ const rejectReassignedVariables = function (unit) {
     if (unit.values != null) {
         AbstractQueryTree.inScopeVariables(unit.values, scope);
     }
-    for (const projected of unit.projection ?? []) {
+    for (const projected of unit.projection) {
         if (projected.kind === "aliased") {
             introduce("SELECT", projected.alias);
         }
@@ -185,15 +185,13 @@ const joinTrailingValues = function (unit) {
     }
 };
 
-// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update); ASK and CONSTRUCT
-// project all variables
+// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update, the pattern of EXISTS);
+// a unit without a SELECT list projects all variables
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
     if (syntaxTree == null) {
         return null;
     }
-    if (syntaxTree.kind === "ask" || syntaxTree.kind === "construct") {
-        syntaxTree.projection = [{ token: "variable", kind: "*" }];
-    }
+    syntaxTree.projection ??= [{ token: "variable", kind: "*" }];
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, graph);
     joinTrailingValues(syntaxTree);
     rejectReassignedVariables(syntaxTree);
