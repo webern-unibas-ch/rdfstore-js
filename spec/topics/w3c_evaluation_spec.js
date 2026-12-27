@@ -103,6 +103,24 @@ const KNOWN_FAILURES = {
         nps_a: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
         nps_a_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
     },
+    subquery: {
+        subquery01: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery02: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery03: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery04: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery05: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery06: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery08: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery09: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery10: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery11: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery12: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery13: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery14: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery15: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+        subquery16: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
+    },
 };
 
 describe("W3C SPARQL 1.1 evaluation tests", () => {

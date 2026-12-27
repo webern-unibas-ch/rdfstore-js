@@ -90,6 +90,7 @@
     "lint-staged": "^17.7.0",
     "peggy": "^5.1.0",
     "prettier": "^3.10.3",
+    "rdfxml-streaming-parser": "^3.3.1",
     "rimraf": "^6.1.5",
     "typescript": "^6.0.3"
   },

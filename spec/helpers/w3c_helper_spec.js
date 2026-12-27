@@ -72,11 +72,15 @@ describe("W3CHelper", () => {
         const DATA_IRI = "http://base.example/d/data.ttl";
         const NTRIPLES_IRI = "http://base.example/d/data.nt";
         const TRIG_IRI = "http://base.example/d/data.trig";
+        const RDFXML_IRI = "http://base.example/d/data.rdf";
         const GRAPH_IRI = "http://base.example/g/graph.ttl";
+        const RDFXML_GRAPH_IRI = "http://base.example/g/graph.rdf";
         const OTHER_GRAPH_IRI = "http://base.example/g/other.ttl";
         const ONE = literal("1", NS.xsd + "integer");
         const TWO = literal("2", NS.xsd + "integer");
         const THREE = literal("3", NS.xsd + "integer");
+        // an RDF/XML document with the elements, ex: for http://example/
+        const rdfXml = (elements) => `<rdf:RDF xmlns:rdf="${NS.rdf}" xmlns:ex="http://example/">${elements}</rdf:RDF>`;
 
         it("... should resolve with the results of the query over the data", async () => {
             const test = {
@@ -115,6 +119,34 @@ describe("W3CHelper", () => {
             const actual = await W3CHelper.evaluate(test);
 
             expect(actual).toEqual({ error: null, results: [{ o: iri("http://example/o") }] });
+        });
+
+        it("... should load RDF/XML data", async () => {
+            const test = {
+                query: { iri: QUERY_IRI, text: "SELECT ?o { ?s ?p ?o }" },
+                data: [
+                    {
+                        iri: RDFXML_IRI,
+                        text: rdfXml(`<rdf:Description rdf:about="http://example/s">
+                                <ex:p rdf:resource="http://example/o"/>
+                                <ex:p rdf:datatype="${NS.xsd}integer">2</ex:p>
+                                <ex:p>three</ex:p>
+                            </rdf:Description>`),
+                    },
+                ],
+                graphData: [],
+            };
+
+            const actual = await W3CHelper.evaluate(test);
+
+            expect(actual).toEqual({
+                error: null,
+                results: jasmine.arrayWithExactContents([
+                    { o: iri("http://example/o") },
+                    { o: TWO },
+                    { o: literal("three") },
+                ]),
+            });
         });
 
         // the named graphs of TriG data are named graphs of the test's dataset, as the graph data files are
@@ -290,6 +322,22 @@ describe("W3CHelper", () => {
                     value: TRIG_IRI,
                 },
                 {
+                    name: "for RDF/XML data",
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT ?o { <http://base.example/d/s> ?p ?o }" },
+                        data: [
+                            {
+                                iri: RDFXML_IRI,
+                                text: rdfXml(
+                                    '<rdf:Description rdf:about="s"><ex:p rdf:resource=""/></rdf:Description>',
+                                ),
+                            },
+                        ],
+                        graphData: [],
+                    },
+                    value: RDFXML_IRI,
+                },
+                {
                     name: "for the graph data",
                     test: {
                         query: {
@@ -300,6 +348,25 @@ describe("W3CHelper", () => {
                         graphData: [{ iri: GRAPH_IRI, text: "<s> <p> <> ." }],
                     },
                     value: GRAPH_IRI,
+                },
+                {
+                    name: "for RDF/XML graph data",
+                    test: {
+                        query: {
+                            iri: QUERY_IRI,
+                            text: "SELECT ?o { GRAPH <" + RDFXML_GRAPH_IRI + "> { <http://base.example/g/s> ?p ?o } }",
+                        },
+                        data: [{ iri: DATA_IRI, text: "<http://example/s> <http://example/p> 1 ." }],
+                        graphData: [
+                            {
+                                iri: RDFXML_GRAPH_IRI,
+                                text: rdfXml(
+                                    '<rdf:Description rdf:about="s"><ex:p rdf:resource=""/></rdf:Description>',
+                                ),
+                            },
+                        ],
+                    },
+                    value: RDFXML_GRAPH_IRI,
                 },
                 {
                     name: "for the query",
@@ -349,6 +416,15 @@ describe("W3CHelper", () => {
                     },
                     errorName: "Error",
                 },
+                {
+                    name: "for RDF/XML data that can't be loaded",
+                    test: {
+                        query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
+                        data: [{ iri: RDFXML_IRI, text: rdfXml("<rdf:Description>") }],
+                        graphData: [],
+                    },
+                    errorName: "Error",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const actual = await W3CHelper.evaluate(testCase.test);
@@ -361,14 +437,14 @@ describe("W3CHelper", () => {
             it("for data in a format it can't read", async () => {
                 const test = {
                     query: { iri: QUERY_IRI, text: "SELECT * { ?s ?p ?o }" },
-                    data: [{ iri: "http://base.example/d/data.rdf", text: "<rdf:RDF/>" }],
+                    data: [{ iri: "http://base.example/d/data.jsonld", text: "{}" }],
                     graphData: [],
                 };
 
                 const actual = await W3CHelper.evaluate(test);
 
                 expect(actual.error && actual.error.message).toBe(
-                    "no reader for the data in http://base.example/d/data.rdf",
+                    "no reader for the data in http://base.example/d/data.jsonld",
                 );
                 expect(actual.results).toBe(null);
             });
