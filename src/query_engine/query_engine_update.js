@@ -48,10 +48,13 @@ QueryEngineUpdate.insertQuads = function (quads, callback) {
     this.executeTree(updateTree({ kind: "insertdata", token: "executableunit", quads: quads }), callback);
 };
 
-// Loads the document at an IRI into a graph, both given as IRI terms (graph null: the default graph), as LOAD does
-QueryEngineUpdate.loadInto = function (source, graph, callback) {
+// Loads the document at an IRI into a graph, both given as IRI terms (graph null: the default graph), as LOAD does;
+// its relative IRIs resolve against baseURI, if given, else against the source
+QueryEngineUpdate.loadInto = function (source, graph, baseURI, callback) {
     const unit = { kind: "load", token: "executableunit", sourceGraph: source };
     if (graph != null) unit.destinyGraph = graph;
+    // not SPARQL: the base IRI the caller gives store.load
+    if (baseURI != null) unit.baseURI = baseURI;
     this.executeTree(updateTree(unit), callback);
 };
 
@@ -124,7 +127,7 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
         if (aqt.destinyGraph != null) {
             graph = { uri: aqt.destinyGraph.value };
         }
-        this.rdfLoader.load(aqt.sourceGraph.value, graph, (err, result) => {
+        this.rdfLoader.load(aqt.sourceGraph.value, graph, { baseURI: aqt.baseURI }, (err, result) => {
             if (err) {
                 callback(err);
             } else {

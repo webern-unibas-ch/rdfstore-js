@@ -48,9 +48,9 @@ const loaderWith = (transport, parsers) => {
 };
 
 // the callback methods as promises
-const loadPromise = (loader, uri, graph) =>
+const loadPromise = (loader, uri, graph, options) =>
     new Promise((resolve, reject) => {
-        loader.load(uri, graph, settle(resolve, reject));
+        loader.load(uri, graph, options, settle(resolve, reject));
     });
 
 const loadFromFilePromise = (loader, parser, graph, uri, options) =>
@@ -173,24 +173,70 @@ describe("RDFLoader", () => {
             const transport = transportOf(turtleResponse());
             const loader = loaderWith(transport);
 
-            await loadPromise(loader, SOURCE, GRAPH);
+            await loadPromise(loader, SOURCE, GRAPH, {});
 
             expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, DEFAULT_ACCEPT, jasmine.any(Function));
         });
 
-        it("... should pass the data, the graph and the document URI to the parser and give its result", async () => {
+        // change: what is done to the loader before the request; accept: the Accept header of the request
+        describe("... should request the URI with the Accept header of the media types at the time of the request", () => {
+            [
+                {
+                    name: "for a parser registered after the loader was created",
+                    change: (loader) => loader.registerParser("application/rdf+xml", parserOf([])),
+                    accept: DEFAULT_ACCEPT + ",application/rdf+xml",
+                },
+                {
+                    name: "for an unregistered parser",
+                    change: (loader) => loader.unregisterParser("application/json"),
+                    accept: "text/turtle,application/trig,application/n-quads,application/n-triples,text/n3,application/ld+json",
+                },
+                {
+                    name: "for new precedences",
+                    change: (loader) => loader.setAcceptHeaderPrecedence(["application/ld+json", "text/turtle"]),
+                    accept: "application/ld+json,text/turtle",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const transport = transportOf(turtleResponse());
+                    const loader = loaderWith(transport);
+                    testCase.change(loader);
+
+                    await loadPromise(loader, SOURCE, GRAPH, {});
+
+                    expect(transport.load).toHaveBeenCalledOnceWith(SOURCE, testCase.accept, jasmine.any(Function));
+                });
+            });
+        });
+
+        it("... should pass the data, the graph and the URI as base IRI to the parser and give its result", async () => {
             const quads = [];
             const parser = parserOf(quads);
             const transport = transportOf({ headers: { "content-type": "text/x-custom" }, data: "the data" });
             const loader = loaderWith(transport, { "text/x-custom": parser });
 
-            const result = await loadPromise(loader, SOURCE, GRAPH);
+            const result = await loadPromise(loader, SOURCE, GRAPH, {});
 
             expect(result).toBe(quads);
             expect(parser.parse).toHaveBeenCalledOnceWith(
                 "the data",
                 GRAPH,
-                { documentURI: SOURCE },
+                { baseURI: SOURCE },
+                jasmine.any(Function),
+            );
+        });
+
+        it("... should pass the base IRI of the options instead of the URI", async () => {
+            const parser = parserOf([]);
+            const transport = transportOf({ headers: { "content-type": "text/x-custom" }, data: "the data" });
+            const loader = loaderWith(transport, { "text/x-custom": parser });
+
+            await loadPromise(loader, SOURCE, GRAPH, { baseURI: NS.ex + "base" });
+
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                "the data",
+                GRAPH,
+                { baseURI: NS.ex + "base" },
                 jasmine.any(Function),
             );
         });
@@ -212,7 +258,13 @@ describe("RDFLoader", () => {
                     chosen: "text/turtle",
                 },
                 {
-                    name: "for a media type containing its subtype",
+                    name: "for its media type in another case",
+                    registered: ["text/n3", "text/turtle"],
+                    contentType: "Text/Turtle",
+                    chosen: "text/turtle",
+                },
+                {
+                    name: "for an alias of its media type",
                     registered: ["text/n3", "text/turtle"],
                     contentType: "application/x-turtle",
                     chosen: "text/turtle",
@@ -224,23 +276,34 @@ describe("RDFLoader", () => {
                     chosen: "text/*",
                 },
                 {
-                    name: "for a media type containing its name if registered without a slash",
+                    name: "for its subtype if registered as a name without a slash",
                     registered: ["n3", "turtle"],
                     contentType: "text/turtle",
                     chosen: "turtle",
                 },
                 {
-                    name: "registered first if several match",
-                    registered: ["text/*", "text/turtle"],
+                    name: "for its structured syntax suffix if registered as a name without a slash",
+                    registered: ["xml", "json"],
+                    contentType: "application/ld+json",
+                    chosen: "json",
+                },
+                {
+                    name: "registered first if several match without one matching exactly",
+                    registered: ["text/*", "turtle"],
                     contentType: "text/turtle",
                     chosen: "text/*",
                 },
-                // a subtype contained in the media type wins over a later exact match (#497)
                 {
-                    name: "registered first if a later one matches exactly",
-                    registered: ["application/json", "application/sparql-results+json"],
-                    contentType: "application/sparql-results+json",
-                    chosen: "application/json",
+                    name: "that matches exactly over one registered with * before it",
+                    registered: ["text/*", "text/turtle"],
+                    contentType: "text/turtle",
+                    chosen: "text/turtle",
+                },
+                {
+                    name: "that matches exactly over one registered before it whose subtype it contains",
+                    registered: ["text/n3", "text/n3-custom"],
+                    contentType: "text/n3-custom",
+                    chosen: "text/n3-custom",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -249,13 +312,13 @@ describe("RDFLoader", () => {
                     const parsers = Object.fromEntries(testCase.registered.map((type) => [type, parserOf(type)]));
                     const loader = loaderWith(transport, parsers);
 
-                    const result = await loadPromise(loader, SOURCE, GRAPH);
+                    const result = await loadPromise(loader, SOURCE, GRAPH, {});
 
                     expect(result).toBe(testCase.chosen);
                     expect(parsers[testCase.chosen].parse).toHaveBeenCalledOnceWith(
                         "",
                         GRAPH,
-                        { documentURI: SOURCE },
+                        { baseURI: SOURCE },
                         jasmine.any(Function),
                     );
                 });
@@ -266,18 +329,30 @@ describe("RDFLoader", () => {
             const transport = transportOf({ headers: { "Content-Type": "text/turtle" }, data: "" });
             const loader = loaderWith(transport, { "text/turtle": parserOf("parsed") });
 
-            const result = await loadPromise(loader, SOURCE, GRAPH);
+            const result = await loadPromise(loader, SOURCE, GRAPH, {});
 
             expect(result).toBe("parsed");
         });
 
-        it("... should reject a media type without a parser", async () => {
-            const transport = transportOf({ headers: { "content-type": "text/html; charset=utf-8" }, data: "" });
-            const loader = loaderWith(transport);
+        // contentType: that of the response; mediaType: in the message
+        describe("... should reject a media type without a parser", () => {
+            [
+                { name: "for another media type", contentType: "text/html; charset=utf-8", mediaType: "text/html" },
+                {
+                    name: "for one whose subtype contains that of a parser",
+                    contentType: "application/sparql-results+json",
+                    mediaType: "application/sparql-results+json",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const transport = transportOf({ headers: { "content-type": testCase.contentType }, data: "" });
+                    const loader = loaderWith(transport);
 
-            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+                    const err = await rejection(loadPromise(loader, SOURCE, GRAPH, {}));
 
-            expect(err && err.message).toBe("Unknown media type : text/html");
+                    expect(err && err.message).toBe("Unknown media type : " + testCase.mediaType);
+                });
+            });
         });
 
         describe("... should reject a response without Content-Type", () => {
@@ -289,7 +364,7 @@ describe("RDFLoader", () => {
                 it(testCase.name, async () => {
                     const loader = loaderWith(transportOf(testCase.response));
 
-                    const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+                    const err = await rejection(loadPromise(loader, SOURCE, GRAPH, {}));
 
                     expect(err && err.message).toBe(
                         "Unknown media type: no Content-Type header for http://example/data",
@@ -302,7 +377,7 @@ describe("RDFLoader", () => {
             const error = new Error("unreachable");
             const loader = loaderWith({ load: (uri, accept, callback) => callback(error) });
 
-            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+            const err = await rejection(loadPromise(loader, SOURCE, GRAPH, {}));
 
             expect(err).toBe(error);
         });
@@ -310,7 +385,7 @@ describe("RDFLoader", () => {
         it("... should reject any URI without a transport", async () => {
             const loader = loaderWith(null);
 
-            const err = await rejection(loadPromise(loader, SOURCE, GRAPH));
+            const err = await rejection(loadPromise(loader, SOURCE, GRAPH, {}));
 
             expect(err && err.message).toBe(
                 "No network transport to load http://example/data: set one with store.setNetworkTransport",
@@ -327,6 +402,34 @@ describe("RDFLoader", () => {
                 const rows = await queryRows(engine, "SELECT * { GRAPH :g { ?s ?p ?o } }", ["s", "p", "o"]);
 
                 expect(rows).toEqual(["s=s p=p o=o"]);
+            });
+
+            // contentType, data: the response for http://base.example/d/doc
+            describe("... should resolve the relative IRIs of the document against its URI", () => {
+                [
+                    { name: "for Turtle", contentType: "text/turtle", data: "<#a> <b> <c> ." },
+                    {
+                        name: "for JSON-LD",
+                        contentType: "application/ld+json",
+                        data: '{ "@id": "#a", "http://base.example/d/b": { "@id": "c" } }',
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        engine.rdfLoader.networkTransport = transportOf({
+                            headers: { "content-type": testCase.contentType },
+                            data: testCase.data,
+                        });
+
+                        await execute(engine, "LOAD <http://base.example/d/doc>");
+
+                        const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+                        expect(rows).toEqual([
+                            "s=http://base.example/d/doc#a p=http://base.example/d/b o=http://base.example/d/c",
+                        ]);
+                    });
+                });
             });
         });
     });
@@ -346,26 +449,26 @@ describe("RDFLoader", () => {
             fs.rmSync(dir, { recursive: true, force: true });
         });
 
-        it("... should pass the text of the file, the graph and the document URI to the parser", async () => {
+        it("... should pass the text of the file, the graph and the file URL as base IRI to the parser", async () => {
             const quads = [];
             const parser = parserOf(quads);
 
-            const result = await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, null);
+            const result = await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, {});
 
             expect(result).toBe(quads);
-            expect(parser.parse).toHaveBeenCalledOnceWith(TEXT, GRAPH, { documentURI: fileUrl }, jasmine.any(Function));
+            expect(parser.parse).toHaveBeenCalledOnceWith(TEXT, GRAPH, { baseURI: fileUrl }, jasmine.any(Function));
         });
 
-        it("... should pass the options to the parser, also another document URI", async () => {
+        it("... should pass the options to the parser, their base IRI instead of the file URL", async () => {
             const parser = parserOf([]);
-            const options = { baseURI: NS.ex, documentURI: SOURCE };
+            const options = { baseURI: NS.ex, other: 1 };
 
             await loadFromFilePromise(new RDFLoader(), parser, GRAPH, fileUrl, options);
 
             expect(parser.parse).toHaveBeenCalledOnceWith(
                 TEXT,
                 GRAPH,
-                { baseURI: NS.ex, documentURI: SOURCE },
+                { baseURI: NS.ex, other: 1 },
                 jasmine.any(Function),
             );
         });
@@ -386,6 +489,16 @@ describe("RDFLoader", () => {
     });
 
     describe("#registerParser()", () => {
+        it("... should replace the parser of a media type registered again and keep its place", () => {
+            const loader = new RDFLoader();
+            const parser = parserOf([]);
+
+            loader.registerParser("text/n3", parser);
+
+            expect(loader.parsers["text/n3"]).toBe(parser);
+            expect(loader.acceptHeaderValue).toBe(DEFAULT_ACCEPT);
+        });
+
         it("... should add the parser and put its media type last", () => {
             const loader = new RDFLoader();
             const parser = parserOf([]);

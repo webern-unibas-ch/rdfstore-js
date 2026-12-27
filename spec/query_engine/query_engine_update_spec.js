@@ -117,7 +117,7 @@ const instantiateTemplatePromise = (engine, template, solutions, bindings, defau
     });
 const loadIntoPromise = (engine, source, graph) =>
     new Promise((resolve, reject) => {
-        engine.loadInto(source, graph, settle(resolve, reject));
+        engine.loadInto(source, graph, null, settle(resolve, reject));
     });
 const batchLoadQuadsPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
@@ -613,7 +613,7 @@ describe("QueryEngineUpdate", () => {
                     const executeTree = spyOn(engine, "executeTree");
                     const callback = jasmine.createSpy("callback");
 
-                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, callback);
+                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, null, callback);
 
                     expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
                 });
@@ -624,7 +624,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             // a loader that gives the quad a 1 for every source, in the graph LOAD names
             engine.rdfLoader = {
-                load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.uri)]),
             };
 
             const result = await loadIntoPromise(engine, iri(NS.ex + "src"), iri(NS.ex + "g"));
@@ -1598,7 +1598,7 @@ describe("QueryEngineUpdate", () => {
                     const engine = await createEngine();
                     // a loader that gives the quad a 1 for every source, in the graph LOAD names
                     engine.rdfLoader = {
-                        load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                        load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.uri)]),
                     };
 
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
@@ -1612,7 +1612,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should pass on an error of the loader", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
@@ -1667,7 +1667,7 @@ describe("QueryEngineUpdate", () => {
                         const engine = await createEngine();
                         const load = jasmine
                             .createSpy("load")
-                            .and.callFake((source, graph, callback) => callback(null, []));
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
                         engine.rdfLoader = { load: load };
 
                         await queryResults(engine, testCase.update);
@@ -1675,6 +1675,7 @@ describe("QueryEngineUpdate", () => {
                         expect(load).toHaveBeenCalledOnceWith(
                             "http://example/src",
                             jasmine.anything(),
+                            { baseURI: undefined },
                             jasmine.any(Function),
                         );
                     });
@@ -1747,7 +1748,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should stop at the first operation that fails", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const tree = syntaxTree(
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );

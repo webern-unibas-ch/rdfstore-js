@@ -41,41 +41,60 @@ const RDFLoader = function (params) {
             }
         }
     }
-
-    this.acceptHeaderValue = this.precedences.join(",");
 };
 
-// whether a parser registered as type/*, type/subtype or a name without a slash reads the media type mime
-// (without parameters): mime contains the type, the subtype or the name, so application/json also matches
-// application/sparql-results+json
+// the Accept header of a request: the media types in the order of precedences, as they are when it is sent
+Object.defineProperty(RDFLoader.prototype, "acceptHeaderValue", {
+    get: function () {
+        return this.precedences.join(",");
+    },
+});
+
+// other names of the media types of the built-in parsers
+const MEDIA_TYPE_ALIASES = {
+    "application/x-turtle": "text/turtle",
+    "text/rdf+n3": "text/n3",
+    "text/x-nquads": "application/n-quads",
+};
+
+// whether a parser registered as type/* or as a name without a slash reads the media type mime: its type, or its
+// subtype or the suffix of its subtype after "+" (json for application/ld+json)
 const matchesMediaType = function (registered, mime) {
-    const [type, subtype] = registered.split("/");
-    if (subtype === undefined) return mime.includes(registered);
-    return mime.includes(subtype === "*" ? type : subtype);
+    const [type, subtype = ""] = mime.split("/");
+    if (registered.includes("/")) return registered === type + "/*";
+    return subtype === registered || subtype.endsWith("+" + registered);
+};
+
+// The media type of the parser for the media type mime (lower case, without parameters): a parser registered for
+// mime, else for the media type mime is an alias of, else the first one registered as type/* or as a name that
+// matches it (matchesMediaType); undefined if none
+const parserMediaType = function (parsers, mime) {
+    const registered = Object.keys(parsers);
+    const exact = (mediaType) => registered.find((candidate) => candidate.toLowerCase() === mediaType);
+    return (
+        exact(mime) ??
+        (MEDIA_TYPE_ALIASES[mime] && exact(MEDIA_TYPE_ALIASES[mime])) ??
+        registered.find((candidate) => matchesMediaType(candidate, mime))
+    );
 };
 
 RDFLoader.prototype.registerParser = function (mediaType, parser) {
     this.parsers[mediaType] = parser;
-    this.precedences.push(mediaType);
+    if (!this.precedences.includes(mediaType)) this.precedences.push(mediaType);
 };
 
 RDFLoader.prototype.unregisterParser = function (mediaType) {
     delete this.parsers[mediaType];
-    const mediaTypes = [];
-    for (const precedence of this.precedences) {
-        if (precedence != mediaType) {
-            mediaTypes.push(precedence);
-        }
-    }
-
-    this.precedences = mediaTypes;
+    this.precedences = this.precedences.filter((precedence) => precedence !== mediaType);
 };
 
 RDFLoader.prototype.setAcceptHeaderPrecedence = function (mediaTypes) {
     this.precedences = mediaTypes;
 };
 
-RDFLoader.prototype.load = function (uri, graph, callback) {
+// Loads the document at uri with the network transport, parsed by the parser for its media type with options, whose
+// baseURI defaults to uri
+RDFLoader.prototype.load = function (uri, graph, options, callback) {
     if (this.networkTransport == null) {
         return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
     }
@@ -86,11 +105,11 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
         if (contentType == null) {
             return callback(new Error("Unknown media type: no Content-Type header for " + uri));
         }
-        const mime = contentType.split(";")[0];
-        // the first registered parser that matches
-        const registered = Object.keys(this.parsers).find((mediaType) => matchesMediaType(mediaType, mime));
-        if (registered === undefined) return callback(new Error("Unknown media type : " + mime));
-        this.tryToParse(this.parsers[registered], graph, results.data, { documentURI: uri }, callback);
+        const mime = contentType.split(";")[0].trim().toLowerCase();
+        const mediaType = parserMediaType(this.parsers, mime);
+        if (mediaType === undefined) return callback(new Error("Unknown media type : " + mime));
+        const parseOptions = { ...options, baseURI: options?.baseURI ?? uri };
+        this.tryToParse(this.parsers[mediaType], graph, results.data, parseOptions, callback);
     });
 };
 
@@ -98,7 +117,7 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
     try {
         const fs = require("node:fs");
         const url = require("node:url");
-        const parseOptions = { documentURI: uri, ...options };
+        const parseOptions = { ...options, baseURI: options?.baseURI ?? uri };
         // throws on an invalid file URL, which the catch reports
         fs.readFile(url.fileURLToPath(uri), (err, data) => {
             if (err) {
