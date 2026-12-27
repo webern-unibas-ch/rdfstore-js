@@ -196,18 +196,12 @@ Store.prototype.execute = function () {
         this.executeWithEnvironment(arguments[0], arguments[1], arguments[2]);
     } else if (arguments.length === 4) {
         this.executeWithEnvironment(arguments[0], arguments[1], arguments[2], arguments[3]);
+    } else if (arguments.length === 1) {
+        this.engine.execute(arguments[0], () => {});
+    } else if (arguments.length === 2) {
+        this.engine.execute(arguments[0], arguments[1]);
     } else {
-        let queryString;
-        let callback;
-
-        if (arguments.length === 1) {
-            queryString = arguments[0];
-            callback = function () {};
-        } else if (arguments.length === 2) {
-            queryString = arguments[0];
-            callback = arguments[1];
-        }
-        this.engine.execute(queryString, callback);
+        throw new TypeError("A query, the optional default and named graphs and an optional callback must be provided");
     }
 };
 
@@ -236,6 +230,8 @@ Store.prototype.executeWithEnvironment = function () {
         callback = arguments[3];
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
+    } else {
+        throw new TypeError("A query, the default and named graphs and an optional callback must be provided");
     }
 
     // e.g. queries.map(execute) passes an index and the array: call back with an error instead of
@@ -276,7 +272,7 @@ Store.prototype.graph = function () {
         callback = arguments[1] || function () {};
         graphUri = arguments[0];
     } else {
-        throw new Error("An optional graph URI and a callback function must be provided");
+        throw new TypeError("An optional graph URI and a callback function must be provided");
     }
 
     this.engine.tripleGraph(null, resolved(this, graphUri), callback);
@@ -315,7 +311,7 @@ Store.prototype.node = function () {
         graphUri = arguments[1];
         callback = arguments[2] || function () {};
     } else {
-        throw new Error("An optional graph URI, node URI and a callback function must be provided");
+        throw new TypeError("An optional graph URI, node URI and a callback function must be provided");
     }
 
     this.engine.tripleGraph(resolved(this, nodeUri), resolved(this, graphUri), callback);
@@ -537,7 +533,7 @@ Store.prototype.insert = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw new Error("The triples to insert, an optional graph and callback must be provided");
+        throw new TypeError("The triples to insert, an optional graph and callback must be provided");
     }
 
     // the engine checks the terms of the quads (QueryEngineTerms.resolveTerms); the graph name is checked here, as
@@ -608,7 +604,7 @@ Store.prototype.delete = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw new Error("The triples to delete, an optional graph and callback must be provided");
+        throw new TypeError("The triples to delete, an optional graph and callback must be provided");
     }
 
     // a blank node is skipped: its label doesn't tell which store it is from
@@ -650,7 +646,7 @@ Store.prototype.clear = function () {
         graph = this.rdf.createNamedNode(arguments[0]);
         callback = arguments[1] || function () {};
     } else {
-        throw new Error("The optional graph and a callback must be provided");
+        throw new TypeError("The optional graph and a callback must be provided");
     }
 
     this.engine.clearGraph(this._nodeToTerm(graph), callback);
@@ -746,8 +742,8 @@ Store.prototype.load = function () {
             options = parseOptions;
         }
         callback = arguments[3] || function () {};
-    } else if (arguments.length === 2) {
-        throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
+    } else {
+        throw new TypeError("The media type, the data, an optional graph and a callback must be provided");
     }
 
     const graphTerm = Terms.iri(graph.valueOf());

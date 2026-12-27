@@ -328,7 +328,7 @@ describe("Store", () => {
 
             const call = () => store.clear(NS.ex + "g", () => {}, null);
 
-            expect(call).toThrowError("The optional graph and a callback must be provided");
+            expect(call).toThrowError(TypeError, "The optional graph and a callback must be provided");
         });
     });
 
@@ -554,7 +554,10 @@ describe("Store", () => {
 
             const call = () => store.delete();
 
-            expect(call).toThrowError("The triples to delete, an optional graph and callback must be provided");
+            expect(call).toThrowError(
+                TypeError,
+                "The triples to delete, an optional graph and callback must be provided",
+            );
         });
     });
 
@@ -596,6 +599,24 @@ describe("Store", () => {
                     const rows = await storedRows(store);
 
                     expect(rows).toEqual(["s=a o=1 g=-"]);
+                });
+            });
+        });
+
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for five arguments", args: ["ASK { ?s ?p ?o }", [], [], () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const call = () => store.execute(...testCase.args);
+
+                    expect(call).toThrowError(
+                        TypeError,
+                        "A query, the optional default and named graphs and an optional callback must be provided",
+                    );
                 });
             });
         });
@@ -718,6 +739,25 @@ describe("Store", () => {
                 });
             });
         });
+
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for a query alone", args: ["ASK { ?s ?p ?o }"] },
+                { name: "for a query and a callback", args: ["ASK { ?s ?p ?o }", () => {}] },
+                { name: "for five arguments", args: ["ASK { ?s ?p ?o }", [], [], () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const call = () => store.executeWithEnvironment(...testCase.args);
+
+                    expect(call).toThrowError(
+                        TypeError,
+                        "A query, the default and named graphs and an optional callback must be provided",
+                    );
+                });
+            });
+        });
     });
 
     describe("#getNetworkTransport()", () => {
@@ -777,7 +817,7 @@ describe("Store", () => {
 
             const call = () => store.graph();
 
-            expect(call).toThrowError("An optional graph URI and a callback function must be provided");
+            expect(call).toThrowError(TypeError, "An optional graph URI and a callback function must be provided");
         });
     });
 
@@ -1007,7 +1047,10 @@ describe("Store", () => {
 
             const call = () => store.insert();
 
-            expect(call).toThrowError("The triples to insert, an optional graph and callback must be provided");
+            expect(call).toThrowError(
+                TypeError,
+                "The triples to insert, an optional graph and callback must be provided",
+            );
         });
     });
 
@@ -1507,14 +1550,24 @@ describe("Store", () => {
             expect(rows).toEqual([]);
         });
 
-        it("... should throw for two arguments", async () => {
-            const store = await Store.promises.create();
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for a media type alone", args: ["text/turtle"] },
+                { name: "for two arguments", args: ["text/turtle", ""] },
+                { name: "for five arguments", args: ["text/turtle", "", NS.ex + "g", () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
 
-            const call = () => store.load("text/turtle", "");
+                    const call = () => store.load(...testCase.args);
 
-            expect(call).toThrowError(
-                "The mediaType of the parser, the data a callback and an optional graph must be provided",
-            );
+                    expect(call).toThrowError(
+                        TypeError,
+                        "The media type, the data, an optional graph and a callback must be provided",
+                    );
+                });
+            });
         });
 
         describe("via a query", () => {
@@ -1598,7 +1651,10 @@ describe("Store", () => {
 
             const call = () => store.node(NS.ex + "a");
 
-            expect(call).toThrowError("An optional graph URI, node URI and a callback function must be provided");
+            expect(call).toThrowError(
+                TypeError,
+                "An optional graph URI, node URI and a callback function must be provided",
+            );
         });
     });
 
