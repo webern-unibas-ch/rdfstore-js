@@ -10,6 +10,9 @@ const { createStorePromises } = require("./store_promises");
 const Terms = require("./terms");
 const Utils = require("./utils");
 
+// The callback of a call without one
+const noop = () => {};
+
 // The error of quads with a node that _nodeToTerm can't convert, null if there is none
 const unknownNodeError = function (quads) {
     return quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)
@@ -195,7 +198,7 @@ Store.prototype.execute = function () {
     if (arguments.length === 3 || arguments.length === 4) {
         this.executeWithEnvironment(...arguments);
     } else if (arguments.length === 1 || arguments.length === 2) {
-        this.engine.execute(arguments[0], arguments[1] || (() => {}));
+        this.engine.execute(arguments[0], arguments[1] || noop);
     } else {
         throw new TypeError("A query, the optional default and named graphs and an optional callback must be provided");
     }
@@ -218,12 +221,12 @@ Store.prototype.executeWithEnvironment = function () {
 
     if (arguments.length === 3) {
         queryString = arguments[0];
-        callback = function () {};
+        callback = noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
     } else if (arguments.length === 4) {
         queryString = arguments[0];
-        callback = arguments[3] || function () {};
+        callback = arguments[3] || noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
     } else {
@@ -262,10 +265,10 @@ Store.prototype.graph = function () {
     let graphUri = null;
     let callback = null;
     if (arguments.length === 1) {
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 2) {
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = arguments[0];
     } else {
         throw new TypeError("An optional graph URI and a callback function must be provided");
@@ -300,12 +303,12 @@ Store.prototype.node = function () {
     let nodeUri = null;
     if (arguments.length === 2) {
         nodeUri = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 3) {
         nodeUri = arguments[0];
         graphUri = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
         throw new TypeError("An optional graph URI, node URI and a callback function must be provided");
     }
@@ -343,12 +346,12 @@ Store.prototype.startObservingNode = function () {
     if (arguments.length === 2) {
         uri = arguments[0];
         callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, callback, noop);
     } else if (arguments.length === 3) {
         uri = arguments[0];
         graphUri = arguments[1];
         callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, noop);
     }
 };
 
@@ -449,7 +452,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         o,
         g,
         adapterCb,
-        typeof readyCallback === "function" ? readyCallback : () => {},
+        typeof readyCallback === "function" ? readyCallback : noop,
     );
 };
 
@@ -520,14 +523,14 @@ Store.prototype.insert = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
         throw new TypeError("The triples to insert, an optional graph and callback must be provided");
     }
@@ -591,14 +594,14 @@ Store.prototype.delete = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
         throw new TypeError("The triples to delete, an optional graph and callback must be provided");
     }
@@ -634,13 +637,13 @@ Store.prototype.clear = function () {
 
     if (arguments.length === 0) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 1) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
     } else if (arguments.length === 2) {
         graph = this.rdf.createNamedNode(arguments[0]);
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else {
         throw new TypeError("The optional graph and a callback must be provided");
     }
@@ -724,7 +727,7 @@ Store.prototype.load = function () {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
         mediaType = arguments[0];
         data = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else if (arguments.length === 4) {
         mediaType = arguments[0];
         data = arguments[1];
@@ -737,7 +740,7 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
             options = parseOptions;
         }
-        callback = arguments[3] || function () {};
+        callback = arguments[3] || noop;
     } else {
         throw new TypeError("The media type, the data, an optional graph and a callback must be provided");
     }
@@ -850,7 +853,7 @@ Store.prototype.setNetworkTransport = function (networkTransportImpl) {
  * store instance.
  */
 Store.prototype.close = function (cb) {
-    if (cb == null) cb = function () {};
+    if (cb == null) cb = noop;
     if (this.engine.close) this.engine.close(cb);
     else cb();
 };
