@@ -587,7 +587,9 @@ describe("Store", () => {
         describe("... should run an update without a callback", () => {
             [
                 { name: "for the update alone", args: [] },
+                { name: "for null", args: [null] },
                 { name: "for default and named graphs", args: [[], []] },
+                { name: "for default and named graphs and undefined", args: [[], [], undefined] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
@@ -709,16 +711,29 @@ describe("Store", () => {
             });
         });
 
-        it("... should run an update without a callback", async () => {
-            const store = await Store.promises.create();
+        // args: the arguments after the update and the graphs
+        describe("... should run an update without a callback", () => {
+            [
+                { name: "for the graphs alone", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
 
-            synchronously(() =>
-                store.executeWithEnvironment('INSERT DATA { <http://example/a> <http://example/p> "1" }', [], []),
-            );
+                    synchronously(() =>
+                        store.executeWithEnvironment(
+                            'INSERT DATA { <http://example/a> <http://example/p> "1" }',
+                            [],
+                            [],
+                            ...testCase.args,
+                        ),
+                    );
 
-            const rows = await storedRows(store);
+                    const rows = await storedRows(store);
 
-            expect(rows).toEqual(["s=a o=1 g=-"]);
+                    expect(rows).toEqual(["s=a o=1 g=-"]);
+                });
+            });
         });
 
         describe("... should pass on an error for graphs that are not arrays", () => {

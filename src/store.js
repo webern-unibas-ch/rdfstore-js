@@ -192,14 +192,10 @@ Store.prototype.registerCustomFunction = function (name, fn) {
  * @param {Function} [callback]
  */
 Store.prototype.execute = function () {
-    if (arguments.length === 3) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2]);
-    } else if (arguments.length === 4) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2], arguments[3]);
-    } else if (arguments.length === 1) {
-        this.engine.execute(arguments[0], () => {});
-    } else if (arguments.length === 2) {
-        this.engine.execute(arguments[0], arguments[1]);
+    if (arguments.length === 3 || arguments.length === 4) {
+        this.executeWithEnvironment(...arguments);
+    } else if (arguments.length === 1 || arguments.length === 2) {
+        this.engine.execute(arguments[0], arguments[1] || (() => {}));
     } else {
         throw new TypeError("A query, the optional default and named graphs and an optional callback must be provided");
     }
@@ -227,7 +223,7 @@ Store.prototype.executeWithEnvironment = function () {
         namedGraphs = arguments[2];
     } else if (arguments.length === 4) {
         queryString = arguments[0];
-        callback = arguments[3];
+        callback = arguments[3] || function () {};
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
     } else {
