@@ -5,6 +5,61 @@ if (!Utils.isWorker()) {
     const http = require("node:http");
     const https = require("node:https");
 
+    // the HTTP client for the protocol of parts, or the error why there is none
+    const clientFor = (parts, uri) => {
+        const client = { "http:": http, "https:": https }[parts.protocol];
+        if (client == null) {
+            return new Error("Unsupported protocol " + parts.protocol + " in URI: " + uri);
+        }
+        // the browser bundles replace http/https with an empty stub
+        if (typeof client.request !== "function") {
+            return new Error("No HTTP client to load " + uri + ": set one with store.setNetworkTransport");
+        }
+        return client;
+    };
+
+    // the options of a GET request for parts, accepting the media types in accept
+    const requestParams = (parts, client, accept) => ({
+        // URL keeps the brackets of an IPv6 hostname, http.request expects it without them
+        hostname: parts.hostname.replace(/^\[(.*)\]$/, "$1"),
+        port: parts.port || (client === http ? 80 : 443),
+        method: "GET",
+        path: parts.pathname + parts.search,
+        headers: { host: parts.host, Accept: accept },
+    });
+
+    // collects the body of the successful response to the request for uri
+    const readBody = (response, uri, done) => {
+        let data = "";
+        // decodes characters split across chunks
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => {
+            data = data + chunk;
+        });
+        response.on("end", () => {
+            done(null, { headers: response.headers, data: data });
+        });
+        response.on("error", done);
+        response.on("close", () => {
+            if (!response.complete) {
+                done(new Error("Connection closed before the response was complete: " + uri));
+            }
+        });
+    };
+
+    // loads the location a request for uri redirects to, with redirection redirects left; a relative location is
+    // resolved against uri, an unresolvable one is passed on as is and reported as invalid
+    const followRedirect = (location, uri, accept, redirection, done) => {
+        if (redirection == 0) {
+            return done(new Error("Too many redirections"));
+        }
+        if (location == null) {
+            return done(new Error("Redirection without location header"));
+        }
+        const target = URL.canParse(location, uri) ? new URL(location, uri).href : location;
+        NetworkTransport.load(target, accept, done, redirection - 1);
+    };
+
     const NetworkTransport = {
         load: function (uri, accept, callback, redirect) {
             const redirection = redirect == null ? 3 : redirect;
@@ -14,75 +69,23 @@ if (!Utils.isWorker()) {
             } catch (e) {
                 return callback(new Error("Invalid URI: " + uri));
             }
-
-            let client;
-            if (parts.protocol === "http:") {
-                client = http;
-            } else if (parts.protocol === "https:") {
-                client = https;
-            } else {
-                return callback(new Error("Unsupported protocol " + parts.protocol + " in URI: " + uri));
+            const client = clientFor(parts, uri);
+            if (client instanceof Error) {
+                return callback(client);
             }
-            // the browser bundles replace http/https with an empty stub
-            if (typeof client.request !== "function") {
-                return callback(
-                    new Error("No HTTP client to load " + uri + ": set one with store.setNetworkTransport"),
-                );
-            }
-
-            // URL keeps the brackets of an IPv6 hostname, http.request expects it without them
-            const hostname = parts.hostname.replace(/^\[(.*)\]$/, "$1");
-            const params = {
-                hostname: hostname,
-                port: parts.port || (client === http ? 80 : 443),
-                method: "GET",
-                path: parts.pathname + parts.search,
-                headers: { host: parts.host, Accept: accept },
-            };
 
             // a dropped connection can report through the request, the response or both
             const done = Utils.once(callback);
-            const request = client.request(params, (response) => {
-                const headers = response.headers;
-                let data = "";
-
-                if (String(response.statusCode).startsWith("2")) {
-                    // decodes characters split across chunks
-                    response.setEncoding("utf8");
-                    response.on("data", (chunk) => {
-                        data = data + chunk;
-                    });
-                    response.on("end", () => {
-                        done(null, { headers: headers, data: data });
-                    });
-                    response.on("error", done);
-                    response.on("close", () => {
-                        if (!response.complete) {
-                            done(new Error("Connection closed before the response was complete: " + uri));
-                        }
-                    });
-                } else if (String(response.statusCode).startsWith("3")) {
-                    // discard the body so the socket is freed
-                    response.resume();
-                    if (redirection == 0) {
-                        done(new Error("Too many redirections"));
-                    } else {
-                        let location = headers["Location"] || headers["location"];
-                        if (location != null) {
-                            // a relative Location is resolved against the requested URI;
-                            // an unresolvable one is passed on as is and reported as invalid
-                            try {
-                                location = new URL(location, uri).href;
-                            } catch (e) {
-                                /* keep the raw Location; load() reports it as invalid */
-                            }
-                            NetworkTransport.load(location, accept, done, redirection - 1);
-                        } else {
-                            done(new Error("Redirection without location header"));
-                        }
-                    }
+            const request = client.request(requestParams(parts, client, accept), (response) => {
+                const status = Math.floor(response.statusCode / 100);
+                if (status === 2) {
+                    return readBody(response, uri, done);
+                }
+                // discard the body so the socket is freed
+                response.resume();
+                if (status === 3) {
+                    followRedirect(response.headers.location, uri, accept, redirection, done);
                 } else {
-                    response.resume();
                     done(new Error("HTTP error: " + response.statusCode));
                 }
             });
