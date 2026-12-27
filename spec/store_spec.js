@@ -54,11 +54,15 @@ const storedRows = async (store) => {
     return rows.sort();
 };
 
-// the callback methods that have no promise version or whose number of arguments is under test, as promises;
+// the callback methods that have no promise version or whose number of arguments or callback is under test, as promises;
 // startObservingQueryPromise and subscribePromise resolve once the listener is registered
 const executePromise = (store, ...args) =>
     new Promise((resolve, reject) => {
         store.execute(...args, settle(resolve, reject));
+    });
+const executeWithEnvironmentPromise = (store, query, defaultGraphs, namedGraphs) =>
+    new Promise((resolve, reject) => {
+        store.executeWithEnvironment(query, defaultGraphs, namedGraphs, settle(resolve, reject));
     });
 const startObservingQueryPromise = (store, query, listener) =>
     new Promise((resolve, reject) => {
@@ -160,6 +164,27 @@ describe("Store", () => {
                     expect(err).toBe(null);
                     expect(created).toBe(store);
                     expect(store.engine.backend.treeOrder).toBe(testCase.treeOrder);
+                });
+            });
+        });
+
+        // the check comes before the first step that may be deferred, so the error is thrown even then
+        describe("... should throw for no callback", () => {
+            afterEach(() => {
+                Utils.yieldFrequency(100);
+            });
+
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for options alone", args: [{ treeOrder: 4 }] },
+                { name: "for options and null", args: [{}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    Utils.yieldFrequency(1);
+
+                    const call = () => Store.create(...testCase.args);
+
+                    expect(call).toThrowError(TypeError, "An optional argument map and a callback must be provided");
                 });
             });
         });
@@ -296,6 +321,14 @@ describe("Store", () => {
                     expect(rows).toEqual(testCase.rows);
                 });
             });
+        });
+
+        it("... should throw for three arguments", async () => {
+            const store = await Store.promises.create();
+
+            const call = () => store.clear(NS.ex + "g", () => {}, null);
+
+            expect(call).toThrowError("The optional graph and a callback must be provided");
         });
     });
 
@@ -665,6 +698,25 @@ describe("Store", () => {
             const rows = await storedRows(store);
 
             expect(rows).toEqual(["s=a o=1 g=-"]);
+        });
+
+        describe("... should pass on an error for graphs that are not arrays", () => {
+            [
+                { name: "for a string as default graph", graphs: [NS.ex + "g", []] },
+                { name: "for a string as named graph", graphs: [[], NS.ex + "g"] },
+                { name: "for null", graphs: [null, []] },
+                { name: "for undefined", graphs: [[], undefined] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const err = await rejection(
+                        executeWithEnvironmentPromise(store, "ASK { ?s ?p ?o }", ...testCase.graphs),
+                    );
+
+                    expect(err).toEqual(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+                });
+            });
         });
     });
 

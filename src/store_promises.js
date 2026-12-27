@@ -23,11 +23,8 @@ const createStorePromises = function (store) {
         });
     };
 
+    // the store checks the graphs and calls back with the error
     const executeWithEnvironment = function (query, defaultGraphs, namedGraphs) {
-        // e.g. queries.map(execute) passes an index and the array: reject instead of querying the wrong graphs
-        if (!Array.isArray(defaultGraphs) || !Array.isArray(namedGraphs)) {
-            return Promise.reject(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
-        }
         return callStore("executeWithEnvironment", [query, defaultGraphs, namedGraphs]);
     };
 

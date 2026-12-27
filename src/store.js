@@ -44,11 +44,11 @@ const quadsOf = function (store, triples, graphTerm) {
 /**
  * Creates a new store.<br/>
  * <br/>
- * It accepts two optional arguments, a map of configuration
- * options for the store and a callback function.<br/>
+ * It accepts an optional map of configuration options for the
+ * store and a callback function, which it requires: without one it
+ * throws a TypeError.<br/>
  *
  * @constructor
- * @param {Function} [callback] Callback that will be invoked when the store has been created
  * @param {Object} [params]
  * <ul>
  *  <li> persistent:  should the store use persistence? </li>
@@ -59,22 +59,23 @@ const quadsOf = function (store, triples, graphTerm) {
  *  <li> unionDefaultGraph: if true, a query that names no dataset reads the merge of all graphs as its default graph,
  *       and GRAPH ?g ranges over all named graphs. Updates are not affected.</li>
  * </ul>
+ * @param {Function} callback Callback that will be invoked when the store has been created
  */
 const Store = function (arg1, arg2) {
     let callback = null;
     let params = null;
 
-    if (arguments.length == 0) {
-        params = {};
-    } else if (arguments.length == 1) {
+    if (arguments.length == 1) {
         params = {};
         callback = arg1;
-    } else if (arguments.length > 1) {
+    } else {
         // a copy: the store adds treeOrder, backend and lexicon to its params
         params = { ...arg1 };
         callback = arg2;
-    } else {
-        throw new Error("An optional argument map and a callback must be provided");
+    }
+    // without a callback the caller couldn't tell when the store is ready; checked before any step is deferred
+    if (typeof callback !== "function") {
+        throw new TypeError("An optional argument map and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -228,9 +229,9 @@ Store.prototype.execute = function () {
  *
  * @arguments:
  * @param {String} query
- * @param {String} URIs default namespaces
- * @param {String} URIs named namespaces
- * @param {Function} [callback]
+ * @param {String[]} defaultGraphs the IRIs of the default graphs
+ * @param {String[]} namedGraphs the IRIs of the named graphs
+ * @param {Function} [callback] gets a TypeError if a graph argument isn't an array
  */
 Store.prototype.executeWithEnvironment = function () {
     let queryString, defaultGraphs, namedGraphs, callback;
@@ -245,6 +246,13 @@ Store.prototype.executeWithEnvironment = function () {
         callback = arguments[3];
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
+    }
+
+    // e.g. queries.map(execute) passes an index and the array: call back with an error instead of
+    // querying the wrong graphs (a string would give one graph per character)
+    if (!Array.isArray(defaultGraphs) || !Array.isArray(namedGraphs)) {
+        callback(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+        return;
     }
 
     defaultGraphs = Utils.map(defaultGraphs, Terms.iri);
@@ -908,8 +916,6 @@ const connect = function () {
 /**
  * Creates a new instance of the store.
  *
- * The function accepts two optional arguments.
- * <br/>
  * If only one argument is passed it must be a
  * callback function that will be invoked when the
  * store had been created.<br/>
@@ -918,11 +924,12 @@ const connect = function () {
  * be a map of configuration parameters for the
  * store, and the second one the callback function.<br/>
  * <br/>
+ * Without a callback it throws a TypeError.
  * Take a look at the Store constructor function for
  * a detailed list of possible configuration parameters.<br/>
  *
- * @param {Object[]} [args] Arguments to be passed to the store that will be created
- * @param {Function} [callback] Callback function that will be invoked with an error flag and the connection/store object.
+ * @param {Object} [params] configuration parameters of the store that will be created
+ * @param {Function} callback Callback function that will be invoked with an error flag and the connection/store object.
  */
 const create = function () {
     if (arguments.length == 1) {
