@@ -88,7 +88,7 @@ RDFLoader.prototype.setAcceptHeaderPrecedence = function (mediaTypes) {
 };
 
 // Loads the document at uri with the network transport, parsed by the parser for its media type with options, whose
-// baseURI defaults to uri
+// baseURI defaults to the URI the transport loaded (the target of a redirect), or to uri if it gives none
 RDFLoader.prototype.load = function (uri, graph, options, callback) {
     if (this.networkTransport == null) {
         return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
@@ -104,7 +104,7 @@ RDFLoader.prototype.load = function (uri, graph, options, callback) {
         const mime = contentType.split(";")[0].trim().toLowerCase();
         const mediaType = parserMediaType(this.parsers, mime);
         if (mediaType === undefined) return callback(new Error("Unknown media type : " + mime));
-        this.tryToParse(this.parsers[mediaType], graph, results.data, withBase(options, uri), callback);
+        this.tryToParse(this.parsers[mediaType], graph, results.data, withBase(options, results.uri ?? uri), callback);
     });
 };
 

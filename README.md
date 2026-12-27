@@ -217,7 +217,7 @@ store.setNetworkTransport({
       .then(function(res) {
         if (!res.ok) throw new Error('HTTP error: ' + res.status);
         return res.text().then(function(data) {
-          return { headers: { 'content-type': res.headers.get('content-type') }, data: data };
+          return { headers: { 'content-type': res.headers.get('content-type') }, data: data, uri: res.url };
         });
       })
       .then(function(result) { callback(null, result); }, callback);
@@ -410,7 +410,7 @@ The browser bundles have no HTTP client of their own: give the store a network t
 
 The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the graph of that name, also with `INTO GRAPH`.
 
-The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`.
+The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, after a redirect against the URL of the target, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`. A network transport set with `store.setNetworkTransport` gives the URL it loaded as `uri` in its result (`{ headers, data, uri }`); a transport that leaves it out has relative IRIs resolve against the requested URL.
 
 ### High level interface
 

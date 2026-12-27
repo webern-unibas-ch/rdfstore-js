@@ -227,6 +227,44 @@ describe("RDFLoader", () => {
             );
         });
 
+        it("... should pass the URI the transport gives, as after a redirect, as base IRI to the parser", async () => {
+            const parser = parserOf([]);
+            const transport = transportOf({
+                headers: { "content-type": "text/x-custom" },
+                data: "the data",
+                uri: NS.ex + "moved/data",
+            });
+            const loader = loaderWith(transport, { "text/x-custom": parser });
+
+            await loadPromise(loader, SOURCE, GRAPH, {});
+
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                "the data",
+                GRAPH,
+                { baseURI: NS.ex + "moved/data" },
+                jasmine.any(Function),
+            );
+        });
+
+        it("... should pass the base IRI of the options instead of the URI the transport gives", async () => {
+            const parser = parserOf([]);
+            const transport = transportOf({
+                headers: { "content-type": "text/x-custom" },
+                data: "the data",
+                uri: NS.ex + "moved/data",
+            });
+            const loader = loaderWith(transport, { "text/x-custom": parser });
+
+            await loadPromise(loader, SOURCE, GRAPH, { baseURI: NS.ex + "base" });
+
+            expect(parser.parse).toHaveBeenCalledOnceWith(
+                "the data",
+                GRAPH,
+                { baseURI: NS.ex + "base" },
+                jasmine.any(Function),
+            );
+        });
+
         it("... should pass the base IRI of the options instead of the URI", async () => {
             const parser = parserOf([]);
             const transport = transportOf({ headers: { "content-type": "text/x-custom" }, data: "the data" });

@@ -28,7 +28,7 @@ if (!Utils.isWorker()) {
         headers: { host: parts.host, Accept: accept },
     });
 
-    // collects the body of the successful response to the request for uri
+    // collects the body of the successful response to the request for uri, and gives it with uri as the URI loaded
     const readBody = (response, uri, done) => {
         let data = "";
         // decodes characters split across chunks
@@ -37,7 +37,7 @@ if (!Utils.isWorker()) {
             data = data + chunk;
         });
         response.on("end", () => {
-            done(null, { headers: response.headers, data: data });
+            done(null, { headers: response.headers, data: data, uri: uri });
         });
         response.on("error", done);
         response.on("close", () => {
