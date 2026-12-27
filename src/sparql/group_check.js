@@ -85,7 +85,9 @@ GroupCheck.implicitGroup = function (unit) {
 // valuesVars: the variables of the VALUES after the query, which SELECT and ORDER BY may use too, as it is joined
 // after HAVING (SPARQL 1.1 18.2.4.3).
 GroupCheck.ungroupedVariable = function (group, projection, having, order, valuesVars = []) {
-    const grouped = new Set(GroupCheck.groupVariables(group).concat(projection.map(GroupCheck.projectedName)));
+    const grouped = new Set(
+        GroupCheck.groupVariables(group).concat(projection.map((item) => GroupCheck.projectedName(item))),
+    );
     const joined = new Set([...grouped, ...valuesVars]);
     const firstOutside = (expressions, inScope) =>
         GroupCheck.expressionVariables(expressions, []).find((variable) => !inScope.has(variable));

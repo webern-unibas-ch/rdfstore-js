@@ -9,10 +9,10 @@ const { blank, iri, literal, NS, unknownTerm, variable } = require("../helpers/t
 const node = (name) => new RDFModel.NamedNode(NS.ex + name);
 
 // a triple of three such nodes, e.g. triple("a p b")
-const triple = (names) => new RDFModel.Triple(...names.split(" ").map(node));
+const triple = (names) => new RDFModel.Triple(...names.split(" ").map((name) => node(name)));
 
 // a graph of such triples, e.g. graphOf("a p b", "a p c")
-const graphOf = (...triples) => new RDFModel.RDFEnvironment().createGraph(triples.map(triple));
+const graphOf = (...triples) => new RDFModel.RDFEnvironment().createGraph(triples.map((names) => triple(names)));
 
 // a triple of the nodes a and p with the literal as object
 const literalTriple = (object) => new RDFModel.Triple(node("a"), node("p"), object);
@@ -562,6 +562,7 @@ describe("RDFModel", () => {
                 const graph = graphOf("a p b");
                 const test = jasmine.createSpy("test").and.returnValue(true);
 
+                // eslint-disable-next-line unicorn/no-array-callback-reference -- the spec checks the arguments the graph passes
                 graph.every(test);
 
                 expect(test).toHaveBeenCalledOnceWith(triple("a p b"), graph);
@@ -584,6 +585,7 @@ describe("RDFModel", () => {
                 const graph = graphOf("a p b");
                 const test = jasmine.createSpy("test").and.returnValue(true);
 
+                // eslint-disable-next-line unicorn/no-array-callback-reference -- the spec checks the arguments the graph passes
                 graph.filter(test);
 
                 expect(test).toHaveBeenCalledOnceWith(triple("a p b"), graph);
@@ -632,6 +634,7 @@ describe("RDFModel", () => {
                 const graph = graphOf("a p b", "a p c");
                 const visit = jasmine.createSpy("visit");
 
+                // eslint-disable-next-line unicorn/no-array-callback-reference -- the spec checks the arguments the graph passes
                 graph.forEach(visit);
 
                 const calls = visit.calls.allArgs();
@@ -654,8 +657,8 @@ describe("RDFModel", () => {
 
                         expect(result).toBeInstanceOf(RDFModel.Graph);
                         expect(result.length).toBe(testCase.matches.length);
-                        expect(result.triples).toEqual(testCase.matches.map(triple));
-                        expect(graph.triples).toEqual(PATTERN_DATA.map(triple));
+                        expect(result.triples).toEqual(testCase.matches.map((names) => triple(names)));
+                        expect(graph.triples).toEqual(PATTERN_DATA.map((names) => triple(names)));
                     });
                 });
             });
@@ -720,7 +723,7 @@ describe("RDFModel", () => {
 
                         const result = graph.match(node(testCase.subject), null, null, testCase.limit);
 
-                        expect(result.triples).toEqual(testCase.matches.map(triple));
+                        expect(result.triples).toEqual(testCase.matches.map((names) => triple(names)));
                     });
                 });
             });
@@ -814,7 +817,7 @@ describe("RDFModel", () => {
 
                         expect(result).toBe(graph);
                         expect(graph.length).toBe(testCase.others.length);
-                        expect(graph.triples).toEqual(testCase.others.map(triple));
+                        expect(graph.triples).toEqual(testCase.others.map((names) => triple(names)));
                     });
                 });
             });
@@ -870,6 +873,7 @@ describe("RDFModel", () => {
                 const graph = graphOf("a p b");
                 const test = jasmine.createSpy("test").and.returnValue(false);
 
+                // eslint-disable-next-line unicorn/no-array-callback-reference -- the spec checks the arguments the graph passes
                 graph.some(test);
 
                 expect(test).toHaveBeenCalledOnceWith(triple("a p b"), graph);
@@ -1238,7 +1242,7 @@ describe("RDFModel", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const filters = new RDFModel.RDFEnvironment().filters;
-                        const test = filters[testCase.filter](...testCase.args.map(node));
+                        const test = filters[testCase.filter](...testCase.args.map((name) => node(name)));
 
                         const result = test(triple("a p b"));
 
@@ -1266,7 +1270,7 @@ describe("RDFModel", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const filters = new RDFModel.RDFEnvironment().filters;
-                        const test = filters[testCase.filter](...testCase.args.map(node));
+                        const test = filters[testCase.filter](...testCase.args.map((name) => node(name)));
 
                         const result = test(triple("a p b"));
 

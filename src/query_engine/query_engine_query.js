@@ -135,7 +135,7 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
                 // named graphs are all graphs of the store. As without FROM NAMED, GRAPH <iri> stays unrestricted
                 // (store.graph() reads the default graph by its IRI).
                 this.lexicon.registeredGraphs(true, (uris) => {
-                    const graphs = uris.map(Terms.iri);
+                    const graphs = uris.map((uri) => Terms.iri(uri));
                     dataset.implicit = [this.lexicon.defaultGraphUriTerm].concat(graphs);
                     dataset.named = graphs;
                     dataset.union = true;

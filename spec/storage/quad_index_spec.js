@@ -10,7 +10,7 @@ const { NodeKey, Pattern, QuadIndex } = QuadIndexModule;
 const SPOG = ["subject", "predicate", "object", "graph"];
 
 // sorted, as the order of a range isn't specified
-const keyRows = (keys) => keys.map(keyRow).sort();
+const keyRows = (keys) => keys.map((key) => keyRow(key)).sort();
 
 // an index of order 2 (one to three keys per node) with the quads, each given as [s, p, o, g]
 const indexWith = async (quads, componentOrder = SPOG) => {

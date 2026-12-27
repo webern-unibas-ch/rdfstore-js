@@ -7,7 +7,7 @@ import globals from "globals";
 // Rules that need type information (sonarjs/function-return-type, sonarjs/no-alphabetical-sort, …) stay out:
 // without it they report nothing. Left out on purpose: sonarjs/no-clear-text-protocols (http IRIs are data),
 // sonarjs/constructor-for-side-effects (false positives), unicorn/prefer-structured-clone (Utils.copyTree is faster),
-// and the unicorn rules that report far more than SonarCloud (no-array-callback-reference, no-await-in-loop).
+// and unicorn/no-await-in-loop, which reports far more than SonarCloud.
 const sonarRules = {
     // Unused values and collections, redundant code.
     "sonarjs/no-dead-store": "error",
@@ -46,6 +46,9 @@ const sonarRules = {
     "unicorn/prefer-array-flat": "error",
     "unicorn/prefer-date-now": "error",
     "unicorn/error-message": "error",
+    // A function passed by reference gets the index and the array too.
+    // Not for Utils: in Utils.map(xs, f) the rule takes xs for the callback.
+    "unicorn/no-array-callback-reference": ["error", { ignore: ["Utils"] }],
     "prefer-object-spread": "error",
     "prefer-object-has-own": "error",
     "prefer-spread": "error",

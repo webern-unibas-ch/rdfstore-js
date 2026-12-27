@@ -357,8 +357,8 @@ function readEvaluationManifest(manifestPath) {
             name: name,
             title: title,
             query: query,
-            data: values(action, QT_NS + "data").map(file),
-            graphData: values(action, QT_NS + "graphData").map(file),
+            data: values(action, QT_NS + "data").map((fileIri) => file(fileIri)),
+            graphData: values(action, QT_NS + "graphData").map((fileIri) => file(fileIri)),
             ordered: ORDERS_SOLUTIONS.test(query.text),
             result: { iri: resultIri, path: localFile(manifestPath, resultIri) },
         };

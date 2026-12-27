@@ -55,7 +55,7 @@ QueryEngineGroupPlan.planGroups = function (group, projection, having, order) {
         groupVars: GroupCheck.groupVariables(group),
         aggregates: aggregates,
         projection: planProjection,
-        having: (having ?? []).map(extract),
+        having: (having ?? []).map((expression) => extract(expression)),
         order: (order ?? []).map((orderItem) => ({
             direction: orderItem.direction,
             expression: extract(orderItem.expression),

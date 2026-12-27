@@ -23,10 +23,10 @@ const nodeOf = (shape) => {
     const node = new Node();
     node.isLeaf = shape.every((part) => typeof part === "number");
     if (node.isLeaf) {
-        node.keys = shape.map(entry);
+        node.keys = shape.map((key) => entry(key));
     } else {
-        node.keys = shape.filter((_, i) => i % 2 === 1).map(entry);
-        node.children = shape.filter((_, i) => i % 2 === 0).map(nodeOf);
+        node.keys = shape.filter((_, i) => i % 2 === 1).map((key) => entry(key));
+        node.children = shape.filter((_, i) => i % 2 === 0).map((child) => nodeOf(child));
         node.level = Math.max(...node.children.map((child) => child?.level ?? 0)) + 1;
     }
     node.numberActives = node.keys.length;
@@ -38,7 +38,7 @@ const shapeOf = (node) => {
     const keys = node.keys.slice(0, node.numberActives).map((keyEntry) => keyEntry.key);
     if (node.isLeaf) return keys;
 
-    const children = node.children.slice(0, node.numberActives + 1).map(shapeOf);
+    const children = node.children.slice(0, node.numberActives + 1).map((child) => shapeOf(child));
     return children.flatMap((child, i) => (i < keys.length ? [child, keys[i]] : [child]));
 };
 
@@ -226,7 +226,7 @@ describe("BTree", () => {
 
             const nodes = await walkTree(tree);
             expect(deleted).toBe(false);
-            expect(nodes).toEqual([1, 2, 3].map(entry));
+            expect(nodes).toEqual([1, 2, 3].map((key) => entry(key)));
         });
 
         it("... should keep the other entries when keys are deleted one after the other", async () => {
@@ -240,7 +240,7 @@ describe("BTree", () => {
 
                 remaining.splice(remaining.indexOf(key), 1);
                 const nodes = await walkTree(tree);
-                expect(nodes).toEqual(remaining.map(entry));
+                expect(nodes).toEqual(remaining.map((remainingKey) => entry(remainingKey)));
             }
         });
 
@@ -335,7 +335,7 @@ describe("BTree", () => {
                     for (const key of keys) await insertPromise(tree, key, "data " + key);
 
                     const nodes = await walkTree(tree);
-                    expect(nodes).toEqual(keys.map(entry));
+                    expect(nodes).toEqual(keys.map((key) => entry(key)));
                 });
             });
         });
@@ -402,7 +402,7 @@ describe("BTree", () => {
 
                     const nodes = await walkTree(tree);
 
-                    expect(nodes).toEqual(testCase.keys.map(entry));
+                    expect(nodes).toEqual(testCase.keys.map((key) => entry(key)));
                 });
             });
         });
@@ -413,7 +413,7 @@ describe("BTree", () => {
 
             const nodes = await walkTree(tree);
 
-            expect(nodes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15].map(entry));
+            expect(nodes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15].map((key) => entry(key)));
         });
     });
 

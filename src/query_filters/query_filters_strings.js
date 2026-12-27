@@ -87,7 +87,7 @@ QueryFiltersStrings.runEncodeForUri = ofString((str, value) =>
 
 // the language tag or datatype the arguments share, else a simple literal; CONCAT() is the empty simple literal
 QueryFiltersStrings.runConcat = function (ops) {
-    if (!ops.every(isStringLiteral)) {
+    if (!ops.every((op) => isStringLiteral(op))) {
         return QueryFilters.ebvError();
     }
     const value = ops.map((op) => op.value).join("");

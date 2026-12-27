@@ -308,7 +308,7 @@ const include = function (xs, p) {
 
 const each = function (xs, f) {
     if (xs.forEach) {
-        xs.forEach(f);
+        xs.forEach((x) => f(x));
     } else {
         for (let i = 0; i < xs.length; i++) f(xs[i]);
     }
@@ -316,7 +316,7 @@ const each = function (xs, f) {
 
 const map = function (xs, f) {
     if (xs.map) {
-        return xs.map(f);
+        return xs.map((x) => f(x));
     } else {
         const acc = [];
         for (let i = 0; i < xs.length; i++) acc[i] = f(xs[i]);
@@ -345,7 +345,7 @@ const copyTerm = (term) =>
 // properties only; on these small trees, copied once per solution, structuredClone is about twice as slow
 const copyTree = (value) => {
     if (Array.isArray(value)) {
-        return value.map(copyTree);
+        return value.map((item) => copyTree(item));
     }
     if (value === null || typeof value !== "object") {
         return value;

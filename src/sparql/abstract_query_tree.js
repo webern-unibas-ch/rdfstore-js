@@ -314,7 +314,7 @@ AbstractQueryTree.normalizePath = function (node) {
     } else if (node.kind === "sequence" || node.kind === "alternative") {
         path = {
             type: node.kind === "sequence" ? "seq" : "alt",
-            paths: node.value.map(AbstractQueryTree.normalizePath),
+            paths: node.value.map((part) => AbstractQueryTree.normalizePath(part)),
         };
     } else if (node.kind === "inversePath") {
         path = { type: "inverse", path: AbstractQueryTree.normalizePath(node.value) };
@@ -350,7 +350,7 @@ const isPlainPath = function (path) {
     } else if (path.type === "inverse") {
         return isPlainPath(path.path);
     } else if (path.type === "seq") {
-        return path.paths.every(isPlainPath);
+        return path.paths.every((part) => isPlainPath(part));
     } else {
         return false;
     }

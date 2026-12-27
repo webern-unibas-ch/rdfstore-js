@@ -218,7 +218,7 @@ describe("QuadBackend", () => {
 
                     const keys = await rangePromise(backend, new Pattern(testCase.pattern));
 
-                    const rows = keys.map(keyRow).sort();
+                    const rows = keys.map((key) => keyRow(key)).sort();
                     expect(rows).toEqual(testCase.rows);
                 });
             });
