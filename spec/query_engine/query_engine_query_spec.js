@@ -11,6 +11,7 @@ const {
     queryRows,
     solutionRows,
     syntaxTree,
+    termRows,
     tripleRows,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -573,6 +574,127 @@ describe("QueryEngineQuery", () => {
                         const rows = await queryRows(engine, testCase.query, ["count"]);
 
                         expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // keys: the keys of every result, in order; rows: the termRows of the results for these keys, sorted
+            describe("... should give with SELECT * every variable in scope of the pattern, null where a solution doesn't bind it", () => {
+                const starData = `
+                    :s1 :p :a1 .
+                    :s2 :q :b1 .
+                    GRAPH :g { :s3 :p :a3 . :s4 :q :b4 }`;
+
+                [
+                    {
+                        name: "for UNION",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for a nested UNION",
+                        query: "SELECT * { { ?s :p ?a } UNION { { ?s :q ?b } UNION { ?s :p ?c } } }",
+                        keys: "s a b c",
+                        rows: ["s=s1 a=- b=- c=a1", "s=s1 a=a1 b=- c=-", "s=s2 a=- b=b1 c=-"],
+                    },
+                    {
+                        name: "for UNION inside GRAPH ?g",
+                        query: "SELECT * FROM NAMED :g { GRAPH ?g { { ?s :p ?a } UNION { ?s :q ?b } } }",
+                        keys: "s a b g",
+                        rows: ["s=s3 a=a3 b=- g=g", "s=s4 a=- b=b4 g=g"],
+                    },
+                    {
+                        name: "for UNION inside GRAPH <iri>",
+                        query: "SELECT * { GRAPH :g { { ?s :p ?a } UNION { ?s :q ?b } } }",
+                        keys: "s a b",
+                        rows: ["s=s3 a=a3 b=-", "s=s4 a=- b=b4"],
+                    },
+                    {
+                        name: "for OPTIONAL without any match",
+                        query: "SELECT * { ?s :p ?a OPTIONAL { ?s :none ?x } }",
+                        keys: "s a x",
+                        rows: ["s=s1 a=a1 x=-"],
+                    },
+                    {
+                        name: "for UNDEF in VALUES inside the pattern",
+                        query: "SELECT * { ?s ?p ?o VALUES (?s ?v) { (:s1 1) (:s2 UNDEF) } }",
+                        keys: "s p o v",
+                        rows: ["s=s1 p=p o=a1 v=1^^integer", "s=s2 p=q o=b1 v=-"],
+                    },
+                    {
+                        name: "for UNDEF in VALUES after the query",
+                        query: "SELECT * { ?s ?p ?o } VALUES (?s ?v) { (:s1 1) (:s2 UNDEF) }",
+                        keys: "s p o v",
+                        rows: ["s=s1 p=p o=a1 v=1^^integer", "s=s2 p=q o=b1 v=-"],
+                    },
+                    {
+                        name: "for DISTINCT",
+                        query: "SELECT DISTINCT * { { ?s :p ?a } UNION { ?s :q ?b } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } ORDER BY DESC(?s)",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for LIMIT and OFFSET",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } ORDER BY ?s LIMIT 1 OFFSET 1",
+                        keys: "s a b",
+                        rows: ["s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for FILTER",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } FILTER(?s != :s9) }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for MINUS, without the variables of its right side",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } MINUS { ?s :r ?m } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for BIND",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } BIND(?a AS ?n) }",
+                        keys: "s a b n",
+                        rows: ["s=s1 a=a1 b=- n=a1", "s=s2 a=- b=b1 n=-"],
+                    },
+                    {
+                        name: "for blank nodes, which are no variables",
+                        query: "SELECT * { { _:x :p ?a } UNION { _:y :q ?b } }",
+                        keys: "a b",
+                        rows: ["a=- b=b1", "a=a1 b=-"],
+                    },
+                    {
+                        name: "for a subquery with SELECT *",
+                        query: "SELECT * { { SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        // the subquery's solution of :s1 leaves ?b unbound, so it joins with any ?b
+                        name: "for a subquery with SELECT * joined on a variable it leaves unbound",
+                        query: "SELECT * { { SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } } ?x :q ?b }",
+                        keys: "s a b x",
+                        rows: ["s=s1 a=a1 b=b1 x=s2", "s=s2 a=- b=b1 x=s2"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(starData);
+
+                        const results = await queryResults(engine, testCase.query);
+                        const keys = [...new Set(results.map((result) => Object.keys(result).join(" ")))];
+                        const rows = termRows(results, testCase.keys.split(" ")).sort();
+                        const values = results.flatMap((result) => Object.values(result));
+
+                        expect(keys).toEqual([testCase.keys]);
+                        expect(rows).toEqual(testCase.rows);
+                        expect(values).not.toContain(undefined);
                     });
                 });
             });

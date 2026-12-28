@@ -701,6 +701,27 @@ describe("CallbacksBackend", () => {
                 expect(results).toEqual([[false], [true]]);
             });
 
+            it("... should pass every variable in scope of SELECT * to the listener, null where a solution doesn't bind it", async () => {
+                const engine = await engineWith(":a :p :o1");
+                const listener = jasmine.createSpy("listener");
+                const query =
+                    "SELECT * { { <http://example/a> <http://example/p> ?o } UNION { <http://example/b> <http://example/p> ?x } }";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+                await queryResults(engine, INSERT_AB);
+                const results = listener.calls.allArgs();
+
+                expect(results).toEqual([
+                    [[{ o: iri(NS.ex + "o1"), x: null }]],
+                    [
+                        [
+                            { o: iri(NS.ex + "o1"), x: null },
+                            { o: null, x: iri(NS.ex + "o2") },
+                        ],
+                    ],
+                ]);
+            });
+
             // options: of createEngine; update: the change after the query's first result
             describe("... should notify the query of a change it matches", () => {
                 [
