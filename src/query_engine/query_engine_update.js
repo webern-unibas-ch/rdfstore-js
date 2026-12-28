@@ -353,7 +353,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             runTemplate(
                 aqt.delete,
                 null,
-                (instance, kk) => this._executeQuadDelete(instance.quad, instance.env, blanks, (err) => kk(err)),
+                (instance, kk) => this._executeQuadDelete(instance.quad, instance.env, blanks, kk),
                 k,
             );
         },
@@ -361,7 +361,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             runTemplate(
                 aqt.insert,
                 blanks,
-                (instance, kk) => this._executeQuadInsert(instance.quad, instance.env, (err) => kk(err)),
+                (instance, kk) => this._executeQuadInsert(instance.quad, instance.env, kk),
                 k,
             );
         },
@@ -394,6 +394,7 @@ QueryEngineUpdate.instantiateTemplate = function (
     callback,
 ) {
     const instances = [];
+    const quadTerms = template.map((src) => [src.subject, src.predicate, src.object, src.graph ?? defaultGraph]);
     Utils.eachSeries(
         [...bindings.entries()],
         ([index, binding], k) => {
@@ -410,8 +411,7 @@ QueryEngineUpdate.instantiateTemplate = function (
                       };
             const isNew = (value) => env.blanks[value.value] == null;
             const fresh = new Map();
-            for (const src of template) {
-                const terms = [src.subject, src.predicate, src.object, src.graph ?? defaultGraph];
+            for (const terms of quadTerms) {
                 const instance = this.templateTerms(terms, binding, fresh, newBlank, isNew);
                 if (instance != null) {
                     const [subject, predicate, object, graph] = instance;

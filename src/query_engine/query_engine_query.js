@@ -63,13 +63,14 @@ const constructGraph = function (engine, aqt, denormBindings) {
     const newBlank = () => Terms.blank("_:b" + ++blankCount);
     // a bound blank node, from the store or BNODE(), stays as it is
     const isNew = () => false;
+    const template = aqt.template.triplesContext.map((triple) => [triple.subject, triple.predicate, triple.object]);
     for (const bindings of denormBindings) {
         const fresh = new Map();
-        for (const triple of aqt.template.triplesContext) {
-            const terms = [triple.subject, triple.predicate, triple.object];
+        for (const terms of template) {
+            // its variables replaced by their values
             const instance = engine.templateTerms(terms, bindings, fresh, newBlank, isNew);
             if (instance != null) {
-                graph.add(new RDFModel.Triple(...instance.map((term) => RDFModel.buildRDFResource(term, bindings))));
+                graph.add(new RDFModel.Triple(...instance.map((term) => RDFModel.buildRDFResource(term))));
             }
         }
     }
