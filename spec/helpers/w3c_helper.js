@@ -128,15 +128,38 @@ async function evaluate(test) {
  * expected results are ordered), or the triples of the graphs are the same (each triple compared as a solution), with
  * one bijective mapping of the blank nodes. Terms are compared by token, lexical
  * form (literals of the same numeric XSD datatype by value), language tag (case ignored) and datatype, where
- * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
+ * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null. Solutions must also have the
+ * variables of the expected results as their keys, null for an unbound one, as the store gives them.
  *
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
  * if it gives wrong results.
  */
 function evaluationOutcome(actual, expected, known) {
-    const passes = actual.error == null && sameResults(expected, actual.results);
-    const failure = actual.error == null ? "the results differ" : "the query is rejected with " + actual.error;
-    return knownOutcome(passes, failure, actual.error, known);
+    const failure = resultsFailure(actual, expected);
+    return knownOutcome(failure == null, failure, actual.error, known);
+}
+
+// Why what evaluate gives for a test is not the expected results (see evaluationOutcome), null if it is
+function resultsFailure(actual, expected) {
+    if (actual.error != null) return "the query is rejected with " + actual.error;
+    const keys = expected.variables == null ? null : otherKeys(expected.variables, actual.results);
+    if (keys != null) {
+        const names = [...expected.variables].sort().join(" ");
+        return "the variables differ: " + (names || "none") + " expected, " + (keys || "none") + " given";
+    }
+    return sameResults(expected, actual.results) ? null : "the results differ";
+}
+
+// The keys of the first solution whose keys are not the variables, sorted and joined by spaces; null if every solution
+// has them, or if the results are no list of solutions
+function otherKeys(variables, results) {
+    if (!Array.isArray(results)) return null;
+    const expected = [...variables].sort().join(" ");
+    for (const solution of results) {
+        const keys = Object.keys(solution).sort().join(" ");
+        if (keys !== expected) return keys;
+    }
+    return null;
 }
 
 // The blank node mapping (expected label -> actual label, and its inverse) extended so that the two solutions match,

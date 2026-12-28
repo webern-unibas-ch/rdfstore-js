@@ -529,6 +529,19 @@ describe("W3CHelper", () => {
                     expected: { solutions: [{ x: ONE }] },
                 },
                 {
+                    name: "for solutions with the variables as their keys, in another order",
+                    results: [
+                        { y: null, x: ONE },
+                        { x: TWO, y: IRI },
+                    ],
+                    expected: { variables: ["x", "y"], solutions: [{ x: ONE }, { x: TWO, y: IRI }] },
+                },
+                {
+                    name: "for no solutions",
+                    results: [],
+                    expected: { variables: ["x"], solutions: [] },
+                },
+                {
                     name: "for ordered solutions in their order",
                     results: [{ x: TWO }, { x: ONE }, { x: TWO }],
                     expected: { solutions: [{ x: TWO }, { x: ONE }, { x: TWO }], ordered: true },
@@ -570,7 +583,11 @@ describe("W3CHelper", () => {
             [
                 { name: "for another boolean", results: true, expected: { boolean: false } },
                 { name: "for solutions instead of a boolean", results: [], expected: { boolean: false } },
-                { name: "for a boolean instead of solutions", results: true, expected: { solutions: [] } },
+                {
+                    name: "for a boolean instead of solutions",
+                    results: true,
+                    expected: { variables: ["x"], solutions: [] },
+                },
                 {
                     name: "for one solution more",
                     results: [{ x: ONE }, { x: ONE }],
@@ -688,6 +705,51 @@ describe("W3CHelper", () => {
                     const outcome = W3CHelper.evaluationOutcome(actual, testCase.expected, undefined);
 
                     expect(outcome).toEqual({ status: "failed", reason: "the results differ" });
+                });
+            });
+        });
+
+        describe("... should give failed as the variables differ", () => {
+            // results: what the store gives; variables: of the expected results
+            [
+                {
+                    name: "for a variable left out",
+                    results: [{ x: ONE }],
+                    variables: ["y", "x"],
+                    reason: "the variables differ: x y expected, x given",
+                },
+                {
+                    name: "for a key more",
+                    results: [{ x: ONE, y: null }],
+                    variables: ["x"],
+                    reason: "the variables differ: x expected, x y given",
+                },
+                {
+                    name: "for a variable left out in a later solution",
+                    results: [{ x: ONE, y: null }, { x: TWO }],
+                    variables: ["x", "y"],
+                    reason: "the variables differ: x y expected, x given",
+                },
+                {
+                    name: "for a solution without keys",
+                    results: [{}],
+                    variables: ["x"],
+                    reason: "the variables differ: x expected, none given",
+                },
+                {
+                    name: "for a key where no variable is expected",
+                    results: [{ x: ONE }],
+                    variables: [],
+                    reason: "the variables differ: none expected, x given",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const actual = { error: null, results: testCase.results };
+                    const expected = { variables: testCase.variables, solutions: [{ x: ONE }] };
+
+                    const outcome = W3CHelper.evaluationOutcome(actual, expected, undefined);
+
+                    expect(outcome).toEqual({ status: "failed", reason: testCase.reason });
                 });
             });
         });
