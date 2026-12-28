@@ -139,29 +139,6 @@ function evaluationOutcome(actual, expected, known) {
     return knownOutcome(failure == null, failure, actual.error, known);
 }
 
-// Why what evaluate gives for a test is not the expected results (see evaluationOutcome), null if it is
-function resultsFailure(actual, expected) {
-    if (actual.error != null) return "the query is rejected with " + actual.error;
-    const keys = expected.variables == null ? null : otherKeys(expected.variables, actual.results);
-    if (keys != null) {
-        const names = [...expected.variables].sort().join(" ");
-        return "the variables differ: " + (names || "none") + " expected, " + (keys || "none") + " given";
-    }
-    return sameResults(expected, actual.results) ? null : "the results differ";
-}
-
-// The keys of the first solution whose keys are not the variables, sorted and joined by spaces; null if every solution
-// has them, or if the results are no list of solutions
-function otherKeys(variables, results) {
-    if (!Array.isArray(results)) return null;
-    const expected = [...variables].sort().join(" ");
-    for (const solution of results) {
-        const keys = Object.keys(solution).sort().join(" ");
-        if (keys !== expected) return keys;
-    }
-    return null;
-}
-
 // The blank node mapping (expected label -> actual label, and its inverse) extended so that the two solutions match,
 // or null if they don't
 function extendMapping(expectedSolution, actualSolution, mapping, inverse) {
@@ -229,6 +206,22 @@ function localFile(manifestPath, fileIri) {
 // The IRI of the manifest at the W3C, which its relative IRIs resolve against: W3C_TESTS_BASE + "<folder>/<file>"
 function manifestIri(manifestPath) {
     return W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
+}
+
+// Names sorted and joined by spaces, so that two sets of names compare as strings
+function nameList(names) {
+    return [...names].sort().join(" ");
+}
+
+// The keys of the first solution whose nameList is not names (a nameList); null if every solution has them, or if the
+// results are no list of solutions
+function otherKeys(names, results) {
+    if (!Array.isArray(results)) return null;
+    for (const solution of results) {
+        const keys = nameList(Object.keys(solution));
+        if (keys !== names) return keys;
+    }
+    return null;
 }
 
 // The tests in the mf:entries list of a manifest ([{ subject, type }]) and readers of its subjects, relative IRIs
@@ -423,6 +416,17 @@ function readSyntaxManifest(manifestPath) {
             queryText: fs.readFileSync(queryFile, "utf8"),
         };
     });
+}
+
+// Why what evaluate gives for a test is not the expected results (see evaluationOutcome), null if it is
+function resultsFailure(actual, expected) {
+    if (actual.error != null) return "the query is rejected with " + actual.error;
+    const names = expected.variables == null ? null : nameList(expected.variables);
+    const keys = names == null ? null : otherKeys(names, actual.results);
+    if (keys != null) {
+        return "the variables differ: " + (names || "none") + " expected, " + (keys || "none") + " given";
+    }
+    return sameResults(expected, actual.results) ? null : "the results differ";
 }
 
 // The term of an RDF/JS term (NamedNode, BlankNode, Literal), as the store gives it
