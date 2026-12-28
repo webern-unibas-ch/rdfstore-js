@@ -5,15 +5,32 @@ const Utils = require("../utils");
 
 const QueryEngineTerms = {};
 
+// The OID of a blank node: the one it carries (a blank node of the store bound into an EXISTS pattern), with
+// shouldIndex the one its label has in env.blanks or a new one, else a variable name of its own
+const normalizeBlank = function (lexicon, term, env, shouldIndex, callback) {
+    const label = term.value;
+    if (term.oid != null) {
+        callback(term.oid);
+    } else if (!shouldIndex) {
+        // in a query pattern a blank node matches like a variable (see QueryPlan.variablesInBGP, withoutInternalVariables),
+        // never a data blank node with the same label in env.blanks
+        callback("blank:" + label);
+    } else if (env.blanks[label] != null) {
+        callback(env.blanks[label]);
+    } else {
+        lexicon.registerBlank((oid) => {
+            env.blanks[label] = oid;
+            callback(oid);
+        });
+    }
+};
+
 QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
     if (term.token === "uri") {
-        const uri = term.value;
-        if (uri == null) {
-            callback(null);
-        } else if (shouldIndex) {
-            this.lexicon.registerUri(uri, callback);
+        if (shouldIndex) {
+            this.lexicon.registerUri(term.value, callback);
         } else {
-            this.lexicon.resolveUri(uri, callback);
+            this.lexicon.resolveUri(term.value, callback);
         }
     } else if (term.token === "literal") {
         const key = Terms.canonicalLiteralKey(term);
@@ -23,22 +40,7 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
             this.lexicon.resolveLiteral(key, callback);
         }
     } else if (term.token === "blank") {
-        const label = term.value;
-        if (term.oid != null) {
-            // a blank node of the store bound into an EXISTS pattern
-            callback(term.oid);
-        } else if (!shouldIndex) {
-            // in a query pattern a blank node matches like a variable (see QueryPlan.variablesInBGP, withoutInternalVariables),
-            // never a data blank node with the same label in env.blanks
-            callback("blank:" + label);
-        } else if (env.blanks[label] != null) {
-            callback(env.blanks[label]);
-        } else {
-            this.lexicon.registerBlank((oid) => {
-                env.blanks[label] = oid;
-                callback(oid);
-            });
-        }
+        normalizeBlank(this.lexicon, term, env, shouldIndex, callback);
     } else if (term.token === "var") {
         callback(term.value);
     } else {
