@@ -15,7 +15,7 @@ const {
     termRows,
     withPrefixes,
 } = require("../helpers/engine_helper");
-const { resolveUri } = require("../helpers/lexicon_helper");
+const { registerBlank, resolveUri, retrieve } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
 const { blank, iri, literal, NS, parsedIri, quad, unknownTerm, variable } = require("../helpers/term_helper");
@@ -101,9 +101,9 @@ const rangeQueryPromise = (engine, pattern) =>
     new Promise((resolve) => {
         engine.rangeQuery(pattern, queryEnv(), resolve);
     });
-const replaceTermsByOidsPromise = (engine, entries) =>
+const replaceTermsByOidsPromise = (engine, entries, env = queryEnv()) =>
     new Promise((resolve) => {
-        engine.replaceTermsByOids(entries, queryEnv(), resolve);
+        engine.replaceTermsByOids(entries, env, resolve);
     });
 const runBindsPromise = (engine, input, bindings) =>
     new Promise((resolve, reject) => {
@@ -2122,6 +2122,17 @@ describe("QueryEnginePatterns", () => {
             expect(solutions).toEqual([{ x: 7 }]);
         });
 
+        // EXISTS binds a blank node from BNODE() into a VALUES block with the OID -1: it stays a term, as BIND leaves it
+        it("... should keep a blank node not in the store as a term", async () => {
+            const engine = await createEngine();
+            const input = await patternInput(engine, "SELECT * {}");
+            const pattern = { kind: "VALUES", variables: [variable("x")], rows: [[blank("b", -1)]] };
+
+            const solutions = await executeVALUESPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([{ x: blank("b", -1) }]);
+        });
+
         // query: the VALUES block; solutions: the expected solutions
         describe("... should give the solutions of a VALUES block without terms", () => {
             [
@@ -2316,6 +2327,53 @@ describe("QueryEnginePatterns", () => {
 
             expect(solutions).toEqual([{ x: jasmine.any(Number) }, { x: jasmine.any(Number) }]);
             expect(engine.normalizeTerm).toHaveBeenCalledTimes(1);
+        });
+
+        // the query has read the blank node from the store (env.outCache), as a BIND over a solution gives it back
+        it("... should give a blank node of the store read in the query its OID", async () => {
+            const engine = await createEngine();
+            const oid = await registerBlank(engine.lexicon);
+            const term = await retrieve(engine.lexicon, oid);
+            const env = queryEnv({ outCache: { [oid]: term } });
+            const solution = { x: { ...term } };
+
+            await replaceTermsByOidsPromise(engine, [{ solution: solution, variable: "x", term: solution.x }], env);
+
+            expect(solution).toEqual({ x: oid });
+        });
+
+        // EXISTS binds a blank node of the store into its pattern as a term with its OID
+        it("... should give a blank node the OID it carries", async () => {
+            const engine = await createEngine();
+            const solution = { x: blank("_:b", 7) };
+
+            await replaceTermsByOidsPromise(engine, [{ solution: solution, variable: "x", term: solution.x }]);
+
+            expect(solution).toEqual({ x: 7 });
+        });
+
+        // the store holds a blank node the query has read (env.outCache); term: the blank node of the solution
+        describe("... should keep a blank node not in the store as a term", () => {
+            [
+                { name: "for a new one from BNODE()", term: blank("_:bnode1") },
+                { name: "for one with the OID -1 (from BNODE(), bound by EXISTS)", term: blank("_:bnode1", -1) },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const oid = await registerBlank(engine.lexicon);
+                    const stored = await retrieve(engine.lexicon, oid);
+                    const env = queryEnv({ outCache: { [oid]: stored } });
+                    const solution = { x: testCase.term };
+
+                    await replaceTermsByOidsPromise(
+                        engine,
+                        [{ solution: solution, variable: "x", term: solution.x }],
+                        env,
+                    );
+
+                    expect(solution).toEqual({ x: testCase.term });
+                });
+            });
         });
     });
 
@@ -2610,6 +2668,18 @@ describe("QueryEnginePatterns", () => {
                     {
                         name: "for NOT EXISTS over a BIND",
                         query: "SELECT ?s { ?s :p ?o BIND(?o AS ?x) FILTER NOT EXISTS { ?x :q ?v } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for a BIND inside EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { BIND(?o AS ?x) ?x :q ?v } }",
+                        variables: ["s"],
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for a BIND inside NOT EXISTS",
+                        query: "SELECT ?s { ?s :p ?o FILTER NOT EXISTS { BIND(?o AS ?x) ?x :q ?v } }",
                         variables: ["s"],
                         rows: ["s=b"],
                     },
