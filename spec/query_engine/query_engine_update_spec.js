@@ -1154,15 +1154,21 @@ describe("QueryEngineUpdate", () => {
                     values: { default: [], named: ["g=g o=2^^integer"] },
                 },
                 {
-                    // the WITH graph is empty: the engine still reads it next to the USING graphs (#510)
+                    // USING alone gives the dataset of WHERE; WITH names only the graph of the template
                     name: "for USING, over WITH",
-                    update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING <http://example/d> WHERE { <http://example/a> <http://example/p> ?o }",
-                    values: { default: [], named: ["g=h o=3^^integer"] },
+                    update: "WITH <http://example/g> INSERT { <http://example/a> <http://example/q> ?o } USING <http://example/d> WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: ["g=g o=3^^integer"] },
                 },
                 {
                     name: "for USING NAMED",
                     update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING NAMED <http://example/n> WHERE { GRAPH ?x { <http://example/a> <http://example/p> ?o } }",
                     values: { default: [], named: ["g=h o=4^^integer"] },
+                },
+                {
+                    // USING NAMED without USING: the default graph of WHERE is empty
+                    name: "for USING NAMED, over WITH",
+                    update: "WITH <http://example/g> INSERT { <http://example/a> <http://example/q> ?o } USING NAMED <http://example/n> WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: [] },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
