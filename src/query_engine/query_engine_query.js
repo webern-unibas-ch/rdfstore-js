@@ -50,38 +50,26 @@ const selectRows = function (engine, result, env, callback) {
 // The graph of a CONSTRUCT from the solutions of its pattern
 const constructResult = function (engine, aqt, result, env, callback) {
     engine.denormalizeBindingsList(result, env, (denormBindings) => {
-        callback(null, constructGraph(aqt, denormBindings));
+        callback(null, constructGraph(engine, aqt, denormBindings));
     });
 };
 
-// The template of a CONSTRUCT built for each solution; a template triple with an unbound variable is left out
-const constructGraph = function (aqt, denormBindings) {
+// The template of a CONSTRUCT built for each solution (templateTerms): a blank node of the template is one new blank
+// node per label and solution, _:b1, _:b2, … in the order they appear; a template triple with an unbound variable is
+// left out
+const constructGraph = function (engine, aqt, denormBindings) {
     const graph = new RDFModel.Graph();
-
-    let blankIdCounter = 1;
-    const toClear = [];
+    let blankCount = 0;
+    const newBlank = () => Terms.blank("_:b" + ++blankCount);
+    // a bound blank node, from the store or BNODE(), stays as it is
+    const isNew = () => false;
     for (const bindings of denormBindings) {
-        for (const blank of toClear) delete blank.valuetmp;
-
-        for (const tripleTemplate of aqt.template.triplesContext) {
-            // fresh IDs for blank nodes in the construct template
-            const components = ["subject", "predicate", "object"];
-            for (const component of components) {
-                if (tripleTemplate[component].token === "blank") {
-                    if (!tripleTemplate[component].valuetmp) {
-                        const blankId = "_:b" + blankIdCounter;
-                        blankIdCounter++;
-                        tripleTemplate[component].valuetmp = blankId;
-                        toClear.push(tripleTemplate[component]);
-                    }
-                }
-            }
-            const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings);
-            const pred = RDFModel.buildRDFResource(tripleTemplate.predicate, bindings);
-            const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings);
-            if (s != null && pred != null && o != null) {
-                const triple = new RDFModel.Triple(s, pred, o);
-                graph.add(triple);
+        const fresh = new Map();
+        for (const triple of aqt.template.triplesContext) {
+            const terms = [triple.subject, triple.predicate, triple.object];
+            const instance = engine.templateTerms(terms, bindings, fresh, newBlank, isNew);
+            if (instance != null) {
+                graph.add(new RDFModel.Triple(...instance.map((term) => RDFModel.buildRDFResource(term, bindings))));
             }
         }
     }

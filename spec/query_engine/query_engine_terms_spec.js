@@ -1,7 +1,7 @@
 const QueryEngineTerms = require("../../src/query_engine/query_engine_terms");
 
 const { createEngine, engineWith, queryEnv, queryResults, queryRows, syntaxTree } = require("../helpers/engine_helper");
-const { registerUri, resolveUri, retrieve } = require("../helpers/lexicon_helper");
+const { lexiconTermCount, registerUri, resolveUri, retrieve } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
@@ -50,6 +50,7 @@ describe("QueryEngineTerms", () => {
                 "normalizeTerm",
                 "resolveTerms",
                 "resultBindingsList",
+                "templateTerms",
             ],
         });
     });
@@ -329,6 +330,18 @@ describe("QueryEngineTerms", () => {
                     expect(result).toBe(null);
                 });
             });
+        });
+
+        it("... should release the terms it registered before a term that normalizes to nothing", async () => {
+            const engine = await createEngine();
+            const before = await lexiconTermCount(engine.lexicon);
+            const input = quad(iri(NS.ex + "s"), iri(NS.ex + "p"), unknownTerm(), iri(NS.ex + "g"));
+
+            await normalizeQuadPromise(engine, input, true);
+
+            const after = await lexiconTermCount(engine.lexicon);
+
+            expect(after).toBe(before);
         });
     });
 
@@ -823,6 +836,92 @@ describe("QueryEngineTerms", () => {
 
                 expect(terms).toEqual([blankTerm, blankTerm]);
             });
+        });
+    });
+
+    describe("#templateTerms()", () => {
+        // the solution: ?s an IRI, ?b a blank node
+        const binding = { s: iri(NS.ex + "a"), b: blank("_:7") };
+        const neverNew = () => false;
+
+        it("... should give a variable its value and keep the other terms, a missing one as null", () => {
+            const newBlank = jasmine.createSpy("newBlank");
+            const terms = [variable("s"), iri(NS.ex + "p"), literal("1"), undefined];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, new Map(), newBlank, neverNew);
+
+            expect(instance).toEqual([iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1"), null]);
+            expect(newBlank).not.toHaveBeenCalled();
+        });
+
+        it("... should give null for an unbound variable, without new blank nodes", () => {
+            const newBlank = jasmine.createSpy("newBlank");
+            const terms = [blank("x"), iri(NS.ex + "p"), variable("unbound")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, new Map(), newBlank, neverNew);
+
+            expect(instance).toBe(null);
+            expect(newBlank).not.toHaveBeenCalled();
+        });
+
+        it("... should give a blank node label of the template one new node, kept in fresh", () => {
+            const newBlank = jasmine.createSpy("newBlank").and.returnValue(blank("_:n"));
+            const fresh = new Map();
+            const terms = [blank("x"), iri(NS.ex + "p"), blank("x")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, fresh, newBlank, neverNew);
+
+            expect(instance).toEqual([blank("_:n"), iri(NS.ex + "p"), blank("_:n")]);
+            expect(newBlank).toHaveBeenCalledOnceWith();
+            expect(fresh).toEqual(new Map([["tx", blank("_:n")]]));
+        });
+
+        it("... should take the node of a label from fresh", () => {
+            const newBlank = jasmine.createSpy("newBlank");
+            const fresh = new Map([["tx", blank("_:n")]]);
+            const terms = [blank("x"), iri(NS.ex + "p"), literal("1")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, fresh, newBlank, neverNew);
+
+            expect(instance).toEqual([blank("_:n"), iri(NS.ex + "p"), literal("1")]);
+            expect(newBlank).not.toHaveBeenCalled();
+        });
+
+        it("... should keep a bound blank node that is not new", () => {
+            const newBlank = jasmine.createSpy("newBlank");
+            const terms = [variable("b"), iri(NS.ex + "p"), literal("1")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, new Map(), newBlank, neverNew);
+
+            expect(instance).toEqual([blank("_:7"), iri(NS.ex + "p"), literal("1")]);
+            expect(newBlank).not.toHaveBeenCalled();
+        });
+
+        it("... should give a new bound blank node one new node per label, apart from the template labels", () => {
+            const newBlank = jasmine.createSpy("newBlank").and.returnValues(blank("_:n1"), blank("_:n2"));
+            const isNew = jasmine.createSpy("isNew").and.returnValue(true);
+            const fresh = new Map();
+            const terms = [variable("b"), iri(NS.ex + "p"), blank("_:7")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, fresh, newBlank, isNew);
+
+            expect(instance).toEqual([blank("_:n1"), iri(NS.ex + "p"), blank("_:n2")]);
+            expect(isNew).toHaveBeenCalledOnceWith(blank("_:7"));
+            expect(fresh).toEqual(
+                new Map([
+                    ["v_:7", blank("_:n1")],
+                    ["t_:7", blank("_:n2")],
+                ]),
+            );
+        });
+
+        it("... should give null if newBlank gives no node", () => {
+            const newBlank = jasmine.createSpy("newBlank").and.returnValue(null);
+            const terms = [blank("x"), iri(NS.ex + "p"), literal("1")];
+
+            const instance = QueryEngineTerms.templateTerms(terms, binding, new Map(), newBlank, neverNew);
+
+            expect(instance).toBe(null);
         });
     });
 });

@@ -291,8 +291,8 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
 // Low level operations for update queries
 
 QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
-    let querySuccess = true;
-    let error = new Error("Error executing modify query");
+    // the first error, which ends the operation
+    let error = null;
     let solutions = null;
     let bindings = null;
     // blank nodes of deleted quads and of the insert template: released at the end unless a quad uses them
@@ -300,6 +300,17 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
 
     aqt.insert = aqt.insert == null ? [] : aqt.insert;
     aqt.delete = aqt.delete == null ? [] : aqt.delete;
+
+    // deletes or inserts the quads of a template for the solutions, up to the first error
+    const runTemplate = (template, newBlanks, runQuad, k) => {
+        if (error != null) return k();
+        this.instantiateTemplate(template, solutions, bindings, aqt.with, newBlanks, queryEnv, (instances) => {
+            Utils.eachSeries(instances, runQuad, (err) => {
+                error = err ?? null;
+                k();
+            });
+        });
+    };
 
     Utils.seq(
         (k) => {
@@ -325,10 +336,9 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             aqt.dataset = {};
 
             this.executeSelect(aqt, queryEnv, defaultGraph, namedGraph, (err, result) => {
-                if (err) {
+                if (err != null) {
                     error = err;
-                    querySuccess = false;
-                    return k();
+                    k();
                 } else {
                     // keeps the OIDs in result: the data blank nodes of a solution are found by them
                     solutions = result;
@@ -340,44 +350,20 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             });
         },
         (k) => {
-            // delete query
-            if (querySuccess) {
-                this.instantiateTemplate(aqt.delete, solutions, bindings, aqt.with, null, queryEnv, (instances) => {
-                    Utils.eachSeries(
-                        instances,
-                        (instance, kk) => {
-                            this._executeQuadDelete(instance.quad, instance.env, blanks, () => {
-                                kk();
-                            });
-                        },
-                        () => {
-                            k();
-                        },
-                    );
-                });
-            } else {
-                k();
-            }
+            runTemplate(
+                aqt.delete,
+                null,
+                (instance, kk) => this._executeQuadDelete(instance.quad, instance.env, blanks, (err) => kk(err)),
+                k,
+            );
         },
         (k) => {
-            // insert query
-            if (querySuccess) {
-                this.instantiateTemplate(aqt.insert, solutions, bindings, aqt.with, blanks, queryEnv, (instances) => {
-                    Utils.eachSeries(
-                        instances,
-                        (instance, kk) => {
-                            this._executeQuadInsert(instance.quad, instance.env, () => {
-                                kk();
-                            });
-                        },
-                        () => {
-                            k();
-                        },
-                    );
-                });
-            } else {
-                k();
-            }
+            runTemplate(
+                aqt.insert,
+                blanks,
+                (instance, kk) => this._executeQuadInsert(instance.quad, instance.env, (err) => kk(err)),
+                k,
+            );
         },
         (k) => {
             this._releaseBlanks(blanks, () => {
@@ -385,7 +371,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             });
         },
     )(() => {
-        if (querySuccess) callback(null, true);
+        if (error == null) callback(null, true);
         else callback(error);
     });
 };
@@ -394,8 +380,9 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
  * Builds the quads of an INSERT or DELETE template for every solution (SPARQL 1.1 Update 3.1.3) and calls back
  * with [{quad, env}]. A quad with an unbound variable is skipped. Each solution gets its own blank node map in
  * env: a data blank node it binds keeps its OID, and a blank node of the template or one from BNODE() becomes a
- * new blank node per solution, its OID added to newBlanks. Without newBlanks (DELETE) such a quad is skipped: a
- * new blank node is in no quad. The parser rejects blank nodes in a DELETE template, but BNODE() can give one.
+ * new blank node per solution (templateTerms), its OID added to newBlanks. Without newBlanks (DELETE) such a quad is
+ * skipped: a new blank node is in no quad. The parser rejects blank nodes in a DELETE template, but BNODE() can give
+ * one.
  */
 QueryEngineUpdate.instantiateTemplate = function (
     template,
@@ -407,80 +394,56 @@ QueryEngineUpdate.instantiateTemplate = function (
     callback,
 ) {
     const instances = [];
-    let index = 0;
     Utils.eachSeries(
-        bindings,
-        (binding, k) => {
-            const solution = solutions[index++];
-            const env = {
-                blanks: {},
-                outCache: queryEnv.outCache,
-            };
-            for (const variable in solution) {
-                if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
-                    env.blanks[binding[variable].value] = solution[variable];
+        [...bindings.entries()],
+        ([index, binding], k) => {
+            const env = { blanks: dataBlanks(solutions[index], binding), outCache: queryEnv.outCache };
+            // the new blank nodes of the solution's quads, labelled below with the OID the lexicon gives them
+            const created = [];
+            const newBlank =
+                newBlanks == null
+                    ? () => null
+                    : () => {
+                          const node = Terms.blank(null);
+                          created.push(node);
+                          return node;
+                      };
+            const isNew = (value) => env.blanks[value.value] == null;
+            const fresh = new Map();
+            for (const src of template) {
+                const terms = [src.subject, src.predicate, src.object, src.graph ?? defaultGraph];
+                const instance = this.templateTerms(terms, binding, fresh, newBlank, isNew);
+                if (instance != null) {
+                    const [subject, predicate, object, graph] = instance;
+                    instances.push({ quad: { subject, predicate, object, graph }, env: env });
                 }
             }
-            // template label or BNODE() label -> blank node of this solution, with the label the lexicon gives its OID
-            const fresh = {};
             Utils.eachSeries(
-                template,
-                (src, kk) => {
-                    const quad = {};
-                    // [component, key in fresh]
-                    const newTerms = [];
-                    for (const component of QUAD_COMPONENTS) {
-                        const term = src[component];
-                        if (component === "graph" && term == null) {
-                            quad.graph = defaultGraph;
-                        } else if (term.token === "var") {
-                            const value = binding[term.value];
-                            if (value == null) return kk();
-                            if (value.token === "blank" && env.blanks[value.value] == null) {
-                                if (newBlanks == null) return kk();
-                                newTerms.push([component, "v" + value.value]);
-                            }
-                            quad[component] = value;
-                        } else if (term.token === "blank") {
-                            if (newBlanks == null) return kk();
-                            newTerms.push([component, "t" + term.value]);
-                            quad[component] = term;
-                        } else {
-                            quad[component] = term;
-                        }
-                    }
-                    Utils.eachSeries(
-                        newTerms,
-                        (newTerm, kkk) => {
-                            const component = newTerm[0],
-                                key = newTerm[1];
-                            if (fresh[key] != null) {
-                                quad[component] = fresh[key];
-                                return kkk();
-                            }
-                            this.lexicon.registerBlank((oid) => {
-                                fresh[key] = Terms.blank("_:" + oid);
-                                env.blanks[fresh[key].value] = oid;
-                                newBlanks.push(oid);
-                                quad[component] = fresh[key];
-                                kkk();
-                            });
-                        },
-                        () => {
-                            instances.push({ quad: quad, env: env });
-                            kk();
-                        },
-                    );
+                created,
+                (node, kk) => {
+                    this.lexicon.registerBlank((oid) => {
+                        node.value = "_:" + oid;
+                        env.blanks[node.value] = oid;
+                        newBlanks.push(oid);
+                        kk();
+                    });
                 },
-                () => {
-                    k();
-                },
+                () => k(),
             );
         },
-        () => {
-            callback(instances);
-        },
+        () => callback(instances),
     );
+};
+
+// The blank nodes of the data that a solution binds, label -> OID: the solution holds their OIDs, binding their terms
+const dataBlanks = function (solution, binding) {
+    const blanks = {};
+    for (const variable in solution) {
+        if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
+            blanks[binding[variable].value] = solution[variable];
+        }
+    }
+    return blanks;
 };
 
 QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {

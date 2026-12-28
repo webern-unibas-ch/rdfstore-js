@@ -194,6 +194,27 @@ describe("QueryEngineQuery", () => {
                     triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
                 },
                 {
+                    name: "... should give a blank node label of the template one blank node per solution",
+                    query: "CONSTRUCT { ?s :q _:x . _:x :r ?o } WHERE { ?s :p ?o }",
+                    triples: ["<a> <q> _:b1", '_:b1 <r> "d"', "<b> <q> _:b2", '_:b2 <r> "e"'],
+                },
+                {
+                    name: "... should keep the nodes of a collection of the template linked",
+                    query: "CONSTRUCT { ?s :q (1 2) } WHERE { ?s :p ?o }",
+                    triples: [
+                        `_:b1 <${NS.rdf}first> "1"^^<${NS.xsd}integer>`,
+                        `_:b1 <${NS.rdf}rest> _:b2`,
+                        `_:b2 <${NS.rdf}first> "2"^^<${NS.xsd}integer>`,
+                        `_:b2 <${NS.rdf}rest> <${NS.rdf}nil>`,
+                        "<a> <q> _:b1",
+                        `_:b3 <${NS.rdf}first> "1"^^<${NS.xsd}integer>`,
+                        `_:b3 <${NS.rdf}rest> _:b4`,
+                        `_:b4 <${NS.rdf}first> "2"^^<${NS.xsd}integer>`,
+                        `_:b4 <${NS.rdf}rest> <${NS.rdf}nil>`,
+                        "<b> <q> _:b3",
+                    ],
+                },
+                {
                     name: "... should keep the datatype of a typed literal of the template",
                     query: 'CONSTRUCT { ?s :q "1"^^xsd:integer } WHERE { ?s :p ?o }',
                     triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
@@ -268,6 +289,16 @@ describe("QueryEngineQuery", () => {
                     '_:b2 <prop2> "Value of property 2"',
                     "<s> <item> _:b2",
                 ]);
+            });
+
+            it("... should keep a blank node of the data that several solutions bind", async () => {
+                const engine = await engineWith("_:x :p 1 , 2");
+
+                const graph = await queryResults(engine, "CONSTRUCT { ?b :q ?o } WHERE { ?b :p ?o }");
+                const subjects = graph.toArray().map((triple) => triple.subject.toNT());
+
+                expect(subjects.length).toBe(2);
+                expect(subjects[0]).toBe(subjects[1]);
             });
 
             // RDFModel.buildLiteral builds the literal from Terms.outputTerm, without null fields

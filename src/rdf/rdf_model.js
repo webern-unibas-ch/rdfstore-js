@@ -677,14 +677,9 @@ RDFModel.buildRDFResource = function (value, bindings) {
     }
 };
 
+// The node of a blank node term, its label with or without _:; the term stays as it is
 RDFModel.buildBlankNode = function (value) {
-    if (value.valuetmp != null) {
-        value.value = value.valuetmp;
-    }
-    if (value.value.startsWith("_:")) {
-        value.value = value.value.split("_:")[1];
-    }
-    return new RDFModel.BlankNode(value.value);
+    return new RDFModel.BlankNode(value.value.startsWith("_:") ? value.value.slice(2) : value.value);
 };
 
 // The literal node of a term, in the form results give it (Terms.outputTerm: no xsd:string)

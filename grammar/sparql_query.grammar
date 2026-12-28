@@ -122,8 +122,7 @@
     // _:1 rdf:first node1 ; rdf:rest _:2 . _:2 rdf:first node2 ; rdf:rest rdf:nil
     var collection = function(nodes) {
 	var triplesContext = [];
-	// The same object as in the triple around the collection: CONSTRUCT keeps the new label of a template's
-	// blank node on the term object (#602).
+	// the node of the first element, which the triple around the collection links to
 	var firstNode = {token:'blank', value: "_:" + (GlobalBlankNodeCounter + 1)};
 
 	for(var i=0; i<nodes.length; i++) {

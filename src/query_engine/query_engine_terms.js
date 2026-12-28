@@ -164,15 +164,15 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
             }
         },
     )(() => {
-        if (error === true) {
-            callback(null);
+        const key = { subject: subject, predicate: predicate, object: object, graph: graph };
+        if (error !== true) {
+            callback(key);
+        } else if (shouldIndex) {
+            // releases the IRIs and literals registered before the term that failed; the others have no OID in key,
+            // which the lexicon finds nothing for
+            this.lexicon.release(quad, key, () => callback(null));
         } else {
-            callback({
-                subject: subject,
-                predicate: predicate,
-                object: object,
-                graph: graph,
-            });
+            callback(null);
         }
     });
 };
@@ -201,7 +201,7 @@ const insertDataError = function (unit) {
 // Terms.iri and Terms.literal, so later stages see one form without null fields: a prefixed name or relative IRI
 // becomes an absolute IRI, the datatype of a literal its IRI as a string. Each unit with the PREFIX and BASE
 // declarations before it, after the default prefixes. A rebuilt term replaces the old one in its parent; blank nodes,
-// variables and the other nodes stay the same objects (#602), and a node the parser shares (the subject of an object
+// variables and the other nodes stay the same objects, and a node the parser shares (the subject of an object
 // list, the triples of CONSTRUCT WHERE) stays shared. Returns a SyntaxError for a prefix that is not declared
 // (SPARQL 1.1 §4.1.1.1), an Error for an invalid term of INSERT DATA (insertDataError), null otherwise; the tree is
 // then partly resolved.
@@ -256,6 +256,37 @@ QueryEngineTerms.resolveTerms = function (syntaxTree) {
         }
     }
     return error;
+};
+
+/**
+ * The terms of a template triple or quad (CONSTRUCT, INSERT, DELETE) for one solution, in order; null if a variable is
+ * unbound or newBlank gives no node. A variable gives its value, a missing term (a quad without graph) null. A blank
+ * node of the template gets one new node per label and solution, as does a bound blank node that isNew says is in no
+ * quad yet (one from BNODE()); fresh (a Map) keeps them for the solution, newBlank() makes them (null: none).
+ */
+QueryEngineTerms.templateTerms = function (terms, binding, fresh, newBlank, isNew) {
+    if (terms.some((term) => term?.token === "var" && binding[term.value] == null)) return null;
+    const instance = [];
+    for (const term of terms) {
+        const key = freshKey(term, binding, isNew);
+        if (key == null) {
+            instance.push(term?.token === "var" ? binding[term.value] : (term ?? null));
+        } else {
+            if (!fresh.has(key)) fresh.set(key, newBlank());
+            const node = fresh.get(key);
+            if (node == null) return null;
+            instance.push(node);
+        }
+    }
+    return instance;
+};
+
+// The key in templateTerms' fresh of a term that becomes a new blank node per solution, null for other terms: "t" and
+// the label of a blank node of the template, "v" and the label of a bound blank node that is new
+const freshKey = function (term, binding, isNew) {
+    if (term?.token === "blank") return "t" + term.value;
+    const value = term?.token === "var" ? binding[term.value] : null;
+    return value?.token === "blank" && isNew(value) ? "v" + value.value : null;
 };
 
 QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback) {

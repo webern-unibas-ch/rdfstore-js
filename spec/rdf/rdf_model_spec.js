@@ -138,11 +138,6 @@ describe("RDFModel", () => {
         [
             { name: "... should build a blank node from a label without _:", term: blank("1"), label: "_:1" },
             { name: "... should build a blank node from a label with _:", term: blank("_:1"), label: "_:1" },
-            {
-                name: "... should prefer the label in valuetmp",
-                term: { token: "blank", value: "_:1", valuetmp: "_:2" },
-                label: "_:2",
-            },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const built = RDFModel.buildBlankNode(testCase.term);
@@ -150,6 +145,14 @@ describe("RDFModel", () => {
                 expect(built).toBeInstanceOf(RDFModel.BlankNode);
                 expect(built.nominalValue).toBe(testCase.label);
             });
+        });
+
+        it("... should leave the term as it is", () => {
+            const term = blank("_:1");
+
+            RDFModel.buildBlankNode(term);
+
+            expect(term).toEqual(blank("_:1"));
         });
     });
 

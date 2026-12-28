@@ -530,6 +530,8 @@ describe("QueryEngineUpdate", () => {
 
                     expect(newBlanks.length).toBe(2);
                     expect(subjects).toEqual([first, first, second, second]);
+                    expect(instances[0].env.blanks).toEqual({ [first]: newBlanks[0] });
+                    expect(instances[2].env.blanks).toEqual({ [second]: newBlanks[1] });
                 });
             });
         });
@@ -1234,6 +1236,30 @@ describe("QueryEngineUpdate", () => {
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
 
             expect(rows).toEqual(["o=1^^integer"]);
+        });
+
+        // method: the method that fails for the quads of its template
+        describe("... should pass on the error of a quad of a template and insert no quad after it", () => {
+            [
+                { name: "for a DELETE template", method: "_executeQuadDelete" },
+                { name: "for an INSERT template", method: "_executeQuadInsert" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1");
+                    const unit = executableUnit(
+                        "DELETE { <http://example/a> <http://example/p> ?o } INSERT { <http://example/a> <http://example/q> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+                    );
+                    spyOn(engine, testCase.method).and.callFake((...args) => args.at(-1)(new Error("quad failed")));
+
+                    const err = await rejection(executeModifyQueryPromise(engine, unit));
+
+                    expect(err && err.message).toBe("quad failed");
+
+                    const rows = await queryRows(engine, "SELECT ?o { :a :q ?o }", ["o"]);
+
+                    expect(rows).toEqual([]);
+                });
+            });
         });
 
         // data: the blank nodes before the update; blanks: the number of blank nodes the lexicon keeps
