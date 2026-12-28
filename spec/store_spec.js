@@ -184,7 +184,7 @@ describe("Store", () => {
 
                     const call = () => Store.create(...testCase.args);
 
-                    expect(call).toThrowError(TypeError, "An optional argument map and a callback must be provided");
+                    expect(call).toThrowError(TypeError, "Optional parameters and a callback must be provided");
                 });
             });
         });
@@ -328,7 +328,7 @@ describe("Store", () => {
 
             const call = () => store.clear(NS.ex + "g", () => {}, null);
 
-            expect(call).toThrowError(TypeError, "The optional graph and a callback must be provided");
+            expect(call).toThrowError(TypeError, "An optional callback, with a graph before it must be provided");
         });
     });
 
@@ -556,7 +556,7 @@ describe("Store", () => {
 
             expect(call).toThrowError(
                 TypeError,
-                "The triples to delete, an optional graph and callback must be provided",
+                "The triples to delete and an optional callback, with a graph before it must be provided",
             );
         });
     });
@@ -617,7 +617,7 @@ describe("Store", () => {
 
                     expect(call).toThrowError(
                         TypeError,
-                        "A query, the optional default and named graphs and an optional callback must be provided",
+                        "A query, optional default and named graphs and an optional callback must be provided",
                     );
                 });
             });
@@ -832,7 +832,7 @@ describe("Store", () => {
 
             const call = () => store.graph();
 
-            expect(call).toThrowError(TypeError, "An optional graph URI and a callback function must be provided");
+            expect(call).toThrowError(TypeError, "An optional graph and a callback must be provided");
         });
     });
 
@@ -1064,7 +1064,7 @@ describe("Store", () => {
 
             expect(call).toThrowError(
                 TypeError,
-                "The triples to insert, an optional graph and callback must be provided",
+                "The triples to insert and an optional callback, with a graph before it must be provided",
             );
         });
     });
@@ -1579,7 +1579,7 @@ describe("Store", () => {
 
                     expect(call).toThrowError(
                         TypeError,
-                        "The media type, the data, an optional graph and a callback must be provided",
+                        "A media type, the data, an optional graph and a callback must be provided",
                     );
                 });
             });
@@ -1666,10 +1666,7 @@ describe("Store", () => {
 
             const call = () => store.node(NS.ex + "a");
 
-            expect(call).toThrowError(
-                TypeError,
-                "An optional graph URI, node URI and a callback function must be provided",
-            );
+            expect(call).toThrowError(TypeError, "A node, an optional graph and a callback must be provided");
         });
     });
 

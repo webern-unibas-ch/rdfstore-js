@@ -68,7 +68,7 @@ const Store = function (arg1, arg2) {
     const [params, callback] = arguments.length == 1 ? [{}, arg1] : [{ ...arg1 }, arg2];
     // without a callback the caller couldn't tell when the store is ready; checked before any step is deferred
     if (typeof callback !== "function") {
-        throw new TypeError("An optional argument map and a callback must be provided");
+        throw new TypeError("Optional parameters and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -200,7 +200,7 @@ Store.prototype.execute = function () {
     } else if (arguments.length === 1 || arguments.length === 2) {
         this.engine.execute(arguments[0], arguments[1] || noop);
     } else {
-        throw new TypeError("A query, the optional default and named graphs and an optional callback must be provided");
+        throw new TypeError("A query, optional default and named graphs and an optional callback must be provided");
     }
 };
 
@@ -271,7 +271,7 @@ Store.prototype.graph = function () {
         callback = arguments[1] || noop;
         graphUri = arguments[0];
     } else {
-        throw new TypeError("An optional graph URI and a callback function must be provided");
+        throw new TypeError("An optional graph and a callback must be provided");
     }
 
     this.engine.tripleGraph(null, resolved(this, graphUri), callback);
@@ -310,7 +310,7 @@ Store.prototype.node = function () {
         graphUri = arguments[1];
         callback = arguments[2] || noop;
     } else {
-        throw new TypeError("An optional graph URI, node URI and a callback function must be provided");
+        throw new TypeError("A node, an optional graph and a callback must be provided");
     }
 
     this.engine.tripleGraph(resolved(this, nodeUri), resolved(this, graphUri), callback);
@@ -532,7 +532,7 @@ Store.prototype.insert = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || noop;
     } else {
-        throw new TypeError("The triples to insert, an optional graph and callback must be provided");
+        throw new TypeError("The triples to insert and an optional callback, with a graph before it must be provided");
     }
 
     // the engine checks the terms of the quads (QueryEngineTerms.resolveTerms); the graph name is checked here, as
@@ -603,7 +603,7 @@ Store.prototype.delete = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || noop;
     } else {
-        throw new TypeError("The triples to delete, an optional graph and callback must be provided");
+        throw new TypeError("The triples to delete and an optional callback, with a graph before it must be provided");
     }
 
     // a blank node is skipped: its label doesn't tell which store it is from
@@ -645,7 +645,7 @@ Store.prototype.clear = function () {
         graph = this.rdf.createNamedNode(arguments[0]);
         callback = arguments[1] || noop;
     } else {
-        throw new TypeError("The optional graph and a callback must be provided");
+        throw new TypeError("An optional callback, with a graph before it must be provided");
     }
 
     this.engine.clearGraph(this._nodeToTerm(graph), callback);
@@ -742,7 +742,7 @@ Store.prototype.load = function () {
         }
         callback = arguments[3] || noop;
     } else {
-        throw new TypeError("The media type, the data, an optional graph and a callback must be provided");
+        throw new TypeError("A media type, the data, an optional graph and a callback must be provided");
     }
 
     const graphTerm = Terms.iri(graph.valueOf());
