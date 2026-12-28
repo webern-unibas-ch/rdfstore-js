@@ -161,7 +161,7 @@ QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
             } else {
                 this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
                     this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderedBindings) => {
-                        const projectedBindings = this.projectBindings(projection, orderedBindings);
+                        const projectedBindings = this.projectBindings(unit, orderedBindings);
                         const modifiedBindings = this.applyModifier(unit.modifier, projectedBindings);
                         const limitedBindings = this.applyLimitOffset(unit.offset, unit.limit, modifiedBindings);
                         callback(null, limitedBindings);

@@ -532,12 +532,12 @@ const childPatterns = function (aqt) {
     }
 };
 
-// The names of the variables a subquery projects: those of its SELECT list, or with SELECT * those in scope of its
-// pattern
-const projectedVariables = function (subselect) {
-    const projection = subselect.unit.projection;
+// The names of the variables a SELECT unit (a query or a subquery) projects, in order: those of its SELECT list, or with
+// SELECT * those in scope of its pattern (SPARQL 1.1 18.2.1)
+AbstractQueryTree.projectedVariables = function (unit) {
+    const projection = unit.projection;
     if (projection[0].kind === "*") {
-        return Object.keys(AbstractQueryTree.inScopeVariables(subselect.unit.pattern, {}));
+        return Object.keys(AbstractQueryTree.inScopeVariables(unit.pattern, {}));
     }
     return projection.map((item) => GroupCheck.projectedName(item));
 };
@@ -551,23 +551,15 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "MINUS") {
         AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
     } else if (aqt.kind === "SUBSELECT") {
-        for (const name of projectedVariables(aqt)) {
+        for (const name of AbstractQueryTree.projectedVariables(aqt.unit)) {
             acum[name] = true;
         }
     } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
-            ["subject", "predicate", "object"].forEach((component) => {
-                if (triple[component]?.token === "var") {
-                    acum[triple[component].value] = true;
-                }
-            });
+            [triple.subject, triple.predicate, triple.object].forEach((term) => addPatternVariable(term, acum));
         }
     } else if (aqt.kind === "PATH") {
-        [aqt.subject, aqt.object].forEach((term) => {
-            if (term?.token === "var") {
-                acum[term.value] = true;
-            }
-        });
+        [aqt.subject, aqt.object].forEach((term) => addPatternVariable(term, acum));
     } else {
         for (const child of childPatterns(aqt)) {
             AbstractQueryTree.inScopeVariables(child, acum);
@@ -577,6 +569,14 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
         }
     }
     return acum;
+};
+
+// Adds a term of a triple pattern or path to acum if it is a variable of the query: the internal variables that join
+// the parts of a path sequence (fresh:, see translatePathExpressionsInBGP) are dropped from the solutions
+const addPatternVariable = function (term, acum) {
+    if (term?.token === "var" && !term.value.startsWith("fresh:")) {
+        acum[term.value] = true;
+    }
 };
 
 // The variables a pattern puts in scope besides those of its child patterns: ?g of GRAPH ?g, those of BIND and
@@ -711,7 +711,7 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             aqt.rows = boundRows(aqt, bindings);
             return aqt;
         case "SUBSELECT":
-            aqt.outerBindings = boundSubset(projectedVariables(aqt), bindings);
+            aqt.outerBindings = boundSubset(AbstractQueryTree.projectedVariables(aqt.unit), bindings);
             this.bind(aqt.unit.pattern, aqt.outerBindings);
             return aqt;
         default:

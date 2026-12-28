@@ -32,6 +32,7 @@ describe("AbstractQueryTree", () => {
                     "inScopeVariables",
                     "normalizePath",
                     "pathLinks",
+                    "projectedVariables",
                     "setExistsGraph",
                     "translatePathExpressionsInBGP",
                 ],
@@ -645,6 +646,16 @@ describe("AbstractQueryTree", () => {
                     variables: ["a", "c", "o", "s"],
                 },
                 { name: "for a property path from an IRI", query: "SELECT * { :a :p* ?o }", variables: ["o"] },
+                {
+                    name: "for a sequence path, without the variables that join its parts",
+                    query: "SELECT * { ?s :p/:q ?o }",
+                    variables: ["o", "s"],
+                },
+                {
+                    name: "for a sequence path whose last part is a path, without the variables that join its parts",
+                    query: "SELECT * { ?s :p/:q* ?o }",
+                    variables: ["o", "s"],
+                },
                 {
                     name: "for a UNION",
                     query: "SELECT * { { ?a :p ?b } UNION { ?c :p ?d } }",
@@ -1543,6 +1554,30 @@ describe("AbstractQueryTree", () => {
 
             expect(result).toBe(acum);
             expect(result).toEqual([iri(NS.ex + "a"), iri(NS.ex + "p")]);
+        });
+    });
+
+    describe("#projectedVariables()", () => {
+        // variables: the names the unit projects, in order
+        [
+            {
+                name: "... should give the names of the SELECT list, aliases included, in order",
+                query: "SELECT ?b (STR(?a) AS ?c) ?a { ?a :p ?b }",
+                variables: ["b", "c", "a"],
+            },
+            {
+                name: "... should give the variables in scope of the pattern for SELECT *, in the order they appear",
+                query: "SELECT * { ?b :p ?a OPTIONAL { ?a :q ?c } }",
+                variables: ["b", "a", "c"],
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, () => {
+                const unit = executableUnit(testCase.query);
+
+                const variables = AbstractQueryTree.projectedVariables(unit);
+
+                expect(variables).toEqual(testCase.variables);
+            });
         });
     });
 

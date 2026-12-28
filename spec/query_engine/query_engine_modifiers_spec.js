@@ -1,6 +1,14 @@
 const QueryEngineModifiers = require("../../src/query_engine/query_engine_modifiers");
 
-const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("../helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    executableUnit,
+    queryEnv,
+    queryRows,
+    selectUnit,
+    withPrefixes,
+} = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, iri, literal, NS } = require("../helpers/term_helper");
 
@@ -766,18 +774,10 @@ describe("QueryEngineModifiers", () => {
     });
 
     describe("#projectBindings()", () => {
-        it("... should return the solutions unchanged for SELECT *", () => {
-            const solutions = [{ x: 1, y: 2 }];
-
-            const result = QueryEngineModifiers.projectBindings(selectUnit("SELECT * {}").projection, solutions);
-
-            expect(result).toBe(solutions);
-        });
-
         it("... should keep only the projected variables and aliases, in projection order", () => {
-            const projection = selectUnit("SELECT ?s ?x (STR(?x) AS ?a) {}").projection;
+            const unit = executableUnit("SELECT ?s ?x (STR(?x) AS ?a) {}");
 
-            const result = QueryEngineModifiers.projectBindings(projection, [{ x: 1, a: 2, other: 3, s: 4 }]);
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1, a: 2, other: 3, s: 4 }]);
             const names = Object.keys(result[0]);
 
             expect(result).toEqual([{ s: 4, x: 1, a: 2 }]);
@@ -785,13 +785,40 @@ describe("QueryEngineModifiers", () => {
         });
 
         it("... should project a variable missing from the solution as undefined", () => {
-            const projection = selectUnit("SELECT ?x ?missing {}").projection;
+            const unit = executableUnit("SELECT ?x ?missing {}");
 
-            const result = QueryEngineModifiers.projectBindings(projection, [{ x: 1 }]);
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1 }]);
             const names = Object.keys(result[0]);
 
             expect(names).toEqual(["x", "missing"]);
             expect(result[0].missing).toBe(undefined);
+        });
+
+        it("... should project the variables in scope of the pattern for SELECT *, in order, missing ones as undefined", () => {
+            const unit = executableUnit("SELECT * { ?s :p ?x OPTIONAL { ?s :q ?y } }");
+
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1, other: 2, s: 3 }]);
+            const names = Object.keys(result[0]);
+
+            expect(names).toEqual(["s", "x", "y"]);
+            expect(result[0].y).toBe(undefined);
+        });
+
+        describe("... should return the solutions of other units unchanged", () => {
+            [
+                { name: "for ASK", query: "ASK { ?s :p ?o }" },
+                { name: "for CONSTRUCT", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }" },
+                { name: "for the WHERE part of an update", query: "DELETE { ?s :p ?o } WHERE { ?s :p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = executableUnit(testCase.query);
+                    const solutions = [{ s: 1 }];
+
+                    const result = QueryEngineModifiers.projectBindings(unit, solutions);
+
+                    expect(result).toBe(solutions);
+                });
+            });
         });
     });
 });

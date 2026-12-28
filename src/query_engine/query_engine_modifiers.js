@@ -1,6 +1,7 @@
 "use strict";
 
 const { QueryFilters } = require("../query_filters/query_filters");
+const { AbstractQueryTree } = require("../sparql/abstract_query_tree");
 const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 const Utils = require("../utils");
@@ -157,14 +158,19 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     });
 };
 
-QueryEngineModifiers.projectBindings = function (projection, results) {
-    if (projection[0].kind === "*") {
+/**
+ * The solutions of a SELECT unit with only the variables it projects (AbstractQueryTree.projectedVariables), in that
+ * order; a variable a solution doesn't bind is undefined, which the caller gets as null. The solutions of the other
+ * units (ASK, CONSTRUCT, the WHERE part of an update) stay as they are.
+ */
+QueryEngineModifiers.projectBindings = function (unit, results) {
+    if (unit.kind !== "select") {
         return results;
     }
+    const names = AbstractQueryTree.projectedVariables(unit);
     return results.map((result) => {
         const projected = {};
-        for (const item of projection) {
-            const name = GroupCheck.projectedName(item);
+        for (const name of names) {
             projected[name] = result[name];
         }
         return projected;
