@@ -1072,6 +1072,36 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        describe("... should reject GROUP BY and HAVING in a CONSTRUCT as unsupported", () => {
+            [
+                { name: "for GROUP BY", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s" },
+                { name: "for HAVING", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } HAVING (1 > 0)" },
+                {
+                    name: "for GROUP BY with HAVING",
+                    query: "CONSTRUCT { ?s :p ?s } WHERE { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowMatching(
+                        (error) =>
+                            error.name === "NonSupportedSparqlFeatureError" &&
+                            error.feature === "GROUP BY in CONSTRUCT" &&
+                            error.message === "GROUP BY and HAVING are not supported in CONSTRUCT queries",
+                    );
+                });
+            });
+        });
+
+        it("... should accept GROUP BY in a subquery of a CONSTRUCT", () => {
+            const query = "CONSTRUCT { ?s :p ?n } WHERE { { SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s } }";
+
+            const result = aqt.parseQueryString(query);
+
+            expect(result.units[0].kind).toBe("construct");
+        });
+
         it("... should reject a custom function that is not registered", () => {
             const call = () => aqt.parseQueryString("SELECT * { ?s :p ?o FILTER(custom:hey(?o)) }", {});
 
@@ -1240,6 +1270,28 @@ describe("AbstractQueryTree", () => {
                 );
 
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+            });
+
+            describe("... should reject GROUP BY in CONSTRUCT (GroupByInvalidQueries)", () => {
+                [
+                    {
+                        name: "for GROUP BY with HAVING",
+                        query: "CONSTRUCT { ?class a ?class } WHERE { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) > 100)",
+                    },
+                    {
+                        name: "for GROUP BY alone",
+                        query: "CONSTRUCT { ?class a ?class } WHERE { ?s a ?class } GROUP BY ?class",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                        expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
+                    });
+                });
             });
 
             it("... should run no operation of an update with an unsupported pattern in a later one", async () => {
@@ -1450,8 +1502,9 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        // parsed without the AQT, which rejects GROUP BY in a CONSTRUCT
         it("... should leave the groups of a CONSTRUCT unchecked", () => {
-            const unit = selectUnit("CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s");
+            const unit = SparqlParser.parse("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s").units[0];
 
             const result = aqt.parseSelect(unit);
 

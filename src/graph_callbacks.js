@@ -424,7 +424,8 @@ Callbacks.CallbacksBackend.prototype.stopObservingNode = function (callback) {
 
 Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, endCallback) {
     // a query that does not parse, has an undeclared prefix, is not supported or is an update registers nothing; its
-    // error goes to endCallback, or is thrown without one
+    // error goes to endCallback, or is thrown without one. A query whose initial run fails is unregistered again, its
+    // error handled the same way
     let queryParsed, parsedTree, patterns;
     try {
         queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
@@ -499,7 +500,10 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             // ready only after the initial result, so that changes made from it notify after that result
             this.engine.execute(query, (err, results) => {
                 try {
-                    if (!err) {
+                    if (err) {
+                        this._unregisterQuery(counter);
+                        if (endCallback == null) throw err;
+                    } else {
                         callback(results);
                     }
                 } finally {
@@ -514,15 +518,28 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query) {
     const ids = this.queriesInverseMap[query];
     if (ids != null) {
-        delete this.queriesInverseMap[query];
         for (const id of ids) {
-            delete this.queriesMap[id];
-            delete this.queriesCallbacksMap[id];
-            Array.prototype.push.apply(this.termsToRelease, this.queriesTerms[id] || []);
-            delete this.queriesTerms[id];
+            this._unregisterQuery(id);
         }
-        this.queriesList = Utils.reject(this.queriesList, (queryId) => Utils.include(ids, queryId));
     }
+};
+
+// Removes one observation of a query, by its id, unless it is stopped already; the next update or load releases the
+// lexicon references of its patterns (see releasePendingTerms)
+Callbacks.CallbacksBackend.prototype._unregisterQuery = function (id) {
+    const query = this.queriesMap[id];
+    if (query == null) return;
+    const ids = this.queriesInverseMap[query].filter((queryId) => queryId !== id);
+    if (ids.length === 0) {
+        delete this.queriesInverseMap[query];
+    } else {
+        this.queriesInverseMap[query] = ids;
+    }
+    delete this.queriesMap[id];
+    delete this.queriesCallbacksMap[id];
+    this.termsToRelease.push(...(this.queriesTerms[id] ?? []));
+    delete this.queriesTerms[id];
+    this.queriesList = this.queriesList.filter((queryId) => queryId !== id);
 };
 
 Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, order, quadPair) {

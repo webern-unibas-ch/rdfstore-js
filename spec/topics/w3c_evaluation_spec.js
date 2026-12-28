@@ -24,7 +24,7 @@ const KNOWN_FAILURES = {
     bindings: {
         "values-construct-group-by": {
             errorName: UNSUPPORTED,
-            reason: "GROUP BY is not supported in CONSTRUCT queries (#650)",
+            reason: "GROUP BY is not supported in CONSTRUCT queries (#686)",
         },
     },
     cast: {

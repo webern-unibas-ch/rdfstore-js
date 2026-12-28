@@ -130,7 +130,7 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE and SERVICE.
+Not supported: DESCRIBE, SERVICE, and GROUP BY or HAVING in a CONSTRUCT query.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
@@ -645,6 +645,10 @@ A query with a syntax error or an unsupported feature, and an update, are also p
 *Since v0.9.18-alpha.28.*
 
 ASK queries can be observed too: the listener gets `true` or `false`.
+
+*Since v0.9.18-alpha.29.*
+
+A query whose initial run fails is not observed either: its error goes to the third argument, or is thrown without one.
 
 ### Custom Filter Functions
 

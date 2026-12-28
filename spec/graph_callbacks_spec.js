@@ -12,8 +12,6 @@ const { synchronously } = require("./helpers/utils_helper");
 // it is written
 const OBSERVED_A = "SELECT ?o { <http://example/a> <http://example/p> ?o }";
 const OBSERVED_B = "SELECT ?o { <http://example/b> <http://example/p> ?o }";
-// a query that parses, but fails when it runs
-const CONSTRUCT_GROUPED = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s";
 
 // the component order of SPOG, and a quad with made-up OIDs, for the specs of _searchCallbacksInIndex and
 // _searchQueriesInIndex
@@ -37,6 +35,15 @@ const quadPair = async (engine, object = "o") => {
             graph: await oid(engine.lexicon.defaultGraphUri),
         },
     ];
+};
+
+// lets the next query the engine runs fail with error, as a query that fails at run time would: every query that
+// parses and passes the checks of the AQT runs without an error
+const failNextRun = (engine, error) => {
+    const spy = spyOn(engine, "execute").and.callFake((query, callback) => {
+        spy.and.callThrough();
+        callback(error);
+    });
 };
 
 // the ?o values of each result a query listener received, in the order of its calls
@@ -109,6 +116,7 @@ describe("CallbacksBackend", () => {
                     "_searchCallbacksInIndex",
                     "_searchQueriesInIndex",
                     "_tokenizeComponents",
+                    "_unregisterQuery",
                 ],
             },
         });
@@ -187,11 +195,12 @@ describe("CallbacksBackend", () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            // parses, but fails when it runs: CONSTRUCT can't be grouped; it stays registered (#546)
-            await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, listener));
+            await observeQueryPromise(backend, OBSERVED_A, listener);
+            listener.calls.reset();
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
+            failNextRun(engine, new Error("failed run"));
 
             await dispatchQueriesPromise(backend);
 
@@ -554,22 +563,74 @@ describe("CallbacksBackend", () => {
             expect(ready).toHaveBeenCalledOnceWith(null);
         });
 
-        it("... should pass the error of the initial query to the ready callback", async () => {
-            const engine = await engineWith(":a :p :o1 . :b :p :o2");
+        it("... should pass the error of the initial query to the ready callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            const error = new Error("failed run");
+            failNextRun(engine, error);
+
+            const err = await rejection(observeQueryPromise(backend, OBSERVED_A, listener));
+
+            expect(err).toBe(error);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.queriesList).toEqual([]);
+
+            await releasePendingTermsPromise(backend);
+            const count = await lexiconTermCount(engine.lexicon);
+
+            expect(count).toBe(0);
+
+            await queryResults(engine, INSERT_AB);
+
+            expect(listener).not.toHaveBeenCalled();
+        });
+
+        it("... should throw the error of the initial query without a ready callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            const error = new Error("failed run");
+            failNextRun(engine, error);
+
+            const observe = () => synchronously(() => backend.observeQuery(OBSERVED_A, listener));
+
+            expect(observe).toThrow(error);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.queriesList).toEqual([]);
+        });
+
+        it("... should keep the other observations of a query whose initial run fails", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const observing = jasmine.createSpy("observing listener");
+            const failing = jasmine.createSpy("failing listener");
+            await observeQueryPromise(backend, OBSERVED_A, observing);
+            failNextRun(engine, new Error("failed run"));
+            await rejection(observeQueryPromise(backend, OBSERVED_A, failing));
+
+            await queryResults(engine, INSERT_AB);
+            const values = objectValues(observing);
+
+            expect(values).toEqual([[], [NS.ex + "o1"]]);
+            expect(failing).not.toHaveBeenCalled();
+            expect(backend.queriesList).toEqual([0]);
+        });
+
+        it("... should observe a query again after its initial run failed", async () => {
+            const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const failing = jasmine.createSpy("failing listener");
             const listener = jasmine.createSpy("listener");
+            failNextRun(engine, new Error("failed run"));
+            await rejection(observeQueryPromise(backend, OBSERVED_A, failing));
+            await observeQueryPromise(backend, OBSERVED_A, listener);
 
-            // parses, but fails when it runs: CONSTRUCT can't be grouped
-            const err = await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, failing));
+            await queryResults(engine, INSERT_AB);
+            const values = objectValues(listener);
 
-            expect(err).toEqual(jasmine.any(Error));
-            expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
+            expect(values).toEqual([[], [NS.ex + "o1"]]);
             expect(failing).not.toHaveBeenCalled();
-
-            await observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o }", listener);
-
-            expect(listener).toHaveBeenCalledTimes(1);
         });
 
         // errorName: the name of the error the ready callback receives
@@ -598,6 +659,11 @@ describe("CallbacksBackend", () => {
                 {
                     name: "for DESCRIBE",
                     query: "DESCRIBE <http://example/a>",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for GROUP BY in a CONSTRUCT",
+                    query: "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s",
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
@@ -660,6 +726,20 @@ describe("CallbacksBackend", () => {
                 const count = await lexiconTermCount(engine.lexicon);
 
                 expect(count).toBe(0);
+            });
+
+            it("... should pass the error of the initial query of a query stopped meanwhile to the ready callback", async () => {
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
+                const error = new Error("failed run");
+                failNextRun(engine, error);
+                const registered = observeQueryPromise(backend, OBSERVED_A, () => {});
+                backend.stopObservingQuery(OBSERVED_A);
+
+                const err = await rejection(registered);
+
+                expect(err).toBe(error);
+                expect(backend.queriesList).toEqual([]);
             });
         });
 
@@ -1389,6 +1469,55 @@ describe("CallbacksBackend", () => {
                     expect(pattern).toEqual(testCase.pattern);
                 });
             });
+        });
+    });
+
+    describe("#_unregisterQuery()", () => {
+        it("... should remove only the observation with the id", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const removed = jasmine.createSpy("removed listener");
+            const kept = jasmine.createSpy("kept listener");
+            await observeQueryPromise(backend, OBSERVED_A, removed);
+            await observeQueryPromise(backend, OBSERVED_A, kept);
+            removed.calls.reset();
+            kept.calls.reset();
+
+            backend._unregisterQuery(0);
+
+            expect(backend.queriesList).toEqual([1]);
+            expect(backend.queriesInverseMap).toEqual({ [OBSERVED_A]: [1] });
+
+            await queryResults(engine, INSERT_AB);
+
+            expect(removed).not.toHaveBeenCalled();
+            expect(kept).toHaveBeenCalledTimes(1);
+        });
+
+        it("... should remove the query with its last observation", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
+
+            backend._unregisterQuery(0);
+
+            expect(backend.queriesList).toEqual([]);
+            expect(backend.queriesInverseMap).toEqual({});
+
+            await releasePendingTermsPromise(backend);
+            const count = await lexiconTermCount(engine.lexicon);
+
+            expect(count).toBe(0);
+        });
+
+        it("... should leave the observations as they are for an id that is not observed", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            await observeQueryPromise(backend, OBSERVED_A, () => {});
+
+            backend._unregisterQuery(1);
+
+            expect(backend.queriesList).toEqual([0]);
+            expect(backend.queriesInverseMap).toEqual({ [OBSERVED_A]: [0] });
         });
     });
 });

@@ -1,7 +1,6 @@
 "use strict";
 
 const RDFModel = require("../rdf/rdf_model");
-const { NonSupportedSparqlFeatureError } = require("../sparql/abstract_query_tree");
 const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 
@@ -15,14 +14,6 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
     // retrieval queries can only have 1 executable unit
     const aqt = this.abstractQueryTree.parseExecutableUnit(syntaxTree.units[0]);
 
-    if (aqt.kind === "construct" && (aqt.group != null || aqt.having != null)) {
-        return callback(
-            new NonSupportedSparqlFeatureError(
-                "GROUP BY in CONSTRUCT",
-                "GROUP BY and HAVING are not supported in CONSTRUCT queries",
-            ),
-        );
-    }
     this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
         if (err != null) {
             callback(err);

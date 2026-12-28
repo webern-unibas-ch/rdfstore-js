@@ -63,12 +63,18 @@ const IMPLEMENTED_BUILTINS = new Set([
 const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
 // Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
-// a graph pattern, property path or builtin and, given the registered custom functions, a custom:name call
-// not among them. So a request using one fails before it runs, whatever the data.
+// GROUP BY or HAVING in a CONSTRUCT, a graph pattern, property path or builtin and, given the registered custom
+// functions, a custom:name call not among them. So a request using one fails before it runs, whatever the data.
 const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
     if (UNSUPPORTED_PATTERNS.has(node.token)) {
         throw new NonSupportedSparqlFeatureError(...UNSUPPORTED_PATTERNS.get(node.token));
+    }
+    if (node.kind === "construct" && (node.group != null || node.having != null)) {
+        throw new NonSupportedSparqlFeatureError(
+            "GROUP BY in CONSTRUCT",
+            "GROUP BY and HAVING are not supported in CONSTRUCT queries",
+        );
     }
     if (node.token === "path") {
         // throws for an unsupported path
