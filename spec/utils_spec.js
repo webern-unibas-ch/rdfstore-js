@@ -46,9 +46,7 @@ describe("Utils", () => {
                 "copyTerm",
                 "copyTree",
                 "distinctBy",
-                "each",
                 "eachSeries",
-                "forEach",
                 "groupBy",
                 "guid",
                 "include",
@@ -57,7 +55,6 @@ describe("Utils", () => {
                 "isWorker",
                 "keys",
                 "lexicalFormBaseUri",
-                "map",
                 "nextTick",
                 "normalizeUnicodeLiterals",
                 "once",
@@ -157,25 +154,6 @@ describe("Utils", () => {
         });
     });
 
-    describe("#each()", () => {
-        [
-            { name: "... should call the function with each element of an array", xs: ["a", "b"] },
-            {
-                name: "... should call the function with each element of an array-like object",
-                xs: { 0: "a", 1: "b", length: 2 },
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const f = jasmine.createSpy("f");
-
-                Utils.each(testCase.xs, f);
-                const elements = f.calls.allArgs().map((args) => args[0]);
-
-                expect(elements).toEqual(["a", "b"]);
-            });
-        });
-    });
-
     describe("#eachSeries()", () => {
         it("... should call the iterator for an element only after the callback of the one before", () => {
             const iterator = jasmine.createSpy("iterator");
@@ -253,12 +231,6 @@ describe("Utils", () => {
 
             expect(iterator).toHaveBeenCalledTimes(2);
             expect(callback).toHaveBeenCalledOnceWith();
-        });
-    });
-
-    describe("#forEach()", () => {
-        it("... should be the same function as each", () => {
-            expect(Utils.forEach).toBe(Utils.each);
         });
     });
 
@@ -509,22 +481,6 @@ describe("Utils", () => {
                 const uri = Utils.lexicalFormBaseUri(testCase.term, testCase.env);
 
                 expect(uri).toBe(testCase.uri);
-            });
-        });
-    });
-
-    describe("#map()", () => {
-        [
-            { name: "... should give the results for the elements of an array", xs: ["a", "b"] },
-            {
-                name: "... should give the results for the elements of an array-like object",
-                xs: { 0: "a", 1: "b", length: 2 },
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const result = Utils.map(testCase.xs, (x) => x + x);
-
-                expect(result).toEqual(["aa", "bb"]);
             });
         });
     });

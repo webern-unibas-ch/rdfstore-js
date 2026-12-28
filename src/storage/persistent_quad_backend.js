@@ -57,7 +57,7 @@ const PersistentQuadBackend = function (configuration, callback) {
     request.onupgradeneeded = (event) => {
         const db = event.target.result;
         const objectStore = db.createObjectStore(this.dbName, { keyPath: "SPOG" });
-        Utils.each(this.indices, (index) => {
+        this.indices.forEach((index) => {
             if (index !== "SPOG") {
                 objectStore.createIndex(index, index, { unique: false });
             }
@@ -66,7 +66,7 @@ const PersistentQuadBackend = function (configuration, callback) {
 };
 
 PersistentQuadBackend.prototype.index = function (quad, callback) {
-    Utils.each(this.indices, (index) => {
+    this.indices.forEach((index) => {
         quad[index] = this._genMinIndexKey(quad, index);
     });
 
@@ -135,20 +135,22 @@ PersistentQuadBackend.prototype.delete = function (quad, callback) {
 
 PersistentQuadBackend.prototype._genMinIndexKey = function (quad, index) {
     const indexComponents = this.componentOrders[index];
-    return Utils.map(indexComponents, (component) => {
-        if (typeof quad[component] === "string" || quad[component] == null) {
-            return "0";
-        } else {
-            return quad[component];
-        }
-    }).join(".");
+    return indexComponents
+        .map((component) => {
+            if (typeof quad[component] === "string" || quad[component] == null) {
+                return "0";
+            } else {
+                return quad[component];
+            }
+        })
+        .join(".");
 };
 
 PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
     const indexComponents = this.componentOrders[index];
-    return Utils.map(indexComponents, (component) =>
-        typeof quad[component] === "string" ? "z" : "" + quad[component],
-    ).join(".");
+    return indexComponents
+        .map((component) => (typeof quad[component] === "string" ? "z" : "" + quad[component]))
+        .join(".");
 };
 
 PersistentQuadBackend.prototype._indexForPattern = function (pattern) {

@@ -306,27 +306,6 @@ const include = function (xs, p) {
     return false;
 };
 
-const each = function (xs, f) {
-    if (xs.forEach) {
-        // eslint-disable-next-line unicorn/no-array-callback-reference -- f gets what the native method passes
-        xs.forEach(f);
-    } else {
-        for (let i = 0; i < xs.length; i++) f(xs[i]);
-    }
-};
-
-const map = function (xs, f) {
-    if (xs.map) {
-        // eslint-disable-next-line unicorn/no-array-callback-reference -- f gets what the native method passes
-        return xs.map(f);
-    } else {
-        const acc = [];
-        for (let i = 0; i < xs.length; i++) acc[i] = f(xs[i]);
-
-        return acc;
-    }
-};
-
 const keys = function (xs) {
     const acc = [];
     for (const p in xs) acc.push(p);
@@ -506,9 +485,6 @@ module.exports = {
     groupBy: groupBy,
     keys: keys,
     values: values,
-    map: map,
-    each: each,
-    forEach: each,
     include: include,
     reject: reject,
     remove: remove,

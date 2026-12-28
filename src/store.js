@@ -240,8 +240,8 @@ Store.prototype.executeWithEnvironment = function () {
         return;
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, Terms.iri);
-    namedGraphs = Utils.map(namedGraphs, Terms.iri);
+    defaultGraphs = defaultGraphs.map((graph) => Terms.iri(graph));
+    namedGraphs = namedGraphs.map((graph) => Terms.iri(graph));
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -433,7 +433,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         const acum = [];
         const bindings = [];
 
-        Utils.each(triples, (triple) => {
+        triples.forEach((triple) => {
             const subject = RDFModel.buildRDFResource(triple.subject, bindings);
             const predicate = RDFModel.buildRDFResource(triple.predicate, bindings);
             const object = RDFModel.buildRDFResource(triple.object, bindings);
@@ -815,7 +815,7 @@ Store.prototype.registerParser = function (mediaType, parser) {
  */
 Store.prototype.registeredGraphs = function (callback) {
     this.engine.lexicon.registeredGraphs(true, (graphs) => {
-        const graphNodes = Utils.map(graphs, (graph) => new RDFModel.NamedNode(graph));
+        const graphNodes = graphs.map((graph) => new RDFModel.NamedNode(graph));
 
         callback(null, graphNodes);
     });

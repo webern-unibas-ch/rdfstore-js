@@ -47,8 +47,7 @@ const sonarRules = {
     "unicorn/prefer-date-now": "error",
     "unicorn/error-message": "error",
     // A function passed by reference gets the index and the array too.
-    // Not for Utils: in Utils.map(xs, f) the rule takes xs for the callback.
-    "unicorn/no-array-callback-reference": ["error", { ignore: ["Utils"] }],
+    "unicorn/no-array-callback-reference": "error",
     "prefer-object-spread": "error",
     "prefer-object-has-own": "error",
     "prefer-spread": "error",

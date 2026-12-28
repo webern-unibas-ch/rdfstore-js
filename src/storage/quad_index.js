@@ -61,7 +61,7 @@ const Pattern = function (components) {
     // inserted in the lexicon.
     // OIDs retrieved from the lexicon *are* numbers so
     // they can be told apart from variables (strings)
-    Utils.forEach(["subject", "predicate", "object", "graph"], (component) => {
+    ["subject", "predicate", "object", "graph"].forEach((component) => {
         if (typeof this[component] === "string") {
             indiferent.push(component);
             this.keyComponents[component] = null;
