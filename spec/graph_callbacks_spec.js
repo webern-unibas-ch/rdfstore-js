@@ -6,7 +6,7 @@ const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
-const { synchronously } = require("./helpers/utils_helper");
+const { synchronously, uncaughtExceptions } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
 // it is written
@@ -157,20 +157,24 @@ describe("CallbacksBackend", () => {
             ]);
         });
 
-        it("... should pass on the events to the other listeners when one throws", async () => {
+        it("... should pass on the events to the other listeners when one throws, and throw its exceptions asynchronously", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            const throwing = jasmine.createSpy("throwing listener").and.throwError(new Error("thrown by the listener"));
+            const error = new Error("thrown by the listener");
+            const throwing = jasmine.createSpy("throwing listener").and.throwError(error);
             const listener = jasmine.createSpy("listener");
             backend.callbacksMap = { 1: throwing, 2: listener };
             const changed = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o"));
 
-            backend.dispatchNotifications({
-                1: { added: [changed], deleted: [changed] },
-                2: { added: [changed] },
-            });
+            const uncaught = await uncaughtExceptions(() =>
+                backend.dispatchNotifications({
+                    1: { added: [changed], deleted: [changed] },
+                    2: { added: [changed] },
+                }),
+            );
 
             expect(throwing).toHaveBeenCalledTimes(2);
             expect(listener).toHaveBeenCalledOnceWith("added", [changed]);
+            expect(uncaught).toEqual([error, error]);
         });
     });
 
@@ -207,23 +211,25 @@ describe("CallbacksBackend", () => {
             expect(listener).not.toHaveBeenCalled();
         });
 
-        it("... should run the other queries when a listener throws", async () => {
+        it("... should run the other queries when a listener throws, and throw its exception asynchronously", async () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
+            const error = new Error("thrown by the listener");
             const throwing = jasmine.createSpy("throwing listener");
             const listener = jasmine.createSpy("listener");
             await observeQueryPromise(backend, OBSERVED_A, throwing);
             await observeQueryPromise(backend, "SELECT ?s { ?s <http://example/p> <http://example/o> }", listener);
-            throwing.and.throwError(new Error("thrown by the listener"));
+            throwing.and.throwError(error);
             listener.calls.reset();
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
 
-            await dispatchQueriesPromise(backend);
+            const uncaught = await uncaughtExceptions(() => synchronously(() => backend.dispatchQueries(() => {})));
 
             expect(throwing).toHaveBeenCalledTimes(2);
             expect(listener).toHaveBeenCalledTimes(1);
+            expect(uncaught).toEqual([error]);
         });
     });
 
@@ -490,14 +496,27 @@ describe("CallbacksBackend", () => {
                 expect(listener).toHaveBeenCalledTimes(2);
             });
 
-            it("... should go on passing on the node when the listener throws", async () => {
+            it("... should go on passing on the node when the listener throws, and throw its exceptions asynchronously", async () => {
                 const engine = await engineWith(":a :p :o1");
-                const listener = jasmine.createSpy("listener").and.throwError(new Error("thrown by the listener"));
-                const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+                const error = new Error("thrown by the listener");
+                const listener = jasmine.createSpy("listener").and.throwError(error);
+                const ready = jasmine.createSpy("ready");
+                const registered = await uncaughtExceptions(() =>
+                    synchronously(() => engine.callbacksBackend.observeNode(NS.ex + "a", listener, ready)),
+                );
 
-                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
+                const updated = await uncaughtExceptions(() =>
+                    synchronously(() =>
+                        engine.execute(
+                            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }",
+                            () => {},
+                        ),
+                    ),
+                );
 
-                expect(result).toBe(true);
+                expect(ready).toHaveBeenCalledOnceWith(true);
+                expect(registered).toEqual([error]);
+                expect(updated).toEqual([error]);
                 expect(listener).toHaveBeenCalledTimes(2);
             });
         });
@@ -551,16 +570,18 @@ describe("CallbacksBackend", () => {
             expect(sizes).toEqual([300]);
         });
 
-        it("... should call the ready callback when the listener throws on the initial result, and pass on the exception", async () => {
+        it("... should call the ready callback when the listener throws on the initial result, and throw the exception asynchronously", async () => {
             const backend = (await createEngine()).callbacksBackend;
             const error = new Error("thrown by the listener");
             const listener = jasmine.createSpy("listener").and.throwError(error);
             const ready = jasmine.createSpy("ready");
 
-            const observe = () => synchronously(() => backend.observeQuery(OBSERVED_A, listener, ready));
+            const uncaught = await uncaughtExceptions(() =>
+                synchronously(() => backend.observeQuery(OBSERVED_A, listener, ready)),
+            );
 
-            expect(observe).toThrow(error);
             expect(ready).toHaveBeenCalledOnceWith(null);
+            expect(uncaught).toEqual([error]);
         });
 
         it("... should pass the error of the initial query to the ready callback and register nothing", async () => {
@@ -586,16 +607,18 @@ describe("CallbacksBackend", () => {
             expect(listener).not.toHaveBeenCalled();
         });
 
-        it("... should throw the error of the initial query without a ready callback and register nothing", async () => {
+        it("... should throw the error of the initial query asynchronously without a ready callback and register nothing", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
             const error = new Error("failed run");
             failNextRun(engine, error);
 
-            const observe = () => synchronously(() => backend.observeQuery(OBSERVED_A, listener));
+            const uncaught = await uncaughtExceptions(() =>
+                synchronously(() => backend.observeQuery(OBSERVED_A, listener)),
+            );
 
-            expect(observe).toThrow(error);
+            expect(uncaught).toEqual([error]);
             expect(listener).not.toHaveBeenCalled();
             expect(backend.queriesList).toEqual([]);
         });
@@ -1188,6 +1211,23 @@ describe("CallbacksBackend", () => {
                 expect(backend.pendingSubscriptions.size).toBe(0);
                 expect(listeners).toEqual([other]);
             });
+
+            it("... should drop every subscription of a listener subscribed twice and unsubscribed meanwhile", async () => {
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
+                const listener = jasmine.createSpy("listener");
+                const subscribedA = subscribePromise(backend, NS.ex + "a", null, null, null, listener);
+                const subscribedB = subscribePromise(backend, NS.ex + "b", null, null, null, listener);
+                backend.unsubscribe(listener);
+                await Promise.all([subscribedA, subscribedB]);
+
+                await releasePendingTermsPromise(backend);
+                const count = await lexiconTermCount(engine.lexicon);
+
+                expect(backend.callbacksMap).toEqual({});
+                expect(backend.pendingSubscriptions.size).toBe(0);
+                expect(count).toBe(0);
+            });
         });
 
         describe("via a query", () => {
@@ -1278,7 +1318,7 @@ describe("CallbacksBackend", () => {
             expect(backend.termsToRelease).toEqual([]);
         });
 
-        it("... should remove only the last pattern of a listener subscribed directly more than once", async () => {
+        it("... should remove every pattern of a listener subscribed more than once and release their terms with the next release", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
@@ -1287,10 +1327,11 @@ describe("CallbacksBackend", () => {
 
             backend.unsubscribe(listener);
 
-            // the store and observeNode pass a function of their own for each subscription (#547)
-            await queryResults(engine, "INSERT DATA { :a :p :o . :b :p :o }");
+            await releasePendingTermsPromise(backend);
+            const count = await lexiconTermCount(engine.lexicon);
 
-            expect(listener).toHaveBeenCalledTimes(1);
+            expect(backend.callbacksMap).toEqual({});
+            expect(count).toBe(0);
         });
     });
 

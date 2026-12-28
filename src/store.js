@@ -334,6 +334,7 @@ Store.prototype.node = function () {
  * the *setBatchLoadEvents* function with a true argument.<br/>
  *<br/>
  * The event listener function can be removed using the stopObservingNode function.
+ * An exception of the event listener is thrown asynchronously, after the other listeners got their events.
  *
  * @arguments
  * @param {String} nodeURI URI of the node to observe
@@ -385,7 +386,8 @@ Store.prototype.stopObservingNode = function (callback) {
  * @arguments
  * @param {String} query SELECT, CONSTRUCT or ASK SPARQL query
  * @param {Function} eventListener the function that will receive the notifications, with the query's result as <code>execute</code> gives it
- * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null. A query that does not parse, is not supported or is an update is passed to it at once and nothing is observed; without it, that error is thrown. A query whose initial run fails is not observed either; its error is handled the same way.
+ * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null. A query that does not parse, is not supported or is an update is passed to it at once and nothing is observed; without it, that error is thrown. A query whose initial run fails is not observed either; its error is passed to it, or thrown asynchronously without it.<br/>
+ * An exception of the event listener is thrown asynchronously, after the other listeners got their events.
  */
 Store.prototype.startObservingQuery = function () {
     const query = arguments[0];
@@ -418,7 +420,8 @@ Store.prototype.stopObservingQuery = function (query) {
  * LOAD queries, batch loading data into the store, do not
  * trigger events by default. If you wish to be notified
  * by changes triggered by this kind of queries, invoke
- * the <code>setBatchLoadEvents</code> function with a true argument.
+ * the <code>setBatchLoadEvents</code> function with a true argument.<br/>
+ * An exception of the event listener is thrown asynchronously, after the other listeners got their events.
  *
  * @arguments
  * @param {String} s subject or null for any subject

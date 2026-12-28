@@ -14,6 +14,14 @@ Callbacks.added = "added";
 Callbacks.deleted = "deleted";
 Callbacks.eventsFlushed = "eventsFlushed";
 
+// Throws err asynchronously, as DOM dispatchEvent reports a listener's exception: the other listeners still get their
+// events, and the error stays visible without reaching the caller of the update or the registration
+const throwLater = (err) => {
+    queueMicrotask(() => {
+        throw err;
+    });
+};
+
 Callbacks.CallbacksBackend = function () {
     this.aqt = new AbstractQueryTree();
     this.engine = arguments[0];
@@ -39,10 +47,11 @@ Callbacks.CallbacksBackend = function () {
 
     this.callbackCounter = 0;
     this.callbacksMap = {};
+    // listener -> its subscription ids, one per subscribe call
     this.callbacksInverseMap = new Map();
     // per subscription id: the pattern and its OIDs, whose lexicon references unsubscribe gives back
     this.callbackTerms = {};
-    // per listener whose subscribe is still normalizing its pattern: whether it was unsubscribed meanwhile
+    // listener -> one entry per subscribe call still normalizing its pattern: whether it was unsubscribed meanwhile
     this.pendingSubscriptions = new Map();
     // patterns of stopped listeners and queries; the next update or load releases their lexicon references
     // (see releasePendingTerms), so that releasing never runs alongside an operation that registers terms
@@ -158,7 +167,7 @@ Callbacks.CallbacksBackend.prototype.dispatchNotifications = function (notificat
             try {
                 callback(Callbacks["deleted"], deleted);
             } catch (e) {
-                /* swallowed on purpose: a throwing handler must not break event dispatch */
+                throwLater(e);
             }
         }
         for (const event in notificationsMap[callbackId]) {
@@ -166,7 +175,7 @@ Callbacks.CallbacksBackend.prototype.dispatchNotifications = function (notificat
                 try {
                     callback(event, notificationsMap[callbackId][event]);
                 } catch (e) {
-                    /* swallowed on purpose: a throwing handler must not break event dispatch */
+                    throwLater(e);
                 }
             }
         }
@@ -222,14 +231,30 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
     const quad = this._tokenizeComponents(s, p, o, g);
     const queryEnv = { blanks: {}, outCache: {} };
     const pending = { cancelled: false };
-    this.pendingSubscriptions.set(callback, pending);
+    this.pendingSubscriptions.set(callback, (this.pendingSubscriptions.get(callback) || []).concat(pending));
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
-        this.pendingSubscriptions.delete(callback);
+        const stillPending = this.pendingSubscriptions.get(callback).filter((entry) => entry !== pending);
+        if (stillPending.length === 0) {
+            this.pendingSubscriptions.delete(callback);
+        } else {
+            this.pendingSubscriptions.set(callback, stillPending);
+        }
         if (pending.cancelled) {
             this.termsToRelease.push({ quad: quad, key: normalized });
             if (doneCallback != null) doneCallback(true);
             return;
         }
+        // registers the subscription in the index node's list of ids
+        const register = (ids) => {
+            this.callbackCounter++;
+            ids.push(this.callbackCounter);
+            this.callbacksMap[this.callbackCounter] = callback;
+            this.callbacksInverseMap.set(
+                callback,
+                (this.callbacksInverseMap.get(callback) || []).concat(this.callbackCounter),
+            );
+            this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
+        };
         const pattern = new Pattern(normalized);
         const indexKey = this._indexForPattern(pattern);
         const indexOrder = this.componentOrders[indexKey];
@@ -241,19 +266,11 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
                 if (index["_"] == null) {
                     index["_"] = [];
                 }
-                this.callbackCounter++;
-                index["_"].push(this.callbackCounter);
-                this.callbacksMap[this.callbackCounter] = callback;
-                this.callbacksInverseMap.set(callback, this.callbackCounter);
-                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
+                register(index["_"]);
                 break;
             } else if (i === indexOrder.length - 1) {
                 index[quadValue] = index[quadValue] || { _: [] };
-                this.callbackCounter++;
-                index[quadValue]["_"].push(this.callbackCounter);
-                this.callbacksMap[this.callbackCounter] = callback;
-                this.callbacksInverseMap.set(callback, this.callbackCounter);
-                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
+                register(index[quadValue]["_"]);
             } else {
                 index[quadValue] = index[quadValue] || {};
                 index = index[quadValue];
@@ -264,15 +281,15 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
 };
 
 Callbacks.CallbacksBackend.prototype.unsubscribe = function (callback) {
-    const id = this.callbacksInverseMap.get(callback);
-    if (id != null) {
-        this.callbacksInverseMap.delete(callback);
+    for (const id of this.callbacksInverseMap.get(callback) || []) {
         delete this.callbacksMap[id];
-        if (this.callbackTerms[id] != null) this.termsToRelease.push(this.callbackTerms[id]);
+        this.termsToRelease.push(this.callbackTerms[id]);
         delete this.callbackTerms[id];
-    } else if (this.pendingSubscriptions.has(callback)) {
-        // subscribe has not registered it yet: it drops the subscription when it does
-        this.pendingSubscriptions.get(callback).cancelled = true;
+    }
+    this.callbacksInverseMap.delete(callback);
+    // subscribe calls that have not registered it yet: each drops its subscription when it does
+    for (const pending of this.pendingSubscriptions.get(callback) || []) {
+        pending.cancelled = true;
     }
 };
 
@@ -372,7 +389,7 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                     try {
                         callback(node);
                     } catch (e) {
-                        /* swallowed on purpose: a throwing handler must not break event dispatch */
+                        throwLater(e);
                     }
                 } else if (event !== "eventsFlushed") {
                     mustFlush = true;
@@ -397,7 +414,7 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                 try {
                     callback(node);
                 } catch (e) {
-                    /* swallowed on purpose: a throwing handler must not break event dispatch */
+                    throwLater(e);
                 }
 
                 if (doneCallback) doneCallback(true);
@@ -424,8 +441,8 @@ Callbacks.CallbacksBackend.prototype.stopObservingNode = function (callback) {
 
 Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, endCallback) {
     // a query that does not parse, has an undeclared prefix, is not supported or is an update registers nothing; its
-    // error goes to endCallback, or is thrown without one. A query whose initial run fails is unregistered again, its
-    // error handled the same way
+    // error goes to endCallback, or is thrown without one. A query whose initial run fails is unregistered again; its
+    // error goes to endCallback, or is thrown asynchronously without one, as is an exception of the listener
     let queryParsed, parsedTree, patterns;
     try {
         queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
@@ -499,17 +516,21 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         () => {
             // ready only after the initial result, so that changes made from it notify after that result
             this.engine.execute(query, (err, results) => {
-                try {
-                    if (err) {
-                        this._unregisterQuery(counter);
-                        if (endCallback == null) throw err;
+                if (err) {
+                    this._unregisterQuery(counter);
+                    if (endCallback == null) {
+                        throwLater(err);
                     } else {
-                        callback(results);
+                        endCallback(err);
                     }
-                } finally {
-                    // also when the listener throws; its exception still propagates
-                    if (endCallback != null) endCallback(err || null);
+                    return;
                 }
+                try {
+                    callback(results);
+                } catch (e) {
+                    throwLater(e);
+                }
+                if (endCallback != null) endCallback(null);
             });
         },
     );
@@ -588,7 +609,7 @@ Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
                         try {
                             queryCallback(results);
                         } catch (e) {
-                            /* swallowed on purpose: a throwing handler must not break event dispatch */
+                            throwLater(e);
                         }
                     }
                     k();

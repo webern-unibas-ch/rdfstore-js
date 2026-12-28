@@ -10,7 +10,7 @@ const { synchronously, uncaughtExceptions } = require("../helpers/utils_helper")
 
 // The error contract, at the store's execute and load: each calls its callback exactly once, an error arrives as its first
 // argument (an Error), and nothing is thrown, neither by the method nor from inside async code. Only an exception of the
-// callback itself is left to the caller.
+// callback itself is left to the caller; one of an event listener is thrown asynchronously.
 
 // long enough for a second call of a callback to arrive
 const pause = () =>
@@ -164,18 +164,23 @@ describe("Error contract", () => {
             });
         });
 
-        it("... should call back once with true when an event listener throws", async () => {
+        it("... should call back once with true when an event listener throws, and throw its exception asynchronously", async () => {
             const store = await loadedStore();
-            const listener = jasmine.createSpy("listener").and.throwError(new Error("thrown by the listener"));
+            const thrown = new Error("thrown by the listener");
+            const listener = jasmine.createSpy("listener").and.throwError(thrown);
             await new Promise((resolve) => {
                 store.subscribe(NS.ex + "c", null, null, null, listener, resolve);
             });
+            const callback = jasmine.createSpy("callback");
 
-            const callback = await calledBack((cb) =>
-                store.execute('INSERT DATA { <http://example/c> <http://example/p> "3" }', cb),
+            const uncaught = await uncaughtExceptions(() =>
+                synchronously(() =>
+                    store.execute('INSERT DATA { <http://example/c> <http://example/p> "3" }', callback),
+                ),
             );
 
             expect(callback).toHaveBeenCalledOnceWith(null, true);
+            expect(uncaught).toEqual([thrown]);
             expect(listener).toHaveBeenCalledTimes(1);
 
             const results = await store.promises.execute("SELECT ?o { <http://example/c> ?p ?o }");
