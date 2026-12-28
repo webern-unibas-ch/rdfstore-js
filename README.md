@@ -650,7 +650,17 @@ ASK queries can be observed too: the listener gets `true` or `false`.
 
 A query whose initial run fails is not observed either: its error goes to the third argument, or is thrown asynchronously without one.
 
-An exception thrown by an event listener of *subscribe*, *startObservingNode* or *startObservingQuery* is thrown asynchronously, after the other listeners got their events, so it neither reaches nor stops the update that triggered it. In Node, it ends the process unless an `uncaughtException` handler catches it.
+An exception thrown by an event listener of *subscribe*, *startObservingNode* or *startObservingQuery* is thrown asynchronously, after the other listeners got their events, so it neither reaches nor stops the update that triggered it. In Node, it ends the process. A listener that can fail should catch its own errors:
+
+```javascript
+store.subscribe(null, null, null, null, function(event, triples) {
+  try {
+    send(triples);
+  } catch (e) {
+    console.error(e);
+  }
+});
+```
 
 ### Custom Filter Functions
 

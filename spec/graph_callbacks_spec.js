@@ -176,6 +176,21 @@ describe("CallbacksBackend", () => {
             expect(listener).toHaveBeenCalledOnceWith("added", [changed]);
             expect(uncaught).toEqual([error, error]);
         });
+
+        describe("via a query", () => {
+            it("... should skip the other subscriptions of a listener that unsubscribes while the events are dispatched", async () => {
+                const engine = await createEngine();
+                const backend = engine.callbacksBackend;
+                const listener = jasmine.createSpy("listener").and.callFake(() => backend.unsubscribe(listener));
+                await subscribePromise(backend, NS.ex + "a", null, null, null, listener);
+                await subscribePromise(backend, null, NS.ex + "p", null, null, listener);
+
+                const uncaught = await uncaughtExceptions(() => queryResults(engine, "INSERT DATA { :a :p :o }"));
+
+                expect(listener).toHaveBeenCalledTimes(1);
+                expect(uncaught).toEqual([]);
+            });
+        });
     });
 
     describe("#dispatchQueries()", () => {
@@ -225,11 +240,32 @@ describe("CallbacksBackend", () => {
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
 
-            const uncaught = await uncaughtExceptions(() => synchronously(() => backend.dispatchQueries(() => {})));
+            const uncaught = await uncaughtExceptions(() => dispatchQueriesPromise(backend));
 
             expect(throwing).toHaveBeenCalledTimes(2);
             expect(listener).toHaveBeenCalledTimes(1);
             expect(uncaught).toEqual([error]);
+        });
+
+        it("... should skip a query stopped by the listener of an earlier one", async () => {
+            const engine = await engineWith(":a :p :o");
+            const backend = engine.callbacksBackend;
+            const otherQuery = "SELECT ?s { ?s <http://example/p> <http://example/o> }";
+            const stopping = jasmine.createSpy("stopping listener");
+            const stopped = jasmine.createSpy("stopped listener");
+            await observeQueryPromise(backend, OBSERVED_A, stopping);
+            await observeQueryPromise(backend, otherQuery, stopped);
+            stopping.and.callFake(() => backend.stopObservingQuery(otherQuery));
+            stopped.calls.reset();
+            const pair = await quadPair(engine);
+            backend.startGraphModification();
+            backend.sendNotification("added", [pair]);
+
+            const uncaught = await uncaughtExceptions(() => dispatchQueriesPromise(backend));
+
+            expect(stopping).toHaveBeenCalledTimes(2);
+            expect(stopped).not.toHaveBeenCalled();
+            expect(uncaught).toEqual([]);
         });
     });
 
@@ -501,21 +537,16 @@ describe("CallbacksBackend", () => {
                 const error = new Error("thrown by the listener");
                 const listener = jasmine.createSpy("listener").and.throwError(error);
                 const ready = jasmine.createSpy("ready");
-                const registered = await uncaughtExceptions(() =>
-                    synchronously(() => engine.callbacksBackend.observeNode(NS.ex + "a", listener, ready)),
-                );
 
-                const updated = await uncaughtExceptions(() =>
-                    synchronously(() =>
-                        engine.execute(
-                            "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }",
-                            () => {},
-                        ),
-                    ),
+                const registered = await uncaughtExceptions(() =>
+                    engine.callbacksBackend.observeNode(NS.ex + "a", listener, ready),
                 );
 
                 expect(ready).toHaveBeenCalledOnceWith(true);
                 expect(registered).toEqual([error]);
+
+                const updated = await uncaughtExceptions(() => queryResults(engine, "INSERT DATA { :a :p :o2 }"));
+
                 expect(updated).toEqual([error]);
                 expect(listener).toHaveBeenCalledTimes(2);
             });
@@ -1208,7 +1239,7 @@ describe("CallbacksBackend", () => {
                 await subscribePromise(backend, NS.ex + "a", null, null, null, other);
                 const listeners = Object.values(backend.callbacksMap);
 
-                expect(backend.pendingSubscriptions.size).toBe(0);
+                expect(backend.subscriptions.has(listener)).toBe(false);
                 expect(listeners).toEqual([other]);
             });
 
@@ -1225,7 +1256,7 @@ describe("CallbacksBackend", () => {
                 const count = await lexiconTermCount(engine.lexicon);
 
                 expect(backend.callbacksMap).toEqual({});
-                expect(backend.pendingSubscriptions.size).toBe(0);
+                expect(backend.subscriptions.size).toBe(0);
                 expect(count).toBe(0);
             });
         });
