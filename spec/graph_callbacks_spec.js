@@ -210,20 +210,26 @@ describe("CallbacksBackend", () => {
             expect(values).toEqual([[NS.ex + "o"]]);
         });
 
-        it("... should skip a query that fails when it runs", async () => {
+        it("... should run the other queries when one fails, and throw its error asynchronously", async () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
+            const error = new Error("failed run");
+            const failing = jasmine.createSpy("failing listener");
             const listener = jasmine.createSpy("listener");
-            await observeQueryPromise(backend, OBSERVED_A, listener);
+            await observeQueryPromise(backend, OBSERVED_A, failing);
+            await observeQueryPromise(backend, "SELECT ?s { ?s <http://example/p> <http://example/o> }", listener);
+            failing.calls.reset();
             listener.calls.reset();
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
-            failNextRun(engine, new Error("failed run"));
+            failNextRun(engine, error);
 
-            await dispatchQueriesPromise(backend);
+            const uncaught = await uncaughtExceptions(() => dispatchQueriesPromise(backend));
 
-            expect(listener).not.toHaveBeenCalled();
+            expect(failing).not.toHaveBeenCalled();
+            expect(listener).toHaveBeenCalledTimes(1);
+            expect(uncaught).toEqual([error]);
         });
 
         it("... should run the other queries when a listener throws, and throw its exception asynchronously", async () => {

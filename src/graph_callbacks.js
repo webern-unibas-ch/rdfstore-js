@@ -572,21 +572,26 @@ Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, or
     }
 };
 
+// Runs each matched query again and passes its result to its listener; a query stopped by an earlier listener is
+// skipped, the error of a failing run is thrown asynchronously, as a listener's exception is
 Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
-    let query, queryCallback;
     const toDispatchMap = {};
 
     Utils.eachSeries(
         this.matchedQueries,
         (queryId, k) => {
+            const query = this.queriesMap[queryId];
             // avoid duplicate notifications
-            if (toDispatchMap[queryId] == null) {
+            if (toDispatchMap[queryId] == null && query != null) {
                 toDispatchMap[queryId] = true;
-                query = this.queriesMap[queryId];
-                queryCallback = this.queriesCallbacksMap[queryId];
+                const queryCallback = this.queriesCallbacksMap[queryId];
 
                 this.engine.execute(query, (err, results) => {
-                    if (!err) callListener(queryCallback, results);
+                    if (err) {
+                        throwLater(err);
+                    } else {
+                        callListener(queryCallback, results);
+                    }
                     k();
                 });
             } else {
