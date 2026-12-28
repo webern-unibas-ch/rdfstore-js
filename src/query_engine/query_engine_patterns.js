@@ -234,25 +234,16 @@ const subselectSolutions = function (engine, unit, dataset, env, callback) {
 
 /**
  * The rows of a subquery (selectSolutions) as solutions of a pattern: without unbound variables, and with the terms of
- * the store as their OIDs, as a triple pattern binds them. Computed and grouped values come as terms: a blank node of
- * the store is found by its label among those read in this query (env.outCache), IRIs and literals by
- * replaceTermsByOids; a blank node from BNODE() stays a term, as BIND leaves it.
+ * the store as their OIDs, as a triple pattern binds them. Computed and grouped values come as terms, which get the
+ * OIDs of the store from replaceTermsByOids; a blank node from BNODE() stays a term, as BIND leaves it.
  */
 const solutionsWithOids = function (engine, result, env, callback) {
-    const blankOids = new Map();
-    for (const [oid, term] of Object.entries(env.outCache)) {
-        if (term?.token === "blank") {
-            blankOids.set(term.value, Number(oid));
-        }
-    }
     const entries = [];
     const rows = result.denorm === true ? result.bindings : result;
     const solutions = rows.map((row) => {
         const solution = {};
         for (const [variable, value] of Object.entries(row)) {
-            if (value?.token === "blank" && blankOids.has(value.value)) {
-                solution[variable] = blankOids.get(value.value);
-            } else if (value != null) {
+            if (value != null) {
                 solution[variable] = value;
                 if (typeof value === "object") {
                     entries.push({ solution: solution, variable: variable, term: value });
@@ -529,76 +520,86 @@ QueryEnginePatterns.rangeQuery = function (quad, queryEnv, callback) {
     });
 };
 
+// Extends each solution by the values of the BINDs, in order; their terms get the OIDs of the store
+// (replaceTermsByOids)
 QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback) {
-    const originalBindings = bindings;
-    if (binds != null && binds.length > 0) {
-        this.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
-            // the computed terms, to replace by their OID
-            const terms = [];
-            for (let i = 0; i < bindings.length; i++) {
-                const thisDenormBindings = denormBindings[i];
-                for (const bind of binds) {
-                    const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, this, dataset, env);
-                    // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
-                    // otherwise the following BINDs see it
-                    if (!QueryFilters.isEbvError(ebv)) {
-                        // null for an unbound variable (BIND(?unbound AS ?y))
-                        const term = Terms.resultTerm(ebv);
-                        originalBindings[i][bind.as.value] = term;
-                        thisDenormBindings[bind.as.value] = term;
-                        if (term?.token === "blank") {
-                            // a blank node of the store can only come from a variable of the solution: it takes
-                            // that OID (a new one from BNODE() has none)
-                            for (const v in originalBindings[i]) {
-                                const bound = thisDenormBindings[v];
-                                if (
-                                    typeof originalBindings[i][v] === "number" &&
-                                    bound?.token === "blank" &&
-                                    bound.value === term.value
-                                ) {
-                                    originalBindings[i][bind.as.value] = originalBindings[i][v];
-                                    break;
-                                }
-                            }
-                        } else if (term != null) {
-                            terms.push({ solution: originalBindings[i], variable: bind.as.value, term: term });
-                        }
+    if (binds == null) {
+        return callback(null, bindings);
+    }
+    this.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
+        // the computed terms, to replace by their OID
+        const terms = [];
+        for (const [index, solution] of bindings.entries()) {
+            const denormSolution = denormBindings[index];
+            for (const bind of binds) {
+                const ebv = QueryFilters.runFilter(bind.expression, denormSolution, this, dataset, env);
+                // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
+                // otherwise the following BINDs see it
+                if (!QueryFilters.isEbvError(ebv)) {
+                    // null for an unbound variable (BIND(?unbound AS ?y))
+                    const term = Terms.resultTerm(ebv);
+                    solution[bind.as.value] = term;
+                    denormSolution[bind.as.value] = term;
+                    if (term != null) {
+                        terms.push({ solution: solution, variable: bind.as.value, term: term });
                     }
                 }
             }
-            this.replaceTermsByOids(terms, env, () => {
-                callback(null, bindings);
-            });
+        }
+        this.replaceTermsByOids(terms, env, () => {
+            callback(null, bindings);
         });
-    } else {
-        callback(null, bindings);
+    });
+};
+
+// The OIDs of the blank nodes the query has read from the store (env.outCache), by label
+const storeBlankOids = function (env) {
+    const oids = new Map();
+    for (const [oid, term] of Object.entries(env.outCache)) {
+        if (term?.token === "blank") {
+            oids.set(term.value, Number(oid));
+        }
     }
+    return oids;
 };
 
 /**
- * Replaces the IRIs and literals of the store in solutions by their OIDs, like a term matched by a triple pattern, so
- * that a term object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and DISTINCT can
- * then compare OIDs and term objects as they are. entries: { solution, variable, term } for each term of a solution;
- * other terms (blank nodes) stay.
+ * Replaces the terms of the store in solutions by their OIDs, like a term matched by a triple pattern, so that a term
+ * object in a solution is never in the lexicon: joins (areCompatibleBindings), GROUP BY and DISTINCT can then compare
+ * OIDs and term objects as they are. entries: { solution, variable, term } for each term of a solution. An IRI or a
+ * literal gets the OID the lexicon has for it. A blank node gets the OID it carries (one EXISTS bound into its
+ * pattern), or else the one of the blank node with its label that the query has read from the store; others (from
+ * BNODE(), also with the OID -1) stay terms.
  */
 QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
     // lexical form -> OID or -1, for values that repeat (e.g. a constant)
     const oids = new Map();
+    // label -> OID, made at the first blank node without an OID
+    let blankOids = null;
     Utils.eachSeries(
-        entries.filter((entry) => entry.term.token === "uri" || entry.term.token === "literal"),
+        entries,
         (entry, k) => {
-            const key =
-                entry.term.token === "uri" ? "u" + entry.term.value : "l" + Terms.canonicalLiteralKey(entry.term);
+            const term = entry.term;
             const replace = function (oid) {
                 if (oid != null && oid !== -1) {
                     entry.solution[entry.variable] = oid;
                 }
                 k();
             };
+            if (term.token === "blank" && term.oid != null) {
+                return replace(term.oid);
+            } else if (term.token === "blank") {
+                blankOids ??= storeBlankOids(env);
+                return replace(blankOids.get(term.value));
+            }
+            if (term.token !== "uri" && term.token !== "literal") {
+                return k();
+            }
+            const key = term.token === "uri" ? "u" + term.value : "l" + Terms.canonicalLiteralKey(term);
             if (oids.has(key)) {
                 replace(oids.get(key));
             } else {
-                this.normalizeTerm(entry.term, env, false, (oid) => {
+                this.normalizeTerm(term, env, false, (oid) => {
                     oids.set(key, oid);
                     replace(oid);
                 });
@@ -610,19 +611,15 @@ QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
 
 /**
  * The solutions of a VALUES block (QueryPlan.valuesBindings, SPARQL 1.1 18.2.2.6). Terms of the store get their OID
- * (replaceTermsByOids); other terms stay term objects, as BIND leaves them.
+ * (replaceTermsByOids), also a blank node of the store that EXISTS bound into the block; other terms stay term
+ * objects, as BIND leaves them.
  */
 QueryEnginePatterns.executeVALUES = function (projection, dataset, pattern, env, callback) {
     const solutions = QueryPlan.valuesBindings(pattern);
     const entries = [];
     for (const solution of solutions) {
         for (const [variable, term] of Object.entries(solution)) {
-            if (term.token === "blank" && term.oid != null) {
-                // a blank node of the store that EXISTS bound into the block: a nested EXISTS reads its OID
-                solution[variable] = term.oid;
-            } else {
-                entries.push({ solution: solution, variable: variable, term: term });
-            }
+            entries.push({ solution: solution, variable: variable, term: term });
         }
     }
     this.replaceTermsByOids(entries, env, () => {
