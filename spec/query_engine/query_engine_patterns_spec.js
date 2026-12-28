@@ -2342,6 +2342,19 @@ describe("QueryEnginePatterns", () => {
             expect(solution).toEqual({ x: oid });
         });
 
+        // a custom function may give a blank node whose label reads as the number of one the query has read
+        it("... should keep a blank node whose label only reads as the OID of one of the store", async () => {
+            const engine = await createEngine();
+            const oid = await registerBlank(engine.lexicon);
+            const stored = await retrieve(engine.lexicon, oid);
+            const env = queryEnv({ outCache: { [oid]: stored } });
+            const solution = { x: blank("_:0" + oid) };
+
+            await replaceTermsByOidsPromise(engine, [{ solution: solution, variable: "x", term: solution.x }], env);
+
+            expect(solution).toEqual({ x: blank("_:0" + oid) });
+        });
+
         // EXISTS binds a blank node of the store into its pattern as a term with its OID
         it("... should give a blank node the OID it carries", async () => {
             const engine = await createEngine();

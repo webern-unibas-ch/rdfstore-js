@@ -552,15 +552,12 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
     });
 };
 
-// The OIDs of the blank nodes the query has read from the store (env.outCache), by label
-const storeBlankOids = function (env) {
-    const oids = new Map();
-    for (const [oid, term] of Object.entries(env.outCache)) {
-        if (term?.token === "blank") {
-            oids.set(term.value, Number(oid));
-        }
-    }
-    return oids;
+// The OID of a blank node the query has read from the store (env.outCache), or undefined: the lexicons label a blank
+// node "_:" and its OID, BNODE() and CONSTRUCT templates use other labels (QueryFilters bnode)
+const storeBlankOid = function (term, env) {
+    const oid = Number(term.value.slice(2));
+    const stored = env.outCache[oid];
+    return stored?.token === "blank" && stored.value === term.value ? oid : undefined;
 };
 
 /**
@@ -572,10 +569,8 @@ const storeBlankOids = function (env) {
  * BNODE(), also with the OID -1) stay terms.
  */
 QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
-    // lexical form -> OID or -1, for values that repeat (e.g. a constant)
+    // Terms.hashTerm key -> OID or -1, for values that repeat (e.g. a constant)
     const oids = new Map();
-    // label -> OID, made at the first blank node without an OID
-    let blankOids = null;
     Utils.eachSeries(
         entries,
         (entry, k) => {
@@ -586,16 +581,12 @@ QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
                 }
                 k();
             };
-            if (term.token === "blank" && term.oid != null) {
-                return replace(term.oid);
-            } else if (term.token === "blank") {
-                blankOids ??= storeBlankOids(env);
-                return replace(blankOids.get(term.value));
-            }
-            if (term.token !== "uri" && term.token !== "literal") {
+            if (term.token === "blank") {
+                return replace(term.oid ?? storeBlankOid(term, env));
+            } else if (term.token !== "uri" && term.token !== "literal") {
                 return k();
             }
-            const key = term.token === "uri" ? "u" + term.value : "l" + Terms.canonicalLiteralKey(term);
+            const key = Terms.hashTerm(term);
             if (oids.has(key)) {
                 replace(oids.get(key));
             } else {
