@@ -150,8 +150,14 @@ QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
             if (group != null) {
                 this.selectGroups(unit, group, result, dataset, env, callback);
             } else {
-                this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
-                    this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderedBindings) => {
+                this.extendBindings(projection, result, dataset, env, (extendErr, extendedBindings) => {
+                    if (extendErr != null) {
+                        return callback(extendErr);
+                    }
+                    this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderErr, orderedBindings) => {
+                        if (orderErr != null) {
+                            return callback(orderErr);
+                        }
                         const projectedBindings = this.projectBindings(unit, orderedBindings);
                         const modifiedBindings = this.applyModifier(unit.modifier, projectedBindings);
                         const limitedBindings = this.applyLimitOffset(unit.offset, unit.limit, modifiedBindings);

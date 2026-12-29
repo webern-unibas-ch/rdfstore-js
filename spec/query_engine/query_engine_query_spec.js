@@ -451,6 +451,28 @@ describe("QueryEngineQuery", () => {
             });
         });
 
+        // stage: the engine method that fails, e.g. evaluating an EXISTS
+        describe("... should pass on an error of the SELECT expressions or of ORDER BY", () => {
+            [
+                { name: "for the SELECT expressions", stage: "extendBindings" },
+                { name: "for ORDER BY", stage: "applyOrderBy" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(data);
+                    spyOn(engine, testCase.stage).and.callFake((...args) => {
+                        args.at(-1)(new Error("stage failed"));
+                    });
+                    const query = "SELECT ?o (STR(?o) AS ?x) { ?s <http://example/p> ?o } ORDER BY ?o";
+                    const { dataset, env } = await patternInput(engine, query);
+                    const unit = executableUnit(query);
+
+                    const err = await rejection(selectSolutionsPromise(engine, unit, dataset, env));
+
+                    expect(err && err.message).toBe("stage failed");
+                });
+            });
+        });
+
         // query: without GROUP BY; rows: one row for the single group
         describe("... should evaluate the solutions as one group", () => {
             [

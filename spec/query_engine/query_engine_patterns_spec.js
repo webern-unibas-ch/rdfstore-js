@@ -2455,6 +2455,18 @@ describe("QueryEnginePatterns", () => {
             expect(rows).toEqual(["x=2^^integer y=20^^integer"]);
         });
 
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await createEngine();
+            const input = await patternInput(engine, "SELECT * { BIND(EXISTS { ?s ?p ?o } AS ?x) }");
+            spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+                callback(new Error("evaluation failed"));
+            });
+
+            const err = await rejection(runBindsPromise(engine, input, [{ o: literal("1", NS.xsd + "integer") }]));
+
+            expect(err && err.message).toBe("evaluation failed");
+        });
+
         // the solution binds ?o and ?r to OIDs from the store; bind: the BIND over it, which gives ?r's term
         describe("... should give a term of the store its OID, as a triple pattern does", () => {
             [
@@ -2748,6 +2760,46 @@ describe("QueryEnginePatterns", () => {
                 const rows = await prefixed.queryRows(engine, query, ["title", "price"]);
 
                 expect(rows).toEqual(["title=The Semantic Web price=17.25^^decimal"]);
+            });
+
+            // :a has :q 1, :b has no :q
+            describe("... should bind the value of EXISTS for each solution", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s ?x { ?s :p ?o BIND(EXISTS { ?s :q ?o } AS ?x) } ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s ?x { ?s :p ?o BIND(NOT EXISTS { ?s :q ?o } AS ?x) } ORDER BY ?s",
+                        rows: ["s=a x=false^^boolean", "s=b x=true^^boolean"],
+                    },
+                    // the EXISTS pattern sees the value of the BIND before it
+                    {
+                        name: "for an EXISTS on the value of an earlier BIND",
+                        query: "SELECT ?s ?x { ?s :p ?o BIND(?o AS ?v) BIND(EXISTS { ?s :q ?v } AS ?x) } ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, ["s", "x"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // ?t holds the blank node as a term, which EXISTS matches by its OID in the store
+            it("... should match a blank node of the store bound by an earlier BIND in EXISTS", async () => {
+                const engine = await engineWith("_:x :p 1 . _:x :q 1 . :b :p 2");
+                const query = "SELECT ?o ?x { ?s :p ?o BIND(?s AS ?t) BIND(EXISTS { ?t :q ?o } AS ?x) } ORDER BY ?o";
+
+                const rows = await queryRows(engine, query, ["o", "x"]);
+
+                expect(rows).toEqual(["o=1^^integer x=true^^boolean", "o=2^^integer x=false^^boolean"]);
             });
         });
     });

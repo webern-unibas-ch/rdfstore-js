@@ -529,35 +529,49 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
     this.copyDenormalizedBindings(bindings, env.outCache, (denormBindings) => {
         // the computed terms, to replace by their OID
         const terms = [];
-        for (const [index, solution] of bindings.entries()) {
-            const denormSolution = denormBindings[index];
-            for (const bind of binds) {
-                const ebv = QueryFilters.runFilter(bind.expression, denormSolution, this, dataset, env);
-                // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
-                // otherwise the following BINDs see it
-                if (!QueryFilters.isEbvError(ebv)) {
-                    // null for an unbound variable (BIND(?unbound AS ?y))
-                    const term = Terms.resultTerm(ebv);
-                    solution[bind.as.value] = term;
-                    denormSolution[bind.as.value] = term;
-                    if (term != null) {
-                        terms.push({ solution: solution, variable: bind.as.value, term: term });
-                    }
+        // one BIND after the other over all solutions, so that its EXISTS see the values of the BINDs before it
+        Utils.eachSeries(
+            binds,
+            (bind, k) => {
+                QueryFilters.preprocessExistentialFilters(
+                    bind.expression,
+                    bindings,
+                    this,
+                    dataset,
+                    env,
+                    (err, bindEnv) => {
+                        if (err != null) {
+                            return k(err);
+                        }
+                        for (const [index, solution] of bindings.entries()) {
+                            const denormSolution = denormBindings[index];
+                            const ebv = QueryFilters.runFilter(bind.expression, denormSolution, this, dataset, bindEnv);
+                            // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
+                            // otherwise the following BINDs see it
+                            if (!QueryFilters.isEbvError(ebv)) {
+                                // null for an unbound variable (BIND(?unbound AS ?y))
+                                const term = Terms.resultTerm(ebv);
+                                solution[bind.as.value] = term;
+                                denormSolution[bind.as.value] = term;
+                                if (term != null) {
+                                    terms.push({ solution: solution, variable: bind.as.value, term: term });
+                                }
+                            }
+                        }
+                        k();
+                    },
+                );
+            },
+            (err) => {
+                if (err != null) {
+                    return callback(err);
                 }
-            }
-        }
-        this.replaceTermsByOids(terms, env, () => {
-            callback(null, bindings);
-        });
+                this.replaceTermsByOids(terms, env, () => {
+                    callback(null, bindings);
+                });
+            },
+        );
     });
-};
-
-// The OID of a blank node the query has read from the store (env.outCache), or undefined: the lexicons label a blank
-// node "_:" and its OID, BNODE() and CONSTRUCT templates use other labels (QueryFilters bnode)
-const storeBlankOid = function (term, env) {
-    const oid = Number(term.value.slice(2));
-    const stored = env.outCache[oid];
-    return stored?.token === "blank" && stored.value === term.value ? oid : undefined;
 };
 
 /**
@@ -582,7 +596,7 @@ QueryEnginePatterns.replaceTermsByOids = function (entries, env, callback) {
                 k();
             };
             if (term.token === "blank") {
-                return replace(term.oid ?? storeBlankOid(term, env));
+                return replace(term.oid ?? Terms.storeBlankOid(term, env.outCache));
             } else if (term.token !== "uri" && term.token !== "literal") {
                 return k();
             }

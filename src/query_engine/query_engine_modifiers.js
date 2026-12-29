@@ -47,31 +47,33 @@ QueryEngineModifiers.applySingleOrderBy = function (orderFilters, modifiedBindin
     );
 };
 
+// Orders the solutions by the ORDER BY keys, the EXISTS of all keys evaluated first
 QueryEngineModifiers.applyOrderBy = function (order, modifiedBindings, dataset, outEnv, callback) {
-    const acum = [];
-    if (order != null && order.length > 0) {
+    if (order == null || order.length === 0) {
+        return callback(null, modifiedBindings);
+    }
+    QueryFilters.preprocessExistentialFilters(order, modifiedBindings, this, dataset, outEnv, (err, orderEnv) => {
+        if (err != null) {
+            return callback(err);
+        }
+        const acum = [];
         Utils.eachSeries(
             modifiedBindings,
             (bindings, k) => {
-                this.applySingleOrderBy(order, bindings, dataset, outEnv, (results) => {
+                this.applySingleOrderBy(order, bindings, dataset, orderEnv, (results) => {
                     acum.push(results);
                     k();
                 });
             },
             () => {
                 acum.sort((a, b) => this.compareFilteredBindings(a, b, order, outEnv));
-
-                const toReturn = [];
-                for (const entry of acum) {
-                    toReturn.push(entry.binding);
-                }
-
-                callback(toReturn);
+                callback(
+                    null,
+                    acum.map((entry) => entry.binding),
+                );
             },
         );
-    } else {
-        callback(modifiedBindings);
-    }
+    });
 };
 
 const untypedOrString = function (term) {
@@ -114,47 +116,60 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
     return 0;
 };
 
-// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY), in order, so that an
-// expression sees the aliases before it. Expressions are evaluated on the terms of the variables they use, not on
-// OIDs; an error leaves the alias unbound.
-QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
-    const aliased = [];
+// The solutions as the SELECT expressions see them: with the variables they use, or whole if one has an EXISTS,
+// whose pattern may use any variable
+const expressionScopes = function (aliased, results) {
+    if (AbstractQueryTree.existsCalls(aliased).length > 0) {
+        return results;
+    }
     const used = [];
-    for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
-        if (projection[j].kind === "aliased") {
-            aliased.push(projection[j]);
-            GroupCheck.expressionVariables(projection[j].expression, used);
-        }
+    for (const item of aliased) {
+        GroupCheck.expressionVariables(item.expression, used);
     }
-    if (aliased.length === 0) {
-        return callback(results);
-    }
-    const usedBindings = results.map((result) => {
+    return results.map((result) => {
         const usedResult = {};
         for (const variable of used) {
             usedResult[variable] = result[variable];
         }
         return usedResult;
     });
-    this.copyDenormalizedBindings(usedBindings, env.outCache, (denormResults) => {
-        const expressionEnv = { blanks: {}, outCache: {} };
-        const extended = [];
-        for (const [i, result] of results.entries()) {
-            const extendedResult = {};
-            for (const p in result) {
-                extendedResult[p] = result[p];
-            }
-            const scope = denormResults[i];
-            for (const item of aliased) {
-                const ebv = QueryFilters.runFilter(item.expression, scope, this, dataset, expressionEnv);
-                const value = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
-                extendedResult[item.alias.value] = value;
-                scope[item.alias.value] = value;
-            }
-            extended.push(extendedResult);
-        }
+};
 
-        callback(extended);
+// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY), one alias after the other
+// over all solutions, so that an expression, its EXISTS included, sees the aliases before it. Expressions are evaluated
+// on terms, not on OIDs; an error leaves the alias unbound.
+QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
+    const aliased = projection[0].kind === "*" ? [] : projection.filter((item) => item.kind === "aliased");
+    if (aliased.length === 0) {
+        return callback(null, results);
+    }
+    this.copyDenormalizedBindings(expressionScopes(aliased, results), env.outCache, (scopes) => {
+        const extended = results.map((result) => ({ ...result }));
+        Utils.eachSeries(
+            aliased,
+            (item, k) => {
+                QueryFilters.preprocessExistentialFilters(
+                    item.expression,
+                    scopes,
+                    this,
+                    dataset,
+                    env,
+                    (err, itemEnv) => {
+                        if (err != null) {
+                            return k(err);
+                        }
+                        for (const [i, scope] of scopes.entries()) {
+                            const ebv = QueryFilters.runFilter(item.expression, scope, this, dataset, itemEnv);
+                            const value = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
+                            extended[i][item.alias.value] = value;
+                            scope[item.alias.value] = value;
+                        }
+                        k();
+                    },
+                );
+            },
+            (err) => (err == null ? callback(null, extended) : callback(err)),
+        );
     });
 };
 

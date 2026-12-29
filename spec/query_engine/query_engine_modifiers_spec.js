@@ -10,23 +10,24 @@ const {
     withPrefixes,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
+const { rejection, settle } = require("../helpers/promises_helper");
 const { blank, iri, literal, NS } = require("../helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
 const prefixed = withPrefixes("foaf");
 
-// the callback methods as promises; their callbacks take no error argument
-const applyOrderByPromise = (engine, order, bindingsList) =>
-    new Promise((resolve) => {
-        engine.applyOrderBy(order, bindingsList, null, queryEnv(), resolve);
+// the callback methods as promises; applySingleOrderBy's callback takes no error argument
+const applyOrderByPromise = (engine, order, bindingsList, env = queryEnv()) =>
+    new Promise((resolve, reject) => {
+        engine.applyOrderBy(order, bindingsList, null, env, settle(resolve, reject));
     });
 const applySingleOrderByPromise = (engine, order, bindings) =>
     new Promise((resolve) => {
         engine.applySingleOrderBy(order, bindings, null, queryEnv(), resolve);
     });
-const extendBindingsPromise = (engine, projection, results) =>
-    new Promise((resolve) => {
-        engine.extendBindings(projection, results, null, queryEnv(), resolve);
+const extendBindingsPromise = (engine, projection, results, env = queryEnv()) =>
+    new Promise((resolve, reject) => {
+        engine.extendBindings(projection, results, null, env, settle(resolve, reject));
     });
 
 describe("QueryEngineModifiers", () => {
@@ -298,6 +299,18 @@ describe("QueryEngineModifiers", () => {
             expect(ids).toEqual([1, 2, 3]);
         });
 
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await createEngine();
+            const order = executableUnit("SELECT * {} ORDER BY EXISTS { ?s ?p ?o }").order;
+            spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+                callback(new Error("evaluation failed"));
+            });
+
+            const err = await rejection(applyOrderByPromise(engine, order, [{ s: iri(NS.ex + "a") }]));
+
+            expect(err && err.message).toBe("evaluation failed");
+        });
+
         describe("via a query", () => {
             // data: the triples inserted into the default graph; rows: the expected results, in order
             [
@@ -368,6 +381,36 @@ describe("QueryEngineModifiers", () => {
                     const rows = await prefixed.queryRows(engine, testCase.query, testCase.variables);
 
                     expect(rows).toEqual(testCase.rows);
+                });
+            });
+
+            // :a and :c have :q, :b has none, without ORDER BY in the order b, a, c; false orders before true, equal
+            // keys keep their order
+            describe("... should order by the value of EXISTS", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s { ?s :p ?o } ORDER BY DESC(EXISTS { ?s :q ?o })",
+                        rows: ["s=a", "s=c", "s=b"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s { ?s :p ?o } ORDER BY NOT EXISTS { ?s :q ?o }",
+                        rows: ["s=a", "s=c", "s=b"],
+                    },
+                    {
+                        name: "for EXISTS in a later key",
+                        query: "SELECT ?s { ?s :p ?o } ORDER BY DESC(?o > 0) DESC(EXISTS { ?s :q ?o })",
+                        rows: ["s=a", "s=c", "s=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2 . :c :p 3 . :c :q 3");
+
+                        const rows = await queryRows(engine, testCase.query, ["s"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
                 });
             });
         });
@@ -668,6 +711,34 @@ describe("QueryEngineModifiers", () => {
             expect(result).toEqual([{ x: iri(NS.ex + "a"), e: null }]);
         });
 
+        // the pattern of an EXISTS may use any variable of the solution, not only those of the expressions
+        it("... should evaluate the pattern of an EXISTS with the whole solution", async () => {
+            const engine = await createEngine();
+            const projection = executableUnit("SELECT (EXISTS { ?s ?p ?o } AS ?e) {}").projection;
+            const evaluate = spyOn(engine, "executeSelectUnit").and.callFake(
+                (proj, dataset, pattern, env, callback) => {
+                    callback(null, []);
+                },
+            );
+
+            await extendBindingsPromise(engine, projection, [{ s: iri(NS.ex + "a"), y: iri(NS.ex + "b") }]);
+            const patternBindings = evaluate.calls.first().args[3].existsBindings;
+
+            expect(patternBindings).toEqual({ s: iri(NS.ex + "a"), y: iri(NS.ex + "b") });
+        });
+
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await createEngine();
+            const projection = executableUnit("SELECT (EXISTS { ?s ?p ?o } AS ?e) {}").projection;
+            spyOn(engine, "executeSelectUnit").and.callFake((proj, dataset, pattern, env, callback) => {
+                callback(new Error("evaluation failed"));
+            });
+
+            const err = await rejection(extendBindingsPromise(engine, projection, [{ s: iri(NS.ex + "a") }]));
+
+            expect(err && err.message).toBe("evaluation failed");
+        });
+
         // query: a SELECT whose second expression uses the alias of the first; extended: the solution over x = 1
         describe("... should evaluate an expression on the aliases before it", () => {
             [
@@ -767,6 +838,59 @@ describe("QueryEngineModifiers", () => {
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
 
                         expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // :a has :q 1, :b has no :q; the pattern of EXISTS sees the whole solution, also variables no other
+            // expression uses
+            describe("... should bind the value of EXISTS for each solution", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s (EXISTS { ?s :q ?o } AS ?x) { ?s :p ?o } ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s (NOT EXISTS { ?s :q ?o } AS ?x) { ?s :p ?o } ORDER BY ?s",
+                        rows: ["s=a x=false^^boolean", "s=b x=true^^boolean"],
+                    },
+                    // the EXISTS pattern sees the alias before it
+                    {
+                        name: "for an EXISTS on an earlier alias",
+                        query: "SELECT ?s (?o AS ?v) (EXISTS { ?s :q ?v } AS ?x) { ?s :p ?o } ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, ["s", "x"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // query: a SELECT over a blank node of the store, as an OID (?s) or as a term (the alias ?t)
+            describe("... should match a blank node of the store in EXISTS", () => {
+                [
+                    {
+                        name: "for a variable of the pattern",
+                        query: "SELECT ?o (EXISTS { ?s :q ?o } AS ?x) { ?s :p ?o } ORDER BY ?o",
+                    },
+                    {
+                        name: "for an earlier alias",
+                        query: "SELECT ?o (?s AS ?t) (EXISTS { ?t :q ?o } AS ?x) { ?s :p ?o } ORDER BY ?o",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("_:x :p 1 . _:x :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, ["o", "x"]);
+
+                        expect(rows).toEqual(["o=1^^integer x=true^^boolean", "o=2^^integer x=false^^boolean"]);
                     });
                 });
             });

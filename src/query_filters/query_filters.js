@@ -76,14 +76,16 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
 };
 
 // The bindings an EXISTS pattern is evaluated with: those of the outer EXISTS it is nested in (env.existsBindings),
-// and the solution's. In the pattern a blank node matches like a variable: a bound one keeps its OID, and one from
-// BNODE(), not in the store, gets -1 (matches nothing).
+// and the solution's. In the pattern a blank node matches like a variable: a bound one keeps its OID, the one in the
+// solution or, for a term (BIND, a SELECT expression, a group), the one of the store's blank node with its label; one
+// from BNODE(), not in the store, gets -1 (matches nothing).
 const existsBindings = function (denormBinding, solution, env) {
     const patternBindings = { ...env.existsBindings };
     for (const v in denormBinding) {
         const bound = denormBinding[v];
         if (bound?.token === "blank") {
-            patternBindings[v] = Terms.blank(bound.value, typeof solution[v] === "number" ? solution[v] : -1);
+            const oid = typeof solution[v] === "number" ? solution[v] : Terms.storeBlankOid(bound, env.outCache);
+            patternBindings[v] = Terms.blank(bound.value, oid ?? -1);
         } else {
             patternBindings[v] = bound;
         }

@@ -202,6 +202,14 @@ const termKey = function (value) {
     return hashTerm(resultTerm(value)) || "x" + JSON.stringify(value);
 };
 
+// The OID of a blank node the query has read from the store (outCache: the terms read, by OID), or undefined: the
+// lexicons label a blank node "_:" and its OID, BNODE() and CONSTRUCT templates use other labels (QueryFilters bnode)
+const storeBlankOid = function (term, outCache) {
+    const oid = Number(term.value.slice(2));
+    const stored = outCache[oid];
+    return stored?.token === "blank" && stored.value === term.value ? oid : undefined;
+};
+
 // A key for a whole solution: its bound variables with the keys of their values
 const solutionKey = function (bindings) {
     const names = Object.keys(bindings).sort();
@@ -241,6 +249,7 @@ module.exports = {
     outputTerm: outputTerm,
     resultTerm: resultTerm,
     solutionKey: solutionKey,
+    storeBlankOid: storeBlankOid,
     termKey: termKey,
     termProblem: termProblem,
     variable: variable,

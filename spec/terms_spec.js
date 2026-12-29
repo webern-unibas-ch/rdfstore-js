@@ -23,6 +23,7 @@ describe("Terms", () => {
                 "outputTerm",
                 "resultTerm",
                 "solutionKey",
+                "storeBlankOid",
                 "termKey",
                 "termProblem",
                 "variable",
@@ -741,6 +742,33 @@ describe("Terms", () => {
                     const otherKey = Terms.solutionKey(testCase.other);
 
                     expect(key).not.toBe(otherKey);
+                });
+            });
+        });
+    });
+
+    describe("#storeBlankOid()", () => {
+        // the query has read the blank node _:7 of the store (OID 7) and the IRI with OID 8
+        const outCache = { 7: blank("_:7"), 8: iri(NS.ex + "a") };
+
+        it("... should give the OID of a blank node the query has read from the store", () => {
+            const result = Terms.storeBlankOid(blank("_:7"), outCache);
+
+            expect(result).toBe(7);
+        });
+
+        // term: a blank node whose label names no blank node read from the store
+        describe("... should give undefined for another blank node", () => {
+            [
+                { name: "for a label of an OID not read", term: blank("_:9") },
+                { name: "for a label of an OID that is no blank node", term: blank("_:8") },
+                { name: "for a label of BNODE()", term: blank("_:bnode1") },
+                { name: "for a label with leading zeros", term: blank("_:07") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Terms.storeBlankOid(testCase.term, outCache);
+
+                    expect(result).toBe(undefined);
                 });
             });
         });

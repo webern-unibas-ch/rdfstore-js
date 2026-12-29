@@ -17,7 +17,10 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
     this.groupSolution(solutions, group, dataset, env, (groups) => {
         this.groupScopes(plan, groups, dataset, env, (scopes) => {
             const joined = unit.values == null ? scopes : this.joinGroupValues(plan, scopes, unit.values, dataset, env);
-            this.applyOrderBy(plan.order, joined, dataset, env, (orderedScopes) => {
+            this.applyOrderBy(plan.order, joined, dataset, env, (orderErr, orderedScopes) => {
+                if (orderErr != null) {
+                    return callback(orderErr);
+                }
                 const rows = this.projectBindings(unit, orderedScopes);
                 const modifiedRows = this.applyModifier(unit.modifier, rows);
                 callback(null, {

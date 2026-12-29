@@ -3,7 +3,7 @@ const QueryEngineGrouping = require("../../src/query_engine/query_engine_groupin
 
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { settle } = require("../helpers/promises_helper");
+const { rejection, settle } = require("../helpers/promises_helper");
 const { iri, literal, NS } = require("../helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
@@ -532,6 +532,19 @@ describe("QueryEngineGrouping", () => {
             const rows = termRows(result.bindings, ["n"]);
 
             expect(rows).toEqual(["n=3^^integer"]);
+        });
+
+        // e.g. evaluating an EXISTS of ORDER BY
+        it("... should pass on an error of ORDER BY", async () => {
+            const engine = await createEngine();
+            spyOn(engine, "applyOrderBy").and.callFake((order, scopes, dataset, env, callback) => {
+                callback(new Error("order failed"));
+            });
+            const unit = selectUnit("SELECT ?c {} GROUP BY ?c ORDER BY ?c");
+
+            const err = await rejection(selectGroupsPromise(engine, unit, unit.group, classSolutions()));
+
+            expect(err && err.message).toBe("order failed");
         });
 
         // query: a grouped SELECT over classSolutions; rows: the rows it gives, in order
