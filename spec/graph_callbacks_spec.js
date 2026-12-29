@@ -2,10 +2,10 @@ const Callbacks = require("../src/graph_callbacks");
 const Utils = require("../src/utils");
 
 const { createEngine, engineWith, queryResults } = require("./helpers/engine_helper");
-const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
+const { lexiconTermCount, resolveUri, walkTree } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 const { synchronously, uncaughtExceptions } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
@@ -434,6 +434,19 @@ describe("CallbacksBackend", () => {
             expect(backend.observersMap.size).toBe(0);
         });
 
+        it("... should call back false and register nothing for a blank node", async () => {
+            const engine = await engineWith("_:b :p :o");
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+
+            const result = await observeNodePromise(backend, "_:b", listener);
+
+            expect(result).toBe(false);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
+            expect(backend.callbacksMap).toEqual({});
+        });
+
         it("... should leave out a quad with a term it can't build and add the others", async () => {
             const engine = await engineWith(":a :p :o1 . :b :p :o2");
             const backend = engine.callbacksBackend;
@@ -593,6 +606,16 @@ describe("CallbacksBackend", () => {
             await observeQueryPromise(engine.callbacksBackend, query, listener);
 
             expect(listener).toHaveBeenCalledOnceWith([{ v: literal("x") }]);
+        });
+
+        it("... should register no blank node for the blank nodes of its patterns", async () => {
+            const engine = await createEngine();
+            const query = "SELECT ?o { _:x <http://example/p> [ <http://example/q> ?o ] }";
+
+            await observeQueryPromise(engine.callbacksBackend, query, () => {});
+            const blanks = await walkTree(engine.lexicon.oidBlanks);
+
+            expect(blanks).toEqual([]);
         });
 
         it("... should call the ready callback after the initial result", async () => {
@@ -870,6 +893,24 @@ describe("CallbacksBackend", () => {
                         options: {},
                         query: "SELECT * { <http://example/a> <http://example/p> <http://example/o1> }",
                         update: INSERT_AB,
+                    },
+                    {
+                        name: "for a pattern with a blank node, like a variable",
+                        options: {},
+                        query: "SELECT ?o { _:x <http://example/p> ?o }",
+                        update: INSERT_AB,
+                    },
+                    {
+                        name: "for a blank node property list",
+                        options: {},
+                        query: "SELECT ?o { <http://example/s> <http://example/p> [ <http://example/q> ?o ] }",
+                        update: "INSERT DATA { :s :p [ :q :o1 ] }",
+                    },
+                    {
+                        name: "for a collection",
+                        options: {},
+                        query: "SELECT ?o { <http://example/s> <http://example/p> ( ?o ) }",
+                        update: "INSERT DATA { :s :p ( :o1 ) }",
                     },
                     {
                         name: "for a GRAPH pattern, of a change in its graph",
@@ -1195,6 +1236,15 @@ describe("CallbacksBackend", () => {
             expect(oid).not.toBe(-1);
         });
 
+        it("... should register no blank node for a blank node subject", async () => {
+            const engine = await createEngine();
+
+            await subscribePromise(engine.callbacksBackend, "_:b", null, null, null, () => {});
+            const blanks = await walkTree(engine.lexicon.oidBlanks);
+
+            expect(blanks).toEqual([]);
+        });
+
         it("... should subscribe without a done callback", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
@@ -1278,6 +1328,7 @@ describe("CallbacksBackend", () => {
                     { name: "for the graph", pattern: [null, null, null, NS.ex + "g"] },
                     { name: "for subject and object", pattern: [NS.ex + "a", null, NS.ex + "o", null] },
                     { name: "for the whole quad", pattern: [NS.ex + "a", NS.ex + "p", NS.ex + "o", NS.ex + "g"] },
+                    { name: "for a blank node subject, like any subject", pattern: ["_:b", NS.ex + "p", null, null] },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
@@ -1529,10 +1580,10 @@ describe("CallbacksBackend", () => {
                     },
                 },
                 {
-                    name: "for a subject with a blank node label, a blank node",
+                    name: "for a subject with a blank node label, a variable that matches anything",
                     args: ["_:b", null, null, null],
                     pattern: {
-                        subject: blank("_:b"),
+                        subject: variable("_"),
                         predicate: variable("_"),
                         object: variable("_"),
                         graph: variable("_"),

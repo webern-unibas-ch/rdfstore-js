@@ -310,10 +310,9 @@ Callbacks.CallbacksBackend.prototype.releasePendingTerms = function (callback) {
 Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g) {
     const pattern = {};
 
-    if (s == null) {
+    // a blank node label matches any subject, as a blank node of a query pattern does
+    if (s == null || s.startsWith("_:")) {
         pattern["subject"] = Callbacks.ANYTHING;
-    } else if (s.startsWith("_:")) {
-        pattern["subject"] = Terms.blank(s);
     } else {
         pattern["subject"] = Terms.iri(s);
     }
@@ -371,6 +370,11 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         graphUri = this.engine.lexicon.defaultGraphUri;
         callback = arguments[1];
         doneCallback = arguments[2];
+    }
+    // a blank node label would subscribe to any subject (see _tokenizeComponents)
+    if (uri.startsWith("_:")) {
+        if (doneCallback) doneCallback(false);
+        return;
     }
     const bindings = [];
     this.engine.tripleGraph(uri, graphUri, (err, graph) => {
@@ -460,6 +464,12 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         (quad, k) => {
             if (quad.graph == null) {
                 quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
+            }
+            // a blank node of a pattern matches like a variable, as in the query; none is registered for it
+            for (const component of ["subject", "object"]) {
+                if (quad[component].token === "blank") {
+                    quad[component] = Terms.variable("blank:" + quad[component].value);
+                }
             }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
