@@ -121,9 +121,8 @@ const existsResults = function (call, bindings, queryEngine, dataset, env, callb
 // Evaluates every EXISTS / NOT EXISTS of the filters for each solution, so that the filters can run synchronously:
 // each call gets its results as args, which runBuiltInCall reads
 QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEngine, dataset, env, cb) {
-    const calls = filters.flatMap((filter) => AbstractQueryTree.existsCalls(filter.value));
     Utils.eachSeries(
-        calls,
+        AbstractQueryTree.existsCalls(filters),
         (call, k) => {
             existsResults(call, bindings, queryEngine, dataset, env, (err, results) => {
                 if (err != null) {

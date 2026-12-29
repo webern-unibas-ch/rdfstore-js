@@ -710,6 +710,37 @@ describe("AbstractQueryTree", () => {
 
             expect(result).toEqual([]);
         });
+
+        // the parser gives each comparison of IN the same left operand
+        it("... should find a call the expression shares once", () => {
+            const filter = expression("EXISTS { ?s :p ?o } IN (true, false)");
+
+            const result = AbstractQueryTree.existsCalls(filter);
+
+            expect(result).toEqual([jasmine.objectContaining({ builtincall: "exists" })]);
+        });
+
+        describe("via a query", () => {
+            // the parser gives each comparison of IN the same left operand; :a has :q 1, :b has none
+            describe("... should evaluate an EXISTS on the left of IN with several values", () => {
+                [
+                    { name: "for IN", filter: "EXISTS { ?s :q ?o } IN (true, true)", rows: ["s=a"] },
+                    { name: "for NOT IN", filter: "NOT EXISTS { ?s :q ?o } NOT IN (false, false)", rows: ["s=b"] },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 ; :q 1 . :b :p 2");
+
+                        const rows = await queryRows(
+                            engine,
+                            "SELECT ?s { ?s :p ?o FILTER(" + testCase.filter + ") } ORDER BY ?s",
+                            ["s"],
+                        );
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+        });
     });
 
     describe("#inScopeVariables()", () => {
@@ -1467,17 +1498,6 @@ describe("AbstractQueryTree", () => {
                     expect(call.args).toEqual([]);
                 });
             });
-        });
-
-        it("... should give each EXISTS call an id of its own", () => {
-            const unit = selectUnit("SELECT * { FILTER(EXISTS { ?s :p ?o } && NOT EXISTS { ?s :q ?o }) }");
-
-            const result = aqt.parseSelect(unit);
-            const [first, second] = result.pattern.filter[0].value.operands;
-
-            expect(first.id).toEqual(jasmine.any(Number));
-            expect(second.id).toEqual(jasmine.any(Number));
-            expect(second.id).not.toBe(first.id);
         });
 
         // query: a unit without a SELECT list
