@@ -951,6 +951,24 @@ describe("CallbacksBackend", () => {
                         query: OBSERVED_A,
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
+                    {
+                        name: "for the pattern of a FILTER NOT EXISTS",
+                        options: {},
+                        query: "SELECT ?o { <http://example/a> <http://example/p> ?o FILTER NOT EXISTS { <http://example/a> <http://example/q> ?x } }",
+                        update: "INSERT DATA { :a :q :x }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS in the pattern of an EXISTS",
+                        options: {},
+                        query: "SELECT ?o { <http://example/a> <http://example/p> ?o FILTER EXISTS { ?o <http://example/q> ?x FILTER NOT EXISTS { ?x <http://example/r> ?y } } }",
+                        update: "INSERT DATA { :x :r :y }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS inside GRAPH, of a change in its graph",
+                        options: {},
+                        query: "SELECT * { GRAPH <http://example/g> { FILTER EXISTS { <http://example/a> <http://example/p> ?o } } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine(testCase.options);

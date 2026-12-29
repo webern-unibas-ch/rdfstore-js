@@ -484,6 +484,21 @@ describe("AbstractQueryTree", () => {
                     query: "SELECT * { GRAPH ?g { SELECT ?s { GRAPH <http://example/h> { ?s ?p ?o } } } }",
                     graph: jasmine.objectContaining(iri(NS.ex + "h")),
                 },
+                {
+                    name: "for an EXISTS inside GRAPH ?g, its internal variable",
+                    query: "SELECT * { GRAPH ?g { FILTER EXISTS { ?s ?p ?o } } }",
+                    graph: variable(jasmine.stringMatching(/^graph:\d+$/)),
+                },
+                {
+                    name: "for an EXISTS inside GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { FILTER NOT EXISTS { ?s ?p ?o } } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+                {
+                    name: "for an EXISTS of a subquery inside GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { SELECT * {} ORDER BY EXISTS { ?s ?p ?o } } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const parsed = executableUnit(testCase.query);
@@ -556,6 +571,51 @@ describe("AbstractQueryTree", () => {
                 { name: "for a FILTER", query: "SELECT * { ?s :p ?o FILTER(?o) }", predicates: ["p"] },
                 { name: "for a BIND", query: "SELECT * { ?s :p ?o BIND(?o AS ?a) }", predicates: ["p"] },
                 {
+                    name: "for the pattern of an EXISTS in a FILTER",
+                    query: "SELECT * { ?s :p ?o FILTER EXISTS { ?s :q ?x } }",
+                    predicates: ["p", "q"],
+                },
+                {
+                    name: "for the pattern of a NOT EXISTS in a FILTER",
+                    query: "SELECT * { ?s :p ?o FILTER(?o && NOT EXISTS { ?s :q ?x }) }",
+                    predicates: ["p", "q"],
+                },
+                {
+                    name: "for an EXISTS in the pattern of an EXISTS",
+                    query: "SELECT * { ?s :p ?o FILTER EXISTS { ?s :q ?x FILTER NOT EXISTS { ?x :r ?y } } }",
+                    predicates: ["p", "q", "r"],
+                },
+                {
+                    name: "for an EXISTS in the filter of an OPTIONAL",
+                    query: "SELECT * { ?s :p ?o OPTIONAL { ?s :q ?x FILTER EXISTS { ?x :r ?y } } }",
+                    predicates: ["p", "q", "r"],
+                },
+                {
+                    name: "for an EXISTS in a subquery",
+                    query: "SELECT * { ?s :p ?o { SELECT ?s { ?s :q ?x FILTER EXISTS { ?x :r ?y } } } }",
+                    predicates: ["p", "q", "r"],
+                },
+                {
+                    name: "for an EXISTS in a BIND",
+                    query: "SELECT * { ?s :p ?o BIND(EXISTS { ?s :q ?x } AS ?e) }",
+                    predicates: ["p", "q"],
+                },
+                {
+                    name: "for an EXISTS in a SELECT expression",
+                    query: "SELECT ?s (EXISTS { ?s :q ?x } AS ?e) { ?s :p ?o }",
+                    predicates: ["p", "q"],
+                },
+                {
+                    name: "for an EXISTS in ORDER BY",
+                    query: "SELECT * { ?s :p ?o } ORDER BY EXISTS { ?s :q ?x }",
+                    predicates: ["p", "q"],
+                },
+                {
+                    name: "for an EXISTS in HAVING",
+                    query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q ?x }",
+                    predicates: ["p", "q"],
+                },
+                {
                     name: "for triple patterns and a property path",
                     query: "SELECT * { ?s :p ?o . ?s :q* ?o }",
                     predicates: ["p", "q"],
@@ -613,6 +673,18 @@ describe("AbstractQueryTree", () => {
             const filter = expression("EXISTS { ?s :p ?o FILTER EXISTS { ?s :q ?o } }");
 
             const result = AbstractQueryTree.existsCalls(filter);
+
+            expect(result).toEqual([filter]);
+        });
+
+        // collectBasicTriples collects those of a subquery with it
+        it("... should find the calls of a unit, but not those of its subqueries", () => {
+            const parsed = executableUnit(
+                "SELECT * { ?s :p ?o FILTER EXISTS { ?s :q ?o } { SELECT * {} ORDER BY EXISTS { ?s :r ?o } } }",
+            );
+            const filter = parsed.pattern.filter[0].value;
+
+            const result = AbstractQueryTree.existsCalls(parsed);
 
             expect(result).toEqual([filter]);
         });

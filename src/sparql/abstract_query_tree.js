@@ -484,11 +484,12 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
 };
 
 /**
- * Adds the EXISTS / NOT EXISTS calls of an expression to acum, at any depth, but not those inside the pattern of
- * one: they are evaluated with that pattern.
+ * Adds the EXISTS / NOT EXISTS calls of an expression, or of the expressions of a unit or pattern, to acum, at any
+ * depth, but not those inside the pattern of one: they are evaluated with that pattern; nor those of a subquery,
+ * which collectBasicTriples collects with it, so that they get its active graph.
  */
 AbstractQueryTree.existsCalls = function (expression, acum = []) {
-    if (expression == null || typeof expression !== "object") {
+    if (expression == null || typeof expression !== "object" || expression.kind === "SUBSELECT") {
         return acum;
     }
     if (GroupCheck.isExistsCall(expression)) {
@@ -603,16 +604,13 @@ const ownVariables = function (aqt) {
 // Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern is built without
 // it (subselectPattern)
 const subselectTriples = function (tree, subselect, acum) {
-    for (const triple of tree.collectBasicTriples(subselect.unit.pattern, [])) {
+    for (const triple of tree.collectBasicTriples(subselect.unit, [])) {
         acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
     }
 };
 
-/**
- * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, and one for each IRI of a property
- * path, so that observers see changes to them
- */
-AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
+// Adds the triple patterns of the BGPs and property paths of a unit or pattern to acum, without those of EXISTS
+const patternTriples = function (tree, aqt, acum) {
     if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             acum.push(triple);
@@ -630,15 +628,28 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
             acum.push(triple);
         }
     } else if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
-        this.collectBasicTriples(aqt.pattern, acum);
+        patternTriples(tree, aqt.pattern, acum);
     } else if (aqt.kind === "SUBSELECT") {
-        subselectTriples(this, aqt, acum);
+        subselectTriples(tree, aqt, acum);
     } else {
         for (const child of childPatterns(aqt)) {
-            this.collectBasicTriples(child, acum);
+            patternTriples(tree, child, acum);
         }
     }
+};
 
+/**
+ * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, one for each IRI of a property path,
+ * and those of the patterns of its EXISTS calls (in any expression, at any depth), so that observers see changes to
+ * them
+ */
+AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
+    patternTriples(this, aqt, acum);
+    for (const call of AbstractQueryTree.existsCalls(aqt)) {
+        // built as QueryFilters.preprocessExistentialFilters builds it: inside GRAPH with the active graph
+        const exists = this.parseSelect({ pattern: Utils.copyTree(call.args[0]) }, call.graph);
+        this.collectBasicTriples(exists.pattern, acum);
+    }
     return acum;
 };
 
