@@ -64,12 +64,14 @@ const BUILTINS = {
         const range = langRange.value.toLowerCase();
         return QueryFilters.ebvBoolean(tag === range || tag.startsWith(range + "-"));
     },
-    bound: (ops, bindings) => {
+    // inside EXISTS also a variable of the outer solution (env.existsBindings): its pattern sees that solution as if
+    // joined at its start, but the solutions of a pattern with the outer values put in lack their variables
+    bound: (ops, bindings, queryEngine, env) => {
         const boundVar = ops[0].value;
         if (boundVar == null) {
             return QueryFilters.ebvError();
         }
-        return QueryFilters.ebvBoolean(bindings[boundVar] != null);
+        return QueryFilters.ebvBoolean(bindings[boundVar] != null || env.existsBindings?.[boundVar] != null);
     },
     // a new blank node per call; BNODE(str) gives the same one for the same string within a solution.
     // Its label never matches a blank node of the store (_:<oid>) or of a CONSTRUCT template (_:b<n>).

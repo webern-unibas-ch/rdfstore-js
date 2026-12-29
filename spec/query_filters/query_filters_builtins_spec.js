@@ -339,6 +339,21 @@ describe("QueryFiltersBuiltins", () => {
             });
         });
 
+        it("... should give the boolean literal true for BOUND of a variable the outer solution of EXISTS binds", () => {
+            const [name, args] = builtInCall("BOUND(?x)");
+
+            const result = QueryFilters.runBuiltInCall(
+                name,
+                args,
+                {},
+                null,
+                null,
+                queryEnv({ existsBindings: { x: iri(NS.ex + "a") } }),
+            );
+
+            expect(result).toEqual(literal(true, NS.xsd + "boolean"));
+        });
+
         // the first blank node of a new engine is _:bnode1
         describe("... should give a new blank node for BNODE", () => {
             [
@@ -461,6 +476,52 @@ describe("QueryFiltersBuiltins", () => {
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            // ?x is bound by the outer solution only, which the EXISTS pattern sees as if joined at its start
+            describe("... should give BOUND of an outer variable inside EXISTS true", () => {
+                [
+                    {
+                        name: "for a filter of the pattern",
+                        query: "SELECT ?x { ?x :p :c FILTER EXISTS { ?x :p :c FILTER(BOUND(?x)) } }",
+                    },
+                    {
+                        name: "for a filter of a pattern without the variable",
+                        query: "SELECT ?x { ?x :p :c FILTER EXISTS { FILTER(BOUND(?x)) } }",
+                    },
+                    {
+                        name: "for a filter of a nested group",
+                        query: "SELECT ?x { ?x :p :c FILTER EXISTS { { FILTER(BOUND(?x)) } } }",
+                    },
+                    {
+                        name: "for a BIND",
+                        query: "SELECT ?x { ?x :p :c FILTER EXISTS { BIND(BOUND(?x) AS ?b) FILTER(?b) } }",
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?x { ?x :p :c FILTER NOT EXISTS { FILTER(!BOUND(?x)) } }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":d :p :c");
+
+                        const rows = await queryRows(engine, testCase.query, ["x"]);
+
+                        expect(rows).toEqual(["x=d"]);
+                    });
+                });
+            });
+
+            it("... should give BOUND of an outer variable false inside a subquery of EXISTS that doesn't project it", async () => {
+                const engine = await engineWith(":d :p :c");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?x { ?x :p :c FILTER EXISTS { SELECT ?y { BIND(:e AS ?y) FILTER(BOUND(?x)) } } }",
+                    ["x"],
+                );
+
+                expect(rows).toEqual([]);
             });
 
             describe("... should return a computed term without null fields, like a stored one", () => {
