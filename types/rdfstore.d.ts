@@ -238,8 +238,13 @@ export declare class Store {
     registerParser(mediaType: string, parser: Parser): void;
     registeredGraphs(callback: Callback<NamedNode[]>): void;
 
-    startObservingNode(nodeUri: string, listener: (node: Graph) => void): void;
-    startObservingNode(nodeUri: string, graphUri: string, listener: (node: Graph) => void): void;
+    startObservingNode(nodeUri: string, listener: (node: Graph) => void, ready?: (err: Error | null) => void): void;
+    startObservingNode(
+        nodeUri: string,
+        graphUri: string,
+        listener: (node: Graph) => void,
+        ready?: (err: Error | null) => void,
+    ): void;
     stopObservingNode(listener: (node: Graph) => void): void;
     /** The listener gets the query's result as `execute` gives it: pass e.g. `boolean` as type argument for ASK. */
     startObservingQuery<R = SelectResult>(
@@ -254,7 +259,7 @@ export declare class Store {
         object: string | null,
         graph: string | null,
         listener: (event: GraphEvent, triples: Triple[]) => void,
-        ready?: (...args: any[]) => void,
+        ready?: (err: Error | null) => void,
     ): void;
     unsubscribe(listener: (event: GraphEvent, triples: Triple[]) => void): void;
     setBatchLoadEvents(fireEvents: boolean): void;

@@ -387,7 +387,7 @@ describe("CallbacksBackend", () => {
 
     describe("#observeNode()", () => {
         // args: the arguments before the listener
-        describe("... should pass the listener the node with its triples in the graph, then call back true", () => {
+        describe("... should pass the listener the node with its triples in the graph, then call back null", () => {
             [
                 { name: "for the default graph", args: [NS.ex + "a"], objects: [NS.ex + "o1"] },
                 { name: "for a named graph", args: [NS.ex + "a", NS.ex + "g"], objects: [NS.ex + "o2"] },
@@ -399,7 +399,7 @@ describe("CallbacksBackend", () => {
                     const result = await observeNodePromise(engine.callbacksBackend, ...testCase.args, listener);
                     const objects = nodeObjects(listener);
 
-                    expect(result).toBe(true);
+                    expect(result).toBeNull();
                     expect(listener).toHaveBeenCalledTimes(1);
                     expect(objects).toEqual(testCase.objects);
                 });
@@ -417,34 +417,66 @@ describe("CallbacksBackend", () => {
             const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", NS.ex + "g>h", listener);
             const objects = nodeObjects(listener);
 
-            expect(result).toBe(true);
+            expect(result).toBeNull();
             expect(objects).toEqual([NS.ex + "o1"]);
         });
 
-        it("... should call back false and register nothing when the node's query fails", async () => {
+        it("... should call back the error and register nothing when the node's query fails", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(new Error("failed")));
+            const error = new Error("failed");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
 
             const result = await observeNodePromise(backend, NS.ex + "a", listener);
 
-            expect(result).toBe(false);
+            expect(result).toBe(error);
             expect(listener).not.toHaveBeenCalled();
             expect(backend.observersMap.size).toBe(0);
         });
 
-        it("... should call back false and register nothing for a blank node", async () => {
+        it("... should call back a TypeError and register nothing for a blank node", async () => {
             const engine = await engineWith("_:b :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
 
             const result = await observeNodePromise(backend, "_:b", listener);
 
-            expect(result).toBe(false);
+            expect(result).toEqual(jasmine.any(TypeError));
             expect(listener).not.toHaveBeenCalled();
             expect(backend.observersMap.size).toBe(0);
             expect(backend.callbacksMap).toEqual({});
+        });
+
+        // run: observes the node without a done callback, with the node's query failing for the error
+        describe("... should throw the error asynchronously without a done callback and register nothing", () => {
+            [
+                {
+                    name: "when the node's query fails",
+                    run: (engine, listener, error) => {
+                        spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
+                        engine.callbacksBackend.observeNode(NS.ex + "a", listener);
+                    },
+                    error: (error) => error,
+                },
+                {
+                    name: "for a blank node",
+                    run: (engine, listener) => engine.callbacksBackend.observeNode("_:b", listener),
+                    error: () => jasmine.any(TypeError),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const listener = jasmine.createSpy("listener");
+                    const error = new Error("failed");
+
+                    const uncaught = await uncaughtExceptions(() => testCase.run(engine, listener, error));
+
+                    expect(uncaught).toEqual([testCase.error(error)]);
+                    expect(listener).not.toHaveBeenCalled();
+                    expect(engine.callbacksBackend.observersMap.size).toBe(0);
+                });
+            });
         });
 
         it("... should leave out a quad with a term it can't build and add the others", async () => {
@@ -561,7 +593,7 @@ describe("CallbacksBackend", () => {
                     engine.callbacksBackend.observeNode(NS.ex + "a", listener, ready),
                 );
 
-                expect(ready).toHaveBeenCalledOnceWith(true);
+                expect(ready).toHaveBeenCalledOnceWith(null);
                 expect(registered).toEqual([error]);
 
                 const updated = await uncaughtExceptions(() => queryResults(engine, "INSERT DATA { :a :p :o2 }"));
@@ -1236,6 +1268,14 @@ describe("CallbacksBackend", () => {
             expect(oid).not.toBe(-1);
         });
 
+        it("... should call back null once the subscription is registered", async () => {
+            const engine = await createEngine();
+
+            const result = await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, () => {});
+
+            expect(result).toBeNull();
+        });
+
         it("... should register no blank node for a blank node subject", async () => {
             const engine = await createEngine();
 
@@ -1274,11 +1314,12 @@ describe("CallbacksBackend", () => {
                 const listener = jasmine.createSpy("listener");
                 const subscribed = subscribePromise(backend, NS.ex + "a", null, null, null, listener);
                 backend.unsubscribe(listener);
-                await subscribed;
+                const result = await subscribed;
 
                 await releasePendingTermsPromise(backend);
                 const count = await lexiconTermCount(engine.lexicon);
 
+                expect(result).toBeNull();
                 expect(backend.callbacksMap).toEqual({});
                 expect(count).toBe(0);
             });

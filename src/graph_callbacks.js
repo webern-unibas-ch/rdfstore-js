@@ -237,7 +237,7 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
         if (subscription.cancelled) {
             this.termsToRelease.push({ quad: quad, key: normalized });
-            if (doneCallback != null) doneCallback(true);
+            if (doneCallback != null) doneCallback(null);
             return;
         }
         // registers the subscription in the index node's list of ids
@@ -269,7 +269,7 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
                 index = index[quadValue];
             }
         }
-        if (doneCallback != null) doneCallback(true);
+        if (doneCallback != null) doneCallback(null);
     });
 };
 
@@ -371,9 +371,17 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         callback = arguments[1];
         doneCallback = arguments[2];
     }
+    // an error goes to doneCallback, or is thrown asynchronously without one, as for observeQuery
+    const fail = (err) => {
+        if (doneCallback) {
+            doneCallback(err);
+        } else {
+            throwLater(err);
+        }
+    };
     // a blank node label would subscribe to any subject (see _tokenizeComponents)
     if (uri.startsWith("_:")) {
-        if (doneCallback) doneCallback(false);
+        fail(new TypeError("A blank node can't be observed as a node: " + uri));
         return;
     }
     const bindings = [];
@@ -406,9 +414,11 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
             this.subscribeEmpty(Callbacks["eventsFlushed"], observer);
             this.subscribe(uri, null, null, null, observer, () => {
                 callListener(callback, node);
-                if (doneCallback) doneCallback(true);
+                if (doneCallback) doneCallback(null);
             });
-        } else if (doneCallback) doneCallback(false);
+        } else {
+            fail(err);
+        }
     });
 };
 

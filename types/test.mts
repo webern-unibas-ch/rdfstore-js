@@ -52,9 +52,31 @@ function useCallbacks(): void {
         store.load("text/turtle", '<http://a> <http://p> "1" .', function (err, count) {
             if (!err) console.log(count + 1);
         });
-        store.subscribe("http://a", null, null, null, function (event, triples) {
-            console.log(event === "added", triples.length);
+        store.subscribe(
+            "http://a",
+            null,
+            null,
+            null,
+            function (event, triples) {
+                console.log(event === "added", triples.length);
+            },
+            function (err) {
+                if (err) console.log(err.message);
+            },
+        );
+        store.startObservingNode("http://a", function (node) {
+            console.log(node.length);
         });
+        store.startObservingNode(
+            "http://a",
+            "http://g",
+            function (node) {
+                console.log(node.length);
+            },
+            function (err) {
+                if (err) console.log(err.message);
+            },
+        );
         store.startObservingQuery(
             "SELECT * { ?s ?p ?o }",
             function (rows) {

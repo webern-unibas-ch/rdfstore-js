@@ -12,7 +12,7 @@ const { queryResults, queryRows, termRows, tripleRows } = require("./helpers/eng
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, parsedLiteral, quad, unknownTerm } = require("./helpers/term_helper");
-const { synchronously } = require("./helpers/utils_helper");
+const { synchronously, uncaughtExceptions } = require("./helpers/utils_helper");
 
 // The store's methods run through store.promises, or directly where the callback or its absence is under test.
 
@@ -2091,6 +2091,50 @@ describe("Store", () => {
             });
         });
 
+        // args: the node, and the graph when one is given
+        describe("... should call the ready callback with null after the listener got the node", () => {
+            [
+                { name: "for a node in the default graph", args: [NS.ex + "b"], first: ['<b> <p> "2"'] },
+                { name: "for a node in a given graph", args: [NS.ex + "c", NS.ex + "g"], first: ['<c> <p> "3"'] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+                    const listener = jasmine.createSpy("listener").and.callFake((graph) => tripleRows(graph).sort());
+
+                    const err = await new Promise((resolve) => {
+                        store.startObservingNode(...testCase.args, listener, resolve);
+                    });
+                    const nodes = listener.calls.all().map((call) => call.returnValue);
+
+                    expect(err).toBeNull();
+                    expect(nodes).toEqual([testCase.first]);
+                });
+            });
+        });
+
+        it("... should pass a TypeError to the ready callback and observe nothing for a blank node", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener");
+
+            const err = await new Promise((resolve) => {
+                store.startObservingNode("_:b", listener, resolve);
+            });
+            await store.promises.execute('INSERT DATA { <http://example/b> <http://example/p> "4" }');
+
+            expect(err).toEqual(jasmine.any(TypeError));
+            expect(listener).not.toHaveBeenCalled();
+        });
+
+        it("... should throw the error asynchronously without a ready callback for a blank node", async () => {
+            const store = await loadedStore();
+            const listener = jasmine.createSpy("listener");
+
+            const uncaught = await uncaughtExceptions(() => store.startObservingNode("_:b", listener));
+
+            expect(uncaught).toEqual([jasmine.any(TypeError)]);
+            expect(listener).not.toHaveBeenCalled();
+        });
+
         it("... should pass the node again after an update that the listener runs", async () => {
             const store = await loadedStore();
             const listener = jasmine.createSpy("listener").and.callFake((graph) => {
@@ -2260,6 +2304,26 @@ describe("Store", () => {
             const literals = listener.calls.all().map((call) => call.args[1][0].object.toNT());
 
             expect(literals).toEqual([`"1"^^<${NS.xsd}integer>`]);
+        });
+
+        it("... should call the ready callback with null", async () => {
+            const store = await Store.promises.create();
+
+            const err = await subscribePromise(store, NS.ex + "a", null, null, null, () => {});
+
+            expect(err).toBeNull();
+        });
+
+        it("... should notify a listener without a graph of a change in a named graph", async () => {
+            const store = await Store.promises.create();
+            const listener = jasmine.createSpy("listener");
+            await subscribePromise(store, NS.ex + "a", null, null, null, listener);
+
+            await store.promises.execute(
+                "INSERT DATA { GRAPH <http://example/g> { <http://example/a> <http://example/p> 1 } }",
+            );
+
+            expect(listener).toHaveBeenCalledOnceWith("added", [jasmine.any(RDFModel.Triple)]);
         });
 
         it("... should subscribe without a ready callback", async () => {

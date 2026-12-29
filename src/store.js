@@ -323,10 +323,9 @@ Store.prototype.node = function () {
  * receiving as a parameter a RDF JS Interface Graph object with the new
  * collection of triples.<br/>
  * <br/>
- * The function accepts two mandatory arguments, the URI of the node to observe
- * and the function that will receive the event notifications. An optional
- * third parameter, consisting of a callback function, can be passed and will be invoked
- * once the store had correctly configured the event listener.<br/>
+ * The function accepts the URI of the node to observe, optionally the URI of the
+ * graph to observe it in (the default graph without it), the function that will
+ * receive the event notifications and an optional ready callback.<br/>
  *<br/>
  * LOAD queries, batch loading data into the store, do not
  * trigger events by default. If you wish to be notified
@@ -337,22 +336,17 @@ Store.prototype.node = function () {
  * An exception of the event listener is thrown asynchronously, after the other listeners got their events.
  *
  * @arguments
- * @param {String} nodeURI URI of the node to observe
+ * @param {String} nodeURI URI of the node to observe; a blank node can't be observed
+ * @param {String} [graphURI] URI of the graph to observe the node in
  * @param {Function} eventListener Function that will be notified with the events
- * @param {Function} [callback] Function that will be invoked, once the event listener had been correctly set up.
+ * @param {Function} [callback] optional function that will be invoked once the event listener is set up (after the listener received the node), with the error or null. A blank node, or a node whose triples can't be read, is passed to it as an error and nothing is observed; without it, that error is thrown asynchronously.
  */
-Store.prototype.startObservingNode = function () {
-    let uri, graphUri, callback;
-
-    if (arguments.length === 2) {
-        uri = arguments[0];
-        callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, noop);
-    } else if (arguments.length === 3) {
-        uri = arguments[0];
-        graphUri = arguments[1];
-        callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, noop);
+Store.prototype.startObservingNode = function (uri, ...args) {
+    // (uri, listener[, callback]) or (uri, graphUri, listener[, callback])
+    if (typeof args[0] === "function") {
+        this.engine.callbacksBackend.observeNode(uri, args[0], args[1]);
+    } else {
+        this.engine.callbacksBackend.observeNode(uri, args[0], args[1], args[2]);
     }
 };
 
@@ -411,8 +405,8 @@ Store.prototype.stopObservingQuery = function (query) {
  * subject, predicate, object and graph string parameters passed
  * to the function. To match any value in that position, a <code>null</code>
  * value can be passed as an argument. e.g. <code>subscribe(null, null, null, g, cb)</code>,
- * will be notified with any change in the g graph.<br/>
- * The graph component of the pattern does not support a <code>null</code> value.<br/>
+ * will be notified with any change in the g graph. A blank node label as the subject
+ * matches any subject, as a blank node in a query pattern does.<br/>
  *<br/>
  * Results will be notified as an Array of RDF JS Interface
  * <code>Triple</code> objects.<br/>
@@ -429,7 +423,7 @@ Store.prototype.stopObservingQuery = function (query) {
  * @param {String} o object or null for any object
  * @param {String} g graph or null for any graph
  * @param {Function} event listener function that will be notified when a change occurs
- * @param {Function} [readyCallback] invoked once the subscription has been registered
+ * @param {Function} [readyCallback] invoked with null once the subscription has been registered
  */
 Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
     const adapterCb = (event, triples) => {
