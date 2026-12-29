@@ -571,6 +571,20 @@ describe("QueryFilters", () => {
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
 
+            // the subquery runs once per graph, each time with the same EXISTS call
+            it("... should evaluate the EXISTS of a subquery inside GRAPH ?g in each graph", async () => {
+                const engine = await engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :b :p 2 }");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?g ?s FROM NAMED :g1 FROM NAMED :g2 " +
+                        "{ GRAPH ?g { SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?o } } } } ORDER BY ?g",
+                    ["g", "s"],
+                );
+
+                expect(rows).toEqual(["g=g1 s=a", "g=g2 s=b"]);
+            });
+
             // :a has :q 1, :b has none
             describe("... should evaluate an EXISTS inside a negation or a built-in call (#533)", () => {
                 [

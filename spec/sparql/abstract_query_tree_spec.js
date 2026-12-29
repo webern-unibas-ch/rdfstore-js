@@ -496,6 +496,11 @@ describe("AbstractQueryTree", () => {
                     graph: jasmine.objectContaining(iri(NS.ex + "g")),
                 },
                 {
+                    name: "for an EXISTS in a BIND inside GRAPH <iri>, the IRI",
+                    query: "SELECT * { GRAPH <http://example/g> { BIND(EXISTS { ?s ?p ?o } AS ?e) } }",
+                    graph: jasmine.objectContaining(iri(NS.ex + "g")),
+                },
+                {
                     name: "for an EXISTS of a subquery inside GRAPH <iri>, the IRI",
                     query: "SELECT * { GRAPH <http://example/g> { SELECT * {} ORDER BY EXISTS { ?s ?p ?o } } }",
                     graph: jasmine.objectContaining(iri(NS.ex + "g")),
@@ -2298,6 +2303,15 @@ describe("AbstractQueryTree", () => {
                     {
                         name: "for the graph variable of a GRAPH before it",
                         query: "SELECT * { GRAPH ?g { ?s :p ?o } BIND(1 AS ?g) }",
+                    },
+                    // the store is empty: the pattern of an EXISTS is checked without a solution to evaluate it for
+                    {
+                        name: "for a variable in the pattern of an EXISTS in a FILTER",
+                        query: "SELECT * { ?s :p ?o FILTER EXISTS { ?s :q ?x BIND(1 AS ?x) } }",
+                    },
+                    {
+                        name: "for a variable in the pattern of an EXISTS in a SELECT expression",
+                        query: "SELECT ?s (EXISTS { ?s :q ?x BIND(1 AS ?x) } AS ?e) { ?s :p ?o }",
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {

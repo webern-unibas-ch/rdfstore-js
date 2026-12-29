@@ -95,6 +95,10 @@ describe("GroupCheck", () => {
                 { name: "for null", expression: null },
                 { name: "for a value that is no object, as the * of COUNT(*)", expression: "*" },
                 { name: "for an expression without an aggregate", expression: expression("STR(?v) + 1") },
+                {
+                    name: "for an aggregate of a subquery inside EXISTS",
+                    expression: expression("EXISTS { SELECT (COUNT(*) AS ?c) {} }"),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = GroupCheck.containsAggregate(testCase.expression);
@@ -117,6 +121,28 @@ describe("GroupCheck", () => {
 
                 expect(rows).toEqual(["count=3^^integer sum=6^^integer"]);
                 expect(all).toEqual(["1", "2", "3"]);
+            });
+
+            // the aggregate belongs to the subquery inside EXISTS, so the outer query is not grouped
+            describe("... should keep a query with an aggregate only inside EXISTS ungrouped", () => {
+                [
+                    {
+                        name: "for a SELECT expression",
+                        query: "SELECT ?s (EXISTS { SELECT (COUNT(*) AS ?c) {} } AS ?e) { ?s :p ?o }",
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT ?s { ?s :p ?o } ORDER BY (EXISTS { SELECT (COUNT(*) AS ?c) {} })",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const rows = await queryRows(engine, testCase.query, ["s"]);
+
+                        expect(rows).toEqual(["s=a"]);
+                    });
+                });
             });
         });
     });

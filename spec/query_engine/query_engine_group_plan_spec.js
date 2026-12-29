@@ -78,6 +78,17 @@ describe("QueryEngineGroupPlan", () => {
             expect(names).toEqual(["#aggregate0", "#aggregate1"]);
         });
 
+        // the aggregate belongs to the subquery inside EXISTS
+        it("... should return an EXISTS call unchanged, with the aggregates of its pattern", () => {
+            const expr = expression("EXISTS { SELECT (COUNT(*) AS ?c) {} }");
+            const aggregates = [];
+
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates);
+
+            expect(result).toBe(expr);
+            expect(aggregates).toEqual([]);
+        });
+
         it("... should copy the expression, arrays as arrays, and leave it unchanged", () => {
             const expr = expression("STR(?v) * SUM(?v)");
             const original = structuredClone(expr);

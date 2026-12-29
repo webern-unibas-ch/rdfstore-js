@@ -996,6 +996,12 @@ describe("CallbacksBackend", () => {
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                     {
+                        name: "for the pattern of an EXISTS in a BIND inside GRAPH, of a change in its graph",
+                        options: {},
+                        query: "SELECT * { GRAPH <http://example/g> { BIND(EXISTS { <http://example/a> <http://example/p> ?o } AS ?e) } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
                         name: "for the pattern of an EXISTS in a query with FROM, of a change in its graph",
                         options: {},
                         query: "SELECT * FROM <http://example/g> { FILTER NOT EXISTS { <http://example/a> <http://example/p> ?o } }",
