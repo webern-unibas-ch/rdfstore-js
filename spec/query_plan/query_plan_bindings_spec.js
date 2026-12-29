@@ -601,7 +601,9 @@ describe("QueryPlanBindings", () => {
 
     describe("#minusBindings()", () => {
         // left: the one left solution; right: the right solutions (numbers are OIDs); notShared: the variable passed as
-        // not shared, if any
+        // not shared, if any; shares: both sides share a variable of the outer solution of EXISTS, which neither
+        // solution holds, as its value was put into the patterns (in SPARQL 1.1 MINUS loses it: rdfstore-js lets both
+        // sides share it, as the SPARQL 1.2 draft; see AbstractQueryTree#bind)
         describe("... should remove a left solution", () => {
             [
                 { name: "for a compatible right solution with a shared variable", left: { x: 1 }, right: [{ x: 1 }] },
@@ -631,9 +633,33 @@ describe("QueryPlanBindings", () => {
                     left: { x: literal("a") },
                     right: [{ x: literal("a") }],
                 },
+                {
+                    name: "for a right solution without variables in common of sides that share an outer variable",
+                    left: { x: 1 },
+                    right: [{ y: 1 }],
+                    shares: true,
+                },
+                {
+                    name: "for only the variable not shared in common of sides that share an outer variable",
+                    left: { g: 5, a: 1 },
+                    right: [{ g: 5, b: 1 }],
+                    notShared: "g",
+                    shares: true,
+                },
+                {
+                    name: "for a right solution with the variable in common unbound, of sides that share an outer variable",
+                    left: { x: 1 },
+                    right: [{ x: null, y: 2 }],
+                    shares: true,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = QueryPlan.minusBindings([testCase.left], testCase.right, testCase.notShared);
+                    const result = QueryPlan.minusBindings(
+                        [testCase.left],
+                        testCase.right,
+                        testCase.notShared,
+                        testCase.shares,
+                    );
 
                     expect(result).toEqual([]);
                 });
@@ -667,9 +693,26 @@ describe("QueryPlanBindings", () => {
                     right: [{ g: 6, x: 1 }],
                     notShared: "g",
                 },
+                {
+                    name: "for no right solution of sides that share an outer variable",
+                    left: { x: 1 },
+                    right: [],
+                    shares: true,
+                },
+                {
+                    name: "for an incompatible right solution of sides that share an outer variable",
+                    left: { x: 1 },
+                    right: [{ x: 2 }],
+                    shares: true,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = QueryPlan.minusBindings([testCase.left], testCase.right, testCase.notShared);
+                    const result = QueryPlan.minusBindings(
+                        [testCase.left],
+                        testCase.right,
+                        testCase.notShared,
+                        testCase.shares,
+                    );
 
                     expect(result).toEqual([testCase.left]);
                 });

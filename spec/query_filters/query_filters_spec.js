@@ -649,8 +649,9 @@ describe("QueryFilters", () => {
             });
 
             // the issues of the SPARQL EXISTS report (https://w3c.github.io/sparql-exists/docs/sparql-exists.html),
-            // with the results of its shallow injection of the outer solution; data: the triples inserted before the
-            // query; rows: the expected results
+            // SPARQL 1.1 leaves them undefined or gives the results the report criticises (issue 4: a bug): rdfstore-js
+            // gives those of its proposal (for issue 4 also those of the SPARQL 1.2 draft). data: the triples inserted
+            // before the query; rows: the expected results
             describe("... should evaluate the examples of the SPARQL EXISTS report", () => {
                 [
                     {

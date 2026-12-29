@@ -158,9 +158,9 @@ Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, 
 
 *Since v0.9.18-alpha.29.*
 
-Inside the pattern of `EXISTS` and `NOT EXISTS`, the variables of the outer solution have its values. SPARQL 1.1 defines this by putting the values in place of the variables. This leaves `BOUND` of an outer variable undefined, and a `MINUS` inside the pattern no longer compares the outer variables, which the [SPARQL EXISTS report](https://w3c.github.io/sparql-exists/docs/sparql-exists.html) considers a bug in the SPARQL specification. In these cases rdfstore-js differs from SPARQL 1.1 and gives the results on which the report's proposal (the outer solution joined at the start of the pattern) and the SPARQL 1.2 working draft agree:
+Inside the pattern of `EXISTS` and `NOT EXISTS`, the variables of the outer solution have its values. SPARQL 1.1 defines this by putting the values in place of the variables. This leaves `BOUND` of an outer variable undefined, and a `MINUS` inside the pattern no longer compares the outer variables, which the [SPARQL EXISTS report](https://w3c.github.io/sparql-exists/docs/sparql-exists.html) considers a bug in the SPARQL specification. In these two cases rdfstore-js differs from SPARQL 1.1 and follows the SPARQL 1.2 working draft, which gives the outer solution to every group of the pattern:
 
-- `MINUS` inside the pattern compares the outer values too, so `FILTER EXISTS { ?x :p :c MINUS { ?x :p :c } }` is false. Its right side shares only the outer variables it binds itself: a right side without them removes nothing, as in SPARQL 1.1 and outside `EXISTS`. A `FILTER` inside the right side sees the outer values, as in the 1.2 draft.
+- Both sides of a `MINUS` inside the pattern share the outer variables, so `FILTER EXISTS { ?x :p :c MINUS { ?x :p :c } }` is false. Unlike a `MINUS` outside `EXISTS`, it also removes the solutions of its left side when the two sides have no variable of their own in common: `FILTER EXISTS { ?y :q ?z MINUS { ?w :r ?v } }` is false as soon as both patterns match.
 - `BOUND` of an outer variable is true, also in a `BIND` or a nested group. Inside a subquery, only the outer variables the subquery projects are bound.
 
 

@@ -64,8 +64,9 @@ const BUILTINS = {
         const range = langRange.value.toLowerCase();
         return QueryFilters.ebvBoolean(tag === range || tag.startsWith(range + "-"));
     },
-    // inside EXISTS also a variable of the outer solution (env.existsBindings): its pattern sees that solution as if
-    // joined at its start, but the solutions of a pattern with the outer values put in lack their variables
+    // inside EXISTS also a variable of the outer solution (env.existsBindings), which the pattern's solutions lack:
+    // SPARQL 1.1 leaves BOUND of it undefined, while the other expressions see its value, so rdfstore-js treats it as
+    // bound too
     bound: (ops, bindings, queryEngine, env) => {
         const boundVar = ops[0].value;
         if (boundVar == null) {

@@ -69,20 +69,22 @@ const oidKey = function (vars, bindings) {
 /**
  * The left solutions without those that a right solution is compatible with and shares a variable with, in their
  * order (SPARQL 1.1 18.5, Minus). notShared: a variable that must match but doesn't count as shared (the internal
- * variable of an enclosing GRAPH ?g, see AbstractQueryTree). Like hashJoinBindings, a left solution is compared
- * only with the right solutions that can match it; a right solution with its OID key matches it.
+ * variable of an enclosing GRAPH ?g, see AbstractQueryTree). sharesOuterVariable: both sides share a variable of
+ * the outer solution of EXISTS, which the solutions lack as its value was put into their patterns (see
+ * AbstractQueryTree.bind). Like hashJoinBindings, a left solution is compared only with the right solutions that can
+ * match it; a right solution with its OID key matches it.
  */
-QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
+QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared, sharesOuterVariable = false) {
     const varsA = QueryPlan.variablesOf(bindingsA);
     const commonVars = Object.keys(QueryPlan.variablesOf(bindingsB)).filter((variable) => varsA[variable] === true);
-    if (!commonVars.some((variable) => variable !== notShared)) {
+    if (!sharesOuterVariable && !commonVars.some((variable) => variable !== notShared)) {
         return bindingsA;
     }
     // the right solutions by OID key; null: those without one
     const buckets = Utils.groupBy(bindingsB, (bindings) => oidKey(commonVars, bindings));
     const wildcards = buckets.get(null) ?? [];
     const matches = (left, right) =>
-        shareVariable(left, right, notShared) && QueryPlan.areCompatibleBindings(left, right);
+        (sharesOuterVariable || shareVariable(left, right, notShared)) && QueryPlan.areCompatibleBindings(left, right);
 
     return bindingsA.filter((left) => {
         const key = oidKey(commonVars, left);

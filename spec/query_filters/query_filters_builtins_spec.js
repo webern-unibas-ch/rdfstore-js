@@ -478,7 +478,9 @@ describe("QueryFiltersBuiltins", () => {
                 });
             });
 
-            // ?x is bound by the outer solution only, which the EXISTS pattern sees as if joined at its start
+            // ?x is bound by the outer solution only. SPARQL 1.1 leaves BOUND of it undefined, while the other
+            // expressions of the pattern see its value: rdfstore-js treats ?x as bound for BOUND too (as the EXISTS
+            // report's proposal and the SPARQL 1.2 draft)
             describe("... should give BOUND of an outer variable inside EXISTS true", () => {
                 [
                     {

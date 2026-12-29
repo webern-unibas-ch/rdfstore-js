@@ -221,18 +221,21 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
-        it("... should keep the outer values of a MINUS: all for its left side, for its right side those it binds", () => {
-            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x BIND(?o AS ?y) } }").pattern;
+        it("... should mark a MINUS as sharing the outer variables, also with those of neither side", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
 
-            const result = aqt.bind(pattern, { s: iri(NS.ex + "a"), o: iri(NS.ex + "b"), y: iri(NS.ex + "c") });
+            const result = aqt.bind(pattern, { z: iri(NS.ex + "c") });
 
             expect(result.kind).toBe("MINUS");
-            expect(result.outerBindings).toEqual({
-                s: iri(NS.ex + "a"),
-                o: iri(NS.ex + "b"),
-                y: iri(NS.ex + "c"),
-            });
-            expect(result.rightOuterBindings).toEqual({ s: iri(NS.ex + "a"), y: iri(NS.ex + "c") });
+            expect(result.sharesOuterVariable).toBe(true);
+        });
+
+        it("... should not mark a MINUS as sharing the outer variables without a bound one", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
+
+            const result = aqt.bind(pattern, { s: null });
+
+            expect(result.sharesOuterVariable).toBe(false);
         });
 
         it("... should bind only the projected variables inside a subquery", () => {
