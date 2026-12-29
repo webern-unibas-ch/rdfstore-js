@@ -40,6 +40,7 @@ describe("AbstractQueryTree", () => {
                     "bind",
                     "build",
                     "collectBasicTriples",
+                    "existsPattern",
                     "parseExecutableUnit",
                     "parseQueryString",
                     "parseSelect",
@@ -703,6 +704,48 @@ describe("AbstractQueryTree", () => {
             const result = AbstractQueryTree.existsCalls(expression("BOUND(?x) && ?y"));
 
             expect(result).toEqual([]);
+        });
+    });
+
+    describe("#existsPattern()", () => {
+        it("... should build the algebra of the pattern of the call", () => {
+            const call = expression("EXISTS { ?s :q ?x }");
+
+            const pattern = aqt.existsPattern(call);
+
+            expect(pattern.kind).toBe("BGP");
+            expect(pattern.value).toEqual([
+                jasmine.objectContaining({ subject: variable("s"), object: variable("x") }),
+            ]);
+        });
+
+        it("... should build a new copy for each call and leave the syntax tree of the call as it is", () => {
+            const call = expression("EXISTS { ?s :q ?x }");
+            const syntaxTree = structuredClone(call.args[0]);
+
+            const first = aqt.existsPattern(call);
+            const second = aqt.existsPattern(call);
+
+            expect(second).not.toBe(first);
+            expect(second.value[0]).not.toBe(first.value[0]);
+            expect(call.args[0]).toEqual(syntaxTree);
+        });
+
+        it("... should give the triple patterns inside GRAPH the active graph", () => {
+            const parsed = executableUnit("SELECT * { GRAPH <http://example/g> { FILTER EXISTS { ?s ?p ?o } } }");
+            const call = AbstractQueryTree.existsCalls(parsed)[0];
+
+            const pattern = aqt.existsPattern(call);
+
+            expect(pattern.value[0].graph).toEqual(jasmine.objectContaining(iri(NS.ex + "g")));
+        });
+
+        it("... should throw a SparqlParserError for a BIND to a variable in scope", () => {
+            const call = expression("EXISTS { ?s :q ?x BIND(1 AS ?x) }");
+
+            const build = () => aqt.existsPattern(call);
+
+            expect(build).toThrowMatching((e) => e instanceof SparqlParserError);
         });
     });
 

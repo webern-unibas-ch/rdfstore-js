@@ -601,8 +601,8 @@ const ownVariables = function (aqt) {
     }
 };
 
-// Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern is built without
-// it (subselectPattern)
+// Adds the triple patterns of a subquery to acum, those of its EXISTS included (existsCalls leaves them out); inside
+// GRAPH with the active graph, as its pattern is built without it (subselectPattern)
 const subselectTriples = function (tree, subselect, acum) {
     for (const triple of tree.collectBasicTriples(subselect.unit, [])) {
         acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
@@ -646,11 +646,15 @@ const patternTriples = function (tree, aqt, acum) {
 AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
     patternTriples(this, aqt, acum);
     for (const call of AbstractQueryTree.existsCalls(aqt)) {
-        // built as QueryFilters.preprocessExistentialFilters builds it: inside GRAPH with the active graph
-        const exists = this.parseSelect({ pattern: Utils.copyTree(call.args[0]) }, call.graph);
-        this.collectBasicTriples(exists.pattern, acum);
+        this.collectBasicTriples(this.existsPattern(call), acum);
     }
     return acum;
+};
+
+// The algebra of the pattern of an EXISTS / NOT EXISTS call, built from a copy, as bind changes the nodes in place;
+// inside GRAPH it matches the active graph (setExistsGraph). Throws as parseSelect does.
+AbstractQueryTree.prototype.existsPattern = function (call) {
+    return this.parseSelect({ pattern: Utils.copyTree(call.args[0]) }, call.graph).pattern;
 };
 
 // the value of a bound variable, otherwise the term itself

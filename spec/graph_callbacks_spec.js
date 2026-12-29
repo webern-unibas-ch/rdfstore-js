@@ -85,6 +85,10 @@ const subscribePromise = (backend, s, p, o, g, listener) =>
     new Promise((resolve) => {
         backend.subscribe(s, p, o, g, listener, resolve);
     });
+const registerQueryPatternsPromise = (backend, id, quads) =>
+    new Promise((resolve) => {
+        backend._registerQueryPatterns(id, quads, resolve);
+    });
 
 describe("CallbacksBackend", () => {
     it("... should provide its functions", () => {
@@ -756,6 +760,11 @@ describe("CallbacksBackend", () => {
                     errorName: "SyntaxError",
                 },
                 {
+                    name: "for a BIND to a variable in scope in the pattern of an EXISTS",
+                    query: "SELECT ?o { ?s ?p ?o FILTER EXISTS { ?s ?p ?x BIND(1 AS ?x) } }",
+                    errorName: "SparqlParserError",
+                },
+                {
                     name: "for a SELECT that can't be grouped",
                     query: "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
                     errorName: "SparqlParserError",
@@ -1111,14 +1120,12 @@ describe("CallbacksBackend", () => {
             expect(other).not.toHaveBeenCalled();
         });
 
-        it("... should call no listener of another event for an event without listeners", async () => {
+        it("... should do nothing for an event without listeners", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            const other = jasmine.createSpy("listener of another event");
-            backend.subscribeEmpty("other", other);
 
-            backend.sendEmptyNotification("eventsFlushed", null);
+            const send = () => backend.sendEmptyNotification("eventsFlushed", null);
 
-            expect(other).not.toHaveBeenCalled();
+            expect(send).not.toThrow();
         });
     });
 
@@ -1636,7 +1643,7 @@ describe("CallbacksBackend", () => {
 
             const graphs = backend._defaultGraphs(dataset);
 
-            expect(graphs).toEqual([variable("graph:union")]);
+            expect(graphs).toEqual([variable("_")]);
         });
     });
 
@@ -1726,7 +1733,7 @@ describe("CallbacksBackend", () => {
             backend.queriesMap[7] = OBSERVED_A;
             const pattern = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), variable("o"), engine.lexicon.defaultGraphUriTerm);
 
-            await new Promise((resolve) => backend._registerQueryPatterns(7, [pattern], resolve));
+            await registerQueryPatternsPromise(backend, 7, [pattern]);
             const key = backend.queriesTerms[7][0].key;
 
             expect(backend.queriesTerms[7]).toEqual([{ quad: pattern, key: key }]);
@@ -1746,7 +1753,7 @@ describe("CallbacksBackend", () => {
             const backend = engine.callbacksBackend;
             const pattern = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), variable("o"), engine.lexicon.defaultGraphUriTerm);
 
-            await new Promise((resolve) => backend._registerQueryPatterns(7, [pattern], resolve));
+            await registerQueryPatternsPromise(backend, 7, [pattern]);
 
             expect(backend.queriesTerms[7]).toBe(undefined);
             expect(backend.termsToRelease).toEqual([{ quad: pattern, key: jasmine.any(Object) }]);

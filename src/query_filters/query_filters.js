@@ -100,20 +100,16 @@ const existsResults = function (call, bindings, queryEngine, dataset, env, callb
                 let pattern;
                 try {
                     // this runs after a nextTick, so an error in the pattern (e.g. a BIND to a variable in scope) must
-                    // not throw; a deep copy per solution: bind changes the nodes of the parsed pattern in place.
-                    // Inside GRAPH the pattern matches the active graph (see AbstractQueryTree.setExistsGraph), an
-                    // internal graph variable bound below like the others.
-                    pattern = queryEngine.abstractQueryTree.parseSelect(
-                        { pattern: Utils.copyTree(call.args[0]) },
-                        call.graph,
-                    );
-                    queryEngine.abstractQueryTree.bind(pattern.pattern, patternBindings);
+                    // not throw; one copy per solution, as bind changes it in place. Inside GRAPH, an internal graph
+                    // variable is bound below like the others.
+                    pattern = queryEngine.abstractQueryTree.existsPattern(call);
+                    queryEngine.abstractQueryTree.bind(pattern, patternBindings);
                 } catch (e) {
                     return k(Utils.toError(e));
                 }
                 // an EXISTS inside the pattern gets these bindings too
                 const existsEnv = { ...env, existsBindings: patternBindings };
-                queryEngine.executeSelectUnit([{ kind: "*" }], dataset, pattern.pattern, existsEnv, (err, result) => {
+                queryEngine.executeSelectUnit([{ kind: "*" }], dataset, pattern, existsEnv, (err, result) => {
                     if (err != null) {
                         return k(err);
                     }

@@ -136,7 +136,10 @@ Callbacks.CallbacksBackend.prototype.sendNotification = function (event, quadPai
         for (const indexKey of this.indices) {
             const order = this.componentOrders[indexKey];
             this._searchCallbacksInIndex(this.indexMap[indexKey], order, quadPair, notifications);
-            this._searchQueriesInIndex(this.queriesIndexMap[indexKey], order, quadPair);
+            // once every query is matched, a bulk load needn't walk the queries index for each further quad
+            if (this.pendingQueries.length !== 0) {
+                this._searchQueriesInIndex(this.queriesIndexMap[indexKey], order, quadPair);
+            }
         }
     }
     this.dispatchNotifications(event, notifications);
@@ -148,7 +151,7 @@ Callbacks.CallbacksBackend.prototype.sendEmptyNotification = function (event, va
     }
 };
 
-// Passes each listener the event with its quads (notifications: per listener id)
+// Passes each listener the event with its quads
 Callbacks.CallbacksBackend.prototype.dispatchNotifications = function (event, notifications) {
     for (const callbackId in notifications) {
         const callback = this.callbacksMap[callbackId];
@@ -384,6 +387,9 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
     });
 };
 
+// A blank node of a pattern as a variable that matches anything, as it matches in the query
+const unblank = (term) => (term.token === "blank" ? Callbacks.ANYTHING : term);
+
 // The triple patterns of a query to observe, their IRIs resolved: a pattern outside GRAPH once for each graph of the
 // default graph, a blank node as a variable that matches anything, as in the query. Throws for a query that can't be
 // observed.
@@ -396,11 +402,7 @@ Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const unit = aqt.parseSelect(syntaxTree.units[0]);
     const defaultGraphs = this._defaultGraphs(unit.dataset);
     return aqt.collectBasicTriples(unit).flatMap((triple) => {
-        const quad = {
-            ...triple,
-            subject: triple.subject.token === "blank" ? Callbacks.ANYTHING : triple.subject,
-            object: triple.object.token === "blank" ? Callbacks.ANYTHING : triple.object,
-        };
+        const quad = { ...triple, subject: unblank(triple.subject), object: unblank(triple.object) };
         return quad.graph == null ? defaultGraphs.map((graph) => ({ ...quad, graph: graph })) : [quad];
     });
 };
@@ -424,7 +426,7 @@ Callbacks.CallbacksBackend.prototype._registerQueryPatterns = function (id, quad
                 k();
             });
         },
-        () => done(),
+        done,
     );
 };
 
@@ -436,7 +438,7 @@ Callbacks.CallbacksBackend.prototype._defaultGraphs = function (dataset) {
     } else if (dataset.named.length > 0) {
         return [];
     } else if (this.engine.unionDefaultGraph) {
-        return [Terms.variable("graph:union")];
+        return [Callbacks.ANYTHING];
     }
     return [this.engine.lexicon.defaultGraphUriTerm];
 };
@@ -497,7 +499,7 @@ Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
                 k();
             });
         },
-        () => callback(),
+        callback,
     );
 };
 
