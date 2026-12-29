@@ -60,6 +60,10 @@ const runPromise = (engine, filterExpr, bindings, nullifyFilters) =>
     new Promise((resolve, reject) => {
         QueryFilters.run(filterExpr, bindings, nullifyFilters, null, queryEnv(), engine, settle(resolve, reject));
     });
+const runFilterEachPromise = (engine, filterExpr, scopes, input) =>
+    new Promise((resolve, reject) => {
+        QueryFilters.runFilterEach(filterExpr, scopes, engine, input.dataset, input.env, settle(resolve, reject));
+    });
 
 describe("QueryFilters", () => {
     // custom functions get QueryFilters as their first argument, so all its names are public: each mixin spec lists
@@ -74,6 +78,7 @@ describe("QueryFilters", () => {
             "run",
             "runExpression",
             "runFilter",
+            "runFilterEach",
         ]);
     });
 
@@ -162,7 +167,13 @@ describe("QueryFilters", () => {
 
             await checkFiltersPromise(engine, input, input.pattern, [SOLUTION_A, SOLUTION_B], false);
 
-            expect(evaluate).toHaveBeenCalledTimes(1);
+            expect(evaluate).toHaveBeenCalledOnceWith(
+                jasmine.anything(),
+                input.dataset,
+                jasmine.anything(),
+                jasmine.objectContaining({ existsBindings: SOLUTION_B }),
+                jasmine.any(Function),
+            );
         });
     });
 
@@ -795,6 +806,45 @@ describe("QueryFilters", () => {
             const result = QueryFilters.runFilter(expression("custom:fail(1)"), {}, engine, null, queryEnv());
 
             expect(result).toEqual(errorTerm());
+        });
+    });
+
+    describe("#runFilterEach()", () => {
+        // the EXISTS of a query that filters ?s :p ?o, with its dataset and env
+        const existsInput = async (engine, exists) => {
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o FILTER(" + exists + ") }");
+            return { input: input, expression: input.pattern.filter[0].value };
+        };
+
+        it("... should give the value of the expression on each scope, an error included", async () => {
+            const engine = await createEngine();
+            const input = { dataset: null, env: queryEnv() };
+
+            const result = await runFilterEachPromise(engine, expression("?o + 1"), [SOLUTION_A, SOLUTION_C], input);
+
+            expect(result).toEqual([literal(2, NS.xsd + "integer"), errorTerm()]);
+        });
+
+        // :a has :q 1 (EXISTS holds for SOLUTION_A), :b has none
+        it("... should evaluate an EXISTS for each scope", async () => {
+            const engine = await engineWith(":a :q 1");
+            const { input, expression: exists } = await existsInput(engine, "EXISTS { ?s <http://example/q> ?o }");
+
+            const result = await runFilterEachPromise(engine, exists, [SOLUTION_A, SOLUTION_B], input);
+
+            expect(result).toEqual([literal(true, NS.xsd + "boolean"), literal(false, NS.xsd + "boolean")]);
+        });
+
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await createEngine();
+            const { input, expression: exists } = await existsInput(engine, "EXISTS { ?s <http://example/q> ?o }");
+            spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+                callback(new Error("evaluation failed"));
+            });
+
+            const err = await rejection(runFilterEachPromise(engine, exists, [SOLUTION_A], input));
+
+            expect(err && err.message).toBe("evaluation failed");
         });
     });
 });

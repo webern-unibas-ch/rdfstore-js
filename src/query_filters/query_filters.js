@@ -149,6 +149,20 @@ QueryFilters.preprocessExistentialFilters = function (expressions, bindings, que
     );
 };
 
+// The value of an expression on each scope (a solution of terms), its EXISTS evaluated first: calls back with a term
+// or an error per scope
+QueryFilters.runFilterEach = function (expression, scopes, queryEngine, dataset, env, callback) {
+    QueryFilters.preprocessExistentialFilters(expression, scopes, queryEngine, dataset, env, (err, exprEnv) => {
+        if (err != null) {
+            return callback(err);
+        }
+        callback(
+            null,
+            scopes.map((scope) => QueryFilters.runFilter(expression, scope, queryEngine, dataset, exprEnv)),
+        );
+    });
+};
+
 // The result of an EXISTS / NOT EXISTS call for a solution, as preprocessExistentialFilters computed it; throws if it
 // has not, which runFilter turns into an expression error
 const existsResult = function (call, bindings, env) {

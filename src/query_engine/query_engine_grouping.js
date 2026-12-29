@@ -51,8 +51,9 @@ const scopesBeforeOrder = function (engine, unit, plan, group, solutions, datase
     });
 };
 
-// Whether a group's scope passes every HAVING condition. The group variables are bound in the pattern of an EXISTS of
-// HAVING, as in the WHERE clause.
+// Whether a group's scope passes every HAVING condition. The pattern of an EXISTS of HAVING is bound with that whole
+// scope, as any other HAVING expression sees it: the group variables, but also the SELECT aliases, which SPARQL hides
+// from HAVING.
 const passesHaving = function (engine, plan, scope, dataset, env, callback) {
     QueryFilters.preprocessExistentialFilters(plan.having, [scope], engine, dataset, env, (err, havingEnv) => {
         if (err != null) {
@@ -94,62 +95,49 @@ QueryEngineGrouping.groupScopes = function (plan, groups, dataset, env, callback
 
 // The value of a GROUP BY expression for a solution, its EXISTS evaluated first: a term or an error
 const groupKeyValue = function (engine, expression, solution, dataset, env, callback) {
-    QueryFilters.preprocessExistentialFilters(expression, [solution], engine, dataset, env, (err, keyEnv) => {
-        if (err != null) {
-            return callback(err);
-        }
-        engine.copyDenormalizedBindings([solution], env.outCache, (denormBindings) => {
-            callback(null, QueryFilters.runFilter(expression, denormBindings[0], engine, dataset, keyEnv));
-        });
+    engine.copyDenormalizedBindings([solution], env.outCache, (denormBindings) => {
+        QueryFilters.runFilterEach(expression, denormBindings, engine, dataset, env, (err, values) =>
+            err == null ? callback(null, values[0]) : callback(err),
+        );
     });
 };
 
+// The variable a GROUP BY clause binds: the variable itself, the alias, or for an expression without an alias a
+// variable of its own per clause
+const groupClauseVariable = function (clause, index) {
+    if (clause.token === "var") {
+        return clause.value;
+    } else if (clause.token === "aliased_expression") {
+        return clause.alias.value;
+    }
+    return "groupCondition" + index;
+};
+
 QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
-    const order = [];
     const filteredBindings = [];
-    let initialized = false;
     if (group === "singleGroup") {
         callback(null, [bindings]);
     } else {
+        const order = group.map((clause, index) => groupClauseVariable(clause, index));
         Utils.eachSeries(
             bindings,
             (currentBindings, k) => {
                 let mustAddBindings = true;
 
-                /**
-                 * In this loop, we iterate through all the group clauses and transform the current bindings
-                 * according to the group by clauses.
-                 * If it is the first iteration we also save in a different array the order for the
-                 * grouped variables that will be used later to build the final groups
-                 */
+                // binds the value of each group clause in the solution; one whose expression is an error drops it
                 Utils.eachSeries(
-                    group,
-                    (currentOrderClause, kk) => {
-                        let orderVariable;
-                        // the expression whose value the clause binds to orderVariable, if any
-                        let expression = null;
-                        if (currentOrderClause.token === "var") {
-                            orderVariable = currentOrderClause.value;
-                        } else if (currentOrderClause.token === "aliased_expression") {
-                            orderVariable = currentOrderClause.alias.value;
-                            if (currentOrderClause.expression.primaryexpression === "var") {
-                                currentBindings[orderVariable] =
-                                    currentBindings[currentOrderClause.expression.value.value];
-                            } else {
-                                expression = currentOrderClause.expression;
-                            }
-                        } else {
-                            // In this case, we create an additional variable in the binding to hold the group variable value:
-                            // one per group clause, registered even if the first solution fails to evaluate
-                            orderVariable = "groupCondition" + group.indexOf(currentOrderClause);
-                            expression = currentOrderClause;
-                        }
-                        if (!initialized) {
-                            order.push(orderVariable);
-                        }
-                        if (expression == null) {
+                    [...group.entries()],
+                    ([index, clause], kk) => {
+                        if (clause.token === "var") {
+                            return kk();
+                        } else if (
+                            clause.token === "aliased_expression" &&
+                            clause.expression.primaryexpression === "var"
+                        ) {
+                            currentBindings[order[index]] = currentBindings[clause.expression.value.value];
                             return kk();
                         }
+                        const expression = clause.token === "aliased_expression" ? clause.expression : clause;
                         groupKeyValue(this, expression, currentBindings, dataset, queryEnv, (err, value) => {
                             if (err != null) {
                                 return kk(err);
@@ -157,13 +145,12 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                             if (QueryFilters.isEbvError(value)) {
                                 mustAddBindings = false;
                             } else {
-                                currentBindings[orderVariable] = Terms.resultTerm(value);
+                                currentBindings[order[index]] = Terms.resultTerm(value);
                             }
                             kk();
                         });
                     },
                     (err) => {
-                        initialized = true;
                         if (err != null) {
                             return k(err);
                         }
@@ -273,27 +260,19 @@ const projectScope = function (engine, plan, scope, denormGroup, dataset, env, c
     Utils.eachSeries(
         plan.projection,
         (projected, k) => {
-            if (projected.expression != null) {
-                QueryFilters.preprocessExistentialFilters(
-                    projected.expression,
-                    [scope],
-                    engine,
-                    dataset,
-                    env,
-                    (err, itemEnv) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        bind(projected, QueryFilters.runFilter(projected.expression, scope, engine, dataset, itemEnv));
-                        k();
-                    },
-                );
-            } else {
+            if (projected.expression == null) {
                 if (denormGroup != null && (projected.item.kind !== "var" || plan.groupVars.includes(projected.name))) {
                     bind(projected, QueryFilters.runAggregator(projected.item, denormGroup, engine, dataset, env));
                 }
-                k();
+                return k();
             }
+            QueryFilters.runFilterEach(projected.expression, [scope], engine, dataset, env, (err, values) => {
+                if (err != null) {
+                    return k(err);
+                }
+                bind(projected, values[0]);
+                k();
+            });
         },
         callback,
     );

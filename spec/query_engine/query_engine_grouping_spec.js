@@ -454,6 +454,16 @@ describe("QueryEngineGrouping", () => {
             expect(bindings[0].k).toBe(bindings[0].v);
         });
 
+        it("... should bind the alias of a grouped variable after another group clause to its value", async () => {
+            const engine = await createEngine();
+            const bindings = [{ s: literal("x"), v: literal("a") }];
+
+            const groups = await groupSolutionPromise(engine, bindings, groupOf("?s (?v AS ?k)"));
+
+            expect(groups).toEqual([[bindings[0]]]);
+            expect(bindings[0]).toEqual({ s: literal("x"), v: literal("a"), k: literal("a") });
+        });
+
         it("... should bind the alias of a grouped expression to its value", async () => {
             const engine = await createEngine();
             const bindings = [{ v: iri(NS.ex + "a") }];

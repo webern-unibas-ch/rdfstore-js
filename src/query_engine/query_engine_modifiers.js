@@ -148,25 +148,17 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
         Utils.eachSeries(
             aliased,
             (item, k) => {
-                QueryFilters.preprocessExistentialFilters(
-                    item.expression,
-                    scopes,
-                    this,
-                    dataset,
-                    env,
-                    (err, itemEnv) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        for (const [i, scope] of scopes.entries()) {
-                            const ebv = QueryFilters.runFilter(item.expression, scope, this, dataset, itemEnv);
-                            const value = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
-                            extended[i][item.alias.value] = value;
-                            scope[item.alias.value] = value;
-                        }
-                        k();
-                    },
-                );
+                QueryFilters.runFilterEach(item.expression, scopes, this, dataset, env, (err, values) => {
+                    if (err != null) {
+                        return k(err);
+                    }
+                    for (const [i, scope] of scopes.entries()) {
+                        const value = QueryFilters.isEbvError(values[i]) ? null : Terms.resultTerm(values[i]);
+                        extended[i][item.alias.value] = value;
+                        scope[item.alias.value] = value;
+                    }
+                    k();
+                });
             },
             (err) => (err == null ? callback(null, extended) : callback(err)),
         );

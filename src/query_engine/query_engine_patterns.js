@@ -533,34 +533,25 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
         Utils.eachSeries(
             binds,
             (bind, k) => {
-                QueryFilters.preprocessExistentialFilters(
-                    bind.expression,
-                    bindings,
-                    this,
-                    dataset,
-                    env,
-                    (err, bindEnv) => {
-                        if (err != null) {
-                            return k(err);
-                        }
-                        for (const [index, solution] of bindings.entries()) {
-                            const denormSolution = denormBindings[index];
-                            const ebv = QueryFilters.runFilter(bind.expression, denormSolution, this, dataset, bindEnv);
-                            // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
-                            // otherwise the following BINDs see it
-                            if (!QueryFilters.isEbvError(ebv)) {
-                                // null for an unbound variable (BIND(?unbound AS ?y))
-                                const term = Terms.resultTerm(ebv);
-                                solution[bind.as.value] = term;
-                                denormSolution[bind.as.value] = term;
-                                if (term != null) {
-                                    terms.push({ solution: solution, variable: bind.as.value, term: term });
-                                }
+                QueryFilters.runFilterEach(bind.expression, denormBindings, this, dataset, env, (err, values) => {
+                    if (err != null) {
+                        return k(err);
+                    }
+                    for (const [index, solution] of bindings.entries()) {
+                        // SPARQL 1.1 Extend: if the expression raises an error, the variable stays unbound;
+                        // otherwise the following BINDs see it
+                        if (!QueryFilters.isEbvError(values[index])) {
+                            // null for an unbound variable (BIND(?unbound AS ?y))
+                            const term = Terms.resultTerm(values[index]);
+                            solution[bind.as.value] = term;
+                            denormBindings[index][bind.as.value] = term;
+                            if (term != null) {
+                                terms.push({ solution: solution, variable: bind.as.value, term: term });
                             }
                         }
-                        k();
-                    },
-                );
+                    }
+                    k();
+                });
             },
             (err) => {
                 if (err != null) {

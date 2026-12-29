@@ -722,9 +722,14 @@ describe("QueryEngineModifiers", () => {
             );
 
             await extendBindingsPromise(engine, projection, [{ s: iri(NS.ex + "a"), y: iri(NS.ex + "b") }]);
-            const patternBindings = evaluate.calls.first().args[3].existsBindings;
 
-            expect(patternBindings).toEqual({ s: iri(NS.ex + "a"), y: iri(NS.ex + "b") });
+            expect(evaluate).toHaveBeenCalledOnceWith(
+                jasmine.anything(),
+                null,
+                jasmine.anything(),
+                jasmine.objectContaining({ existsBindings: { s: iri(NS.ex + "a"), y: iri(NS.ex + "b") } }),
+                jasmine.any(Function),
+            );
         });
 
         it("... should pass on an error of an EXISTS evaluation", async () => {

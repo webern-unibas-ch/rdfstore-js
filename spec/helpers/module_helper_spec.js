@@ -20,7 +20,15 @@ describe("ModuleHelper", () => {
 
             expect(checks).toEqual({
                 assigned: [],
-                core: ["checkFilters", "preprocessExistentialFilters", "run", "collect", "runFilter", "runExpression"],
+                core: [
+                    "checkFilters",
+                    "preprocessExistentialFilters",
+                    "runFilterEach",
+                    "run",
+                    "collect",
+                    "runFilter",
+                    "runExpression",
+                ],
                 duplicates: [],
                 missing: [],
             });
@@ -35,6 +43,7 @@ describe("ModuleHelper", () => {
                 expect(checks.assigned).toEqual([
                     "checkFilters (query_filters.js)",
                     "preprocessExistentialFilters (query_filters.js)",
+                    "runFilterEach (query_filters.js)",
                     "run (query_filters.js)",
                     "collect (query_filters.js)",
                     "runFilter (query_filters.js)",
