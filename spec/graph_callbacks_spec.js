@@ -112,6 +112,7 @@ describe("CallbacksBackend", () => {
                     "subscribeEmpty",
                     "unsubscribe",
                     "unsubscribeEmpty",
+                    "_defaultGraphs",
                     "_indexForPattern",
                     "_searchCallbacksInIndex",
                     "_searchQueriesInIndex",
@@ -952,6 +953,24 @@ describe("CallbacksBackend", () => {
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                     {
+                        name: "for a query with FROM, of a change in its graph",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for a query with two FROM, of a change in the second graph",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> FROM <http://example/h> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :h { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for a query with FROM and a union default graph, of a change in its graph",
+                        options: { unionDefaultGraph: true },
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
                         name: "for the pattern of a FILTER NOT EXISTS",
                         options: {},
                         query: "SELECT ?o { <http://example/a> <http://example/p> ?o FILTER NOT EXISTS { <http://example/a> <http://example/q> ?x } }",
@@ -967,6 +986,12 @@ describe("CallbacksBackend", () => {
                         name: "for the pattern of an EXISTS inside GRAPH, of a change in its graph",
                         options: {},
                         query: "SELECT * { GRAPH <http://example/g> { FILTER EXISTS { <http://example/a> <http://example/p> ?o } } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS in a query with FROM, of a change in its graph",
+                        options: {},
+                        query: "SELECT * FROM <http://example/g> { FILTER NOT EXISTS { <http://example/a> <http://example/p> ?o } }",
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                 ].forEach((testCase) => {
@@ -1007,6 +1032,37 @@ describe("CallbacksBackend", () => {
                         await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
 
                         await queryResults(engine, "INSERT DATA { GRAPH :g { :a :p :o1 } }");
+
+                        expect(listener).toHaveBeenCalledTimes(1);
+                    });
+                });
+            });
+
+            // a change in the default graph; options: of createEngine
+            describe("... should not notify a query with a dataset of a change in the default graph", () => {
+                [
+                    {
+                        name: "for a query with FROM",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                    {
+                        name: "for a query with FROM and a union default graph",
+                        options: { unionDefaultGraph: true },
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                    {
+                        name: "for a query with only FROM NAMED, whose default graph is empty",
+                        options: {},
+                        query: "SELECT ?o FROM NAMED <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine(testCase.options);
+                        const listener = jasmine.createSpy("listener");
+                        await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
+
+                        await queryResults(engine, INSERT_AB);
 
                         expect(listener).toHaveBeenCalledTimes(1);
                     });
@@ -1496,6 +1552,44 @@ describe("CallbacksBackend", () => {
             backend.unsubscribeEmpty("other", () => {});
 
             expect(backend.emptyNotificationsMap.other).toBe(undefined);
+        });
+    });
+
+    describe("#_defaultGraphs()", () => {
+        it("... should give the FROM graphs", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
+        });
+
+        it("... should give no graph for only FROM NAMED", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [], named: [iri(NS.ex + "n")] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([]);
+        });
+
+        it("... should give the default graph of the store without a dataset", async () => {
+            const engine = await createEngine();
+            const dataset = { implicit: [], named: [] };
+
+            const graphs = engine.callbacksBackend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([engine.lexicon.defaultGraphUriTerm]);
+        });
+
+        it("... should give a variable, which matches every graph, without a dataset in a store with a union default graph", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [], named: [] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([variable("graph:union")]);
         });
     });
 

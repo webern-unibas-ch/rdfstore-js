@@ -1,7 +1,6 @@
 "use strict";
 
 const RDFModel = require("./rdf/rdf_model");
-const { AbstractQueryTree } = require("./sparql/abstract_query_tree");
 const { Pattern } = require("./storage/quad_index");
 const Terms = require("./terms");
 const Utils = require("./utils");
@@ -41,7 +40,6 @@ const callListener = (listener, ...args) => {
 };
 
 Callbacks.CallbacksBackend = function () {
-    this.aqt = new AbstractQueryTree();
     this.engine = arguments[0];
     this.indexMap = {};
     // node listener -> its observers (one per startObservingNode call), keyed by function
@@ -435,12 +433,13 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
     // error goes to endCallback, or is thrown asynchronously without one, as is an exception of the listener
     let queryParsed, parsedTree, patterns;
     try {
-        queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
+        const aqt = this.engine.abstractQueryTree;
+        queryParsed = aqt.parseQueryString(query, this.engine.customFns);
         if (queryParsed.kind !== "query") throw new Error("Only queries can be observed, not updates");
         const termsError = this.engine.resolveTerms(queryParsed);
         if (termsError != null) throw termsError;
-        parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
-        patterns = this.aqt.collectBasicTriples(parsedTree);
+        parsedTree = aqt.parseSelect(queryParsed.units[0]);
+        patterns = aqt.collectBasicTriples(parsedTree);
     } catch (e) {
         if (endCallback == null) throw e;
         endCallback(Utils.toError(e));
@@ -456,16 +455,15 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
     this.queriesList.push(counter);
     this.queriesCallbacksMap[counter] = callback;
 
-    // a query without a dataset in a store with a union default graph: its patterns match in every graph
-    const dataset = parsedTree.dataset;
-    const union = this.engine.unionDefaultGraph && dataset.implicit.length === 0 && dataset.named.length === 0;
+    // a pattern outside GRAPH matches in each graph of the default graph
+    const defaultGraphs = this._defaultGraphs(parsedTree.dataset);
+    const quads = patterns.flatMap((quad) =>
+        quad.graph == null ? defaultGraphs.map((graph) => ({ ...quad, graph: graph })) : [quad],
+    );
 
     Utils.eachSeries(
-        patterns,
+        quads,
         (quad, k) => {
-            if (quad.graph == null) {
-                quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
-            }
             // a blank node of a pattern matches like a variable, as in the query; none is registered for it
             for (const component of ["subject", "object"]) {
                 if (quad[component].token === "blank") quad[component] = Callbacks.ANYTHING;
@@ -520,6 +518,19 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             });
         },
     );
+};
+
+// The graphs an observed query's default graph merges, as QueryEngine.executeSelect chooses them: the FROM graphs;
+// none with only FROM NAMED; without a dataset the default graph of the store, with a union default graph every graph
+Callbacks.CallbacksBackend.prototype._defaultGraphs = function (dataset) {
+    if (dataset.implicit.length > 0) {
+        return dataset.implicit;
+    } else if (dataset.named.length > 0) {
+        return [];
+    } else if (this.engine.unionDefaultGraph) {
+        return [Terms.variable("graph:union")];
+    }
+    return [this.engine.lexicon.defaultGraphUriTerm];
 };
 
 Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query) {

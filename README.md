@@ -654,6 +654,8 @@ A query whose initial run fails is not observed either: its error goes to the th
 
 A blank node in an observed query (`_:x`, `[ … ]`, a collection) matches like a variable, as it does in the query; so does a blank node label as the subject of *subscribe*.
 
+An observed query runs again when a change matches one of its triple patterns, those inside EXISTS and NOT EXISTS included. A pattern outside GRAPH matches changes in the graphs of the query's FROM clauses; without FROM, in the default graph of the store (with `unionDefaultGraph`, in every graph).
+
 An exception thrown by an event listener of *subscribe*, *startObservingNode* or *startObservingQuery* is thrown asynchronously, after the other listeners got their events, so it neither reaches nor stops the update that triggered it. In Node, it ends the process. A listener that can fail should catch its own errors:
 
 ```javascript
