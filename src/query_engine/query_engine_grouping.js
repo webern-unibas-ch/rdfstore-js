@@ -14,7 +14,7 @@ const QueryEngineGrouping = {};
 // modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
 QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
     const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
-    groupedScopes(this, unit, plan, group, solutions, dataset, env, (err, scopes) => {
+    scopesBeforeOrder(this, unit, plan, group, solutions, dataset, env, (err, scopes) => {
         if (err != null) {
             return callback(err);
         }
@@ -32,8 +32,9 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
     });
 };
 
-// The scopes of the groups that pass HAVING, joined with the VALUES after the query
-const groupedScopes = function (engine, unit, plan, group, solutions, dataset, env, callback) {
+// The scopes as ORDER BY gets them: the solutions grouped (groupSolution), the scopes of the groups that pass HAVING
+// (groupScopes), joined with the VALUES after the query (joinGroupValues)
+const scopesBeforeOrder = function (engine, unit, plan, group, solutions, dataset, env, callback) {
     engine.groupSolution(solutions, group, dataset, env, (groupErr, groups) => {
         if (groupErr != null) {
             return callback(groupErr);
