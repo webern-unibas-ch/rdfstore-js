@@ -163,11 +163,16 @@ Callbacks.CallbacksBackend.prototype.dispatchNotifications = function (event, no
 // Calls keep with each id in the nodes of an index on the path of a quad's OIDs (normalized), from its root along the
 // order of the index, and keeps in the index only the ids it gives true for
 const searchIndex = function (index, order, normalized, keep) {
-    let node = index;
-    for (let i = 0; node != null; i++) {
+    const keepIds = (node) => {
         if (node["_"] != null) node["_"] = node["_"].filter((id) => keep(id));
-        node = i < order.length ? node[normalized[order[i]]] : null;
+    };
+    let node = index;
+    for (const component of order) {
+        keepIds(node);
+        node = node[normalized[component]];
+        if (node == null) return;
     }
+    keepIds(node);
 };
 
 // Adds the quad to the notifications of the listeners whose pattern it matches; drops the ids of removed listeners
