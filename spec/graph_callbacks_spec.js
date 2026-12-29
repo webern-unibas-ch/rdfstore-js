@@ -2,7 +2,7 @@ const Callbacks = require("../src/graph_callbacks");
 const Utils = require("../src/utils");
 
 const { createEngine, engineWith, queryResults } = require("./helpers/engine_helper");
-const { lexiconTermCount, resolveUri, walkTree } = require("./helpers/lexicon_helper");
+const { blankOids, lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
@@ -399,7 +399,7 @@ describe("CallbacksBackend", () => {
                     const result = await observeNodePromise(engine.callbacksBackend, ...testCase.args, listener);
                     const objects = nodeObjects(listener);
 
-                    expect(result).toBeNull();
+                    expect(result).toBe(null);
                     expect(listener).toHaveBeenCalledTimes(1);
                     expect(objects).toEqual(testCase.objects);
                 });
@@ -417,7 +417,7 @@ describe("CallbacksBackend", () => {
             const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", NS.ex + "g>h", listener);
             const objects = nodeObjects(listener);
 
-            expect(result).toBeNull();
+            expect(result).toBe(null);
             expect(objects).toEqual([NS.ex + "o1"]);
         });
 
@@ -448,35 +448,30 @@ describe("CallbacksBackend", () => {
             expect(backend.callbacksMap).toEqual({});
         });
 
-        // run: observes the node without a done callback, with the node's query failing for the error
-        describe("... should throw the error asynchronously without a done callback and register nothing", () => {
-            [
-                {
-                    name: "when the node's query fails",
-                    run: (engine, listener, error) => {
-                        spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
-                        engine.callbacksBackend.observeNode(NS.ex + "a", listener);
-                    },
-                    error: (error) => error,
-                },
-                {
-                    name: "for a blank node",
-                    run: (engine, listener) => engine.callbacksBackend.observeNode("_:b", listener),
-                    error: () => jasmine.any(TypeError),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const listener = jasmine.createSpy("listener");
-                    const error = new Error("failed");
+        it("... should throw the error of the node's query asynchronously without a done callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            const error = new Error("failed");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
 
-                    const uncaught = await uncaughtExceptions(() => testCase.run(engine, listener, error));
+            const uncaught = await uncaughtExceptions(() => backend.observeNode(NS.ex + "a", listener));
 
-                    expect(uncaught).toEqual([testCase.error(error)]);
-                    expect(listener).not.toHaveBeenCalled();
-                    expect(engine.callbacksBackend.observersMap.size).toBe(0);
-                });
-            });
+            expect(uncaught).toEqual([error]);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
+        });
+
+        it("... should throw a TypeError for a blank node asynchronously without a done callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+
+            const uncaught = await uncaughtExceptions(() => backend.observeNode("_:b", listener));
+
+            expect(uncaught).toEqual([jasmine.any(TypeError)]);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
         });
 
         it("... should leave out a quad with a term it can't build and add the others", async () => {
@@ -645,7 +640,7 @@ describe("CallbacksBackend", () => {
             const query = "SELECT ?o { _:x <http://example/p> [ <http://example/q> ?o ] }";
 
             await observeQueryPromise(engine.callbacksBackend, query, () => {});
-            const blanks = await walkTree(engine.lexicon.oidBlanks);
+            const blanks = await blankOids(engine.lexicon);
 
             expect(blanks).toEqual([]);
         });
@@ -1273,14 +1268,14 @@ describe("CallbacksBackend", () => {
 
             const result = await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, () => {});
 
-            expect(result).toBeNull();
+            expect(result).toBe(null);
         });
 
         it("... should register no blank node for a blank node subject", async () => {
             const engine = await createEngine();
 
             await subscribePromise(engine.callbacksBackend, "_:b", null, null, null, () => {});
-            const blanks = await walkTree(engine.lexicon.oidBlanks);
+            const blanks = await blankOids(engine.lexicon);
 
             expect(blanks).toEqual([]);
         });
@@ -1319,7 +1314,7 @@ describe("CallbacksBackend", () => {
                 await releasePendingTermsPromise(backend);
                 const count = await lexiconTermCount(engine.lexicon);
 
-                expect(result).toBeNull();
+                expect(result).toBe(null);
                 expect(backend.callbacksMap).toEqual({});
                 expect(count).toBe(0);
             });

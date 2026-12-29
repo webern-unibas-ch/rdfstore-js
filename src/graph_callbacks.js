@@ -22,6 +22,15 @@ const throwLater = (err) => {
     });
 };
 
+// Passes err to the ready callback, or throws it later without one
+const callBackOrThrow = (callback, err) => {
+    if (callback == null) {
+        throwLater(err);
+    } else {
+        callback(err);
+    }
+};
+
 // Calls a listener with args; an exception of it is thrown later
 const callListener = (listener, ...args) => {
     try {
@@ -357,31 +366,13 @@ Callbacks.CallbacksBackend.prototype._indexForPattern = function (pattern) {
     return "SPOG"; // If no other match, we return the most generic index
 };
 
-Callbacks.CallbacksBackend.prototype.observeNode = function () {
-    let uri, graphUri, callback, doneCallback;
-
-    if (arguments.length === 4) {
-        uri = arguments[0];
-        graphUri = arguments[1];
-        callback = arguments[2];
-        doneCallback = arguments[3];
-    } else {
-        uri = arguments[0];
-        graphUri = this.engine.lexicon.defaultGraphUri;
-        callback = arguments[1];
-        doneCallback = arguments[2];
-    }
-    // an error goes to doneCallback, or is thrown asynchronously without one, as for observeQuery
-    const fail = (err) => {
-        if (doneCallback) {
-            doneCallback(err);
-        } else {
-            throwLater(err);
-        }
-    };
+// (uri, callback[, doneCallback]) or (uri, graphUri, callback[, doneCallback])
+Callbacks.CallbacksBackend.prototype.observeNode = function (uri, ...args) {
+    const [graphUri, callback, doneCallback] =
+        typeof args[0] === "function" ? [this.engine.lexicon.defaultGraphUri, ...args] : args;
     // a blank node label would subscribe to any subject (see _tokenizeComponents)
     if (uri.startsWith("_:")) {
-        fail(new TypeError("A blank node can't be observed as a node: " + uri));
+        callBackOrThrow(doneCallback, new TypeError("A blank node can't be observed as a node: " + uri));
         return;
     }
     const bindings = [];
@@ -417,7 +408,7 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                 if (doneCallback) doneCallback(null);
             });
         } else {
-            fail(err);
+            callBackOrThrow(doneCallback, err);
         }
     });
 };
@@ -477,9 +468,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             }
             // a blank node of a pattern matches like a variable, as in the query; none is registered for it
             for (const component of ["subject", "object"]) {
-                if (quad[component].token === "blank") {
-                    quad[component] = Terms.variable("blank:" + quad[component].value);
-                }
+                if (quad[component].token === "blank") quad[component] = Callbacks.ANYTHING;
             }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
@@ -523,11 +512,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             this.engine.execute(query, (err, results) => {
                 if (err) {
                     this._unregisterQuery(counter);
-                    if (endCallback == null) {
-                        throwLater(err);
-                    } else {
-                        endCallback(err);
-                    }
+                    callBackOrThrow(endCallback, err);
                     return;
                 }
                 callListener(callback, results);

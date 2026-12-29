@@ -342,12 +342,7 @@ Store.prototype.node = function () {
  * @param {Function} [callback] optional function that will be invoked once the event listener is set up (after the listener received the node), with the error or null. A blank node, or a node whose triples can't be read, is passed to it as an error and nothing is observed; without it, that error is thrown asynchronously.
  */
 Store.prototype.startObservingNode = function (uri, ...args) {
-    // (uri, listener[, callback]) or (uri, graphUri, listener[, callback])
-    if (typeof args[0] === "function") {
-        this.engine.callbacksBackend.observeNode(uri, args[0], args[1]);
-    } else {
-        this.engine.callbacksBackend.observeNode(uri, args[0], args[1], args[2]);
-    }
+    this.engine.callbacksBackend.observeNode(uri, ...args);
 };
 
 /**

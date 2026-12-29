@@ -55,7 +55,8 @@ const storedRows = async (store) => {
 };
 
 // the callback methods that have no promise version or whose number of arguments or callback is under test, as promises;
-// startObservingQueryPromise and subscribePromise resolve once the listener is registered
+// startObservingQueryPromise and subscribePromise resolve once the listener is registered, startObservingNodePromise
+// with what the ready callback gets
 const executePromise = (store, ...args) =>
     new Promise((resolve, reject) => {
         store.execute(...args, settle(resolve, reject));
@@ -63,6 +64,10 @@ const executePromise = (store, ...args) =>
 const executeWithEnvironmentPromise = (store, query, defaultGraphs, namedGraphs) =>
     new Promise((resolve, reject) => {
         store.executeWithEnvironment(query, defaultGraphs, namedGraphs, settle(resolve, reject));
+    });
+const startObservingNodePromise = (store, ...args) =>
+    new Promise((resolve) => {
+        store.startObservingNode(...args, resolve);
     });
 const startObservingQueryPromise = (store, query, listener) =>
     new Promise((resolve, reject) => {
@@ -2101,12 +2106,10 @@ describe("Store", () => {
                     const store = await loadedStore();
                     const listener = jasmine.createSpy("listener").and.callFake((graph) => tripleRows(graph).sort());
 
-                    const err = await new Promise((resolve) => {
-                        store.startObservingNode(...testCase.args, listener, resolve);
-                    });
+                    const err = await startObservingNodePromise(store, ...testCase.args, listener);
                     const nodes = listener.calls.all().map((call) => call.returnValue);
 
-                    expect(err).toBeNull();
+                    expect(err).toBe(null);
                     expect(nodes).toEqual([testCase.first]);
                 });
             });
@@ -2116,9 +2119,7 @@ describe("Store", () => {
             const store = await loadedStore();
             const listener = jasmine.createSpy("listener");
 
-            const err = await new Promise((resolve) => {
-                store.startObservingNode("_:b", listener, resolve);
-            });
+            const err = await startObservingNodePromise(store, "_:b", listener);
             await store.promises.execute('INSERT DATA { <http://example/b> <http://example/p> "4" }');
 
             expect(err).toEqual(jasmine.any(TypeError));
@@ -2311,7 +2312,7 @@ describe("Store", () => {
 
             const err = await subscribePromise(store, NS.ex + "a", null, null, null, () => {});
 
-            expect(err).toBeNull();
+            expect(err).toBe(null);
         });
 
         it("... should notify a listener without a graph of a change in a named graph", async () => {
