@@ -630,6 +630,11 @@ describe("AbstractQueryTree", () => {
                     predicates: ["p"],
                 },
                 { name: "for the pattern of an ASK", query: "ASK { ?s :p ?o }", predicates: ["p"] },
+                {
+                    name: "for an EXISTS in ORDER BY of a CONSTRUCT",
+                    query: "CONSTRUCT { ?s :r ?o } WHERE { ?s :p ?o } ORDER BY EXISTS { ?s :q ?x }",
+                    predicates: ["p", "q"],
+                },
                 { name: "for an empty pattern", query: "SELECT * {}", predicates: [] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {

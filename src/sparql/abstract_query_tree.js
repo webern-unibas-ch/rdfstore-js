@@ -615,12 +615,11 @@ const subselectTriples = function (tree, subselect, acum) {
     }
 };
 
-// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses, the filters of
-// FILTER and LEFT_JOIN, the binds of EXTEND
+// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses (an ASK has none),
+// the filters of FILTER and LEFT_JOIN, the binds of EXTEND
 const nodeExpressions = function (aqt) {
     switch (aqt.kind) {
         case "select":
-        case "ask":
         case "construct":
             return unitClauses(aqt);
         case "FILTER":
