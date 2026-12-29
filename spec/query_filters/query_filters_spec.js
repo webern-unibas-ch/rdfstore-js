@@ -1,6 +1,5 @@
 const { QueryFilters } = require("../../src/query_filters/query_filters");
 const { solutionKey } = require("../../src/terms");
-const Utils = require("../../src/utils");
 
 const {
     createEngine,
@@ -8,7 +7,6 @@ const {
     expression,
     patternInput,
     queryEnv,
-    queryResults,
     queryRows,
     withPrefixes,
 } = require("../helpers/engine_helper");
@@ -151,16 +149,6 @@ describe("QueryFilters", () => {
             const result = await checkFiltersPromise(engine, input, input.pattern, [SOLUTION_A, SOLUTION_B], false);
 
             expect(result).toEqual([SOLUTION_A]);
-        });
-
-        // BIND to a variable in scope is rejected when the EXISTS pattern is built, per solution
-        it("... should pass on the error of an EXISTS pattern", async () => {
-            const engine = await createEngine();
-            const input = await patternInput(engine, "SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?z BIND(1 AS ?z) } }");
-
-            const err = await rejection(checkFiltersPromise(engine, input, input.pattern, [SOLUTION_A], false));
-
-            expect(err && err.name).toBe("SparqlParserError");
         });
     });
 
@@ -377,30 +365,6 @@ describe("QueryFilters", () => {
             expect(result[0].value.args).toEqual({});
         });
 
-        // BIND to a variable in scope is rejected when the EXISTS pattern is built, per solution
-        describe("... should pass on the error of an EXISTS pattern", () => {
-            [
-                { name: "for EXISTS", filter: "EXISTS { ?s ?p ?z BIND(1 AS ?z) }" },
-                { name: "for an EXISTS inside ||", filter: "true || EXISTS { ?s ?p ?z BIND(1 AS ?z) }" },
-                { name: "for an EXISTS inside a comparison", filter: "EXISTS { ?s ?p ?z BIND(1 AS ?z) } = true" },
-                {
-                    name: "for an EXISTS inside a function call",
-                    filter: "<http://www.w3.org/2001/XMLSchema#boolean>(EXISTS { ?s ?p ?z BIND(1 AS ?z) })",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const { input, filters } = await filtersOf(engine, testCase.filter);
-
-                    const err = await rejection(
-                        preprocessExistentialFiltersPromise(engine, input, filters, [SOLUTION_A]),
-                    );
-
-                    expect(err && err.name).toBe("SparqlParserError");
-                });
-            });
-        });
-
         it("... should pass on an error of the EXISTS pattern's evaluation", async () => {
             const engine = await createEngine();
             const { input, filters } = await filtersOf(engine, "EXISTS { ?s <http://example/q> ?o }");
@@ -537,38 +501,6 @@ describe("QueryFilters", () => {
                 );
 
                 expect(rows).toEqual(["s=a2", "s=a3"]);
-            });
-
-            describe("with every step on the next tick", () => {
-                beforeEach(() => {
-                    Utils.yieldFrequency(1);
-                });
-
-                afterEach(() => {
-                    Utils.yieldFrequency(100);
-                });
-
-                // the EXISTS pattern is built per solution, after a next tick: the error must not be thrown there
-                it("... should pass on the error of an EXISTS pattern", async () => {
-                    const engine = await engineWith(":a :p 1");
-
-                    const err = await rejection(
-                        queryResults(engine, "SELECT * { ?s :p ?o FILTER EXISTS { ?s :p ?z BIND(1 AS ?z) } }"),
-                    );
-
-                    expect(err && err.name).toBe("SparqlParserError");
-                });
-            });
-
-            // the EXISTS pattern is built per solution, so the query needs one to reach the path
-            it("... should reject an unsupported property path inside EXISTS (UnsupportedPropertyPaths)", async () => {
-                const engine = await engineWith(":a :p :b");
-
-                const err = await rejection(
-                    queryResults(engine, "SELECT * { ?s :p ?o FILTER EXISTS { ?o :p{2} ?x } }"),
-                );
-
-                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
 
             // the subquery runs once per graph, each time with the same EXISTS call

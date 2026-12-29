@@ -33,14 +33,12 @@ describe("AbstractQueryTree", () => {
                     "normalizePath",
                     "pathLinks",
                     "projectedVariables",
-                    "setExistsGraph",
                     "translatePathExpressionsInBGP",
                 ],
                 methods: [
                     "bind",
                     "build",
                     "collectBasicTriples",
-                    "existsPattern",
                     "parseExecutableUnit",
                     "parseQueryString",
                     "parseSelect",
@@ -683,16 +681,13 @@ describe("AbstractQueryTree", () => {
             expect(result).toEqual([filter]);
         });
 
-        // collectBasicTriples collects those of a subquery with it
-        it("... should find the calls of a unit, but not those of its subqueries", () => {
-            const parsed = executableUnit(
-                "SELECT * { ?s :p ?o FILTER EXISTS { ?s :q ?o } { SELECT * {} ORDER BY EXISTS { ?s :r ?o } } }",
-            );
-            const filter = parsed.pattern.filter[0].value;
+        it("... should find the calls of the expressions in a list and their objects, in order", () => {
+            const first = expression("EXISTS { ?s :p ?o }");
+            const second = expression("NOT EXISTS { ?s :q ?o }");
 
-            const result = AbstractQueryTree.existsCalls(parsed);
+            const result = AbstractQueryTree.existsCalls([first, { value: second }]);
 
-            expect(result).toEqual([filter]);
+            expect(result).toEqual([first, second]);
         });
 
         it("... should add the calls to the list it is given", () => {
@@ -709,48 +704,6 @@ describe("AbstractQueryTree", () => {
             const result = AbstractQueryTree.existsCalls(expression("BOUND(?x) && ?y"));
 
             expect(result).toEqual([]);
-        });
-    });
-
-    describe("#existsPattern()", () => {
-        it("... should build the algebra of the pattern of the call", () => {
-            const call = expression("EXISTS { ?s :q ?x }");
-
-            const pattern = aqt.existsPattern(call);
-
-            expect(pattern.kind).toBe("BGP");
-            expect(pattern.value).toEqual([
-                jasmine.objectContaining({ subject: variable("s"), object: variable("x") }),
-            ]);
-        });
-
-        it("... should build a new copy for each call and leave the syntax tree of the call as it is", () => {
-            const call = expression("EXISTS { ?s :q ?x }");
-            const syntaxTree = structuredClone(call.args[0]);
-
-            const first = aqt.existsPattern(call);
-            const second = aqt.existsPattern(call);
-
-            expect(second).not.toBe(first);
-            expect(second.value[0]).not.toBe(first.value[0]);
-            expect(call.args[0]).toEqual(syntaxTree);
-        });
-
-        it("... should give the triple patterns inside GRAPH the active graph", () => {
-            const parsed = executableUnit("SELECT * { GRAPH <http://example/g> { FILTER EXISTS { ?s ?p ?o } } }");
-            const call = AbstractQueryTree.existsCalls(parsed)[0];
-
-            const pattern = aqt.existsPattern(call);
-
-            expect(pattern.value[0].graph).toEqual(jasmine.objectContaining(iri(NS.ex + "g")));
-        });
-
-        it("... should throw a SparqlParserError for a BIND to a variable in scope", () => {
-            const call = expression("EXISTS { ?s :q ?x BIND(1 AS ?x) }");
-
-            const build = () => aqt.existsPattern(call);
-
-            expect(build).toThrowMatching((e) => e instanceof SparqlParserError);
         });
     });
 
@@ -925,6 +878,8 @@ describe("AbstractQueryTree", () => {
                     { name: "for a {n,m} modifier", pattern: "?s :p{1,2} ?o" },
                     { name: "for a {n,m} modifier of a sequence", pattern: "?s (:p/:p){1,2} ?o" },
                     { name: "for a {n} modifier before a FILTER", pattern: "?s :p{2} ?o FILTER(true)" },
+                    // the store is empty: the pattern of an EXISTS is built without a solution to evaluate it for
+                    { name: "for a {n} modifier inside EXISTS", pattern: "?s :p ?o FILTER EXISTS { ?o :p{2} ?x }" },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
@@ -1469,12 +1424,55 @@ describe("AbstractQueryTree", () => {
             expect(result.pattern.kind).toBe("BGP");
         });
 
-        it("... should match the pattern against the active graph it is given", () => {
-            const unit = selectUnit("SELECT * { ?s :p ?o }");
+        // call: the EXISTS call in the parsed unit
+        describe("... should build the pattern of each EXISTS of its clauses, without an active graph", () => {
+            [
+                {
+                    name: "for SELECT",
+                    query: "SELECT ?s (EXISTS { ?s :q ?x } AS ?e) { ?s :p ?o }",
+                    call: (unit) => unit.projection[1].expression,
+                },
+                {
+                    name: "for GROUP BY",
+                    query: "SELECT ?e { ?s :p ?o } GROUP BY (EXISTS { ?s :q ?x } AS ?e)",
+                    call: (unit) => unit.group[0].expression,
+                },
+                {
+                    name: "for HAVING",
+                    query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q ?x }",
+                    call: (unit) => unit.having[0],
+                },
+                {
+                    name: "for ORDER BY",
+                    query: "SELECT * { ?s :p ?o } ORDER BY EXISTS { ?s :q ?x }",
+                    call: (unit) => unit.order[0].expression,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
 
-            const result = aqt.parseSelect(unit, iri(NS.ex + "g"));
+                    const result = aqt.parseSelect(unit);
+                    const call = testCase.call(result);
 
-            expect(result.pattern.value[0].graph).toEqual(iri(NS.ex + "g"));
+                    expect(call.pattern.kind).toBe("BGP");
+                    expect(call.pattern.value).toEqual([
+                        jasmine.objectContaining({ subject: variable("s"), object: variable("x") }),
+                    ]);
+                    expect(call.pattern.value[0].graph).toBe(undefined);
+                    expect(call.args).toEqual([]);
+                });
+            });
+        });
+
+        it("... should give each EXISTS call an id of its own", () => {
+            const unit = selectUnit("SELECT * { FILTER(EXISTS { ?s :p ?o } && NOT EXISTS { ?s :q ?o }) }");
+
+            const result = aqt.parseSelect(unit);
+            const [first, second] = result.pattern.filter[0].value.operands;
+
+            expect(first.id).toEqual(jasmine.any(Number));
+            expect(second.id).toEqual(jasmine.any(Number));
+            expect(second.id).not.toBe(first.id);
         });
 
         // query: a unit without a SELECT list
@@ -1492,14 +1490,6 @@ describe("AbstractQueryTree", () => {
                     expect(result.projection).toEqual([{ token: "variable", kind: "*" }]);
                 });
             });
-        });
-
-        it("... should project all variables of the pattern of an EXISTS", () => {
-            const pattern = selectUnit("ASK { FILTER EXISTS { ?s :p ?o } }").pattern.filters[0].value.args[0];
-
-            const result = aqt.parseSelect({ pattern: pattern });
-
-            expect(result.projection).toEqual([{ token: "variable", kind: "*" }]);
         });
 
         it("... should keep the SELECT list of a SELECT", () => {
@@ -1751,27 +1741,6 @@ describe("AbstractQueryTree", () => {
 
                 expect(variables).toEqual(testCase.variables);
             });
-        });
-    });
-
-    describe("#setExistsGraph()", () => {
-        it("... should give each EXISTS and NOT EXISTS of an expression the graph", () => {
-            const filter = expression("EXISTS { ?s :p ?o } && NOT EXISTS { ?s :q ?o }");
-
-            AbstractQueryTree.setExistsGraph(filter, iri(NS.ex + "g"));
-
-            expect(filter.operands[0].graph).toEqual(iri(NS.ex + "g"));
-            expect(filter.operands[1].graph).toEqual(iri(NS.ex + "g"));
-            expect(filter.graph).toBe(undefined);
-        });
-
-        it("... should leave an expression without EXISTS unchanged", () => {
-            const filter = expression("BOUND(?x) && ?y");
-            const copy = structuredClone(filter);
-
-            AbstractQueryTree.setExistsGraph(filter, iri(NS.ex + "g"));
-
-            expect(filter).toEqual(copy);
         });
     });
 
@@ -2112,14 +2081,40 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.kind).toBe("BGP");
         });
 
-        it("... should start a group inside GRAPH from the active graph and give its EXISTS filters that graph", () => {
-            const node = selectUnit("SELECT * { FILTER EXISTS { ?s :p ?o } }").pattern;
+        it("... should start a group inside GRAPH from the active graph", () => {
+            const node = selectUnit("SELECT * { FILTER(?o) }").pattern;
 
             const result = aqt._buildGroupGraphPattern(node, {}, iri(NS.ex + "g"));
 
             expect(result.kind).toBe("FILTER");
             expect(result.value).toEqual({ kind: "EMPTY_PATTERN", graph: iri(NS.ex + "g") });
-            expect(result.filter[0].value.graph).toEqual(iri(NS.ex + "g"));
+        });
+
+        // call: the EXISTS call in the built group
+        describe("... should build the pattern of each EXISTS in the active graph", () => {
+            [
+                {
+                    name: "for a filter",
+                    query: "SELECT * { FILTER EXISTS { ?s :p ?o } }",
+                    call: (result) => result.filter[0].value,
+                },
+                {
+                    name: "for a BIND",
+                    query: "SELECT * { BIND(EXISTS { ?s :p ?o } AS ?e) }",
+                    call: (result) => result.binds[0].expression,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const node = selectUnit(testCase.query).pattern;
+
+                    const result = aqt._buildGroupGraphPattern(node, {}, iri(NS.ex + "g"));
+                    const call = testCase.call(result);
+
+                    expect(call.pattern.kind).toBe("BGP");
+                    expect(call.pattern.value[0].graph).toEqual(iri(NS.ex + "g"));
+                    expect(call.args).toEqual([]);
+                });
+            });
         });
 
         it("... should join an inner GRAPH to the start of a group inside GRAPH", () => {

@@ -2,9 +2,10 @@
 
 const GroupCheck = {};
 
-// true if an aggregate (COUNT, SUM, ...) occurs anywhere in the expression tree
+// true if an aggregate (COUNT, SUM, ...) occurs anywhere in the expression tree but inside the pattern of an EXISTS /
+// NOT EXISTS, whose aggregates are those of a subquery
 GroupCheck.containsAggregate = function (expression) {
-    if (expression == null || typeof expression !== "object") {
+    if (expression == null || typeof expression !== "object" || GroupCheck.isExistsCall(expression)) {
         return false;
     }
     if (expression.expressionType === "aggregate") {

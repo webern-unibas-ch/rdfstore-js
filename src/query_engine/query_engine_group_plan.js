@@ -7,9 +7,10 @@ const QueryEngineGroupPlan = {};
 
 // Copy of the expression with each aggregate replaced by a variable '#aggregate<n>' ('#' can't occur in a
 // SPARQL variable), so that aggregates can be used inside expressions. The distinct aggregates are added
-// to `aggregates` as {name, key, expression}.
+// to `aggregates` as {name, key, expression}. An EXISTS / NOT EXISTS call is returned as it is: the aggregates of its
+// pattern are those of a subquery.
 QueryEngineGroupPlan.extractAggregates = function (expression, aggregates) {
-    if (expression == null || typeof expression !== "object") {
+    if (expression == null || typeof expression !== "object" || GroupCheck.isExistsCall(expression)) {
         return expression;
     }
     if (expression.expressionType === "aggregate") {

@@ -322,7 +322,7 @@ const values = function (xs) {
 const copyTerm = (term) =>
     term.type && typeof term.type === "object" ? { ...term, type: { ...term.type } } : { ...term };
 
-// a deep copy of plain data (objects, arrays, primitives) such as a parsed syntax tree, its own
+// a deep copy of plain data (objects, arrays, primitives) such as the algebra of an EXISTS pattern, its own
 // properties only; on these small trees, copied once per solution, structuredClone is about twice as slow
 const copyTree = (value) => {
     if (Array.isArray(value)) {

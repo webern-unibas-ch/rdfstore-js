@@ -188,23 +188,42 @@ const joinTrailingValues = function (unit) {
     }
 };
 
-// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update, the pattern of EXISTS);
-// a unit without a SELECT list projects all variables
-AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
+// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update); a unit without a SELECT
+// list projects all variables. The EXISTS of its clauses are built without an active graph: inside GRAPH, a subquery
+// is evaluated with that graph as its default graph (see subselectPattern).
+AbstractQueryTree.prototype.parseSelect = function (syntaxTree) {
     if (syntaxTree == null) {
         return null;
     }
     syntaxTree.projection ??= [{ token: "variable", kind: "*" }];
-    syntaxTree.pattern = this.build(syntaxTree.pattern, {}, graph);
+    syntaxTree.pattern = this.build(syntaxTree.pattern, {}, null);
+    buildExists(this, unitClauses(syntaxTree), {}, null);
     joinTrailingValues(syntaxTree);
     rejectReassignedVariables(syntaxTree);
     rejectUngroupable(syntaxTree);
     return syntaxTree;
 };
 
-// numbers the internal variables (fresh: of property path sequences, graph: of GRAPH ?g); module-wide, because
-// EXISTS builds its pattern per solution, and the outer solution it is bound with carries the outer ones
+// The expressions of a unit's clauses: SELECT, GROUP BY, HAVING and ORDER BY
+const unitClauses = (unit) => [unit.projection, unit.group, unit.having, unit.order];
+
+// numbers the internal variables (fresh: of property path sequences, graph: of GRAPH ?g) and the EXISTS calls;
+// module-wide, so that the internal variables of an EXISTS pattern differ from those of the outer solution it is
+// bound with
 let internalVariableCounter = 0;
+
+/**
+ * Builds the pattern of each EXISTS / NOT EXISTS call of the expressions in the active graph (see build), when the
+ * query is parsed, so that an error in it is raised then. The algebra goes into the call's own field `pattern`, as
+ * the call's args hold its results per solution (QueryFilters.preprocessExistentialFilters); each call gets an id.
+ */
+const buildExists = function (tree, expressions, env, graph) {
+    for (const call of AbstractQueryTree.existsCalls(expressions)) {
+        call.pattern = tree.build(call.args[0], env, graph);
+        call.args = [];
+        call.id = internalVariableCounter++;
+    }
+};
 
 /**
  * Builds the algebra expression of a pattern. graph is the active graph (SPARQL 1.1 18.6) the patterns inside
@@ -401,14 +420,11 @@ AbstractQueryTree.pathLinks = function (path, acum) {
 };
 
 // The start of a group: the empty pattern. Inside GRAPH it matches the active graph(s), see
-// QueryEngine.executeEMPTY_PATTERN, so every solution binds the graph; the EXISTS of the group's filters get it too.
-const groupStart = function (graph, filters) {
+// QueryEngine.executeEMPTY_PATTERN, so every solution binds the graph, which the EXISTS patterns of the group match.
+const groupStart = function (graph) {
     const start = { kind: "EMPTY_PATTERN" };
     if (graph != null) {
         start.graph = Utils.copyTerm(graph);
-        for (const filter of filters) {
-            AbstractQueryTree.setExistsGraph(filter.value, graph);
-        }
     }
     return start;
 };
@@ -456,7 +472,7 @@ const minus = function (patterns, pattern, graph) {
 };
 
 AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph) {
-    let patterns = groupStart(graph, node.filters);
+    let patterns = groupStart(graph);
     // variables in scope of the patterns so far
     const scope = {};
     const buildInScope = (pattern) => {
@@ -465,8 +481,10 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
         return built;
     };
 
+    buildExists(this, node.filters, env, graph);
     for (const pattern of node.patterns) {
         if (pattern.token === "bind") {
+            buildExists(this, pattern.expression, env, graph);
             patterns = extendWithBind(patterns, pattern, scope);
         } else if (pattern.token === "optionalgraphpattern") {
             patterns = leftJoin(patterns, buildInScope(pattern.value));
@@ -484,12 +502,11 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
 };
 
 /**
- * Adds the EXISTS / NOT EXISTS calls of an expression, or of the expressions of a unit or pattern, to acum, at any
- * depth, but not those inside the pattern of one: they are evaluated with that pattern; nor those of a subquery,
- * which collectBasicTriples collects with it, so that they get its active graph.
+ * Adds the EXISTS / NOT EXISTS calls of an expression, or of a list or object of expressions, to acum, at any depth,
+ * but not those inside the pattern of one: they are evaluated with that pattern.
  */
 AbstractQueryTree.existsCalls = function (expression, acum = []) {
-    if (expression == null || typeof expression !== "object" || expression.kind === "SUBSELECT") {
+    if (expression == null || typeof expression !== "object") {
         return acum;
     }
     if (GroupCheck.isExistsCall(expression)) {
@@ -500,17 +517,6 @@ AbstractQueryTree.existsCalls = function (expression, acum = []) {
         }
     }
     return acum;
-};
-
-/**
- * Records the active graph on every EXISTS / NOT EXISTS in a filter expression of a group inside GRAPH.
- * QueryFilters.preprocessExistentialFilters builds the EXISTS pattern per solution with that graph, an
- * internal graph variable replaced by its value in the solution.
- */
-AbstractQueryTree.setExistsGraph = function (expression, graph) {
-    for (const call of AbstractQueryTree.existsCalls(expression)) {
-        call.graph = Utils.copyTerm(graph);
-    }
 };
 
 // The patterns an algebra expression is built from; throws for a kind not listed here, so that a new kind is added
@@ -601,16 +607,34 @@ const ownVariables = function (aqt) {
     }
 };
 
-// Adds the triple patterns of a subquery to acum, those of its EXISTS included (existsCalls leaves them out); inside
-// GRAPH with the active graph, as its pattern is built without it (subselectPattern)
+// Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern and the EXISTS
+// of its clauses are built without it (subselectPattern)
 const subselectTriples = function (tree, subselect, acum) {
     for (const triple of tree.collectBasicTriples(subselect.unit, [])) {
         acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
     }
 };
 
-// Adds the triple patterns of the BGPs and property paths of a unit or pattern to acum, without those of EXISTS
-const patternTriples = function (tree, aqt, acum) {
+// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses, the filters of
+// FILTER and LEFT_JOIN, the binds of EXTEND
+const nodeExpressions = function (aqt) {
+    switch (aqt.kind) {
+        case "select":
+        case "ask":
+        case "construct":
+            return unitClauses(aqt);
+        case "FILTER":
+        case "LEFT_JOIN":
+            return aqt.filter;
+        case "EXTEND":
+            return aqt.binds;
+        default:
+            return [];
+    }
+};
+
+// Adds the triple patterns of a BGP or property path to acum, or those of the parts of another node (patternTriples)
+const nodeTriples = function (tree, aqt, acum) {
     if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             acum.push(triple);
@@ -638,6 +662,15 @@ const patternTriples = function (tree, aqt, acum) {
     }
 };
 
+// Adds the triple patterns of the BGPs and property paths of a unit or pattern to acum, then those of the patterns of
+// the EXISTS calls of its own expressions
+const patternTriples = function (tree, aqt, acum) {
+    nodeTriples(tree, aqt, acum);
+    for (const call of AbstractQueryTree.existsCalls(nodeExpressions(aqt))) {
+        patternTriples(tree, call.pattern, acum);
+    }
+};
+
 /**
  * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, one for each IRI of a property path,
  * and those of the patterns of its EXISTS calls (in any expression, at any depth), so that observers see changes to
@@ -645,16 +678,7 @@ const patternTriples = function (tree, aqt, acum) {
  */
 AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
     patternTriples(this, aqt, acum);
-    for (const call of AbstractQueryTree.existsCalls(aqt)) {
-        this.collectBasicTriples(this.existsPattern(call), acum);
-    }
     return acum;
-};
-
-// The algebra of the pattern of an EXISTS / NOT EXISTS call, built from a copy, as bind changes the nodes in place;
-// inside GRAPH it matches the active graph (setExistsGraph). Throws as parseSelect does.
-AbstractQueryTree.prototype.existsPattern = function (call) {
-    return this.parseSelect({ pattern: Utils.copyTree(call.args[0]) }, call.graph).pattern;
 };
 
 // the value of a bound variable, otherwise the term itself
