@@ -14,39 +14,22 @@ const QueryEngineGrouping = {};
 // modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
 QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
     const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
-    scopesBeforeOrder(this, unit, plan, group, solutions, dataset, env, (err, scopes) => {
+    // the solutions grouped, the scopes of the groups that pass HAVING, joined with the VALUES after the query, ordered
+    Utils.seq(
+        (k) => this.groupSolution(solutions, group, dataset, env, k),
+        (groups, k) => this.groupScopes(plan, groups, dataset, env, k),
+        (scopes, k) =>
+            unit.values == null ? k(null, scopes) : this.joinGroupValues(plan, scopes, unit.values, dataset, env, k),
+        (scopes, k) => this.applyOrderBy(plan.order, scopes, dataset, env, k),
+    )((err, orderedScopes) => {
         if (err != null) {
             return callback(err);
         }
-        this.applyOrderBy(plan.order, scopes, dataset, env, (orderErr, orderedScopes) => {
-            if (orderErr != null) {
-                return callback(orderErr);
-            }
-            const rows = this.projectBindings(unit, orderedScopes);
-            const modifiedRows = this.applyModifier(unit.modifier, rows);
-            callback(null, {
-                bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),
-                denorm: true,
-            });
-        });
-    });
-};
-
-// The scopes as ORDER BY gets them: the solutions grouped (groupSolution), the scopes of the groups that pass HAVING
-// (groupScopes), joined with the VALUES after the query (joinGroupValues)
-const scopesBeforeOrder = function (engine, unit, plan, group, solutions, dataset, env, callback) {
-    engine.groupSolution(solutions, group, dataset, env, (groupErr, groups) => {
-        if (groupErr != null) {
-            return callback(groupErr);
-        }
-        engine.groupScopes(plan, groups, dataset, env, (scopesErr, scopes) => {
-            if (scopesErr != null) {
-                callback(scopesErr);
-            } else if (unit.values == null) {
-                callback(null, scopes);
-            } else {
-                engine.joinGroupValues(plan, scopes, unit.values, dataset, env, callback);
-            }
+        const rows = this.projectBindings(unit, orderedScopes);
+        const modifiedRows = this.applyModifier(unit.modifier, rows);
+        callback(null, {
+            bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),
+            denorm: true,
         });
     });
 };
