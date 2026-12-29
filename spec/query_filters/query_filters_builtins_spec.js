@@ -1,6 +1,5 @@
 const { QueryFilters } = require("../../src/query_filters/query_filters");
 const QueryFiltersBuiltins = require("../../src/query_filters/query_filters_builtins");
-const { solutionKey } = require("../../src/terms");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -20,30 +19,6 @@ describe("QueryFiltersBuiltins", () => {
     });
 
     describe("#runBuiltInCall()", () => {
-        // EXISTS and NOT EXISTS get the results preprocessExistentialFilters computed, by solution
-        describe("... should return the result computed for the solution", () => {
-            [
-                { name: "for exists", builtincall: "exists" },
-                { name: "for notexists", builtincall: "notexists" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const bindings = { s: iri(NS.ex + "a") };
-                    const args = { [solutionKey(bindings)]: literal(false, NS.xsd + "boolean") };
-
-                    const result = QueryFilters.runBuiltInCall(
-                        testCase.builtincall,
-                        args,
-                        bindings,
-                        null,
-                        null,
-                        queryEnv(),
-                    );
-
-                    expect(result).toEqual(literal(false, NS.xsd + "boolean"));
-                });
-            });
-        });
-
         // call: the name and the arguments, as builtInCall gives them
         describe("... should return the value of the built-in", () => {
             const typeObject = iri(NS.xsd + "integer");

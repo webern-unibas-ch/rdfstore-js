@@ -106,11 +106,8 @@ const BUILTINS = {
     replace: (ops) => QueryFilters.runReplace(ops),
 };
 
+// EXISTS and NOT EXISTS don't get here: QueryFilters.runExpression reads their results
 QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
-    if (builtincall === "notexists" || builtincall === "exists") {
-        // args holds the results preprocessExistentialFilters computed per solution, so this function stays synchronous
-        return args[Terms.solutionKey(bindings)];
-    }
     const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
     if (QueryFilters.isEbvError(ops)) {
         return ops;

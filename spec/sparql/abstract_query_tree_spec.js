@@ -1500,6 +1500,25 @@ describe("AbstractQueryTree", () => {
             });
         });
 
+        // the results of a call are kept by its id, so no two calls share one: not in the same query, not in an EXISTS
+        // pattern, not in another query
+        it("... should give each EXISTS call an id of its own", () => {
+            const query =
+                "SELECT ?s (EXISTS { ?s :q ?x FILTER NOT EXISTS { ?x :r ?y } } AS ?e) { ?s :p ?o } " +
+                "ORDER BY EXISTS { ?s :q ?x }";
+            const calls = (unit) => {
+                const outer = unit.projection[1].expression;
+                return [outer, outer.pattern.filter[0].value, unit.order[0].expression];
+            };
+
+            const ids = [aqt.parseSelect(selectUnit(query)), aqt.parseSelect(selectUnit(query))]
+                .flatMap((unit) => calls(unit))
+                .map((call) => call.id);
+
+            expect(ids.every((id) => Number.isInteger(id))).toBe(true);
+            expect(new Set(ids).size).toBe(6);
+        });
+
         // query: a unit without a SELECT list
         describe("... should project all variables of a unit without a SELECT list", () => {
             [

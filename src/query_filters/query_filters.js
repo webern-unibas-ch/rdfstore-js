@@ -1,6 +1,7 @@
 "use strict";
 
 const { AbstractQueryTree } = require("../sparql/abstract_query_tree");
+const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
 const Utils = require("../utils");
 
@@ -24,25 +25,26 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
     if (filters == null || filters.length === 0 || pattern.length != null) {
         return callback(null, bindings);
     }
-    QueryFilters.preprocessExistentialFilters(
+    // the filters in order, each over the solutions the ones before it keep, its EXISTS evaluated for those only
+    Utils.eachSeries(
         filters,
-        bindings,
-        queryEngine,
-        dataset,
-        queryEnv,
-        (err, preProcessedFilters) => {
-            if (err != null) {
-                return callback(err);
-            }
-            Utils.eachSeries(
-                preProcessedFilters,
-                (filter, k) => {
+        (filter, k) => {
+            QueryFilters.preprocessExistentialFilters(
+                filter.value,
+                bindings,
+                queryEngine,
+                dataset,
+                queryEnv,
+                (err, filterEnv) => {
+                    if (err != null) {
+                        return k(err);
+                    }
                     QueryFilters.run(
                         filter.value,
                         bindings,
                         nullifyErrors,
                         dataset,
-                        queryEnv,
+                        filterEnv,
                         queryEngine,
                         (runErr, filteredBindings) => {
                             if (runErr != null) {
@@ -61,14 +63,14 @@ QueryFilters.checkFilters = function (pattern, bindings, nullifyErrors, dataset,
                         },
                     );
                 },
-                (filtersErr) => {
-                    if (filtersErr != null) {
-                        callback(filtersErr);
-                    } else {
-                        callback(null, bindings.concat(nullified));
-                    }
-                },
             );
+        },
+        (filtersErr) => {
+            if (filtersErr != null) {
+                callback(filtersErr);
+            } else {
+                callback(null, bindings.concat(nullified));
+            }
         },
     );
 };
@@ -118,22 +120,41 @@ const existsResults = function (call, bindings, queryEngine, dataset, env, callb
     });
 };
 
-// Evaluates every EXISTS / NOT EXISTS of the filters for each solution, so that the filters can run synchronously:
-// each call gets its results as args, which runBuiltInCall reads
-QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEngine, dataset, env, cb) {
+/**
+ * Evaluates every EXISTS / NOT EXISTS of the expressions for each solution, so that the expressions can then be
+ * evaluated synchronously on these solutions: calls back with a copy of env whose fresh Map existsResults holds the
+ * results by the call's id (see existsResult), or with env itself for expressions without EXISTS. A fresh Map, as
+ * inside an EXISTS pattern the same solution gets other results for each outer solution.
+ */
+QueryFilters.preprocessExistentialFilters = function (expressions, bindings, queryEngine, dataset, env, cb) {
+    const calls = AbstractQueryTree.existsCalls(expressions);
+    if (calls.length === 0) {
+        return cb(null, env);
+    }
+    const exprEnv = { ...env, existsResults: new Map() };
     Utils.eachSeries(
-        AbstractQueryTree.existsCalls(filters),
+        calls,
         (call, k) => {
             existsResults(call, bindings, queryEngine, dataset, env, (err, results) => {
                 if (err != null) {
                     return k(err);
                 }
-                call.args = results;
+                exprEnv.existsResults.set(call.id, results);
                 k();
             });
         },
-        (err) => cb(err, filters),
+        (err) => (err == null ? cb(null, exprEnv) : cb(err)),
     );
+};
+
+// The result of an EXISTS / NOT EXISTS call for a solution, as preprocessExistentialFilters computed it; throws if it
+// has not, which runFilter turns into an expression error
+const existsResult = function (call, bindings, env) {
+    const result = env.existsResults?.get(call.id)?.[Terms.solutionKey(bindings)];
+    if (result == null) {
+        throw new Error("EXISTS not evaluated for this solution");
+    }
+    return result;
 };
 
 QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env, queryEngine, callback) {
@@ -195,7 +216,9 @@ const EXPRESSIONS = {
     additiveexpression: (e, bindings, queryEngine, dataset, env) =>
         QueryFilters.runAddition(e.summand, e.summands, bindings, queryEngine, dataset, env),
     builtincall: (e, bindings, queryEngine, dataset, env) =>
-        QueryFilters.runBuiltInCall(e.builtincall, e.args, bindings, queryEngine, dataset, env),
+        GroupCheck.isExistsCall(e)
+            ? existsResult(e, bindings, env)
+            : QueryFilters.runBuiltInCall(e.builtincall, e.args, bindings, queryEngine, dataset, env),
     multiplicativeexpression: (e, bindings, queryEngine, dataset, env) =>
         QueryFilters.runMultiplication(e.factor, e.factors, bindings, queryEngine, dataset, env),
     unaryexpression: (e, bindings, queryEngine, dataset, env) =>

@@ -211,15 +211,20 @@ const unitClauses = (unit) => [unit.projection, unit.group, unit.having, unit.or
 // of an EXISTS pattern differ from those of the outer solution it is bound with
 let internalVariableCounter = 0;
 
+// numbers the EXISTS / NOT EXISTS calls; module-wide, so that the calls of an EXISTS pattern differ from the outer ones
+let existsCallCounter = 0;
+
 /**
  * Builds the pattern of each EXISTS / NOT EXISTS call of the expressions in the active graph (see build), when the
- * query is parsed, so that an error in it is raised then. The algebra goes into the call's own field `pattern`, as
- * the call's args hold its results per solution (QueryFilters.preprocessExistentialFilters).
+ * query is parsed, so that an error in it is raised then. The algebra goes into the call's own field `pattern`, and
+ * the call gets an id, by which QueryFilters.preprocessExistentialFilters keeps its results: copies of the call
+ * (one per solution, extractAggregates) keep it.
  */
 const buildExists = function (tree, expressions, env, graph) {
     for (const call of AbstractQueryTree.existsCalls(expressions)) {
         call.pattern = tree.build(call.args[0], env, graph);
         call.args = [];
+        call.id = existsCallCounter++;
     }
 };
 
