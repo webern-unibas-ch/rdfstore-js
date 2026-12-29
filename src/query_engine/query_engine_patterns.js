@@ -179,18 +179,24 @@ QueryEnginePatterns.executeSUBSELECT = function (projection, dataset, pattern, e
  * bind themselves (outerBindings, see AbstractQueryTree.bind)
  */
 const joinOuterBindings = function (engine, outer, solutions, dataset, env, callback) {
-    const variables = Object.keys(outer ?? {});
-    if (variables.length === 0) {
+    if (Object.keys(outer ?? {}).length === 0) {
         return callback(null, solutions);
     }
+    outerSolution(engine, outer, dataset, env, (err, solution) => {
+        callback(err, QueryPlan.joinBindings(solutions, [solution]));
+    });
+};
+
+// The outer bindings of a pattern inside EXISTS (see AbstractQueryTree.bind) as a solution, the terms of the store as
+// OIDs (executeVALUES)
+const outerSolution = function (engine, outer, dataset, env, callback) {
+    const variables = Object.keys(outer);
     const values = {
         kind: "VALUES",
         variables: variables.map((variable) => Terms.variable(variable)),
         rows: [variables.map((variable) => outer[variable])],
     };
-    engine.executeVALUES(null, dataset, values, env, (err, outerSolutions) => {
-        callback(err, QueryPlan.joinBindings(solutions, outerSolutions));
-    });
+    engine.executeVALUES(null, dataset, values, env, (err, solutions) => callback(err, solutions[0]));
 };
 
 // The solutions of a subquery over the dataset, or inside GRAPH over each active graph (executeSUBSELECT)
@@ -470,13 +476,30 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
     });
 };
 
-// The solutions of the left pattern but those that match one of the right pattern (QueryPlan.minusBindings)
+/**
+ * The solutions of the left pattern but those that match one of the right pattern (QueryPlan.minusBindings). Inside
+ * EXISTS both sides are compared with the outer values they lack (outerBindings and rightOuterBindings, see
+ * AbstractQueryTree.bind); the left solutions are passed on without them.
+ */
 QueryEnginePatterns.executeMINUS = function (projection, dataset, pattern, env, callback) {
     this.executeSelectUnits(projection, dataset, pattern.lvalue, pattern.rvalue, env, true, (err, set1, set2) => {
         if (err != null) {
             callback(err);
-        } else {
+        } else if (pattern.outerBindings == null) {
             callback(null, QueryPlan.minusBindings(set1, set2, pattern.internal?.value));
+        } else {
+            outerSolution(this, pattern.outerBindings, dataset, env, (outerErr, outer) => {
+                const right = Object.fromEntries(
+                    Object.keys(pattern.rightOuterBindings).map((variable) => [variable, outer[variable]]),
+                );
+                const left = set1.map((solution) => ({ ...solution, ...outer }));
+                const rightSolutions = set2.map((solution) => ({ ...solution, ...right }));
+                const kept = new Set(QueryPlan.minusBindings(left, rightSolutions, pattern.internal?.value));
+                callback(
+                    outerErr,
+                    set1.filter((solution, i) => kept.has(left[i])),
+                );
+            });
         }
     });
 };

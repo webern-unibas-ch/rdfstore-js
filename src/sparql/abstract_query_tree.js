@@ -720,6 +720,10 @@ const boundSubset = function (names, bindings) {
  * the SELECT list of a subquery binds gets its value only after their pattern is matched: they keep its outer value
  * as outerBindings, and QueryEngine.executeEXTEND and executeSUBSELECT keep only the solutions compatible with it.
  * Inside a subquery only its projected variables are bound: its other variables are not those of the outer solution.
+ * The replaced variables are missing from the solutions of a MINUS, which compares the variables its sides share: it
+ * keeps all values as outerBindings for its left side, as the outer solution joined at the start of the EXISTS
+ * pattern, and for its right side those of the variables it binds itself as rightOuterBindings, which
+ * QueryEngine.executeMINUS adds back.
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph != null) {
@@ -765,6 +769,13 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             aqt.outerBindings = boundSubset(AbstractQueryTree.projectedVariables(aqt.unit), bindings);
             this.bind(aqt.unit.pattern, aqt.outerBindings);
             return aqt;
+        case "MINUS":
+            aqt.outerBindings = boundSubset(Object.keys(bindings), bindings);
+            aqt.rightOuterBindings = boundSubset(
+                Object.keys(AbstractQueryTree.inScopeVariables(aqt.rvalue, {})),
+                bindings,
+            );
+            break;
         default:
         // the other kinds have nothing to bind but their patterns
     }

@@ -647,6 +647,64 @@ describe("QueryFilters", () => {
                     });
                 });
             });
+
+            // the issues of the SPARQL EXISTS report (https://w3c.github.io/sparql-exists/docs/sparql-exists.html),
+            // with the results of its shallow injection of the outer solution; data: the triples inserted before the
+            // query; rows: the expected results
+            describe("... should evaluate the examples of the SPARQL EXISTS report", () => {
+                [
+                    {
+                        name: "for a subquery alone (issue 1)",
+                        data: ":b :q :c",
+                        query: "SELECT ?y { BIND(:b AS ?y) FILTER EXISTS { SELECT ?y { ?y :q :c } } }",
+                        variables: ["y"],
+                        rows: ["y=b"],
+                    },
+                    {
+                        name: "for a VALUES alone (issue 1)",
+                        data: ":b :q :c",
+                        query: "SELECT ?y { VALUES ?y { 123 456 } FILTER EXISTS { VALUES ?y { 123 } } }",
+                        variables: ["y"],
+                        rows: ["y=123^^integer"],
+                    },
+                    {
+                        name: "for a BIND and a subquery of an outer variable (issue 2)",
+                        data: ":b :p :c",
+                        query: "SELECT ?x { VALUES ?x { :a } FILTER EXISTS { BIND(:e AS ?z) { SELECT ?x { :b :p :c } } } }",
+                        variables: ["x"],
+                        rows: ["x=a"],
+                    },
+                    {
+                        name: "for a blank node of the outer solution (issue 3)",
+                        data: "_:c :p :d . :e :q :b",
+                        query: "SELECT ?x { ?x :p :d FILTER EXISTS { ?x :q :b } }",
+                        variables: ["x"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a MINUS (issue 4)",
+                        data: ":d :p :c",
+                        query: "SELECT ?x { ?x :p :c FILTER EXISTS { ?x :p :c MINUS { ?x :p :c } } }",
+                        variables: ["x"],
+                        rows: [],
+                    },
+                    {
+                        name: "for a variable a subquery doesn't project (issue 5)",
+                        data: ":e :p :c",
+                        query: "SELECT ?x { BIND(:d AS ?x) FILTER EXISTS { BIND(:e AS ?z) { SELECT ?y { ?x :p :c } } } }",
+                        variables: ["x"],
+                        rows: ["x=d"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(testCase.data);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 

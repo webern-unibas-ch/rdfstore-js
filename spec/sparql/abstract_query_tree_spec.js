@@ -221,6 +221,20 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
+        it("... should keep the outer values of a MINUS: all for its left side, for its right side those it binds", () => {
+            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x BIND(?o AS ?y) } }").pattern;
+
+            const result = aqt.bind(pattern, { s: iri(NS.ex + "a"), o: iri(NS.ex + "b"), y: iri(NS.ex + "c") });
+
+            expect(result.kind).toBe("MINUS");
+            expect(result.outerBindings).toEqual({
+                s: iri(NS.ex + "a"),
+                o: iri(NS.ex + "b"),
+                y: iri(NS.ex + "c"),
+            });
+            expect(result.rightOuterBindings).toEqual({ s: iri(NS.ex + "a"), y: iri(NS.ex + "c") });
+        });
+
         it("... should bind only the projected variables inside a subquery", () => {
             const pattern = executableUnit("SELECT * { { SELECT ?s { ?s :p ?o } } }").pattern;
 

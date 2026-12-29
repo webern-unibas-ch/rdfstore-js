@@ -1523,6 +1523,56 @@ describe("QueryEnginePatterns", () => {
             expect(solutions).toEqual([]);
         });
 
+        // inside EXISTS: the pattern bound to the outer solution `outer` first (AbstractQueryTree#bind)
+        describe("... should remove the left solutions that match a right one on the outer values inside EXISTS", () => {
+            [
+                {
+                    name: "for an outer variable of both sides",
+                    data: ":d :p :c",
+                    query: "SELECT * { ?x <http://example/p> <http://example/c> MINUS { ?x <http://example/p> <http://example/c> } }",
+                    outer: { x: iri(NS.ex + "d") },
+                },
+                {
+                    name: "for an outer variable of the right side only",
+                    data: ":d :p :c . :y :q :z . :d :r :v",
+                    query: "SELECT * { ?y <http://example/q> ?z MINUS { ?x <http://example/r> ?v } }",
+                    outer: { x: iri(NS.ex + "d") },
+                },
+                {
+                    name: "for an outer value that is not in the store",
+                    data: ":y :q :z",
+                    query: 'SELECT * { ?y <http://example/q> ?z MINUS { BIND("n" AS ?x) } }',
+                    outer: { x: literal("n") },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+                    const input = await patternInput(engine, testCase.query);
+                    const pattern = engine.abstractQueryTree.bind(input.pattern, testCase.outer);
+
+                    const solutions = await executeMINUSPromise(engine, input, pattern);
+
+                    expect(solutions).toEqual([]);
+                });
+            });
+        });
+
+        // SPARQL 1.1 and the shallow injection of the EXISTS report keep these; the 1.2 working draft, which gives the
+        // outer solution to every group, would remove them
+        it("... should keep the left solutions, without the outer values, for a right side without outer variables inside EXISTS", async () => {
+            const engine = await engineWith(":y :q :z . :w :r :v");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?y <http://example/q> ?z MINUS { ?w <http://example/r> ?v } }",
+            );
+            const pattern = engine.abstractQueryTree.bind(input.pattern, { x: iri(NS.ex + "d") });
+
+            const solutions = await executeMINUSPromise(engine, input, pattern);
+            const rows = await solutionRows(engine, solutions, ["y", "z", "x"]);
+
+            expect(rows).toEqual(["y=y z=z x=-"]);
+        });
+
         // pattern: the MINUS evaluated, built from the parsed pattern
         describe("... should pass on an error of a pattern", () => {
             [
@@ -1590,6 +1640,34 @@ describe("QueryEnginePatterns", () => {
                     query: "SELECT ?s { ?s :p ?o MINUS { ?s :q ?x } MINUS { ?s :r ?y } }",
                     variables: ["s"],
                     rows: ["s=c"],
+                },
+                {
+                    name: "... should match the outer variables of both sides of a MINUS inside NOT EXISTS",
+                    data: ":d :p :c",
+                    query: "SELECT ?x { ?x :p :c FILTER NOT EXISTS { ?x :p :c MINUS { ?x :p :c } } }",
+                    variables: ["x"],
+                    rows: ["x=d"],
+                },
+                {
+                    name: "... should match an outer variable of only the right side of a MINUS inside EXISTS",
+                    data: ":d :p :c . :y :q :z . :d :r :v",
+                    query: "SELECT ?x { ?x :p :c FILTER EXISTS { ?y :q ?z MINUS { ?x :r ?v } } }",
+                    variables: ["x"],
+                    rows: [],
+                },
+                {
+                    name: "... should not share the outer variables with a right side of a MINUS inside EXISTS without them",
+                    data: ":d :p :c . :y :q :z . :w :r :v",
+                    query: "SELECT ?x { ?x :p :c FILTER EXISTS { ?y :q ?z MINUS { ?w :r ?v } } }",
+                    variables: ["x"],
+                    rows: ["x=d"],
+                },
+                {
+                    name: "... should match the outer variables of a MINUS inside GRAPH ?g inside EXISTS",
+                    data: "GRAPH :g1 { :d :p :c . :d :q :c } GRAPH :g2 { :d :p :c }",
+                    query: "SELECT ?g ?x FROM NAMED :g1 FROM NAMED :g2 { GRAPH ?g { ?x :p :c } FILTER EXISTS { GRAPH ?g { ?x :p :c MINUS { ?x :q :c } } } }",
+                    variables: ["g", "x"],
+                    rows: ["g=g2 x=d"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
