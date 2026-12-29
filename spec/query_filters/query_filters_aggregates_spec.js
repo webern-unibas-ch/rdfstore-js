@@ -792,6 +792,44 @@ describe("QueryFiltersAggregates", () => {
 
                 expect(rows).toEqual(["min=a max=b"]);
             });
+
+            // :a has :q 1, :b has none; the EXISTS of an aggregate's argument is evaluated for each solution
+            describe("... should aggregate the values of EXISTS", () => {
+                [
+                    {
+                        name: "for COUNT of EXISTS",
+                        query: "SELECT (COUNT(EXISTS { ?s :q ?o }) AS ?n) { ?s :p ?o }",
+                        variables: ["n"],
+                        rows: ["n=2^^integer"],
+                    },
+                    {
+                        name: "for COUNT of NOT EXISTS",
+                        query: "SELECT (COUNT(NOT EXISTS { ?s :q ?o }) AS ?n) { ?s :p ?o }",
+                        variables: ["n"],
+                        rows: ["n=2^^integer"],
+                    },
+                    {
+                        name: "for EXISTS per group",
+                        query: "SELECT ?s (GROUP_CONCAT(STR(EXISTS { ?s :q ?o })) AS ?e) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "e"],
+                        rows: ["s=a e=true", "s=b e=false"],
+                    },
+                    {
+                        name: "for an aggregate of EXISTS inside an expression",
+                        query: "SELECT ?s ((COUNT(EXISTS { ?s :q ?o }) + 1) AS ?e) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "e"],
+                        rows: ["s=a e=2^^integer", "s=b e=2^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 });

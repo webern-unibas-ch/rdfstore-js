@@ -1,7 +1,15 @@
 const QueryEngineGroupPlan = require("../../src/query_engine/query_engine_group_plan");
 const QueryEngineGrouping = require("../../src/query_engine/query_engine_grouping");
 
-const { createEngine, engineWith, queryEnv, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    executableUnit,
+    queryEnv,
+    queryRows,
+    selectUnit,
+    termRows,
+} = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
 const { iri, literal, NS } = require("../helpers/term_helper");
@@ -15,6 +23,21 @@ const planOf = (query) => {
     return QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 };
 
+// the same for a query that parseSelect accepts, with the patterns of its EXISTS built
+const parsedPlanOf = (query) => {
+    const unit = executableUnit(query);
+    return QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
+};
+
+// an engine whose evaluation of a pattern, e.g. of an EXISTS, fails
+const failingEngine = async () => {
+    const engine = await createEngine();
+    spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+        callback(new Error("evaluation failed"));
+    });
+    return engine;
+};
+
 // the solutions of three instances of the classes :c1 (two) and :c2 (one)
 const classSolutions = () => [
     { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s1") },
@@ -22,14 +45,22 @@ const classSolutions = () => [
     { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s3") },
 ];
 
-// the callback methods as promises; those of groupScopes and groupSolution take no error argument
+// the callback methods as promises
+const groupScopePromise = (engine, plan, denormGroup) =>
+    new Promise((resolve, reject) => {
+        engine.groupScope(plan, denormGroup, null, queryEnv(), settle(resolve, reject));
+    });
 const groupScopesPromise = (engine, plan, groups) =>
-    new Promise((resolve) => {
-        engine.groupScopes(plan, groups, null, queryEnv(), resolve);
+    new Promise((resolve, reject) => {
+        engine.groupScopes(plan, groups, null, queryEnv(), settle(resolve, reject));
     });
 const groupSolutionPromise = (engine, bindings, group) =>
-    new Promise((resolve) => {
-        engine.groupSolution(bindings, group, null, queryEnv(), resolve);
+    new Promise((resolve, reject) => {
+        engine.groupSolution(bindings, group, null, queryEnv(), settle(resolve, reject));
+    });
+const joinGroupValuesPromise = (engine, plan, scopes, values) =>
+    new Promise((resolve, reject) => {
+        engine.joinGroupValues(plan, scopes, values, null, queryEnv(), settle(resolve, reject));
     });
 const selectGroupsPromise = (engine, unit, group, solutions) =>
     new Promise((resolve, reject) => {
@@ -57,7 +88,7 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c");
             const group = twoSolutions();
 
-            const scope = engine.groupScope(plan, group, null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, group);
 
             expect(scope.c).toBe(group[0].c);
         });
@@ -66,7 +97,7 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c");
 
-            const scope = engine.groupScope(plan, [], null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, []);
 
             expect(scope.c).toBe(null);
         });
@@ -75,7 +106,7 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c");
 
-            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, twoSolutions());
 
             expect(scope.n).toEqual(literal("2", NS.xsd + "integer"));
         });
@@ -84,7 +115,7 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT ((COUNT(?s) * 2) AS ?d) {} GROUP BY ?c");
 
-            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, twoSolutions());
 
             expect(scope["#aggregate0"]).toEqual(literal("2", NS.xsd + "integer"));
             expect(scope.d).toEqual(literal("4", NS.xsd + "integer"));
@@ -95,7 +126,7 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT ?c ?s {} GROUP BY ?c");
 
-            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, twoSolutions());
             const variables = Object.keys(scope);
 
             expect(variables).toEqual(["c"]);
@@ -105,7 +136,7 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT (STR(?c) AS ?x) {} GROUP BY ?c");
 
-            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const scope = await groupScopePromise(engine, plan, twoSolutions());
 
             expect(scope.x).toEqual(literal(NS.ex + "c"));
         });
@@ -130,11 +161,32 @@ describe("QueryEngineGrouping", () => {
                     const engine = await createEngine();
                     const plan = planOf(testCase.query);
 
-                    const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+                    const scope = await groupScopePromise(engine, plan, twoSolutions());
 
                     const variables = Object.keys(scope);
 
                     expect(variables).not.toContain(testCase.variable);
+                });
+            });
+        });
+
+        // query: a grouped SELECT with an EXISTS in each place a group's scope evaluates one
+        describe("... should pass on an error of an EXISTS evaluation", () => {
+            [
+                {
+                    name: "for an aggregate of the plan",
+                    query: "SELECT ((COUNT(EXISTS { ?s ?p ?o }) + 1) AS ?x) {} GROUP BY ?c",
+                },
+                { name: "for a single aggregate", query: "SELECT (COUNT(EXISTS { ?s ?p ?o }) AS ?x) {} GROUP BY ?c" },
+                { name: "for an expression", query: "SELECT (EXISTS { ?c ?p ?o } AS ?x) {} GROUP BY ?c" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await failingEngine();
+                    const plan = parsedPlanOf(testCase.query);
+
+                    const err = await rejection(groupScopePromise(engine, plan, twoSolutions()));
+
+                    expect(err && err.message).toBe("evaluation failed");
                 });
             });
         });
@@ -150,6 +202,36 @@ describe("QueryEngineGrouping", () => {
                 );
 
                 expect(rows).toEqual(["x=a y=k", "x=b y=k"]);
+            });
+
+            // :a has :q 1, :b has none; the pattern of EXISTS sees the group variables
+            describe("... should bind the value of EXISTS in a projected expression of each group", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s (EXISTS { ?s :q 1 } AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s (NOT EXISTS { ?s :q 1 } AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        rows: ["s=a x=false^^boolean", "s=b x=true^^boolean"],
+                    },
+                    // the EXISTS pattern sees the projected value before it
+                    {
+                        name: "for an EXISTS on an earlier projected value",
+                        query: "SELECT ?s (MIN(?o) AS ?m) (EXISTS { ?s :q ?m } AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        rows: ["s=a x=true^^boolean", "s=b x=false^^boolean"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, ["s", "x"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
         });
     });
@@ -209,6 +291,70 @@ describe("QueryEngineGrouping", () => {
             const scopes = await groupScopesPromise(engine, plan, classGroups());
 
             expect(scopes).toEqual([]);
+        });
+
+        // query: a grouped SELECT with an EXISTS in HAVING or, evaluated by groupScope, in a projected expression
+        describe("... should pass on an error of an EXISTS evaluation", () => {
+            [
+                { name: "for HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING EXISTS { ?c ?p ?o }" },
+                { name: "for the scope of a group", query: "SELECT (EXISTS { ?c ?p ?o } AS ?x) {} GROUP BY ?c" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await failingEngine();
+                    const plan = parsedPlanOf(testCase.query);
+
+                    const err = await rejection(groupScopesPromise(engine, plan, classGroups()));
+
+                    expect(err && err.message).toBe("evaluation failed");
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // :a has :q 1, :b has none; the group variables are bound in the pattern of an EXISTS of HAVING, so it
+            // keeps the groups FILTER EXISTS keeps in the WHERE clause
+            describe("... should keep the groups that pass an EXISTS of HAVING", () => {
+                [
+                    {
+                        name: "for EXISTS",
+                        query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q 1 }",
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for NOT EXISTS",
+                        query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING NOT EXISTS { ?s :q 1 }",
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for FILTER EXISTS in the WHERE clause, the same",
+                        query: "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s :q 1 } } GROUP BY ?s",
+                        rows: ["s=a"],
+                    },
+                    {
+                        name: "for an EXISTS next to an aggregate",
+                        query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) = 1 && EXISTS { ?s :q 1 })",
+                        rows: ["s=a"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, ["s"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // ?s is a blank node of the store, a term in the group's scope
+            it("... should match a blank node of the store in an EXISTS of HAVING", async () => {
+                const engine = await engineWith("_:x :p 1 . _:x :q 1 . :b :p 2");
+                const query = "SELECT ?o { ?s :p ?o } GROUP BY ?s ?o HAVING EXISTS { ?s :q ?o }";
+
+                const rows = await queryRows(engine, query, ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer"]);
+            });
         });
     });
 
@@ -355,6 +501,23 @@ describe("QueryEngineGrouping", () => {
             });
         });
 
+        // group: a GROUP BY clause with an EXISTS
+        describe("... should pass on an error of an EXISTS evaluation", () => {
+            [
+                { name: "for an aliased expression", group: "(EXISTS { ?s ?p ?v } AS ?k)" },
+                { name: "for an expression without an alias", group: "(EXISTS { ?s ?p ?v })" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await failingEngine();
+                    const group = executableUnit("SELECT (COUNT(*) AS ?n) {} GROUP BY " + testCase.group).group;
+
+                    const err = await rejection(groupSolutionPromise(engine, [{ v: literal("x") }], group));
+
+                    expect(err && err.message).toBe("evaluation failed");
+                });
+            });
+        });
+
         describe("via a query", () => {
             it("... should project a grouped variable under an alias (AliasedVar)", async () => {
                 const engine = await engineWith(":s1 :p 1 . :s1 :q 9 . :s2 :p 2");
@@ -441,6 +604,45 @@ describe("QueryEngineGrouping", () => {
 
                 expect(rows).toEqual(["count=2^^integer"]);
             });
+
+            // :a has :q 1, :b has none: one group each, ordered by the key; variables: those of the rows
+            describe("... should group by the value of EXISTS", () => {
+                [
+                    {
+                        name: "for EXISTS with an alias",
+                        query: "SELECT ?x (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (EXISTS { ?s :q ?o } AS ?x) ORDER BY ?x",
+                        variables: ["x", "n"],
+                        rows: ["x=false^^boolean n=1^^integer", "x=true^^boolean n=1^^integer"],
+                    },
+                    {
+                        name: "for NOT EXISTS with an alias",
+                        query: "SELECT ?x (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (NOT EXISTS { ?s :q ?o } AS ?x) ORDER BY ?x",
+                        variables: ["x", "n"],
+                        rows: ["x=false^^boolean n=1^^integer", "x=true^^boolean n=1^^integer"],
+                    },
+                    {
+                        name: "for EXISTS without an alias",
+                        query: "SELECT (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (EXISTS { ?s :q ?o })",
+                        variables: ["n"],
+                        rows: ["n=1^^integer", "n=1^^integer"],
+                    },
+                    // the EXISTS pattern sees the key of the clause before it
+                    {
+                        name: "for an EXISTS on an earlier key",
+                        query: "SELECT ?x (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (?o AS ?k) (EXISTS { ?s :q ?k } AS ?x) ORDER BY ?x",
+                        variables: ["x", "n"],
+                        rows: ["x=false^^boolean n=1^^integer", "x=true^^boolean n=1^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :a :q 1 . :b :p 2");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 
@@ -457,7 +659,7 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT ?c ?v {} GROUP BY ?c");
             const values = valuesOf("SELECT * {} VALUES (?c ?v) { (UNDEF 1) (<http://example/c2> 2) }");
 
-            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const scopes = await joinGroupValuesPromise(engine, plan, classScopes(), values);
             const rows = termRows(scopes, ["c", "v"]);
 
             expect(rows).toEqual(["c=c1 v=1^^integer", "c=c2 v=1^^integer", "c=c2 v=2^^integer"]);
@@ -468,7 +670,7 @@ describe("QueryEngineGrouping", () => {
             const plan = planOf("SELECT ?c ((COUNT(?s) + ?v) AS ?x) {} GROUP BY ?c");
             const values = valuesOf("SELECT * {} VALUES ?v { 10 }");
 
-            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const scopes = await joinGroupValuesPromise(engine, plan, classScopes(), values);
             const rows = termRows(scopes, ["c", "x"]);
 
             expect(rows).toEqual(["c=c1 x=12^^integer", "c=c2 x=11^^integer"]);
@@ -480,7 +682,7 @@ describe("QueryEngineGrouping", () => {
             const scopes = [{ c: iri(NS.ex + "c1"), x: literal("4", NS.xsd + "integer") }];
             const values = valuesOf("SELECT * {} VALUES ?v { <http://example/a> }");
 
-            const joined = engine.joinGroupValues(plan, scopes, values, null, queryEnv());
+            const joined = await joinGroupValuesPromise(engine, plan, scopes, values);
             const variables = Object.keys(joined[0]);
 
             expect(variables).toEqual(["c", "v"]);
@@ -490,15 +692,24 @@ describe("QueryEngineGrouping", () => {
             const engine = await createEngine();
             const plan = planOf("SELECT ?c ?v {} GROUP BY ?c");
 
-            const rows = engine.joinGroupValues(
+            const rows = await joinGroupValuesPromise(
+                engine,
                 plan,
                 classScopes(),
                 valuesOf("SELECT * {} VALUES ?v { }"),
-                null,
-                queryEnv(),
             );
 
             expect(rows).toEqual([]);
+        });
+
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await failingEngine();
+            const plan = parsedPlanOf("SELECT ?c (EXISTS { ?c ?p ?v } AS ?x) {} GROUP BY ?c");
+            const values = valuesOf("SELECT * {} VALUES ?v { 10 }");
+
+            const err = await rejection(joinGroupValuesPromise(engine, plan, classScopes(), values));
+
+            expect(err && err.message).toBe("evaluation failed");
         });
     });
 
@@ -534,17 +745,28 @@ describe("QueryEngineGrouping", () => {
             expect(rows).toEqual(["n=3^^integer"]);
         });
 
-        // e.g. evaluating an EXISTS of ORDER BY
-        it("... should pass on an error of ORDER BY", async () => {
-            const engine = await createEngine();
-            spyOn(engine, "applyOrderBy").and.callFake((order, scopes, dataset, env, callback) => {
-                callback(new Error("order failed"));
+        // stage: the engine method that fails, e.g. evaluating an EXISTS; the query has each stage
+        describe("... should pass on an error of each stage", () => {
+            [
+                { name: "for grouping", stage: "groupSolution" },
+                { name: "for the scopes and HAVING", stage: "groupScopes" },
+                { name: "for the join with VALUES", stage: "joinGroupValues" },
+                { name: "for ORDER BY", stage: "applyOrderBy" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine, testCase.stage).and.callFake((...args) => {
+                        args.at(-1)(new Error("stage failed"));
+                    });
+                    const unit = selectUnit(
+                        "SELECT ?c {} GROUP BY ?c HAVING (COUNT(?s) > 0) ORDER BY ?c VALUES ?c { <http://example/c1> }",
+                    );
+
+                    const err = await rejection(selectGroupsPromise(engine, unit, unit.group, classSolutions()));
+
+                    expect(err && err.message).toBe("stage failed");
+                });
             });
-            const unit = selectUnit("SELECT ?c {} GROUP BY ?c ORDER BY ?c");
-
-            const err = await rejection(selectGroupsPromise(engine, unit, unit.group, classSolutions()));
-
-            expect(err && err.message).toBe("order failed");
         });
 
         // query: a grouped SELECT over classSolutions; rows: the rows it gives, in order
