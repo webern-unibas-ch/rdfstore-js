@@ -492,6 +492,43 @@ describe("SparqlParser", () => {
             expect(result.pattern.filters.length).toBe(1);
         });
 
+        // the longest match is chosen (SPARQL 1.1 19.8); modifier: the path modifier of the predicate, null for no path
+        describe("... should read a '?' or '+' after a predicate as a path modifier unless a longer token starts there", () => {
+            [
+                { name: "for a variable", pattern: "?s :p?o", modifier: null, object: variable("o") },
+                {
+                    name: "for a positive integer",
+                    pattern: "?s :p+1",
+                    modifier: null,
+                    object: { token: "literal", value: "+1", lang: null, type: NS.xsd + "integer" },
+                },
+                {
+                    name: "for a positive decimal",
+                    pattern: "?s :p+.5",
+                    modifier: null,
+                    object: { token: "literal", value: "+.5", lang: null, type: NS.xsd + "decimal" },
+                },
+                { name: "for '?' before whitespace", pattern: "?s :p? ?o", modifier: "?", object: variable("o") },
+                {
+                    name: "for '+' before whitespace",
+                    pattern: "?s :p+ 1",
+                    modifier: "+",
+                    object: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
+                },
+                { name: "for '*' before a variable", pattern: "?s :p*?o", modifier: "*", object: variable("o") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse("SELECT * { " + testCase.pattern + " }").units[0];
+                    const triple = result.pattern.patterns[0].triplesContext[0];
+
+                    expect(triple.predicate.token === "path" ? triple.predicate.modifier : null).toBe(
+                        testCase.modifier,
+                    );
+                    expect(triple.object).toEqual(testCase.object);
+                });
+            });
+        });
+
         // upper: the same query with its keywords in upper case
         describe("... should match keywords in any case", () => {
             [

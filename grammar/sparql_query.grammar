@@ -1474,10 +1474,16 @@ PathEltOrInverse
 }
 
 /*
- [93]	PathMod	  ::=	( '*' | '?' | '+' | '{' ( Integer ( ',' ( '}' | Integer '}' ) | '}' ) | ',' Integer '}' ) )
+ [93]	PathMod	  ::=	'?' | '*' | '+'
+ A '?' or '+' that starts a longer token is not one: "the longest match is chosen" (SPARQL 1.1 19.8), so ?s :p?o
+ has the object ?o and ?s :p+1 the object +1. Unlike 1.1, the {n,m} of the draft parse too, to be rejected as
+ unsupported (AbstractQueryTree.normalizePath).
  */
 PathMod
-    = ( '*' / '?' / '+' / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' ) )
+    = '*'
+    / @'?' !VARNAME
+    / @'+' !NumericLiteralUnsigned
+    / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' )
 
 /*
  [94]	PathPrimary	  ::=	( iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')' )
