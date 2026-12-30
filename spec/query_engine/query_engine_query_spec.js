@@ -172,6 +172,57 @@ describe("QueryEngineQuery", () => {
                 expect(result).toBe(false);
             });
 
+            // query: a grouped ASK; result: whether a group passes HAVING (and joins the VALUES after the query)
+            describe("... should answer whether a group of a grouped ASK is left", () => {
+                [
+                    { name: "for GROUP BY", query: "ASK { ?s :p ?o } GROUP BY ?s", result: true },
+                    {
+                        name: "for a group that passes HAVING",
+                        query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 2)",
+                        result: true,
+                    },
+                    {
+                        name: "for no group that passes HAVING",
+                        query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 3)",
+                        result: false,
+                    },
+                    {
+                        name: "for the single group of HAVING",
+                        query: "ASK { ?s :p ?o } HAVING (COUNT(?o) = 4)",
+                        result: true,
+                    },
+                    // the single group of SPARQL 1.1 18.2.4.1 exists without solutions, GROUP BY gives no group
+                    {
+                        name: "for the single group of a pattern without solutions",
+                        query: "ASK { ?s :none ?o } HAVING (COUNT(?o) = 0)",
+                        result: true,
+                    },
+                    {
+                        name: "for GROUP BY over a pattern without solutions",
+                        query: "ASK { ?s :none ?o } GROUP BY ?s HAVING (COUNT(?o) = 0)",
+                        result: false,
+                    },
+                    {
+                        name: "for a group that passes HAVING and joins the VALUES after the query",
+                        query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 2) VALUES ?s { :a }",
+                        result: true,
+                    },
+                    {
+                        name: "for a group that passes HAVING but doesn't join the VALUES after the query",
+                        query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 2) VALUES ?s { :b }",
+                        result: false,
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 , 2 , 3 . :b :p 4");
+
+                        const result = await queryResults(engine, testCase.query);
+
+                        expect(result).toBe(testCase.result);
+                    });
+                });
+            });
+
             // triples: the triples of the resulting graph, in order
             [
                 {

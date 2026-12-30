@@ -450,11 +450,11 @@ DescribeQuery
     return { kind: 'describe', token: 'executableunit' };
 }
 
-    /*
-     [12]	AskQuery	  ::=	'ASK' DatasetClause* WhereClause
-     */
-    AskQuery
-    = WS* 'ASK'i WS* gs:DatasetClause* WS* w:WhereClause {
+/*
+ [12]	AskQuery	  ::=	'ASK' DatasetClause* WhereClause SolutionModifier
+ */
+AskQuery
+    = WS* 'ASK'i WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
     var dataset = {'named':[], 'implicit':[]};
     for(var i=0; i<gs.length; i++) {
 	var g = gs[i];
@@ -471,6 +471,23 @@ DescribeQuery
     query.token = 'executableunit'
     query.dataset = dataset;
     query.pattern = w
+
+    // ORDER BY, LIMIT and OFFSET are kept so that AbstractQueryTree.parseSelect can reject them (SPARQL 1.1 15.1)
+    if(sm!=null && sm.limit!=null) {
+	query.limit = sm.limit;
+    }
+    if(sm!=null && sm.offset!=null) {
+	query.offset = sm.offset;
+    }
+    if(sm!=null && (sm.order!=null && sm.order!="")) {
+	query.order = sm.order;
+    }
+    if(sm!=null && sm.group!=null) {
+	query.group = sm.group;
+    }
+    if(sm!=null && sm.having!=null) {
+	query.having = sm.having;
+    }
 
     return query
 }

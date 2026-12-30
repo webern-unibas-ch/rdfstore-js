@@ -631,6 +631,11 @@ describe("AbstractQueryTree", () => {
                 },
                 { name: "for the pattern of an ASK", query: "ASK { ?s :p ?o }", predicates: ["p"] },
                 {
+                    name: "for an EXISTS in HAVING of an ASK",
+                    query: "ASK { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q ?x }",
+                    predicates: ["p", "q"],
+                },
+                {
                     name: "for an EXISTS in ORDER BY of a CONSTRUCT",
                     query: "CONSTRUCT { ?s :r ?o } WHERE { ?s :p ?o } ORDER BY EXISTS { ?s :q ?x }",
                     predicates: ["p", "q"],
@@ -1648,6 +1653,11 @@ describe("AbstractQueryTree", () => {
                     query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x))",
                     message: "Variable ?x is not bound before HAVING",
                 },
+                {
+                    name: "for a variable of HAVING in an ASK that is not in the pattern",
+                    query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x))",
+                    message: "Variable ?x is not bound before HAVING",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1671,6 +1681,7 @@ describe("AbstractQueryTree", () => {
                     name: "for a CONSTRUCT",
                     query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o)) ORDER BY ?o",
                 },
+                { name: "for an ASK (HAVING only)", query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o))" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1678,6 +1689,26 @@ describe("AbstractQueryTree", () => {
                     const result = aqt.parseSelect(unit);
 
                     expect(result).toBe(unit);
+                });
+            });
+        });
+
+        // SPARQL 1.1 gives ASK a SolutionModifier ([12]), but "An ASK query does not include ORDER BY, LIMIT or
+        // OFFSET" (15.1)
+        describe("... should throw a SparqlParserError for an ASK with ORDER BY, LIMIT or OFFSET", () => {
+            [
+                { name: "for ORDER BY", query: "ASK { ?s :p ?o } ORDER BY ?o" },
+                { name: "for an aggregate in ORDER BY", query: "ASK { ?s :p ?o } ORDER BY (COUNT(?o))" },
+                { name: "for LIMIT", query: "ASK { ?s :p ?o } LIMIT 1" },
+                { name: "for OFFSET", query: "ASK { ?s :p ?o } OFFSET 1" },
+                { name: "for ORDER BY after GROUP BY", query: "ASK { ?s :p ?o } GROUP BY ?s ORDER BY ?s" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const call = () => aqt.parseSelect(unit);
+
+                    expect(call).toThrowError(SparqlParserError, "ASK does not take ORDER BY, LIMIT or OFFSET");
                 });
             });
         });

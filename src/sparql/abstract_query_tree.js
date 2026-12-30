@@ -128,6 +128,14 @@ AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
     }
 };
 
+// Throws a SparqlParserError for an ASK with ORDER BY, LIMIT or OFFSET: SPARQL 1.1 gives ASK a SolutionModifier ([12])
+// for GROUP BY and HAVING, but "An ASK query does not include ORDER BY, LIMIT or OFFSET" (15.1)
+const rejectAskModifiers = function (unit) {
+    if (unit.kind === "ask" && (unit.order != null || unit.limit != null || unit.offset != null)) {
+        throw new SparqlParserError("ASK does not take ORDER BY, LIMIT or OFFSET");
+    }
+};
+
 // Throws a SparqlParserError for a unit that can't be grouped (GroupCheck.groupProblem, with the variables of the
 // built pattern; the VALUES after a grouped query isn't joined to it)
 const rejectUngroupable = function (unit) {
@@ -193,6 +201,7 @@ AbstractQueryTree.prototype.parseSelect = function (syntaxTree) {
     if (syntaxTree == null) {
         return null;
     }
+    rejectAskModifiers(syntaxTree);
     syntaxTree.projection ??= [];
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, null);
     buildExists(this, unitClauses(syntaxTree), {}, null);
@@ -621,11 +630,12 @@ const subselectTriples = function (subselect, acum) {
     }
 };
 
-// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses (an ASK has none),
-// the filters of FILTER and LEFT_JOIN, the binds of EXTEND; those buildExists builds the EXISTS of
+// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses, the filters of
+// FILTER and LEFT_JOIN, the binds of EXTEND; those buildExists builds the EXISTS of
 const nodeExpressions = function (aqt) {
     switch (aqt.kind) {
         case "select":
+        case "ask":
         case "construct":
             return unitClauses(aqt);
         case "FILTER":

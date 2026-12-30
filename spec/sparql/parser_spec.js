@@ -103,6 +103,26 @@ describe("SparqlParser", () => {
             ]);
         });
 
+        // SPARQL 1.1 [12]; AbstractQueryTree.parseSelect rejects ORDER BY, LIMIT and OFFSET (15.1)
+        it("... should parse the solution modifiers of an ASK", () => {
+            const query = "ASK { ?s ?p ?o } GROUP BY ?s HAVING (?s) ORDER BY ?s LIMIT 5 OFFSET 2";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.kind).toBe("ask");
+            expect(result.group).toEqual([variable("s")]);
+            expect(result.having).toEqual([variableExpression("s")]);
+            expect(result.order).toEqual([{ direction: "ASC", expression: variableExpression("s") }]);
+            expect(result.limit).toBe(5);
+            expect(result.offset).toBe(2);
+        });
+
+        it("... should give an ASK without solution modifiers none of their fields", () => {
+            const result = SparqlParser.parse("ASK { ?s ?p ?o }").units[0];
+
+            expect(Object.keys(result).sort()).toEqual(["dataset", "kind", "pattern", "token"]);
+        });
+
         it("... should parse a comparison in brackets as an operand of another", () => {
             const query = "SELECT * { ?s ?p ?o FILTER((?o < 5) = ?v) }";
 

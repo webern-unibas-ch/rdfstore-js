@@ -731,7 +731,7 @@ function peg$parse(input, options) {
     // parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString)
     return { kind: 'describe', token: 'executableunit' };
   }
-  function peg$f10(gs, w) {
+  function peg$f10(gs, w, sm) {
     var dataset = {'named':[], 'implicit':[]};
     for(var i=0; i<gs.length; i++) {
 	var g = gs[i];
@@ -748,6 +748,23 @@ function peg$parse(input, options) {
     query.token = 'executableunit'
     query.dataset = dataset;
     query.pattern = w
+
+    // ORDER BY, LIMIT and OFFSET are kept so that AbstractQueryTree.parseSelect can reject them (SPARQL 1.1 15.1)
+    if(sm!=null && sm.limit!=null) {
+	query.limit = sm.limit;
+    }
+    if(sm!=null && sm.offset!=null) {
+	query.offset = sm.offset;
+    }
+    if(sm!=null && (sm.order!=null && sm.order!="")) {
+	query.order = sm.order;
+    }
+    if(sm!=null && sm.group!=null) {
+	query.group = sm.group;
+    }
+    if(sm!=null && sm.having!=null) {
+	query.having = sm.having;
+    }
 
     return query
   }
@@ -2941,7 +2958,7 @@ return fcall;
   }
 
   function peg$parseAskQuery() {
-    let s0, s1, s2, s3, s4, s5, s6;
+    let s0, s1, s2, s3, s4, s5, s6, s7, s8;
 
     s0 = peg$currPos;
     s1 = [];
@@ -2978,8 +2995,15 @@ return fcall;
       }
       s6 = peg$parseWhereClause();
       if (s6 !== peg$FAILED) {
+        s7 = [];
+        for (;;) {
+          s8 = peg$parseWS();
+          if (s8 === peg$FAILED) { break; }
+          s7.push(s8);
+        }
+        s8 = peg$parseSolutionModifier();
         peg$savedPos = s0;
-        s0 = peg$f10(s4, s6);
+        s0 = peg$f10(s4, s6, s8);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;
