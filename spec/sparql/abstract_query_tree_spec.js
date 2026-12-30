@@ -915,6 +915,7 @@ describe("AbstractQueryTree", () => {
                 [
                     { name: "for a negated IRI", pattern: "?s !:p ?o" },
                     { name: "for a negated property set", pattern: "?s !(:p|^:q) ?o" },
+                    { name: "for a negated property set with whitespace", pattern: "?s ! ( :p | ^ :q ) ?o" },
                     { name: "for a {n} modifier", pattern: "?s :p{2} ?o" },
                     { name: "for a {n,m} modifier", pattern: "?s :p{1,2} ?o" },
                     { name: "for a {n,m} modifier of a sequence", pattern: "?s (:p/:p){1,2} ?o" },

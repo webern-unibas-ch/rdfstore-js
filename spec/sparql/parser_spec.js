@@ -482,6 +482,74 @@ describe("SparqlParser", () => {
             });
         });
 
+        // the parser keeps no form of the set, which the AQT rejects as unsupported
+        describe("... should parse a negated property set with whitespace", () => {
+            [
+                { name: "after the '!'", path: "! :p" },
+                { name: "inside its brackets", path: "!( :p | ^ :q )" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse("SELECT * { ?s " + testCase.path + " ?o }").units[0];
+                    const predicate = result.pattern.patterns[0].triplesContext[0].predicate;
+
+                    expect(predicate.kind).toBe("negatedPropertySet");
+                });
+            });
+        });
+
+        // query: the query with whitespace between the tokens; compact: the same query without it
+        describe("... should ignore whitespace between the tokens of an expression or a literal", () => {
+            [
+                {
+                    name: "after an argument of a function call",
+                    query: "SELECT * { ?s ?p ?o FILTER(:f(?o, STR(?o) )) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(:f(?o,STR(?o))) }",
+                },
+                {
+                    name: "after an argument of CONCAT",
+                    query: "SELECT (CONCAT('a' , 'b' ) AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (CONCAT('a','b') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "after a value of IN",
+                    query: "SELECT * { ?s ?p ?o FILTER(?o IN (1 , 2 )) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(?o IN (1,2)) }",
+                },
+                {
+                    name: "after an argument of a custom function",
+                    query: "SELECT * { ?s ?p ?o FILTER(custom:f(STR(?o) , ?o)) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(custom:f(STR(?o),?o)) }",
+                },
+                {
+                    name: "after the expression of GROUP_CONCAT, before its separator",
+                    query: "SELECT (GROUP_CONCAT(STR(?o) ; SEPARATOR = ',') AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (GROUP_CONCAT(STR(?o);SEPARATOR=',') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "after the expression of GROUP_CONCAT, without a separator",
+                    query: "SELECT (GROUP_CONCAT('a' ) AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (GROUP_CONCAT('a') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "before a language tag",
+                    query: "SELECT * { ?s ?p 'a' @en }",
+                    compact: "SELECT * { ?s ?p 'a'@en }",
+                },
+                {
+                    name: "around the ^^ of a datatype",
+                    query: "SELECT * { ?s ?p '1' ^^ :t }",
+                    compact: "SELECT * { ?s ?p '1'^^:t }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const expected = SparqlParser.parse(testCase.compact);
+
+                    expect(result).toEqual(expected);
+                });
+            });
+        });
+
         it("... should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
             const query = "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }";
 

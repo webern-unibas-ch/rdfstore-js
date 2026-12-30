@@ -1238,7 +1238,7 @@ ArgList
     args.value = [];
     return args;
 }
-/ '(' WS* d:'DISTINCT'i? WS* e:Expression WS* es:( ',' WS* Expression)* ')' {
+/ '(' WS* d:'DISTINCT'i? WS* e:Expression WS* es:( ',' WS* Expression WS* )* ')' {
     var cleanEx = [];
 
     for(var i=0; i<es.length; i++) {
@@ -1267,7 +1267,7 @@ ExpressionList
     args.value = [];
     return args;
 }
-/ '(' WS* e:Expression WS* es:( ',' WS* Expression)* ')' {
+/ '(' WS* e:Expression WS* es:( ',' WS* Expression WS* )* ')' {
     var cleanEx = [];
 
     for(var i=0; i<es.length; i++) {
@@ -1524,7 +1524,7 @@ PathPrimary
 / 'a' {
     return rdfTerm("type");
 }
-/ '!' s:PathNegatedPropertySet {
+/ '!' WS* s:PathNegatedPropertySet {
     return {token: 'path', kind: 'negatedPropertySet', value: s};
 }
 / '(' WS* p:Path WS* ')' {
@@ -1535,13 +1535,13 @@ PathPrimary
  [95]	PathNegatedPropertySet	  ::=	PathOneInPropertySet | '(' ( PathOneInPropertySet ( '|' PathOneInPropertySet )* )? ')'
  */
 PathNegatedPropertySet
-    = ( PathOneInPropertySet / '(' ( PathOneInPropertySet	 ('|' PathOneInPropertySet)* )? ')' )
+    = ( PathOneInPropertySet / '(' WS* ( PathOneInPropertySet ( WS* '|' WS* PathOneInPropertySet )* )? WS* ')' )
 
 /*
  [96]	PathOneInPropertySet	  ::=	iri | 'a' | '^' ( iri | 'a' )
  */
 PathOneInPropertySet
-    = ( iri / 'a' / '^' (iri / 'a') )
+    = ( iri / 'a' / '^' WS* (iri / 'a') )
 
 /*
  [97]	Integer	  ::=	INTEGER
@@ -2155,7 +2155,7 @@ BuiltInCall
 
     return ex;
 }
-/ ('custom:'/'CUSTOM:') fnname:[a-zA-Z0-9_]+ WS* '(' alter:(WS* Expression ',')* WS* finalarg:Expression WS* ')'  {
+/ ('custom:'/'CUSTOM:') fnname:[a-zA-Z0-9_]+ WS* '(' alter:(WS* Expression WS* ',')* WS* finalarg:Expression WS* ')'  {
     var ex = {};
     ex.token = 'expression';
     ex.expressionType = 'custom';
@@ -2238,7 +2238,7 @@ exp.expression = e;
 return exp;
 
 }
-/ 'GROUP_CONCAT'i WS* '(' WS* d:'DISTINCT'i? WS* e:Expression s:(';' WS* 'separator'i WS* '=' WS* sep:String WS* { return sep.value; })? ')' WS*  {
+/ 'GROUP_CONCAT'i WS* '(' WS* d:'DISTINCT'i? WS* e:Expression WS* s:(';' WS* 'separator'i WS* '=' WS* sep:String WS* { return sep.value; })? ')' WS*  {
     var exp = {};
     exp.token = 'expression';
     exp.expressionType = 'aggregate';
@@ -2324,17 +2324,11 @@ return fcall;
  [129]		RDFLiteral	  ::=	String ( LANGTAG | ( '^^' iri ) )?
  */
 RDFLiteral
-    = s:String e:( LANGTAG / ('^^' iri) )? {
-    if(typeof(e) === "string" && e.length > 0) {
-    return {token:'literal', value:s.value, lang:e.slice(1), type:null}
-} else {
-    if(e != null && typeof(e) === "object") {
-	e.shift(); // remove the '^^' char
-	return {token:'literal', value:s.value, lang:null, type:e[0] }
-    } else {
-	return { token:'literal', value:s.value, lang:null, type:null }
+    = s:String e:( WS* @LANGTAG / WS* '^^' WS* @iri )? {
+    if(typeof(e) === "string") {
+	return {token:'literal', value:s.value, lang:e.slice(1), type:null}
     }
-}
+    return {token:'literal', value:s.value, lang:null, type:e}
 }
 
 /*
