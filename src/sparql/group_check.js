@@ -27,6 +27,34 @@ GroupCheck.isExistsCall = function (expression) {
     );
 };
 
+// The message for the first aggregate of a syntax tree outside SELECT, HAVING and ORDER BY, or null: "Aggregate
+// functions may only be used in SELECT, HAVING and ORDER BY clauses" (SPARQL 1.1 19.8), and not inside another
+// aggregate (erratum errata-query-5). The walk goes into the patterns of EXISTS and subqueries, which have their own.
+GroupCheck.aggregateProblem = function (node) {
+    if (node == null || typeof node !== "object") {
+        return null;
+    }
+    if (node.token === "filter" && GroupCheck.containsAggregate(node.value)) {
+        return "Aggregates are not allowed in FILTER";
+    }
+    if (node.token === "bind" && GroupCheck.containsAggregate(node.expression)) {
+        return "Aggregates are not allowed in BIND";
+    }
+    if (Array.isArray(node.group) && node.group.some((condition) => GroupCheck.containsAggregate(condition))) {
+        return "Aggregates are not allowed in GROUP BY";
+    }
+    if (node.expressionType === "aggregate" && GroupCheck.containsAggregate(node.expression)) {
+        return "Aggregates are not allowed inside an aggregate";
+    }
+    for (const key in node) {
+        const problem = GroupCheck.aggregateProblem(node[key]);
+        if (problem != null) {
+            return problem;
+        }
+    }
+    return null;
+};
+
 // The variables used in an expression, without those inside aggregates and the patterns of EXISTS / NOT EXISTS.
 GroupCheck.expressionVariables = function (expression, vars) {
     if (expression == null || typeof expression !== "object") {

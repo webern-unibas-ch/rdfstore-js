@@ -169,6 +169,8 @@ In a grouped query, `HAVING` sees the group variables and the aggregates, as in 
 
 A grouped `ASK` is true if a group passes `HAVING`. SPARQL 1.1 gives `ASK` the solution modifiers, but also says that it does not include `ORDER BY`, `LIMIT` or `OFFSET`; these fail an `ASK` with a `SparqlParserError`.
 
+Aggregates can be used in `SELECT`, `HAVING` and `ORDER BY`, as SPARQL 1.1 says. An aggregate in `FILTER`, `BIND` or `GROUP BY`, or inside another aggregate, fails the request with a `SparqlParserError` before it runs (`Aggregates are not allowed in FILTER`), also inside `EXISTS` and subqueries. To filter on an aggregate, use `HAVING`, or a subquery that binds it.
+
 
 ## Installation
 

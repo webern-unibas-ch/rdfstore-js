@@ -1,4 +1,5 @@
 const GroupCheck = require("../../src/sparql/group_check");
+const SparqlParser = require("../../src/sparql/parser");
 
 const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -10,6 +11,7 @@ describe("GroupCheck", () => {
 
         expect(names).toEqual({
             exported: [
+                "aggregateProblem",
                 "checkGroupSemantics",
                 "containsAggregate",
                 "expressionVariables",
@@ -22,6 +24,98 @@ describe("GroupCheck", () => {
                 "unboundVariable",
                 "visibleVariables",
             ],
+        });
+    });
+
+    describe("#aggregateProblem()", () => {
+        // query: a query with an aggregate where SPARQL 1.1 doesn't allow one; message: the problem
+        describe("... should find an aggregate outside SELECT, HAVING and ORDER BY", () => {
+            [
+                {
+                    name: "for FILTER",
+                    query: "SELECT * { ?s ?p ?o FILTER(COUNT(?o) > 1) }",
+                    message: "Aggregates are not allowed in FILTER",
+                },
+                {
+                    name: "for BIND",
+                    query: "SELECT * { ?s ?p ?o BIND(COUNT(?o) AS ?c) }",
+                    message: "Aggregates are not allowed in BIND",
+                },
+                {
+                    name: "for a GROUP BY condition",
+                    query: "SELECT ?s { ?s ?p ?o } GROUP BY (COUNT(?o) AS ?c)",
+                    message: "Aggregates are not allowed in GROUP BY",
+                },
+                {
+                    name: "for an aggregate inside another one",
+                    query: "SELECT (COUNT(SUM(?o)) AS ?c) { ?s ?p ?o }",
+                    message: "Aggregates are not allowed inside an aggregate",
+                },
+                {
+                    name: "for a FILTER inside EXISTS",
+                    query: "SELECT * { ?s ?p ?o FILTER EXISTS { ?s ?p ?x FILTER(MAX(?x) > 1) } }",
+                    message: "Aggregates are not allowed in FILTER",
+                },
+                {
+                    name: "for a FILTER inside a subquery",
+                    query: "SELECT * { { SELECT ?s { ?s ?p ?o FILTER(SUM(?o) > 1) } } }",
+                    message: "Aggregates are not allowed in FILTER",
+                },
+                {
+                    name: "for a FILTER in the WHERE clause of an update",
+                    query: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o FILTER(COUNT(?o) > 1) }",
+                    message: "Aggregates are not allowed in FILTER",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = GroupCheck.aggregateProblem(SparqlParser.parse(testCase.query));
+
+                    expect(result).toBe(testCase.message);
+                });
+            });
+        });
+
+        describe("... should find no problem", () => {
+            [
+                {
+                    name: "for aggregates in SELECT, HAVING and ORDER BY",
+                    query: "SELECT ?s (COUNT(?o) AS ?c) { ?s ?p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) ORDER BY DESC(SUM(?o))",
+                },
+                {
+                    name: "for the aggregates of a subquery",
+                    query: "SELECT * { { SELECT ?s (COUNT(?o) AS ?c) { ?s ?p ?o } GROUP BY ?s } }",
+                },
+                {
+                    name: "for the aggregates of a subquery inside a FILTER EXISTS",
+                    query: "SELECT * { ?s ?p ?o FILTER EXISTS { SELECT (COUNT(*) AS ?c) {} } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = GroupCheck.aggregateProblem(SparqlParser.parse(testCase.query));
+
+                    expect(result).toBeNull();
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should reject the query before it runs", async () => {
+                const engine = await engineWith(":a :p 1, 2");
+
+                const err = await rejection(queryResults(engine, "SELECT * { ?s :p ?o FILTER(COUNT(?o) > 1) }"));
+
+                expect(err && err.name).toBe("SparqlParserError");
+                expect(err && err.message).toBe("Aggregates are not allowed in FILTER");
+            });
+
+            it("... should leave the store unchanged for an update", async () => {
+                const engine = await engineWith(":a :p 1, 2");
+
+                await rejection(queryResults(engine, "DELETE { ?s :p ?o } WHERE { ?s :p ?o BIND(COUNT(?o) AS ?c) }"));
+                const rows = await queryRows(engine, "SELECT ?o { :a :p ?o } ORDER BY ?o", ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer", "o=2^^integer"]);
+            });
         });
     });
 

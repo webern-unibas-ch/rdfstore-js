@@ -106,6 +106,10 @@ AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns
         throw e;
     }
     rejectUnsupportedFeatures(syntaxTree, customFns);
+    const aggregateProblem = GroupCheck.aggregateProblem(syntaxTree);
+    if (aggregateProblem != null) {
+        throw new SparqlParserError(aggregateProblem);
+    }
     return syntaxTree;
 };
 
