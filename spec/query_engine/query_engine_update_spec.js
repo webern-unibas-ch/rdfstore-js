@@ -872,8 +872,8 @@ describe("QueryEngineUpdate", () => {
             [
                 { name: "for the default graph", update: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }" },
                 {
-                    name: "for a named graph, with WITH",
-                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+                    name: "for a named graph, with WITH and USING",
+                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } USING <http://example/g> WHERE { ?s ?p ?o }",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -919,6 +919,16 @@ describe("QueryEngineUpdate", () => {
                     expect(values).toEqual(testCase.values);
                 });
             });
+        });
+
+        // CLEAR NAMED and DROP ALL delete graph after graph: listing the store's graphs each time would be quadratic
+        it("... should not list the graphs of the store for a named graph", async () => {
+            const engine = await engineWith("GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+            const listGraphs = spyOn(engine.lexicon, "registeredGraphs").and.callThrough();
+
+            await deleteGraphTriplesPromise(engine, iri(NS.ex + "g1"));
+
+            expect(listGraphs).not.toHaveBeenCalled();
         });
 
         it("... should leave announcing its changes to the update around it", async () => {

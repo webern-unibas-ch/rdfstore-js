@@ -51,12 +51,13 @@ QueryPlanBgp.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv
     return QueryPlan.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
 };
 
-// Calls back with the solutions of a triple pattern in each graph, as one list per graph; each graph is matched with a
-// copy of the pattern, so the pattern keeps its graph, and a graph variable binds to the graph of each range key
+// Calls back with the solutions of a triple pattern in each graph (each listed once, QueryEngineQuery.completeDataset),
+// as one list per graph; each graph is matched with a copy of the pattern, so the pattern keeps its graph, and a graph
+// variable binds to the graph of each range key
 const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     const acum = [];
     Utils.eachSeries(
-        Utils.distinctBy(graphs, (graph) => graph.oid),
+        graphs,
         (graph, k) => {
             queryEngine.rangeQuery({ ...bgp, graph }, queryEnv, (results) => {
                 acum.push(QueryPlan.buildBindingsFromRange(results, bgp));

@@ -107,15 +107,15 @@ describe("QueryEngineQuery", () => {
 
         it("... should give an update with WITH its graph as the default graph, all graphs named", async () => {
             const engine = await engineWith(data);
-            const unit = { ...executableUnit("SELECT * {}"), kind: "modify", with: iri(NS.ex + "h") };
+            const unit = { ...executableUnit("SELECT * {}"), kind: "modify", with: iri(NS.ex + "g") };
 
             await completeDatasetPromise(engine, unit);
 
             const implicit = unit.dataset.implicit.map((graph) => graph.value);
             const named = unit.dataset.named.map((graph) => graph.value);
-            expect(implicit).toEqual([NS.ex + "h"]);
+            expect(implicit).toEqual([NS.ex + "g"]);
             expect(named).toEqual([NS.ex + "g"]);
-            expect(unit.with).toEqual(iri(NS.ex + "h"));
+            expect(unit.with).toEqual(iri(NS.ex + "g"));
         });
 
         // query: gives the dataset; implicit, named: the IRIs of the dataset after the call
@@ -148,13 +148,17 @@ describe("QueryEngineQuery", () => {
             });
         });
 
-        it("... should drop the named graphs the store doesn't hold", async () => {
+        it("... should list each graph the store holds once and drop the others", async () => {
             const engine = await engineWith(data);
-            const unit = executableUnit("SELECT * FROM NAMED <http://example/x> FROM NAMED <http://example/g> {}");
+            const unit = executableUnit(
+                "SELECT * FROM <http://example/x> FROM <http://example/g> FROM <http://example/g> FROM NAMED <http://example/x> FROM NAMED <http://example/a> FROM NAMED <http://example/g> FROM NAMED <http://example/g> {}",
+            );
 
             await completeDatasetPromise(engine, unit);
 
+            const implicit = unit.dataset.implicit.map((graph) => graph.value);
             const named = unit.dataset.named.map((graph) => graph.value);
+            expect(implicit).toEqual([NS.ex + "g"]);
             expect(named).toEqual([NS.ex + "g"]);
         });
 
@@ -212,6 +216,12 @@ describe("QueryEngineQuery", () => {
                     {
                         name: "for GRAPH ?g and an empty group",
                         query: "SELECT ?g FROM NAMED :x FROM NAMED :g { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: ["g=g"],
+                    },
+                    {
+                        name: "for GRAPH ?g and an IRI the store holds as a term, not as a graph",
+                        query: "SELECT ?g FROM NAMED :a FROM NAMED :g { GRAPH ?g {} }",
                         variables: ["g"],
                         rows: ["g=g"],
                     },
@@ -1056,12 +1066,12 @@ describe("QueryEngineQuery", () => {
                 {
                     name: "for all triples of the graph",
                     subject: null,
-                    query: "CONSTRUCT { ?s ?p ?o } FROM NAMED <http://example/g> WHERE { GRAPH <http://example/g> { ?s ?p ?o } }",
+                    query: "CONSTRUCT { ?s ?p ?o } FROM <http://example/g> WHERE { ?s ?p ?o }",
                 },
                 {
                     name: "for a subject",
                     subject: NS.ex + "a",
-                    query: "CONSTRUCT { <http://example/a> ?p ?o } FROM NAMED <http://example/g> WHERE { GRAPH <http://example/g> { <http://example/a> ?p ?o } }",
+                    query: "CONSTRUCT { <http://example/a> ?p ?o } FROM <http://example/g> WHERE { <http://example/a> ?p ?o }",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {

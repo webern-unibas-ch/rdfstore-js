@@ -18,11 +18,13 @@ const anyTriple = function () {
     return { subject: Terms.variable("s"), predicate: Terms.variable("p"), object: Terms.variable("o") };
 };
 
-// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> for a graph given as a term
+// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> USING <graph> for a graph given as a
+// term: USING names the dataset of WHERE, so the store's graphs aren't listed for it (QueryEngineQuery.completeDataset)
 const deleteAllTree = function (graph) {
     return updateTree({
         kind: "modify",
         with: graph,
+        ...(graph == null ? {} : { using: [{ kind: "default", uri: graph }] }),
         delete: [{ ...anyTriple(), graph: null }],
         insert: null,
         pattern: {
@@ -338,9 +340,9 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                 }
             }
 
-            aqt.dataset = {};
+            aqt.dataset = { implicit: defaultGraph, named: namedGraph };
 
-            this.executeSelect(aqt, queryEnv, defaultGraph, namedGraph, (err, result) => {
+            this.executeSelect(aqt, queryEnv, null, null, (err, result) => {
                 if (err != null) {
                     error = err;
                     k();

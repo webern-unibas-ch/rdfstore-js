@@ -72,12 +72,12 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
 
 /**
  * Calls back with the graphs, with their OIDs, that the patterns inside GRAPH match (SPARQL 1.1 18.6): for a graph
- * variable each named graph of the completed dataset (QueryEngineQuery.completeDataset) once, for an IRI that graph if
- * it is one of them, else none.
+ * variable the named graphs of the completed dataset (QueryEngineQuery.completeDataset, which lists each once), for an
+ * IRI that graph if it is one of them, else none.
  */
 QueryEngineTerms.activeGraphs = function (graph, dataset, env, callback) {
     if (graph.token === "var") {
-        return callback(Utils.distinctBy(dataset.named, (named) => named.oid));
+        return callback(dataset.named);
     }
     this.normalizeTerm(graph, env, false, (oid) => {
         // the named graphs of the dataset are graphs of the store, never one of unknown OID (-1, null)
