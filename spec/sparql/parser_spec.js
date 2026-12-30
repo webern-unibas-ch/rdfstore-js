@@ -1127,7 +1127,7 @@ describe("SparqlParser", () => {
             });
         });
 
-        // DELETE WHERE takes a QuadPattern
+        // DELETE WHERE takes a QuadPattern (SPARQL 1.1 [40]): triple patterns without paths, and GRAPH blocks of them
         describe("... should reject a DELETE WHERE with more than triple patterns and GRAPH blocks", () => {
             [
                 { name: "for a FILTER", query: "DELETE WHERE { ?s <http://example/p> ?o FILTER(?o > 1) }" },
@@ -1135,25 +1135,48 @@ describe("SparqlParser", () => {
                     name: "for an OPTIONAL",
                     query: "DELETE WHERE { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
                 },
+                { name: "for a nested group", query: "DELETE WHERE { { ?s <http://example/p> ?o } }" },
+                {
+                    name: "for GRAPH inside GRAPH",
+                    query: "DELETE WHERE { GRAPH <http://example/g> { GRAPH <http://example/h> { ?s ?p ?o } } }",
+                },
+                {
+                    name: "for a property path",
+                    query: "DELETE WHERE { ?s <http://example/p>/<http://example/q> ?o }",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const call = () => SparqlParser.parse(testCase.query);
+                    const error = thrown(() => SparqlParser.parse(testCase.query));
 
-                    expect(call).toThrowError(
-                        SparqlParser.SyntaxError,
-                        "DELETE WHERE takes only triple patterns and GRAPH blocks",
-                    );
+                    expect(error && error.name).toBe("SyntaxError");
                 });
             });
         });
 
-        // more lenient than SPARQL, whose QuadPattern has no nested groups
-        it("... should take the triple patterns of a nested group in DELETE WHERE", () => {
-            const query = "DELETE WHERE { { <http://example/s> <http://example/p> ?o } }";
+        // the default graph's triples in one basic graph pattern, the triples of each graph in one GRAPH block
+        it("... should build the pattern of a DELETE WHERE from its quads", () => {
+            const query =
+                "BASE <http://example/> DELETE WHERE { ?s <p> ?o . GRAPH ?g { ?s <q> ?x } ?s <r> ?y GRAPH ?g { ?x <q> ?z } GRAPH <h> { ?z <p> ?s } }";
+            const bgp = (...triples) => ({ token: "basicgraphpattern", triplesContext: triples });
+            const graph = (term, ...triples) => ({
+                token: "graphgraphpattern",
+                graph: term,
+                value: { token: "groupgraphpattern", patterns: [bgp(...triples)], filters: [] },
+            });
+            const triple = (s, p, o) => ({ subject: variable(s), predicate: parsedIri(p), object: variable(o) });
 
             const result = SparqlParser.parse(query).units[0];
 
-            expect(result.delete).toEqual([quad(parsedIri(NS.ex + "s"), parsedIri(NS.ex + "p"), variable("o"))]);
+            expect(result.pattern).toEqual({
+                token: "groupgraphpattern",
+                patterns: [
+                    bgp(triple("s", "p", "o"), triple("s", "r", "y")),
+                    graph(variable("g"), triple("s", "q", "x"), triple("x", "q", "z")),
+                    graph(parsedIri("h"), triple("z", "p", "s")),
+                ],
+                filters: [],
+            });
+            expect(result.delete.length).toBe(5);
         });
 
         // kinds: the kind of each operation

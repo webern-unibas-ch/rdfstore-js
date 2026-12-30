@@ -712,43 +712,37 @@ DeleteData
 }
 
 /*
- [40]	DeleteWhere	  ::=	'DELETE' <WS*> 'WHERE' QuadPattern
+ [40]	DeleteWhere	  ::=	'DELETE WHERE' QuadPattern
  */
 DeleteWhere
-    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } WS* p:GroupGraphPattern {
+    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } quads:QuadPattern {
     allowTerms();
+
+    // the pattern of the quads: their triples in the default graph, and those of each graph inside GRAPH
+    var defaultTriples = [];
+    var graphs = {};
+    var graphPatterns = [];
+    for(var i=0; i<quads.length; i++) {
+	var triple = {subject: quads[i].subject, predicate: quads[i].predicate, object: quads[i].object};
+	if(quads[i].graph == null) {
+	    defaultTriples.push(triple);
+	} else {
+	    var key = JSON.stringify(quads[i].graph);
+	    if(graphs[key] == null) {
+		graphs[key] = [];
+		graphPatterns.push({token: 'graphgraphpattern', graph: quads[i].graph,
+		    value: {token: 'groupgraphpattern', patterns: [{token: 'basicgraphpattern', triplesContext: graphs[key]}], filters: []}});
+	    }
+	    graphs[key].push(triple);
+	}
+    }
+    var patterns = defaultTriples.length > 0 ? [{token: 'basicgraphpattern', triplesContext: defaultTriples}] : [];
 
     var query = {};
     query.kind = 'modify';
-    query.pattern = p;
+    query.pattern = {token: 'groupgraphpattern', patterns: patterns.concat(graphPatterns), filters: []};
     query.with = null;
     query.using = null;
-
-    // the template: the triple patterns of the group and of its GRAPH blocks (a QuadPattern); nested groups
-    // are accepted as before
-    var quads = [];
-    var collectQuads = function(group, graph) {
-	if(group.patterns == null || group.filters.length > 0) {
-	    error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	}
-	for(var i=0; i<group.patterns.length; i++) {
-	    var pattern = group.patterns[i];
-	    if(pattern.token === 'basicgraphpattern') {
-		for(var j=0; j<pattern.triplesContext.length; j++) {
-		    var triple = pattern.triplesContext[j];
-		    quads.push({subject: triple.subject, predicate: triple.predicate, object: triple.object, graph: graph});
-		}
-	    } else if(pattern.token === 'graphgraphpattern') {
-		collectQuads(pattern.value, pattern.graph);
-	    } else if(pattern.token === 'groupgraphpattern') {
-		collectQuads(pattern, graph);
-	    } else {
-		error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	    }
-	}
-    };
-    collectQuads(p, null);
-
     query.delete = quads;
 
     return query;

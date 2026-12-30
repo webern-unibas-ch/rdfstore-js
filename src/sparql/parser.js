@@ -829,40 +829,34 @@ return query;
     return query;
   }
   function peg$f39() {    return forbidTerms({clause: "DELETE WHERE", blankNodes: true});  }
-  function peg$f40(p) {
+  function peg$f40(quads) {
     allowTerms();
+
+    // the pattern of the quads: their triples in the default graph, and those of each graph inside GRAPH
+    var defaultTriples = [];
+    var graphs = {};
+    var graphPatterns = [];
+    for(var i=0; i<quads.length; i++) {
+	var triple = {subject: quads[i].subject, predicate: quads[i].predicate, object: quads[i].object};
+	if(quads[i].graph == null) {
+	    defaultTriples.push(triple);
+	} else {
+	    var key = JSON.stringify(quads[i].graph);
+	    if(graphs[key] == null) {
+		graphs[key] = [];
+		graphPatterns.push({token: 'graphgraphpattern', graph: quads[i].graph,
+		    value: {token: 'groupgraphpattern', patterns: [{token: 'basicgraphpattern', triplesContext: graphs[key]}], filters: []}});
+	    }
+	    graphs[key].push(triple);
+	}
+    }
+    var patterns = defaultTriples.length > 0 ? [{token: 'basicgraphpattern', triplesContext: defaultTriples}] : [];
 
     var query = {};
     query.kind = 'modify';
-    query.pattern = p;
+    query.pattern = {token: 'groupgraphpattern', patterns: patterns.concat(graphPatterns), filters: []};
     query.with = null;
     query.using = null;
-
-    // the template: the triple patterns of the group and of its GRAPH blocks (a QuadPattern); nested groups
-    // are accepted as before
-    var quads = [];
-    var collectQuads = function(group, graph) {
-	if(group.patterns == null || group.filters.length > 0) {
-	    error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	}
-	for(var i=0; i<group.patterns.length; i++) {
-	    var pattern = group.patterns[i];
-	    if(pattern.token === 'basicgraphpattern') {
-		for(var j=0; j<pattern.triplesContext.length; j++) {
-		    var triple = pattern.triplesContext[j];
-		    quads.push({subject: triple.subject, predicate: triple.predicate, object: triple.object, graph: graph});
-		}
-	    } else if(pattern.token === 'graphgraphpattern') {
-		collectQuads(pattern.value, pattern.graph);
-	    } else if(pattern.token === 'groupgraphpattern') {
-		collectQuads(pattern, graph);
-	    } else {
-		error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	    }
-	}
-    };
-    collectQuads(p, null);
-
     query.delete = quads;
 
     return query;
@@ -4074,7 +4068,7 @@ return fcall;
   }
 
   function peg$parseDeleteWhere() {
-    let s0, s1, s2, s3, s4, s5, s6;
+    let s0, s1, s2, s3, s4, s5;
 
     s0 = peg$currPos;
     s1 = input.substr(peg$currPos, 6);
@@ -4107,16 +4101,10 @@ return fcall;
           s4 = peg$FAILED;
         }
         if (s4 !== peg$FAILED) {
-          s5 = [];
-          for (;;) {
-            s6 = peg$parseWS();
-            if (s6 === peg$FAILED) { break; }
-            s5.push(s6);
-          }
-          s6 = peg$parseGroupGraphPattern();
-          if (s6 !== peg$FAILED) {
+          s5 = peg$parseQuadPattern();
+          if (s5 !== peg$FAILED) {
             peg$savedPos = s0;
-            s0 = peg$f40(s6);
+            s0 = peg$f40(s5);
           } else {
             peg$currPos = s0;
             s0 = peg$FAILED;
