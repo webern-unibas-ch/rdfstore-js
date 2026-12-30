@@ -234,9 +234,7 @@ QueryEngineGrouping.extendScopes = function (plan, scopes, dataset, env, callbac
             if (err != null) {
                 return k(err);
             }
-            if (QueryFilters.isEbvError(values[0])) {
-                delete scope[projected.name];
-            } else {
+            if (!QueryFilters.isEbvError(values[0])) {
                 scope[projected.name] = Terms.resultTerm(values[0]);
             }
             k();

@@ -93,7 +93,7 @@ GroupCheck.unboundVariable = function (expressions, visible) {
  */
 GroupCheck.visibleVariables = function (group, projection, valuesVars) {
     const groupVars = GroupCheck.groupVariables(group);
-    const projectedNames = projection.filter((item) => item.kind !== "*").map((item) => GroupCheck.projectedName(item));
+    const projectedNames = projection.map((item) => GroupCheck.projectedName(item));
     const afterHaving = new Set([...groupVars, ...projectedNames, ...valuesVars]);
     return { having: new Set(groupVars), select: afterHaving, order: afterHaving };
 };

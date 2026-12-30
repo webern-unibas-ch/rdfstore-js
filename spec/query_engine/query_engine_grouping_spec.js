@@ -95,6 +95,15 @@ describe("QueryEngineGrouping", () => {
             expect(rows).toEqual(["c=c1 d=4^^integer x=c1", "c=c2 d=2^^integer x=c2"]);
         });
 
+        it("... should bind a computed value with its lexical form", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ((COUNT(?s) * 2) AS ?d) {} GROUP BY ?c");
+
+            const scopes = await extendScopesPromise(engine, plan, classScopes());
+
+            expect(scopes[0].d).toEqual(literal("4", NS.xsd + "integer"));
+        });
+
         it("... should bind a single aggregate under its alias", async () => {
             const engine = await createEngine();
             const plan = planOf("SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c");
@@ -918,6 +927,12 @@ describe("QueryEngineGrouping", () => {
                     query: "SELECT ?c ?v {} GROUP BY ?c HAVING (COUNT(?s) > 1) VALUES ?v { 1 2 }",
                     variables: ["c", "v"],
                     rows: ["c=c1 v=1^^integer", "c=c1 v=2^^integer"],
+                },
+                {
+                    name: "for ORDER BY over a variable of VALUES that is not projected",
+                    query: "SELECT ?c {} GROUP BY ?c ORDER BY DESC(?v) ?c VALUES ?v { 1 2 }",
+                    variables: ["c"],
+                    rows: ["c=c1", "c=c2", "c=c1", "c=c2"],
                 },
                 {
                     name: "for ORDER BY after the join",
