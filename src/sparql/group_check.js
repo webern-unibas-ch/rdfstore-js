@@ -129,9 +129,8 @@ GroupCheck.groupProblem = function (unit, patternVars = []) {
     if (ungrouped != null) {
         return "Variable ?" + ungrouped + " is neither grouped nor aggregated";
     }
-    const withPattern = (names) => new Set([...names, ...patternVars]);
     const unbound = (clause, expressions, names) => {
-        const variable = GroupCheck.unboundVariable(expressions, withPattern(names));
+        const variable = GroupCheck.unboundVariable(expressions, new Set([...names, ...patternVars]));
         return variable == null ? null : "Variable ?" + variable + " is not bound before " + clause;
     };
     return (

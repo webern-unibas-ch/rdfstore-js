@@ -137,7 +137,7 @@ AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
 // Throws a SparqlParserError for a SELECT that can't be grouped (GroupCheck.groupProblem, with the variables of the
 // built pattern; the VALUES after a grouped query isn't joined to it). Other units are left unchecked.
 const rejectUngroupable = function (unit) {
-    if (unit.kind !== "select") {
+    if (unit.kind !== "select" || GroupCheck.implicitGroup(unit) == null) {
         return;
     }
     const problem = GroupCheck.groupProblem(unit, Object.keys(AbstractQueryTree.inScopeVariables(unit.pattern, {})));

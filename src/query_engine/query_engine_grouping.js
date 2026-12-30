@@ -224,25 +224,25 @@ QueryEngineGrouping.joinGroupValues = function (scopes, values) {
     return QueryPlan.joinBindings(scopes, QueryPlan.valuesBindings(values));
 };
 
-// Binds the names of the SELECT expressions in each scope, in order, so that an expression sees the names before it
-// (SPARQL 1.1 18.2.4.4); each is evaluated with its EXISTS, an error leaves its name unbound. A projected variable is
-// bound by GROUP BY or by the VALUES after the query.
+// Binds the names of the SELECT expressions in the scopes, one expression after the other over all scopes, so that an
+// expression sees the names before it (SPARQL 1.1 18.2.4.4); each is evaluated with its EXISTS, an error leaves its
+// name unbound. A projected variable is bound by GROUP BY or by the VALUES after the query.
 QueryEngineGrouping.extendScopes = function (plan, scopes, dataset, env, callback) {
-    const expressions = plan.projection.filter((projected) => projected.expression != null);
-    const extend = (scope, projected, k) => {
-        QueryFilters.runFilterEach(projected.expression, [scope], this, dataset, env, (err, values) => {
-            if (err != null) {
-                return k(err);
-            }
-            if (!QueryFilters.isEbvError(values[0])) {
-                scope[projected.name] = Terms.resultTerm(values[0]);
-            }
-            k();
-        });
-    };
     Utils.eachSeries(
-        scopes,
-        (scope, k) => Utils.eachSeries(expressions, (projected, kk) => extend(scope, projected, kk), k),
+        plan.projection.filter((projected) => projected.expression != null),
+        (projected, k) => {
+            QueryFilters.runFilterEach(projected.expression, scopes, this, dataset, env, (err, values) => {
+                if (err != null) {
+                    return k(err);
+                }
+                for (const [i, scope] of scopes.entries()) {
+                    if (!QueryFilters.isEbvError(values[i])) {
+                        scope[projected.name] = Terms.resultTerm(values[i]);
+                    }
+                }
+                k();
+            });
+        },
         (err) => (err == null ? callback(null, scopes) : callback(err)),
     );
 };
