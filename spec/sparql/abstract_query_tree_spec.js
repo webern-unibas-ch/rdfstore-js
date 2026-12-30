@@ -1645,6 +1645,21 @@ describe("AbstractQueryTree", () => {
                     query: "SELECT * { { SELECT ?o { ?s :p ?o } GROUP BY ?s } }",
                     message: "Incompatible Group and Projection variables",
                 },
+                {
+                    name: "for a SELECT alias in HAVING",
+                    query: "SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s HAVING (?n > 1)",
+                    message: "Variable ?n is not bound before HAVING",
+                },
+                {
+                    name: "for a variable of HAVING that is not in the pattern",
+                    query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x))",
+                    message: "Variable ?x is not bound before HAVING",
+                },
+                {
+                    name: "for a variable of HAVING that is in the pattern of the outer query only",
+                    query: "SELECT * { ?x :q ?y { SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x)) } }",
+                    message: "Variable ?x is not bound before HAVING",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1652,6 +1667,25 @@ describe("AbstractQueryTree", () => {
                     const call = () => aqt.parseSelect(unit);
 
                     expect(call).toThrowError(SparqlParserError, testCase.message);
+                });
+            });
+        });
+
+        // SPARQL 1.1 18.2.4.1 takes SAMPLE of such a variable
+        describe("... should accept an ungrouped variable of the pattern in HAVING and ORDER BY", () => {
+            [
+                { name: "for a query", query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o)) ORDER BY ?o" },
+                {
+                    name: "for a subquery",
+                    query: "SELECT * { { SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o)) ORDER BY ?o } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = aqt.parseSelect(unit);
+
+                    expect(result).toBe(unit);
                 });
             });
         });

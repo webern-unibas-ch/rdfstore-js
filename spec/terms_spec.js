@@ -482,7 +482,7 @@ describe("Terms", () => {
                     },
                     {
                         name: "for an infinity from an aggregate",
-                        query: 'SELECT (SUM(?v) / "0"^^xsd:double AS ?a) { ?s :p ?v } HAVING (?a > 1)',
+                        query: 'SELECT (SUM(?v) / "0"^^xsd:double AS ?a) { ?s :p ?v } HAVING (SUM(?v) / "0"^^xsd:double > 1)',
                         variables: ["a"],
                         rows: ["a=INF^^double"],
                     },

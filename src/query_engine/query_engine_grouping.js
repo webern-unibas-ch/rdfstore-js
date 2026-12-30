@@ -9,17 +9,20 @@ const QueryEngineGroupPlan = require("./query_engine_group_plan");
 
 const QueryEngineGrouping = {};
 
-// The rows of a grouped SELECT (`group` from GroupCheck.implicitGroup; its projection checked by
-// AbstractQueryTree.parseSelect) over its solutions: one per group that passes HAVING, ordered, projected and
-// modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
+/**
+ * The rows of a grouped SELECT (`group` from GroupCheck.implicitGroup; checked by AbstractQueryTree.parseSelect) over
+ * its solutions, in the steps of SPARQL 1.1 18.2.4.1: the solutions grouped, the aggregates of each group, the groups
+ * that pass HAVING, joined with the VALUES after the query, extended by the SELECT expressions, then ordered, projected
+ * and modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
+ */
 QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
-    const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
-    // the solutions grouped, the scopes of the groups that pass HAVING, joined with the VALUES after the query, ordered
+    const valuesVars = (unit.values?.variables ?? []).map((variable) => variable.value);
+    const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order, valuesVars);
     Utils.seq(
         (k) => this.groupSolution(solutions, group, dataset, env, k),
         (groups, k) => this.groupScopes(plan, groups, dataset, env, k),
-        (scopes, k) =>
-            unit.values == null ? k(null, scopes) : this.joinGroupValues(plan, scopes, unit.values, dataset, env, k),
+        (scopes, k) => k(null, unit.values == null ? scopes : this.joinGroupValues(scopes, unit.values)),
+        (scopes, k) => this.extendScopes(plan, scopes, dataset, env, k),
         (scopes, k) => this.applyOrderBy(plan.order, scopes, dataset, env, k),
     )((err, orderedScopes) => {
         if (err != null) {
@@ -34,9 +37,8 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
     });
 };
 
-// Whether a group's scope passes every HAVING condition. The pattern of an EXISTS of HAVING is bound with that whole
-// scope, as any other HAVING expression sees it: the group variables, but also the SELECT aliases, which SPARQL hides
-// from HAVING.
+// Whether a group's scope (groupScope) passes every HAVING condition; the pattern of an EXISTS of HAVING is bound with
+// that scope, the group variables, as SPARQL 1.1 18.2.4.2 hides the SELECT expressions from HAVING
 const passesHaving = function (engine, plan, scope, dataset, env, callback) {
     QueryFilters.preprocessExistentialFilters(plan.having, [scope], engine, dataset, env, (err, havingEnv) => {
         if (err != null) {
@@ -182,18 +184,11 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
     }
 };
 
-// The aggregates of a plan computed over a group: those inside expressions and the single ones projected
-const aggregateExpressions = (plan) => [
-    ...plan.aggregates.map((aggregate) => aggregate.expression),
-    ...plan.projection.filter((projected) => projected.expression == null).map((projected) => projected.item),
-];
-
-// One group's solution as SELECT expressions, HAVING and ORDER BY see it: the group variables, the
-// aggregates of the plan and the projected values. The EXISTS of the aggregates' arguments are evaluated for each
-// solution of the group.
+// One group's solution as HAVING sees it: the group variables and the aggregates of the plan (SPARQL 1.1 18.2.4.1).
+// The EXISTS of the aggregates' arguments are evaluated for each solution of the group.
 QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env, callback) {
     QueryFilters.preprocessExistentialFilters(
-        aggregateExpressions(plan),
+        plan.aggregates.map((aggregate) => aggregate.expression),
         denormGroup,
         this,
         dataset,
@@ -218,60 +213,39 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env, call
                     scope[aggregate.name] = value;
                 }
             }
-            projectScope(this, plan, scope, denormGroup, dataset, groupEnv, (projectErr) =>
-                projectErr == null ? callback(null, scope) : callback(projectErr),
-            );
+            callback(null, scope);
         },
     );
 };
 
-/**
- * Binds the projected names of the plan in a scope, in order; an error leaves a name unbound. A single aggregate is
- * computed over denormGroup (with env, which holds the EXISTS results of its argument); without it (null) the
- * aggregates are kept and only the expressions are evaluated, each with its EXISTS evaluated on the scope, so that they
- * see the names before it. A projected variable that is no group variable is one of the VALUES after the query: only
- * the join binds it.
- */
-const projectScope = function (engine, plan, scope, denormGroup, dataset, env, callback) {
-    const bind = (projected, value) => {
-        if (QueryFilters.isEbvError(value)) {
-            delete scope[projected.name];
-        } else {
-            scope[projected.name] = Terms.resultTerm(value);
-        }
+// The scopes of the groups joined with the rows of the VALUES after the query, which comes after HAVING and before the
+// SELECT expressions (SPARQL 1.1 18.2.4.3). Both sides hold terms.
+QueryEngineGrouping.joinGroupValues = function (scopes, values) {
+    return QueryPlan.joinBindings(scopes, QueryPlan.valuesBindings(values));
+};
+
+// Binds the names of the SELECT expressions in each scope, in order, so that an expression sees the names before it
+// (SPARQL 1.1 18.2.4.4); each is evaluated with its EXISTS, an error leaves its name unbound. A projected variable is
+// bound by GROUP BY or by the VALUES after the query.
+QueryEngineGrouping.extendScopes = function (plan, scopes, dataset, env, callback) {
+    const expressions = plan.projection.filter((projected) => projected.expression != null);
+    const extend = (scope, projected, k) => {
+        QueryFilters.runFilterEach(projected.expression, [scope], this, dataset, env, (err, values) => {
+            if (err != null) {
+                return k(err);
+            }
+            if (QueryFilters.isEbvError(values[0])) {
+                delete scope[projected.name];
+            } else {
+                scope[projected.name] = Terms.resultTerm(values[0]);
+            }
+            k();
+        });
     };
     Utils.eachSeries(
-        plan.projection,
-        (projected, k) => {
-            if (projected.expression == null) {
-                if (denormGroup != null && (projected.item.kind !== "var" || plan.groupVars.includes(projected.name))) {
-                    bind(projected, QueryFilters.runAggregator(projected.item, denormGroup, engine, dataset, env));
-                }
-                return k();
-            }
-            QueryFilters.runFilterEach(projected.expression, [scope], engine, dataset, env, (err, values) => {
-                if (err != null) {
-                    return k(err);
-                }
-                bind(projected, values[0]);
-                k();
-            });
-        },
-        callback,
-    );
-};
-
-/**
- * The scopes of the groups joined with the rows of the VALUES after the query, which comes after HAVING and before the
- * SELECT expressions (SPARQL 1.1 18.2.4.3): the expressions are evaluated again on the joined scopes. Both sides hold
- * terms.
- */
-QueryEngineGrouping.joinGroupValues = function (plan, scopes, values, dataset, env, callback) {
-    const joined = QueryPlan.joinBindings(scopes, QueryPlan.valuesBindings(values));
-    Utils.eachSeries(
-        joined,
-        (scope, k) => projectScope(this, plan, scope, null, dataset, env, k),
-        (err) => (err == null ? callback(null, joined) : callback(err)),
+        scopes,
+        (scope, k) => Utils.eachSeries(expressions, (projected, kk) => extend(scope, projected, kk), k),
+        (err) => (err == null ? callback(null, scopes) : callback(err)),
     );
 };
 

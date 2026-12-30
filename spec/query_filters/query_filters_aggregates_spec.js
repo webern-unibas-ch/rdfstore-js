@@ -5,7 +5,7 @@ const { createEngine, engineWith, queryEnv, queryResults, queryRows, selectUnit 
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS } = require("../helpers/term_helper");
 
-// the projection item of `SELECT <text> {} GROUP BY ?g`, as runAggregator gets it: an aggregate, or the grouped ?g
+// the projection item of `SELECT <text> {} GROUP BY ?g`, an aggregate, as runAggregator gets it
 const aggregator = (text) => selectUnit("SELECT " + text + " {} GROUP BY ?g").projection[0];
 
 describe("QueryFiltersAggregates", () => {
@@ -59,7 +59,6 @@ describe("QueryFiltersAggregates", () => {
                 { name: "for MIN", aggregate: "(MIN(?v) AS ?x)" },
                 { name: "for MAX", aggregate: "(MAX(?v) AS ?x)" },
                 { name: "for SAMPLE", aggregate: "(SAMPLE(?v) AS ?x)" },
-                { name: "for the grouped variable", aggregate: "?g" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryFilters.runAggregator(
@@ -73,14 +72,6 @@ describe("QueryFiltersAggregates", () => {
                     expect(result).toBe(null);
                 });
             });
-        });
-
-        it("... should give the grouped variable's value in the group's first solution", () => {
-            const group = [{ g: iri(NS.ex + "a") }, { g: iri(NS.ex + "b") }];
-
-            const result = QueryFilters.runAggregator(aggregator("?g"), group, null, null, queryEnv());
-
-            expect(result).toEqual(iri(NS.ex + "a"));
         });
 
         // MIN and MAX follow the ORDER BY order: IRIs before literals with a language tag before numbers

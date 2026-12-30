@@ -2,7 +2,7 @@ const QueryEngineGroupPlan = require("../../src/query_engine/query_engine_group_
 
 const { engineWith, expression, queryRows, selectUnit } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { variableExpression } = require("../helpers/term_helper");
+const { variable, variableExpression } = require("../helpers/term_helper");
 
 describe("QueryEngineGroupPlan", () => {
     it("... should provide its functions", () => {
@@ -89,6 +89,55 @@ describe("QueryEngineGroupPlan", () => {
             expect(aggregates).toEqual([]);
         });
 
+        // SPARQL 1.1 18.2.4.1 replaces an unaggregated variable V with Sample(V)
+        it("... should replace a variable outside the visible ones with an aggregate SAMPLE of it", () => {
+            const expr = expression("?s > ?c");
+            const aggregates = [];
+
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates, new Set(["c"]));
+
+            const sampled = aggregates.map((aggregate) => aggregate.expression);
+
+            expect(result.op1).toEqual(variableExpression("#aggregate0"));
+            expect(result.op2).toEqual(expr.op2);
+            expect(sampled).toEqual([expression("SAMPLE(?s)")]);
+        });
+
+        // BOUND takes a variable, not an expression
+        it("... should replace the variable of BOUND outside the visible ones with the variable of its SAMPLE", () => {
+            const expr = expression("BOUND(?s)");
+            const aggregates = [];
+
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates, new Set());
+
+            const sampled = aggregates.map((aggregate) => aggregate.expression);
+
+            expect(result.args).toEqual([variable("#aggregate0")]);
+            expect(sampled).toEqual([expression("SAMPLE(?s)")]);
+        });
+
+        it("... should give a sampled variable and SAMPLE written out one name", () => {
+            const expr = expression("SAMPLE(?s) = ?s");
+            const aggregates = [];
+
+            const result = QueryEngineGroupPlan.extractAggregates(expr, aggregates, new Set());
+
+            expect(result.op1).toEqual(variableExpression("#aggregate0"));
+            expect(result.op2).toEqual(variableExpression("#aggregate0"));
+            expect(aggregates.length).toBe(1);
+        });
+
+        it("... should sample no variable inside an aggregate or the pattern of an EXISTS", () => {
+            const expr = expression("COUNT(?s) > 0 && EXISTS { ?s ?p ?o }");
+            const aggregates = [];
+
+            QueryEngineGroupPlan.extractAggregates(expr, aggregates, new Set());
+
+            const extracted = aggregates.map((aggregate) => aggregate.expression);
+
+            expect(extracted).toEqual([expression("COUNT(?s)")]);
+        });
+
         it("... should copy the expression, arrays as arrays, and leave it unchanged", () => {
             const expr = expression("STR(?v) * SUM(?v)");
             const original = structuredClone(expr);
@@ -112,16 +161,18 @@ describe("QueryEngineGroupPlan", () => {
             expect(plan.groupVars).toEqual(["c", "k"]);
         });
 
-        it("... should name the projected items and evaluate neither a variable nor a single aggregate", () => {
+        it("... should name the projected items, a variable without an expression, a single aggregate as one of the plan", () => {
             const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) { ?s a ?c } GROUP BY ?c");
 
             const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
+            const names = plan.aggregates.map((aggregate) => aggregate.name);
+
             expect(plan.projection).toEqual([
-                { name: "c", item: unit.projection[0], expression: null },
-                { name: "n", item: unit.projection[1], expression: null },
+                { name: "c", expression: null },
+                { name: "n", expression: variableExpression("#aggregate0") },
             ]);
-            expect(plan.aggregates).toEqual([]);
+            expect(names).toEqual(["#aggregate0"]);
         });
 
         it("... should evaluate a SELECT expression with its aggregates replaced", () => {
@@ -149,6 +200,41 @@ describe("QueryEngineGroupPlan", () => {
             expect(plan.having.length).toBe(1);
             expect(plan.having[0].op1).toEqual(variableExpression("#aggregate0"));
             expect(plan.order).toEqual([{ direction: "DESC", expression: variableExpression("#aggregate0") }]);
+        });
+
+        // SPARQL 1.1 18.2.4.1; HAVING sees only the group variables (GroupCheck.visibleVariables)
+        it("... should replace an ungrouped variable of HAVING with SAMPLE of it", () => {
+            const unit = selectUnit(
+                "SELECT ?c (COUNT(?s) AS ?n) { ?s a ?c } GROUP BY ?c HAVING (BOUND(?s) && ?c != ?s)",
+            );
+
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
+
+            const [bound, notEqual] = plan.having[0].operands;
+            const sampled = plan.aggregates[1].expression;
+
+            expect(bound.args).toEqual([variable("#aggregate1")]);
+            expect(notEqual.op1).toEqual(variableExpression("c"));
+            expect(notEqual.op2).toEqual(variableExpression("#aggregate1"));
+            expect(sampled).toEqual(expression("SAMPLE(?s)"));
+        });
+
+        // ORDER BY also sees the SELECT aliases and the variables of the VALUES after the query
+        it("... should replace an ungrouped variable of ORDER BY with SAMPLE of it, but not a SELECT alias or a variable of VALUES", () => {
+            const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) { ?s a ?c } GROUP BY ?c ORDER BY ?s ?n ?c ?v");
+
+            const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order, ["v"]);
+
+            const expressions = plan.order.map((orderItem) => orderItem.expression);
+            const sampled = plan.aggregates[1].expression;
+
+            expect(expressions).toEqual([
+                variableExpression("#aggregate1"),
+                variableExpression("n"),
+                variableExpression("c"),
+                variableExpression("v"),
+            ]);
+            expect(sampled).toEqual(expression("SAMPLE(?s)"));
         });
 
         it("... should plan no HAVING and ORDER BY without them", () => {
@@ -242,8 +328,8 @@ describe("QueryEngineGroupPlan", () => {
                         rows: ["class=C2 count=3^^integer", "class=C5 count=9^^integer", "class=C4 count=10^^integer"],
                     },
                     {
-                        name: "for the SELECT alias in several conditions, in lower case",
-                        query: classCounts + "having (?count > 1) (?count < 10) ORDER BY DESC(?count)",
+                        name: "for an aggregate in several conditions, in lower case",
+                        query: classCounts + "having (COUNT(?s) > 1) (COUNT(?s) < 10) ORDER BY DESC(?count)",
                         variables: ["class", "count"],
                         rows: ["class=C5 count=9^^integer", "class=C2 count=3^^integer", "class=C3 count=2^^integer"],
                     },
@@ -299,6 +385,35 @@ describe("QueryEngineGroupPlan", () => {
                 const rows = await queryRows(engine, query, ["__aggregate0"]);
 
                 expect(rows).toEqual(["__aggregate0=1^^integer", "__aggregate0=2^^integer"]);
+            });
+
+            // one solution per group, so SAMPLE has one value to take; :b alone has :q
+            describe("... should take SAMPLE of an ungrouped variable of the pattern (SPARQL 1.1 18.2.4.1)", () => {
+                [
+                    {
+                        name: "for BOUND in HAVING",
+                        query: "SELECT ?s { ?s :p ?o OPTIONAL { ?s :q ?x } } GROUP BY ?s HAVING (BOUND(?x))",
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for a comparison in HAVING",
+                        query: "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (?o > 1)",
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT ?s { ?s :p ?o } GROUP BY ?s ORDER BY DESC(?o)",
+                        rows: ["s=b", "s=a"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 . :b :p 2 . :b :q 3");
+
+                        const rows = await queryRows(engine, testCase.query, ["s"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
             });
 
             it("... should evaluate an aggregate inside an expression (AggregateInsideExpression)", async () => {

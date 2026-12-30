@@ -58,12 +58,9 @@ GroupCheck.groupVariables = function (group) {
     return vars;
 };
 
-// The expressions of SELECT, HAVING and ORDER BY (undefined for a projected variable)
-const clauseExpressions = (projection, having, order) => [
-    ...projection.map((item) => item.expression),
-    ...(having ?? []),
-    ...(order ?? []).map((orderCondition) => orderCondition.expression),
-];
+// The expressions of SELECT (undefined for a projected variable) and ORDER BY
+const selectExpressions = (projection) => projection.map((item) => item.expression);
+const orderExpressions = (order) => (order ?? []).map((orderCondition) => orderCondition.expression);
 
 // The name a projected item binds: its alias or its variable.
 GroupCheck.projectedName = function (item) {
@@ -77,33 +74,32 @@ GroupCheck.implicitGroup = function (unit) {
         return unit.group;
     }
     // ASK and CONSTRUCT have no projection
-    const expressions = clauseExpressions(unit.projection ?? [], null, unit.order);
+    const expressions = [...selectExpressions(unit.projection ?? []), ...orderExpressions(unit.order)];
     return unit.having != null || GroupCheck.containsAggregate(expressions) ? "singleGroup" : null;
 };
 
-// The first variable that SELECT expressions, HAVING or ORDER BY of a grouped query use outside aggregates and
-// that is neither a group variable nor, more leniently than SPARQL, a projected name; null if there is none.
-// valuesVars: the variables of the VALUES after the query, which SELECT and ORDER BY may use too, as it is joined
-// after HAVING (SPARQL 1.1 18.2.4.3).
-GroupCheck.ungroupedVariable = function (group, projection, having, order, valuesVars = []) {
-    const projectedNames = projection.map((item) => GroupCheck.projectedName(item));
-    const grouped = new Set(GroupCheck.groupVariables(group).concat(projectedNames));
-    const joined = new Set([...grouped, ...valuesVars]);
-    const firstOutside = (expressions, inScope) =>
-        GroupCheck.expressionVariables(expressions, []).find((variable) => !inScope.has(variable));
-    const selectExpressions = projection.map((item) => item.expression);
-    const orderExpressions = (order ?? []).map((orderCondition) => orderCondition.expression);
-    return (
-        firstOutside(selectExpressions, joined) ??
-        firstOutside(having ?? [], grouped) ??
-        firstOutside(orderExpressions, joined) ??
-        null
-    );
+// The first variable the expressions use outside aggregates and the patterns of EXISTS that is not visible (a Set);
+// null if there is none
+GroupCheck.unboundVariable = function (expressions, visible) {
+    return GroupCheck.expressionVariables(expressions, []).find((variable) => !visible.has(variable)) ?? null;
+};
+
+/**
+ * The variables a grouped query binds before each clause, as Sets, without the ungrouped variables of the pattern:
+ * HAVING comes after the aggregates and before the VALUES after the query and the SELECT expressions (SPARQL 1.1
+ * 18.2.4.1), so it sees the group variables only. SELECT and ORDER BY also see the projected names (SELECT more
+ * leniently than SPARQL, whose 11.4 allows no alias in a SELECT expression) and the variables of the VALUES after the
+ * query (valuesVars).
+ */
+GroupCheck.visibleVariables = function (group, projection, valuesVars) {
+    const groupVars = GroupCheck.groupVariables(group);
+    const projectedNames = projection.filter((item) => item.kind !== "*").map((item) => GroupCheck.projectedName(item));
+    const afterHaving = new Set([...groupVars, ...projectedNames, ...valuesVars]);
+    return { having: new Set(groupVars), select: afterHaving, order: afterHaving };
 };
 
 // false for SELECT * and for a projected variable that neither GROUP BY nor the VALUES after the query (valuesVars)
-// binds; expressions, aliased variables included, are checked by ungroupedVariable. The single group binds no
-// variables.
+// binds; expressions, aliased variables included, are checked by groupProblem. The single group binds no variables.
 GroupCheck.checkGroupSemantics = function (group, projection, valuesVars = []) {
     if (projection[0].kind === "*") {
         return false;
@@ -112,8 +108,14 @@ GroupCheck.checkGroupSemantics = function (group, projection, valuesVars = []) {
     return projection.every((item) => item.kind !== "var" || bound.has(item.value.value));
 };
 
-// Why a SELECT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't grouped.
-GroupCheck.groupProblem = function (unit) {
+/**
+ * Why a SELECT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't grouped.
+ * patternVars: the variables in scope of its pattern. HAVING and ORDER BY take SAMPLE of an ungrouped variable of the
+ * pattern (QueryEngineGroupPlan.planGroups), as SPARQL 1.1 does; unlike 1.1, a variable that is unbound in every
+ * group there (a SELECT alias or a variable of the VALUES after the query in HAVING, one outside the pattern) is
+ * rejected, as 1.1 would make the condition an error, or the order the same, for every group.
+ */
+GroupCheck.groupProblem = function (unit, patternVars = []) {
     const group = GroupCheck.implicitGroup(unit);
     if (group == null) {
         return null;
@@ -122,8 +124,20 @@ GroupCheck.groupProblem = function (unit) {
     if (!GroupCheck.checkGroupSemantics(group, unit.projection, valuesVars)) {
         return "Incompatible Group and Projection variables";
     }
-    const ungrouped = GroupCheck.ungroupedVariable(group, unit.projection, unit.having, unit.order, valuesVars);
-    return ungrouped == null ? null : "Variable ?" + ungrouped + " is neither grouped nor aggregated";
+    const visible = GroupCheck.visibleVariables(group, unit.projection, valuesVars);
+    const ungrouped = GroupCheck.unboundVariable(selectExpressions(unit.projection), visible.select);
+    if (ungrouped != null) {
+        return "Variable ?" + ungrouped + " is neither grouped nor aggregated";
+    }
+    const withPattern = (names) => new Set([...names, ...patternVars]);
+    const unbound = (clause, expressions, names) => {
+        const variable = GroupCheck.unboundVariable(expressions, withPattern(names));
+        return variable == null ? null : "Variable ?" + variable + " is not bound before " + clause;
+    };
+    return (
+        unbound("HAVING", unit.having ?? [], visible.having) ??
+        unbound("ORDER BY", orderExpressions(unit.order), visible.order)
+    );
 };
 
 module.exports = GroupCheck;

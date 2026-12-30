@@ -18,7 +18,8 @@ describe("GroupCheck", () => {
                 "implicitGroup",
                 "isExistsCall",
                 "projectedName",
-                "ungroupedVariable",
+                "unboundVariable",
+                "visibleVariables",
             ],
         });
     });
@@ -32,7 +33,7 @@ describe("GroupCheck", () => {
                 { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
                 { name: "for an aggregate", query: "SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c" },
                 { name: "for an aggregate without GROUP BY", query: "SELECT (COUNT(?s) AS ?n) {}" },
-                // expressions, aliased variables included, are checked by ungroupedVariable
+                // expressions, aliased variables included, are checked by groupProblem
                 { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {} GROUP BY ?c" },
                 { name: "for an alias of a variable that is not grouped", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
             ].forEach((testCase) => {
@@ -206,41 +207,118 @@ describe("GroupCheck", () => {
             });
         });
 
-        describe("... should name the variable that is neither grouped nor aggregated", () => {
+        // the variable of the pattern doesn't help a SELECT expression: SPARQL 1.1 11.4
+        it("... should name a variable of a SELECT expression that is neither grouped nor aggregated", () => {
+            const unit = selectUnit("SELECT (?s AS ?x) {} GROUP BY ?c");
+
+            const result = GroupCheck.groupProblem(unit, ["c", "s"]);
+
+            expect(result).toBe("Variable ?s is neither grouped nor aggregated");
+        });
+
+        // HAVING comes before the SELECT expressions and the VALUES after the query (SPARQL 1.1 18.2.4.1), so their
+        // variables would be unbound in it. patternVars: the variables in scope of the pattern
+        describe("... should name a variable of HAVING that is not bound before it", () => {
             [
-                { name: "for an alias of a variable", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
-                { name: "for HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))" },
+                {
+                    name: "for a SELECT alias",
+                    query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c HAVING (?n > 1)",
+                    patternVars: ["c", "s"],
+                    message: "Variable ?n is not bound before HAVING",
+                },
+                {
+                    name: "for a SELECT alias of the single group",
+                    query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?n > 1)",
+                    patternVars: ["s"],
+                    message: "Variable ?n is not bound before HAVING",
+                },
+                {
+                    name: "for a variable of the VALUES after the query",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING (?v > 1) VALUES ?v { 1 }",
+                    patternVars: ["c"],
+                    message: "Variable ?v is not bound before HAVING",
+                },
+                {
+                    name: "for a variable that is not in the pattern",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))",
+                    patternVars: ["c"],
+                    message: "Variable ?s is not bound before HAVING",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
 
-                    const result = GroupCheck.groupProblem(unit);
+                    const result = GroupCheck.groupProblem(unit, testCase.patternVars);
 
-                    expect(result).toBe("Variable ?s is neither grouped nor aggregated");
+                    expect(result).toBe(testCase.message);
                 });
             });
         });
 
+        it("... should name a variable of ORDER BY that is not bound before it", () => {
+            const unit = selectUnit("SELECT ?c {} GROUP BY ?c ORDER BY ?s");
+
+            const result = GroupCheck.groupProblem(unit, ["c"]);
+
+            expect(result).toBe("Variable ?s is not bound before ORDER BY");
+        });
+
+        // patternVars: the variables in scope of the pattern
         describe("... should find no problem", () => {
             [
-                { name: "for a SELECT that is not grouped", query: "SELECT ?s (STR(?o) AS ?x) {}" },
-                { name: "for group variables and aggregates", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c" },
-                { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
-                { name: "for an alias of a SELECT alias", query: "SELECT (COUNT(?s) AS ?n) (?n AS ?m) {} GROUP BY ?c" },
-                { name: "for the single group", query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?n > 1)" },
+                { name: "for a SELECT that is not grouped", query: "SELECT ?s (STR(?o) AS ?x) {}", patternVars: [] },
+                {
+                    name: "for group variables and aggregates",
+                    query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c",
+                    patternVars: ["c", "s"],
+                },
+                {
+                    name: "for an alias of a grouped variable",
+                    query: "SELECT (?c AS ?x) {} GROUP BY ?c",
+                    patternVars: ["c"],
+                },
+                {
+                    name: "for an alias of a SELECT alias",
+                    query: "SELECT (COUNT(?s) AS ?n) (?n AS ?m) {} GROUP BY ?c",
+                    patternVars: ["c", "s"],
+                },
                 {
                     name: "for a variable of the VALUES after the query (W3C syn-group-by-values-scope-01)",
                     query: "SELECT ?c ?v {} GROUP BY ?c VALUES ?v { 1 }",
+                    patternVars: ["c"],
                 },
                 {
                     name: "for an expression over a variable of the VALUES after the query",
                     query: "SELECT ?c (STR(?v) AS ?x) {} GROUP BY ?c VALUES ?v { 1 }",
+                    patternVars: ["c"],
+                },
+                // SAMPLE of it, SPARQL 1.1 18.2.4.1
+                {
+                    name: "for a variable of the pattern in HAVING",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))",
+                    patternVars: ["c", "s"],
+                },
+                {
+                    name: "for a variable of the pattern in ORDER BY",
+                    query: "SELECT ?c {} GROUP BY ?c ORDER BY ?s",
+                    patternVars: ["c", "s"],
+                },
+                {
+                    name: "for a SELECT alias and a variable of the VALUES after the query in ORDER BY",
+                    query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c ORDER BY ?n ?v VALUES ?v { 1 }",
+                    patternVars: ["c", "s"],
+                },
+                // the pattern of an EXISTS is evaluated with the group's scope
+                {
+                    name: "for a variable inside an EXISTS of HAVING",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING EXISTS { ?c ?p ?n }",
+                    patternVars: ["c"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
 
-                    const result = GroupCheck.groupProblem(unit);
+                    const result = GroupCheck.groupProblem(unit, testCase.patternVars);
 
                     expect(result).toBe(null);
                 });
@@ -289,6 +367,51 @@ describe("GroupCheck", () => {
                         expect(err && err.message).toBe("Incompatible Group and Projection variables");
                     });
                 });
+            });
+
+            describe("... should reject a variable of HAVING that is not bound before it", () => {
+                [
+                    {
+                        name: "for a SELECT alias",
+                        query: "SELECT ?class (COUNT(?s) AS ?n) { ?s a ?class } GROUP BY ?class HAVING (?n > 1)",
+                        message: "Variable ?n is not bound before HAVING",
+                    },
+                    {
+                        name: "for a SELECT alias in an EXISTS of HAVING",
+                        query: "SELECT ?class (COUNT(?s) AS ?n) { ?s a ?class } GROUP BY ?class HAVING (EXISTS { ?class :p ?x } && ?n > 1)",
+                        message: "Variable ?n is not bound before HAVING",
+                    },
+                    {
+                        name: "for a SELECT alias in a subquery of a CONSTRUCT",
+                        query: "CONSTRUCT { ?class :n ?n } WHERE { SELECT ?class (COUNT(?s) AS ?n) { ?s a ?class } GROUP BY ?class HAVING (?n > 1) }",
+                        message: "Variable ?n is not bound before HAVING",
+                    },
+                    {
+                        name: "for a variable of the VALUES after the query",
+                        query: "SELECT ?class { ?s a ?class } GROUP BY ?class HAVING (BOUND(?v)) VALUES ?v { 1 }",
+                        message: "Variable ?v is not bound before HAVING",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("SparqlParserError");
+                        expect(err && err.message).toBe(testCase.message);
+                    });
+                });
+            });
+
+            it("... should reject a variable of ORDER BY that is not bound before it", async () => {
+                const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                const err = await rejection(
+                    queryResults(engine, "SELECT ?class { ?s a ?class } GROUP BY ?class ORDER BY ?x"),
+                );
+
+                expect(err && err.name).toBe("SparqlParserError");
+                expect(err && err.message).toBe("Variable ?x is not bound before ORDER BY");
             });
 
             it("... should give an alias of a SELECT alias", async () => {
@@ -429,97 +552,94 @@ describe("GroupCheck", () => {
         });
     });
 
-    describe("#ungroupedVariable()", () => {
-        // query: a grouped SELECT; variable: the first variable outside the group's scope
-        describe("... should name the first variable that is neither grouped nor aggregated", () => {
+    describe("#unboundVariable()", () => {
+        // text: one expression; visible: the variables bound where it is evaluated
+        describe("... should name the first variable outside the visible ones", () => {
             [
-                { name: "for a SELECT expression", query: "SELECT ?c (STR(?s) AS ?x) {} GROUP BY ?c", variable: "s" },
-                { name: "for HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))", variable: "s" },
-                { name: "for ORDER BY", query: "SELECT ?c {} GROUP BY ?c ORDER BY ?s", variable: "s" },
-                { name: "for the first of two", query: "SELECT ?c ((?a + ?b) AS ?x) {} GROUP BY ?c", variable: "a" },
-                { name: "for the single group", query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?v > 1)", variable: "v" },
+                { name: "for a variable", text: "STR(?s)", visible: ["c"], variable: "s" },
+                { name: "for the first of two", text: "?a + ?b", visible: [], variable: "a" },
+                { name: "for a variable of BOUND", text: "BOUND(?s)", visible: ["c"], variable: "s" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
+                    const expressions = [expression(testCase.text)];
 
-                    const result = GroupCheck.ungroupedVariable(
-                        unit.group ?? "singleGroup",
-                        unit.projection,
-                        unit.having,
-                        unit.order,
-                    );
+                    const result = GroupCheck.unboundVariable(expressions, new Set(testCase.visible));
 
                     expect(result).toBe(testCase.variable);
                 });
             });
         });
 
-        describe("... should find no ungrouped variable", () => {
+        // text: one expression; visible: the variables bound where it is evaluated
+        describe("... should give null", () => {
             [
-                { name: "for a group variable", query: "SELECT ?c {} GROUP BY ?c ORDER BY ?c" },
-                {
-                    name: "for the alias of a grouped expression",
-                    query: "SELECT ?k {} GROUP BY (STR(?c) AS ?k) ORDER BY ?k",
-                },
-                { name: "for a SELECT alias", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c HAVING (?n > 1)" },
-                { name: "for a single aggregate", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c" },
-                {
-                    name: "for a variable inside an aggregate",
-                    query: "SELECT ?c ((COUNT(?s) + 1) AS ?n) {} GROUP BY ?c",
-                },
+                { name: "for visible variables", text: "?c + ?d", visible: ["c", "d"] },
+                { name: "for a variable inside an aggregate", text: "COUNT(?s) + 1", visible: [] },
+                { name: "for a variable inside an EXISTS", text: "EXISTS { ?s ?p ?o }", visible: [] },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
+                    const expressions = [expression(testCase.text)];
 
-                    const result = GroupCheck.ungroupedVariable(unit.group, unit.projection, unit.having, unit.order);
+                    const result = GroupCheck.unboundVariable(expressions, new Set(testCase.visible));
 
                     expect(result).toBe(null);
                 });
             });
         });
 
-        // valuesVars: the variables of the VALUES after the query, joined after HAVING (SPARQL 1.1 18.2.4.3)
-        describe("... should take the variables of the VALUES after the query", () => {
-            [
-                {
-                    name: "as grouped in SELECT and ORDER BY",
-                    query: "SELECT ?c (STR(?v) AS ?x) {} GROUP BY ?c ORDER BY ?v",
-                    variable: null,
-                },
-                { name: "as ungrouped in HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (?v > 1)", variable: "v" },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const unit = selectUnit(testCase.query);
+        // a projected variable has no expression
+        it("... should give null for no expression", () => {
+            const result = GroupCheck.unboundVariable([undefined], new Set());
 
-                    const result = GroupCheck.ungroupedVariable(unit.group, unit.projection, unit.having, unit.order, [
-                        "v",
-                    ]);
-
-                    expect(result).toBe(testCase.variable);
-                });
-            });
+            expect(result).toBe(null);
         });
 
         describe("via a query", () => {
-            describe("... should reject a variable that is neither grouped nor aggregated (GroupByInvalidQueries)", () => {
-                [
-                    { name: "for HAVING", query: "SELECT ?class { ?s a ?class } GROUP BY ?class HAVING (BOUND(?s))" },
-                    { name: "for ORDER BY", query: "SELECT ?class { ?s a ?class } GROUP BY ?class ORDER BY ?s" },
-                    {
-                        name: "for a SELECT expression",
-                        query: "SELECT (STR(?s) AS ?x) { ?s a ?class } GROUP BY ?class",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+            it("... should reject a SELECT expression over a variable that is neither grouped nor aggregated (GroupByInvalidQueries)", async () => {
+                const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
 
-                        const err = await rejection(queryResults(engine, testCase.query));
+                const err = await rejection(
+                    queryResults(engine, "SELECT (STR(?s) AS ?x) { ?s a ?class } GROUP BY ?class"),
+                );
 
-                        expect(err && err.name).toBe("SparqlParserError");
-                        expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
-                    });
-                });
+                expect(err && err.name).toBe("SparqlParserError");
+                expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
             });
+        });
+    });
+
+    describe("#visibleVariables()", () => {
+        // the group variables c and k, the projected names c and n, the variable v of the VALUES after the query
+        const query = "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c (STR(?s) AS ?k)";
+
+        it("... should give HAVING only the group variables", () => {
+            const unit = selectUnit(query);
+
+            const result = GroupCheck.visibleVariables(unit.group, unit.projection, ["v"]);
+            const having = [...result.having];
+
+            expect(having).toEqual(["c", "k"]);
+        });
+
+        // SELECT more leniently than SPARQL 1.1 11.4, which allows no SELECT alias in a SELECT expression
+        it("... should give SELECT and ORDER BY the group variables, the projected names and the variables of the VALUES after the query", () => {
+            const unit = selectUnit(query);
+
+            const result = GroupCheck.visibleVariables(unit.group, unit.projection, ["v"]);
+            const select = [...result.select];
+            const order = [...result.order];
+
+            expect(select).toEqual(["c", "k", "n", "v"]);
+            expect(order).toEqual(["c", "k", "n", "v"]);
+        });
+
+        it("... should give HAVING no variables for the single group", () => {
+            const unit = selectUnit("SELECT (COUNT(?s) AS ?n) {}");
+
+            const result = GroupCheck.visibleVariables("singleGroup", unit.projection, []);
+            const having = [...result.having];
+
+            expect(having).toEqual([]);
         });
     });
 });

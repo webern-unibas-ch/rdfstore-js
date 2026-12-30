@@ -42,7 +42,7 @@ const emptyGroupValue = function (aggregateType) {
     } else if (aggregateType === "group_concat") {
         return Terms.literal("");
     }
-    // MIN, MAX, SAMPLE and a grouped variable stay unbound, like an unmatched OPTIONAL variable
+    // MIN, MAX and SAMPLE stay unbound, like an unmatched OPTIONAL variable
     return null;
 };
 
@@ -127,13 +127,10 @@ const sample = function (expression, group, queryEngine, dataset, env) {
 
 const AGGREGATES = { min: minMax, max: minMax, count, sum, avg, group_concat: groupConcat, sample };
 
-// A projected item of a grouped query over one group: an aggregate, its value with a lexical form, or a variable of
-// GROUP BY
+// The aggregate of a projected item (its `expression`) over one group: its value with a lexical form
 QueryFiltersAggregates.runAggregator = function (aggregator, bindingsGroup, queryEngine, dataset, env) {
     if (bindingsGroup == null || bindingsGroup.length === 0) {
-        return emptyGroupValue(aggregator.expression?.aggregateType);
-    } else if (aggregator.kind === "var") {
-        return bindingsGroup[0][aggregator.value.value];
+        return emptyGroupValue(aggregator.expression.aggregateType);
     }
     const expression = aggregator.expression;
     return Terms.resultTerm(AGGREGATES[expression.aggregateType](expression, bindingsGroup, queryEngine, dataset, env));
