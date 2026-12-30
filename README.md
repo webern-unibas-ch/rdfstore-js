@@ -163,6 +163,8 @@ Inside the pattern of `EXISTS` and `NOT EXISTS`, the variables of the outer solu
 - Both sides of a `MINUS` inside the pattern share the outer variables, so `FILTER EXISTS { ?x :p :c MINUS { ?x :p :c } }` is false. Unlike a `MINUS` outside `EXISTS`, it also removes the solutions of its left side when the two sides have no variable of their own in common: `FILTER EXISTS { ?y :q ?z MINUS { ?w :r ?v } }` is false as soon as both patterns match.
 - `BOUND` of an outer variable is true, also in a `BIND` or a nested group. Inside a subquery, only the outer variables the subquery projects are bound.
 
+A grouped query is evaluated in the steps of SPARQL 1.1: `HAVING` sees the group variables and the aggregates, then the groups are joined with the `VALUES` after the query, then the `SELECT` expressions are evaluated, then `ORDER BY` sees all of these. A variable of the pattern that is not grouped is taken as `SAMPLE` of it in `HAVING` and `ORDER BY`, as in SPARQL 1.1. A variable that is unbound in every group at that point fails the query with a `SparqlParserError` (`Variable ?n is not bound before HAVING`): a `SELECT` alias or a variable of the `VALUES` after the query in `HAVING`, or a variable that is not in the pattern. SPARQL 1.1 would leave it unbound, so the condition would drop every group. To filter by an aggregate, write the aggregate in `HAVING`: `HAVING (COUNT(?o) > 1)`.
+
 
 ## Installation
 
