@@ -1520,7 +1520,7 @@ describe("AbstractQueryTree", () => {
         });
 
         // query: a unit without a SELECT list
-        describe("... should project all variables of a unit without a SELECT list", () => {
+        describe("... should give a unit without a SELECT list an empty one", () => {
             [
                 { name: "for an ASK", query: "ASK { ?s :p ?o }" },
                 { name: "for a CONSTRUCT", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }" },
@@ -1531,7 +1531,7 @@ describe("AbstractQueryTree", () => {
 
                     const result = aqt.parseSelect(unit);
 
-                    expect(result.projection).toEqual([{ token: "variable", kind: "*" }]);
+                    expect(result.projection).toEqual([]);
                 });
             });
         });

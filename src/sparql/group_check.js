@@ -73,7 +73,7 @@ GroupCheck.implicitGroup = function (unit) {
     if (unit.group != null) {
         return unit.group;
     }
-    // ASK and CONSTRUCT have no projection
+    // the parser gives ASK and CONSTRUCT no SELECT list, parseSelect an empty one
     const expressions = [...selectExpressions(unit.projection ?? []), ...orderExpressions(unit.order)];
     return unit.having != null || GroupCheck.containsAggregate(expressions) ? "singleGroup" : null;
 };
@@ -101,7 +101,7 @@ GroupCheck.visibleVariables = function (group, projection, valuesVars) {
 // false for SELECT * and for a projected variable that neither GROUP BY nor the VALUES after the query (valuesVars)
 // binds; expressions, aliased variables included, are checked by groupProblem. The single group binds no variables.
 GroupCheck.checkGroupSemantics = function (group, projection, valuesVars = []) {
-    if (projection[0].kind === "*") {
+    if (projection[0]?.kind === "*") {
         return false;
     }
     const bound = new Set([...GroupCheck.groupVariables(group), ...valuesVars]);

@@ -690,6 +690,16 @@ describe("QueryEngineModifiers", () => {
             });
         });
 
+        // parseSelect gives ASK and CONSTRUCT an empty SELECT list
+        it("... should return the solutions unchanged for an empty SELECT list", async () => {
+            const engine = await createEngine();
+            const solutions = [{ x: iri(NS.ex + "a") }];
+
+            const result = await extendBindingsPromise(engine, [], solutions);
+
+            expect(result).toBe(solutions);
+        });
+
         it("... should add each alias to a copy of the solution", async () => {
             const engine = await createEngine();
             const projection = selectUnit("SELECT ?x (STR(?x) AS ?s) {}").projection;

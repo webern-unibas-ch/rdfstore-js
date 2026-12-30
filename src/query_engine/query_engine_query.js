@@ -17,32 +17,29 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
     this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, (err, result) => {
         if (err != null) {
             callback(err);
-        } else if (aqt.kind === "select") {
-            selectRows(this, result, queryEnv, callback);
         } else if (aqt.kind === "ask") {
-            callback(null, result.length > 0);
+            // whether a solution or group is left; ASK needs no terms
+            callback(null, (result.denorm === true ? result.bindings : result).length > 0);
         } else {
-            constructResult(this, aqt, result, queryEnv, callback);
+            termRows(this, result, queryEnv, (rows) => {
+                if (aqt.kind === "select") {
+                    callback(null, this.resultBindingsList(rows));
+                } else {
+                    callback(null, constructGraph(this, aqt, rows));
+                }
+            });
         }
     });
 };
 
-// The rows of a SELECT as the caller gets them: groups come as terms ({ denorm: true }), other solutions as OIDs
-const selectRows = function (engine, result, env, callback) {
+// The solutions of a unit (selectSolutions) as terms: the rows of groups come as terms ({ denorm: true }), other
+// solutions as OIDs
+const termRows = function (engine, result, env, callback) {
     if (result.denorm === true) {
-        callback(null, engine.resultBindingsList(result.bindings));
+        callback(result.bindings);
     } else {
-        engine.denormalizeBindingsList(result, env, (denormBindings) => {
-            callback(null, engine.resultBindingsList(denormBindings));
-        });
+        engine.denormalizeBindingsList(result, env, callback);
     }
-};
-
-// The graph of a CONSTRUCT from the solutions of its pattern
-const constructResult = function (engine, aqt, result, env, callback) {
-    engine.denormalizeBindingsList(result, env, (denormBindings) => {
-        callback(null, constructGraph(engine, aqt, denormBindings));
-    });
 };
 
 // A bound blank node of a CONSTRUCT solution, from the store or BNODE(), stays as it is (templateTerms' isNew)
@@ -140,7 +137,8 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
 
 // The solutions of a unit over a dataset whose graphs have their OIDs (normalizeDatasets): its pattern evaluated, then
 // grouped (selectGroups, which calls back with { bindings, denorm: true }, its rows as terms) or extended by the SELECT
-// expressions, ordered, projected, modified and limited
+// expressions, ordered, projected, modified and limited. The same for every query form: ASK and CONSTRUCT have an
+// empty SELECT list, and their solutions are not projected.
 QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
     const projection = unit.projection;
     this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {

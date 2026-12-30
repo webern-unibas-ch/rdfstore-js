@@ -74,6 +74,15 @@ describe("GroupCheck", () => {
 
             expect(result).toBe(true);
         });
+
+        // parseSelect gives ASK and CONSTRUCT an empty SELECT list
+        it("... should accept an empty SELECT list", () => {
+            const unit = selectUnit("SELECT ?c {} GROUP BY ?c");
+
+            const result = GroupCheck.checkGroupSemantics(unit.group, []);
+
+            expect(result).toBe(true);
+        });
     });
 
     describe("#containsAggregate()", () => {

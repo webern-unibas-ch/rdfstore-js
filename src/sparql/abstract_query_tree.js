@@ -192,13 +192,14 @@ const joinTrailingValues = function (unit) {
 };
 
 // The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update); a unit without a SELECT
-// list projects all variables. The EXISTS of its clauses are built without an active graph: inside GRAPH, a subquery
-// is evaluated with that graph as its default graph (see subselectPattern).
+// list (ASK, CONSTRUCT, an update) gets an empty one, as only SELECT has expressions to extend by (SPARQL 1.1 18.2.4.4)
+// and its solutions are not projected. The EXISTS of its clauses are built without an active graph: inside GRAPH, a
+// subquery is evaluated with that graph as its default graph (see subselectPattern).
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree) {
     if (syntaxTree == null) {
         return null;
     }
-    syntaxTree.projection ??= [{ token: "variable", kind: "*" }];
+    syntaxTree.projection ??= [];
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, null);
     buildExists(this, unitClauses(syntaxTree), {}, null);
     joinTrailingValues(syntaxTree);

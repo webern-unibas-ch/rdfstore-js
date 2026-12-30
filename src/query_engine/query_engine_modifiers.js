@@ -139,7 +139,7 @@ const expressionScopes = function (aliased, results) {
 // over all solutions, so that an expression, its EXISTS included, sees the aliases before it. Expressions are evaluated
 // on terms, not on OIDs; an error leaves the alias unbound.
 QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
-    const aliased = projection[0].kind === "*" ? [] : projection.filter((item) => item.kind === "aliased");
+    const aliased = projection.filter((item) => item.kind === "aliased");
     if (aliased.length === 0) {
         return callback(null, results);
     }
