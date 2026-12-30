@@ -202,12 +202,12 @@ const parseISO8601 = function (str) {
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
-// SPARQL [128] LANGTAG without its @
+// SPARQL [145] LANGTAG without its @
 const isLanguageTag = function (tag) {
     return /^[a-z]+(-[a-z0-9]+)*$/i.test(tag);
 };
 
-// Whether an IRI has none of the characters SPARQL [122] IRI_REF excludes but spaces and control characters, which the
+// Whether an IRI has none of the characters SPARQL [139] IRIREF excludes but spaces and control characters, which the
 // parser accepts
 const isIri = function (iri) {
     return !/[<>"{}|^`\\]/.test(iri);
