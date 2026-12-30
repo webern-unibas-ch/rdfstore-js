@@ -62,13 +62,8 @@ const IMPLEMENTED_BUILTINS = new Set([
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
-// The queries and update operations the grammar parses but the store does not run, by kind: their keyword
-const UNSUPPORTED_UNITS = new Map([
-    ["describe", "DESCRIBE"],
-    ["add", "ADD"],
-    ["move", "MOVE"],
-    ["copy", "COPY"],
-]);
+// The queries and update operations the grammar parses but the store does not run, by kind (their keyword)
+const UNSUPPORTED_UNITS = new Set(["describe", "add", "move", "copy"]);
 
 // Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
 // ADD, MOVE, COPY, a graph pattern, property path or builtin and, given the registered custom functions, a custom:name
@@ -85,7 +80,7 @@ const rejectUnsupportedFeatures = function (node, customFns) {
     }
     let name = null;
     if (node.token === "executableunit" && UNSUPPORTED_UNITS.has(node.kind)) {
-        name = UNSUPPORTED_UNITS.get(node.kind);
+        name = node.kind.toUpperCase();
     } else if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
         name = node.builtincall.toUpperCase();
     } else if (node.expressionType === "custom" && customFns != null && !Object.hasOwn(customFns, node.name)) {

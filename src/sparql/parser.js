@@ -853,29 +853,33 @@ return { direction: 'ASC', expression:e };
   function peg$f43(quads) {
     allowTerms();
 
-    // the pattern of the quads: their triples in the default graph, and those of each graph inside GRAPH
+    // the pattern of the quads: their triples in the default graph, then those of each graph inside GRAPH
     var defaultTriples = [];
-    var graphs = {};
-    var graphPatterns = [];
+    var graphs = new Map();
     for(var i=0; i<quads.length; i++) {
 	var triple = {subject: quads[i].subject, predicate: quads[i].predicate, object: quads[i].object};
 	if(quads[i].graph == null) {
 	    defaultTriples.push(triple);
 	} else {
 	    var key = JSON.stringify(quads[i].graph);
-	    if(graphs[key] == null) {
-		graphs[key] = [];
-		graphPatterns.push({token: 'graphgraphpattern', graph: quads[i].graph,
-		    value: {token: 'groupgraphpattern', patterns: [{token: 'basicgraphpattern', triplesContext: graphs[key]}], filters: []}});
+	    if(!graphs.has(key)) {
+		graphs.set(key, {graph: quads[i].graph, triples: []});
 	    }
-	    graphs[key].push(triple);
+	    graphs.get(key).triples.push(triple);
 	}
     }
-    var patterns = defaultTriples.length > 0 ? [{token: 'basicgraphpattern', triplesContext: defaultTriples}] : [];
+    var bgp = function(triples) {
+	return {token: 'basicgraphpattern', triplesContext: triples};
+    };
+    var patterns = defaultTriples.length > 0 ? [bgp(defaultTriples)] : [];
+    graphs.forEach(function(entry) {
+	patterns.push({token: 'graphgraphpattern', graph: entry.graph,
+	    value: {token: 'groupgraphpattern', patterns: [bgp(entry.triples)], filters: []}});
+    });
 
     var query = {};
     query.kind = 'modify';
-    query.pattern = {token: 'groupgraphpattern', patterns: patterns.concat(graphPatterns), filters: []};
+    query.pattern = {token: 'groupgraphpattern', patterns: patterns, filters: []};
     query.with = null;
     query.using = null;
     query.delete = quads;
@@ -3847,25 +3851,7 @@ return fcall;
       if (peg$silentFails === 0) { peg$fail(peg$e27); }
     }
     if (s1 !== peg$FAILED) {
-      s2 = peg$currPos;
-      peg$silentFails++;
-      s3 = peg$parsePN_CHARS();
-      if (s3 === peg$FAILED) {
-        s3 = input.charAt(peg$currPos);
-        if ((peg$charCode = s3.charCodeAt(0), peg$charCode === 46 || peg$charCode === 58)) {
-          peg$currPos++;
-        } else {
-          s3 = peg$FAILED;
-          if (peg$silentFails === 0) { peg$fail(peg$e28); }
-        }
-      }
-      peg$silentFails--;
-      if (s3 === peg$FAILED) {
-        s2 = undefined;
-      } else {
-        peg$currPos = s2;
-        s2 = peg$FAILED;
-      }
+      s2 = peg$parseKeywordEnd();
       if (s2 !== peg$FAILED) {
         s3 = [];
         for (;;) {
@@ -3879,6 +3865,32 @@ return fcall;
         peg$currPos = s0;
         s0 = peg$FAILED;
       }
+    } else {
+      peg$currPos = s0;
+      s0 = peg$FAILED;
+    }
+
+    return s0;
+  }
+
+  function peg$parseKeywordEnd() {
+    let s0, s1;
+
+    s0 = peg$currPos;
+    peg$silentFails++;
+    s1 = peg$parsePN_CHARS();
+    if (s1 === peg$FAILED) {
+      s1 = input.charAt(peg$currPos);
+      if ((peg$charCode = s1.charCodeAt(0), peg$charCode === 46 || peg$charCode === 58)) {
+        peg$currPos++;
+      } else {
+        s1 = peg$FAILED;
+        if (peg$silentFails === 0) { peg$fail(peg$e28); }
+      }
+    }
+    peg$silentFails--;
+    if (s1 === peg$FAILED) {
+      s0 = undefined;
     } else {
       peg$currPos = s0;
       s0 = peg$FAILED;
@@ -4201,25 +4213,7 @@ return fcall;
       if (peg$silentFails === 0) { peg$fail(peg$e36); }
     }
     if (s1 !== peg$FAILED) {
-      s2 = peg$currPos;
-      peg$silentFails++;
-      s3 = peg$parsePN_CHARS();
-      if (s3 === peg$FAILED) {
-        s3 = input.charAt(peg$currPos);
-        if ((peg$charCode = s3.charCodeAt(0), peg$charCode === 46 || peg$charCode === 58)) {
-          peg$currPos++;
-        } else {
-          s3 = peg$FAILED;
-          if (peg$silentFails === 0) { peg$fail(peg$e28); }
-        }
-      }
-      peg$silentFails--;
-      if (s3 === peg$FAILED) {
-        s2 = undefined;
-      } else {
-        peg$currPos = s2;
-        s2 = peg$FAILED;
-      }
+      s2 = peg$parseKeywordEnd();
       if (s2 !== peg$FAILED) {
         s1 = [s1, s2];
         s0 = s1;
@@ -4242,25 +4236,7 @@ return fcall;
         if (peg$silentFails === 0) { peg$fail(peg$e37); }
       }
       if (s2 !== peg$FAILED) {
-        s3 = peg$currPos;
-        peg$silentFails++;
-        s4 = peg$parsePN_CHARS();
-        if (s4 === peg$FAILED) {
-          s4 = input.charAt(peg$currPos);
-          if ((peg$charCode = s4.charCodeAt(0), peg$charCode === 46 || peg$charCode === 58)) {
-            peg$currPos++;
-          } else {
-            s4 = peg$FAILED;
-            if (peg$silentFails === 0) { peg$fail(peg$e28); }
-          }
-        }
-        peg$silentFails--;
-        if (s4 === peg$FAILED) {
-          s3 = undefined;
-        } else {
-          peg$currPos = s3;
-          s3 = peg$FAILED;
-        }
+        s3 = peg$parseKeywordEnd();
         if (s3 !== peg$FAILED) {
           s4 = [];
           for (;;) {

@@ -206,9 +206,9 @@ describe("SparqlParser", () => {
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = SparqlParser.parse(testCase.query).units[0];
-                    const triples = result.pattern.patterns[0].triplesContext;
+                    const objects = result.pattern.patterns[0].triplesContext.map((triple) => triple.object);
 
-                    expect(triples.map((triple) => triple.object)).toEqual(testCase.objects);
+                    expect(objects).toEqual(testCase.objects);
                 });
             });
         });
@@ -520,10 +520,9 @@ describe("SparqlParser", () => {
                 it(testCase.name, () => {
                     const result = SparqlParser.parse("SELECT * { " + testCase.pattern + " }").units[0];
                     const triple = result.pattern.patterns[0].triplesContext[0];
+                    const modifier = triple.predicate.token === "path" ? triple.predicate.modifier : null;
 
-                    expect(triple.predicate.token === "path" ? triple.predicate.modifier : null).toBe(
-                        testCase.modifier,
-                    );
+                    expect(modifier).toBe(testCase.modifier);
                     expect(triple.object).toEqual(testCase.object);
                 });
             });
@@ -1179,7 +1178,7 @@ describe("SparqlParser", () => {
             expect(result.delete.length).toBe(5);
         });
 
-        // silent: whether the unit is marked silent; source: its source IRI
+        // silent: the mark of the unit, set only for SILENT; source: its source IRI
         describe("... should parse the SILENT of LOAD", () => {
             [
                 {
@@ -1197,20 +1196,20 @@ describe("SparqlParser", () => {
                 {
                     name: "for no SILENT",
                     query: "LOAD <http://example/src>",
-                    silent: false,
+                    silent: undefined,
                     source: parsedIri(NS.ex + "src"),
                 },
                 {
                     name: "for a prefixed name with the prefix SILENT",
                     query: "LOAD SILENT:src",
-                    silent: false,
+                    silent: undefined,
                     source: { token: "uri", prefix: "SILENT", suffix: "src", value: null },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = SparqlParser.parse(testCase.query).units[0];
 
-                    expect(result.silent === true).toBe(testCase.silent);
+                    expect(result.silent).toBe(testCase.silent);
                     expect(result.sourceGraph).toEqual(testCase.source);
                 });
             });

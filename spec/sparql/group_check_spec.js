@@ -78,7 +78,9 @@ describe("GroupCheck", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = GroupCheck.aggregateProblem(SparqlParser.parse(testCase.query));
+                    const tree = SparqlParser.parse(testCase.query);
+
+                    const result = GroupCheck.aggregateProblem(tree);
 
                     expect(result).toBe(testCase.message);
                 });
@@ -101,9 +103,11 @@ describe("GroupCheck", () => {
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const result = GroupCheck.aggregateProblem(SparqlParser.parse(testCase.query));
+                    const tree = SparqlParser.parse(testCase.query);
 
-                    expect(result).toBeNull();
+                    const result = GroupCheck.aggregateProblem(tree);
+
+                    expect(result).toBe(null);
                 });
             });
         });

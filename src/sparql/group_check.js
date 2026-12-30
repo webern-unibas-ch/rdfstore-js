@@ -27,6 +27,10 @@ GroupCheck.isExistsCall = function (expression) {
     );
 };
 
+// the keys of the triples of a pattern or template and the quads of a DATA block, which hold only terms: the walk of
+// aggregateProblem skips them, as they make up most of a large request
+const TERM_LISTS = new Set(["triplesContext", "quads"]);
+
 // The message for the first aggregate of a syntax tree outside SELECT, HAVING and ORDER BY, or null: "Aggregate
 // functions may only be used in SELECT, HAVING and ORDER BY clauses" (SPARQL 1.1 19.8), and not inside another
 // aggregate (erratum errata-query-5). The walk goes into the patterns of EXISTS and subqueries, which have their own.
@@ -47,7 +51,7 @@ GroupCheck.aggregateProblem = function (node) {
         return "Aggregates are not allowed inside an aggregate";
     }
     for (const key in node) {
-        const problem = GroupCheck.aggregateProblem(node[key]);
+        const problem = TERM_LISTS.has(key) ? null : GroupCheck.aggregateProblem(node[key]);
         if (problem != null) {
             return problem;
         }

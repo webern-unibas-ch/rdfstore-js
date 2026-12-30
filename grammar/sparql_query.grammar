@@ -640,9 +640,13 @@ Load
     return query;
 }
 
-// 'SILENT' before an IRI, which SILENT followed by a name character or ':' is not: LOAD SILENT:x loads the IRI SILENT:x
 Silent
-    = 'SILENT'i !( PN_CHARS / [.:] ) WS*
+    = 'SILENT'i KeywordEnd WS*
+
+// the end of a keyword before an IRI: a keyword followed by a name character or ':' starts a prefixed name, so
+// LOAD SILENT:x loads the IRI SILENT:x
+KeywordEnd
+    = !( PN_CHARS / [.:] )
 
 
 /*
@@ -713,8 +717,8 @@ GraphTransfer
  [45]	GraphOrDefault	  ::=	'DEFAULT' | 'GRAPH'? iri
  */
 GraphOrDefault
-    = 'DEFAULT'i !( PN_CHARS / [.:] )
-    / ( 'GRAPH'i !( PN_CHARS / [.:] ) WS* )? iri
+    = 'DEFAULT'i KeywordEnd
+    / ( 'GRAPH'i KeywordEnd WS* )? iri
 
 /*
  [38]	InsertData	  ::=	'INSERT DATA' QuadData
@@ -755,29 +759,33 @@ DeleteWhere
     = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } quads:QuadPattern {
     allowTerms();
 
-    // the pattern of the quads: their triples in the default graph, and those of each graph inside GRAPH
+    // the pattern of the quads: their triples in the default graph, then those of each graph inside GRAPH
     var defaultTriples = [];
-    var graphs = {};
-    var graphPatterns = [];
+    var graphs = new Map();
     for(var i=0; i<quads.length; i++) {
 	var triple = {subject: quads[i].subject, predicate: quads[i].predicate, object: quads[i].object};
 	if(quads[i].graph == null) {
 	    defaultTriples.push(triple);
 	} else {
 	    var key = JSON.stringify(quads[i].graph);
-	    if(graphs[key] == null) {
-		graphs[key] = [];
-		graphPatterns.push({token: 'graphgraphpattern', graph: quads[i].graph,
-		    value: {token: 'groupgraphpattern', patterns: [{token: 'basicgraphpattern', triplesContext: graphs[key]}], filters: []}});
+	    if(!graphs.has(key)) {
+		graphs.set(key, {graph: quads[i].graph, triples: []});
 	    }
-	    graphs[key].push(triple);
+	    graphs.get(key).triples.push(triple);
 	}
     }
-    var patterns = defaultTriples.length > 0 ? [{token: 'basicgraphpattern', triplesContext: defaultTriples}] : [];
+    var bgp = function(triples) {
+	return {token: 'basicgraphpattern', triplesContext: triples};
+    };
+    var patterns = defaultTriples.length > 0 ? [bgp(defaultTriples)] : [];
+    graphs.forEach(function(entry) {
+	patterns.push({token: 'graphgraphpattern', graph: entry.graph,
+	    value: {token: 'groupgraphpattern', patterns: [bgp(entry.triples)], filters: []}});
+    });
 
     var query = {};
     query.kind = 'modify';
-    query.pattern = {token: 'groupgraphpattern', patterns: patterns.concat(graphPatterns), filters: []};
+    query.pattern = {token: 'groupgraphpattern', patterns: patterns, filters: []};
     query.with = null;
     query.using = null;
     query.delete = quads;
