@@ -964,6 +964,15 @@ describe("QueryEngineGrouping", () => {
 
                 expect(triples).toEqual(['<a> <many> "2"^^<' + NS.xsd + "integer>"]);
             });
+
+            // an aggregate is a BuiltInCall, which a HAVING condition can be without brackets (SPARQL 1.1 [121])
+            it("... should keep the groups whose aggregate without brackets in HAVING is true", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 0");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING SUM(?o)", ["s"]);
+
+                expect(rows).toEqual(["s=a"]);
+            });
         });
     });
 });

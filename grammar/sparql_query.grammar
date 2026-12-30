@@ -1896,7 +1896,6 @@ PrimaryExpression
 
     return ex;
 }
-/ Aggregate
 / v:Var {
     var ex = {};
     ex.token = 'expression';
@@ -1950,7 +1949,8 @@ BrackettedExpression
  |  NotExistsFunc
  */
 BuiltInCall
-    = 'STR'i WS* '(' WS* e:Expression WS* ')' {
+    = Aggregate
+/ 'STR'i WS* '(' WS* e:Expression WS* ')' {
     var ex = {};
     ex.token = 'expression'
     ex.expressionType = 'builtincall'

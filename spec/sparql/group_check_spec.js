@@ -37,6 +37,11 @@ describe("GroupCheck", () => {
                     message: "Aggregates are not allowed in FILTER",
                 },
                 {
+                    name: "for FILTER with an aggregate without brackets",
+                    query: "SELECT * { ?s ?p ?o FILTER COUNT(?o) }",
+                    message: "Aggregates are not allowed in FILTER",
+                },
+                {
                     name: "for BIND",
                     query: "SELECT * { ?s ?p ?o BIND(COUNT(?o) AS ?c) }",
                     message: "Aggregates are not allowed in BIND",
@@ -44,6 +49,11 @@ describe("GroupCheck", () => {
                 {
                     name: "for a GROUP BY condition",
                     query: "SELECT ?s { ?s ?p ?o } GROUP BY (COUNT(?o) AS ?c)",
+                    message: "Aggregates are not allowed in GROUP BY",
+                },
+                {
+                    name: "for a GROUP BY condition without brackets",
+                    query: "SELECT ?s { ?s ?p ?o } GROUP BY COUNT(?o)",
                     message: "Aggregates are not allowed in GROUP BY",
                 },
                 {

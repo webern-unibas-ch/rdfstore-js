@@ -413,6 +413,15 @@ describe("QueryEngineModifiers", () => {
                     });
                 });
             });
+
+            // an aggregate is a BuiltInCall, which an ORDER BY condition can be without brackets (SPARQL 1.1 [121])
+            it("... should order the groups by an aggregate without brackets", async () => {
+                const engine = await engineWith(":a :p 1, 2, 3 . :b :p 1 . :c :p 1, 2");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o } GROUP BY ?s ORDER BY COUNT(?o)", ["s"]);
+
+                expect(rows).toEqual(["s=b", "s=c", "s=a"]);
+            });
         });
     });
 
