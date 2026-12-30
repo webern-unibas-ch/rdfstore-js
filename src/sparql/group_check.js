@@ -108,12 +108,27 @@ GroupCheck.checkGroupSemantics = function (group, projection, valuesVars = []) {
     return projection.every((item) => item.kind !== "var" || bound.has(item.value.value));
 };
 
+// The variables of the triples of a CONSTRUCT template, in order
+GroupCheck.templateVariables = function (template) {
+    const vars = [];
+    for (const triple of template.triplesContext) {
+        for (const term of [triple.subject, triple.predicate, triple.object]) {
+            if (term.token === "var") {
+                vars.push(term.value);
+            }
+        }
+    }
+    return vars;
+};
+
 /**
- * Why a SELECT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't grouped.
- * patternVars: the variables in scope of its pattern. HAVING and ORDER BY take SAMPLE of an ungrouped variable of the
- * pattern (QueryEngineGroupPlan.planGroups), as SPARQL 1.1 does; unlike 1.1, a variable that is unbound in every
- * group there (a SELECT alias or a variable of the VALUES after the query in HAVING, one outside the pattern) is
- * rejected, as 1.1 would make the condition an error, or the order the same, for every group.
+ * Why a SELECT, ASK or CONSTRUCT can't be grouped as SPARQL 1.1 asks (18.2.4.1), as a message; null if it can or isn't
+ * grouped. patternVars: the variables in scope of its pattern. HAVING and ORDER BY take SAMPLE of an ungrouped
+ * variable of the pattern (QueryEngineGroupPlan.planGroups), as SPARQL 1.1 does; unlike 1.1, a variable that is
+ * unbound in every group there (a SELECT alias or a variable of the VALUES after the query in HAVING, one outside the
+ * pattern) is rejected, as 1.1 would make the condition an error, or the order the same, for every group. Likewise,
+ * unlike 1.1, a variable of a CONSTRUCT template that neither GROUP BY nor the VALUES after the query binds is
+ * rejected, as 1.1 would leave out every triple with it (16.2); a template can't hold an aggregate.
  */
 GroupCheck.groupProblem = function (unit, patternVars = []) {
     const group = GroupCheck.implicitGroup(unit);
@@ -121,11 +136,20 @@ GroupCheck.groupProblem = function (unit, patternVars = []) {
         return null;
     }
     const valuesVars = (unit.values?.variables ?? []).map((variable) => variable.value);
-    if (!GroupCheck.checkGroupSemantics(group, unit.projection, valuesVars)) {
+    // the parser gives ASK and CONSTRUCT no SELECT list, parseSelect an empty one
+    const projection = unit.projection ?? [];
+    if (!GroupCheck.checkGroupSemantics(group, projection, valuesVars)) {
         return "Incompatible Group and Projection variables";
     }
-    const visible = GroupCheck.visibleVariables(group, unit.projection, valuesVars);
-    const ungrouped = GroupCheck.unboundVariable(selectExpressions(unit.projection), visible.select);
+    if (unit.template != null) {
+        const bound = new Set([...GroupCheck.groupVariables(group), ...valuesVars]);
+        const templateVar = GroupCheck.templateVariables(unit.template).find((variable) => !bound.has(variable));
+        if (templateVar != null) {
+            return "Variable ?" + templateVar + " of the template is neither grouped nor bound by VALUES";
+        }
+    }
+    const visible = GroupCheck.visibleVariables(group, projection, valuesVars);
+    const ungrouped = GroupCheck.unboundVariable(selectExpressions(projection), visible.select);
     if (ungrouped != null) {
         return "Variable ?" + ungrouped + " is neither grouped nor aggregated";
     }

@@ -62,19 +62,13 @@ const IMPLEMENTED_BUILTINS = new Set([
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
-// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
-// GROUP BY or HAVING in a CONSTRUCT, a graph pattern, property path or builtin and, given the registered custom
-// functions, a custom:name call not among them. So a request using one fails before it runs, whatever the data.
+// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE, a
+// graph pattern, property path or builtin and, given the registered custom functions, a custom:name call not among
+// them. So a request using one fails before it runs, whatever the data.
 const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
     if (UNSUPPORTED_PATTERNS.has(node.token)) {
         throw new NonSupportedSparqlFeatureError(...UNSUPPORTED_PATTERNS.get(node.token));
-    }
-    if (node.kind === "construct" && (node.group != null || node.having != null)) {
-        throw new NonSupportedSparqlFeatureError(
-            "GROUP BY in CONSTRUCT",
-            "GROUP BY and HAVING are not supported in CONSTRUCT queries",
-        );
     }
     if (node.token === "path") {
         // throws for an unsupported path
@@ -134,10 +128,10 @@ AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
     }
 };
 
-// Throws a SparqlParserError for a SELECT that can't be grouped (GroupCheck.groupProblem, with the variables of the
-// built pattern; the VALUES after a grouped query isn't joined to it). Other units are left unchecked.
+// Throws a SparqlParserError for a unit that can't be grouped (GroupCheck.groupProblem, with the variables of the
+// built pattern; the VALUES after a grouped query isn't joined to it)
 const rejectUngroupable = function (unit) {
-    if (unit.kind !== "select" || GroupCheck.implicitGroup(unit) == null) {
+    if (GroupCheck.implicitGroup(unit) == null) {
         return;
     }
     const problem = GroupCheck.groupProblem(unit, Object.keys(AbstractQueryTree.inScopeVariables(unit.pattern, {})));

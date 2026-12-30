@@ -18,6 +18,7 @@ describe("GroupCheck", () => {
                 "implicitGroup",
                 "isExistsCall",
                 "projectedName",
+                "templateVariables",
                 "unboundVariable",
                 "visibleVariables",
             ],
@@ -272,6 +273,43 @@ describe("GroupCheck", () => {
             expect(result).toBe("Variable ?s is not bound before ORDER BY");
         });
 
+        // after grouping only the group variables and the VALUES after the query are bound, and a template can't hold
+        // an aggregate; SPARQL 1.1 would leave out every triple with the variable (16.2)
+        describe("... should name a variable of a CONSTRUCT template that is neither grouped nor bound by VALUES", () => {
+            [
+                {
+                    name: "for a variable of the pattern",
+                    query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s",
+                    variable: "o",
+                },
+                {
+                    name: "for the short form (CONSTRUCT WHERE)",
+                    query: "CONSTRUCT WHERE { ?s :p ?o } GROUP BY ?s",
+                    variable: "o",
+                },
+                {
+                    name: "for the single group of HAVING",
+                    query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } HAVING (COUNT(?o) > 1)",
+                    variable: "s",
+                },
+                {
+                    name: "for the single group of an aggregate in ORDER BY",
+                    query: "CONSTRUCT { :s :p ?o } WHERE { ?s :p ?o } ORDER BY (COUNT(?o))",
+                    variable: "o",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.groupProblem(unit, ["s", "o"]);
+
+                    expect(result).toBe(
+                        "Variable ?" + testCase.variable + " of the template is neither grouped nor bound by VALUES",
+                    );
+                });
+            });
+        });
+
         // patternVars: the variables in scope of the pattern
         describe("... should find no problem", () => {
             [
@@ -322,6 +360,31 @@ describe("GroupCheck", () => {
                     name: "for a variable inside an EXISTS of HAVING",
                     query: "SELECT ?c {} GROUP BY ?c HAVING EXISTS { ?c ?p ?n }",
                     patternVars: ["c"],
+                },
+                {
+                    name: "for a CONSTRUCT that is not grouped",
+                    query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }",
+                    patternVars: ["s", "o"],
+                },
+                {
+                    name: "for a grouped variable in a CONSTRUCT template",
+                    query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)",
+                    patternVars: ["s", "o"],
+                },
+                {
+                    name: "for the alias of a grouped expression in a CONSTRUCT template",
+                    query: "CONSTRUCT { ?k :p :o } WHERE { ?s :p ?o } GROUP BY (STR(?s) AS ?k)",
+                    patternVars: ["s", "o"],
+                },
+                {
+                    name: "for a variable of the VALUES after the query in a CONSTRUCT template (W3C values-construct-group-by)",
+                    query: "CONSTRUCT { ?s :rank ?rank } WHERE { ?s ?p ?o } GROUP BY ?s VALUES (?s ?rank) { (:a 1) }",
+                    patternVars: ["s", "p", "o"],
+                },
+                {
+                    name: "for a CONSTRUCT template without variables",
+                    query: "CONSTRUCT { :s :p :o } WHERE { ?s :p ?o } HAVING (COUNT(?o) > 1)",
+                    patternVars: ["s", "o"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -421,6 +484,17 @@ describe("GroupCheck", () => {
 
                 expect(err && err.name).toBe("SparqlParserError");
                 expect(err && err.message).toBe("Variable ?x is not bound before ORDER BY");
+            });
+
+            it("... should reject a variable of a CONSTRUCT template that is not grouped", async () => {
+                const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                const err = await rejection(
+                    queryResults(engine, "CONSTRUCT { ?class :member ?s } WHERE { ?s a ?class } GROUP BY ?class"),
+                );
+
+                expect(err && err.name).toBe("SparqlParserError");
+                expect(err && err.message).toBe("Variable ?s of the template is neither grouped nor bound by VALUES");
             });
 
             it("... should give an alias of a SELECT alias", async () => {
@@ -558,6 +632,33 @@ describe("GroupCheck", () => {
                     expect(result).toBe(testCase.binds);
                 });
             });
+        });
+    });
+
+    describe("#templateVariables()", () => {
+        it("... should return the variables of each template triple in order", () => {
+            const unit = selectUnit("CONSTRUCT { ?s ?p ?o . ?o :q ?x } WHERE {}");
+
+            const result = GroupCheck.templateVariables(unit.template);
+
+            expect(result).toEqual(["s", "p", "o", "o", "x"]);
+        });
+
+        // the triples of a blank node property list or a collection are triples of the template
+        it("... should return the variables inside blank node property lists and collections", () => {
+            const unit = selectUnit("CONSTRUCT { ?s :p [ :q ?x ] ; :r ( ?y ) } WHERE {}");
+
+            const result = GroupCheck.templateVariables(unit.template);
+
+            expect(result).toEqual(jasmine.arrayWithExactContents(["s", "s", "x", "y"]));
+        });
+
+        it("... should return no variables for a template of constants and blank nodes", () => {
+            const unit = selectUnit("CONSTRUCT { :s :p _:b . [] :q 1 } WHERE {}");
+
+            const result = GroupCheck.templateVariables(unit.template);
+
+            expect(result).toEqual([]);
         });
     });
 

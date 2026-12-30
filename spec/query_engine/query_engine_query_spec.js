@@ -322,6 +322,69 @@ describe("QueryEngineQuery", () => {
                     { literal: '"c"', interfaceName: "Literal", hasLanguage: false, hasDatatype: false },
                 ]);
             });
+
+            // triples: the triples of the resulting graph, in order (the groups in the order of their keys)
+            describe("... should build the template for each group of a grouped CONSTRUCT", () => {
+                [
+                    {
+                        name: "for GROUP BY",
+                        query: "CONSTRUCT { ?s :q :r } WHERE { ?s :p ?o } GROUP BY ?s",
+                        triples: ["<a> <q> <r>", "<b> <q> <r>"],
+                    },
+                    {
+                        name: "for the groups that pass HAVING",
+                        query: "CONSTRUCT { ?s :q :r } WHERE { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)",
+                        triples: ["<a> <q> <r>"],
+                    },
+                    {
+                        name: "for the alias of a grouped expression",
+                        query: "CONSTRUCT { :x :q ?k } WHERE { ?s :p ?o } GROUP BY (STR(?s) AS ?k)",
+                        triples: ['<x> <q> "a"', '<x> <q> "b"'],
+                    },
+                    {
+                        name: "for the groups joined with the VALUES after the query",
+                        query: "CONSTRUCT { ?s :rank ?rank } WHERE { ?s :p ?o } GROUP BY ?s VALUES (?s ?rank) { (:a 1) (:c 3) }",
+                        triples: [`<a> <rank> "1"^^<${NS.xsd}integer>`],
+                    },
+                    {
+                        name: "for the single group of HAVING",
+                        query: "CONSTRUCT { :x :q :r } WHERE { ?s :p ?o } HAVING (COUNT(?o) = 4)",
+                        triples: ["<x> <q> <r>"],
+                    },
+                    {
+                        name: "for no group that passes HAVING",
+                        query: "CONSTRUCT { :x :q :r } WHERE { ?s :p ?o } HAVING (COUNT(?o) > 4)",
+                        triples: [],
+                    },
+                    {
+                        name: "for a blank node of the template, one per group",
+                        query: "CONSTRUCT { ?s :q _:x } WHERE { ?s :p ?o } GROUP BY ?s",
+                        triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 , 2 , 3 . :b :p 4");
+
+                        const graph = await queryResults(engine, testCase.query);
+                        const triples = tripleRows(graph);
+
+                        expect(triples).toEqual(testCase.triples);
+                    });
+                });
+            });
+
+            // a group's variables come as terms, other solutions as OIDs: both give the blank node of the store its label
+            it("... should give a blank node of the data in a grouped CONSTRUCT as without grouping", async () => {
+                const engine = await engineWith("_:x :p 1 , 2");
+
+                const grouped = tripleRows(
+                    await queryResults(engine, "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o } GROUP BY ?b"),
+                );
+                const ungrouped = tripleRows(await queryResults(engine, "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o }"));
+
+                expect(grouped.length).toBe(1);
+                expect(grouped).toEqual(ungrouped);
+            });
         });
     });
 

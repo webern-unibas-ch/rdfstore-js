@@ -780,9 +780,9 @@ describe("CallbacksBackend", () => {
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
-                    name: "for GROUP BY in a CONSTRUCT",
+                    name: "for a CONSTRUCT that can't be grouped",
                     query: "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s",
-                    errorName: "NonSupportedSparqlFeatureError",
+                    errorName: "SparqlParserError",
                 },
                 {
                     name: "for an unregistered custom function",

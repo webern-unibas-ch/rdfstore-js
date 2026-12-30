@@ -21,12 +21,7 @@ const KNOWN_FAILURES = {
         "agg-err-02": { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
     },
     bind: {},
-    bindings: {
-        "values-construct-group-by": {
-            errorName: UNSUPPORTED,
-            reason: "GROUP BY is not supported in CONSTRUCT queries (#686)",
-        },
-    },
+    bindings: {},
     cast: {
         "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
     },
