@@ -33,6 +33,39 @@
 	return tmp.toUpperCase();
     }
 
+    // the dataset of the FROM and FROM NAMED clauses of a query
+    var buildDataset = function(clauses) {
+	var dataset = {'named':[], 'implicit':[]};
+	for(var i=0; i<clauses.length; i++) {
+	    if(clauses[i].kind === 'default') {
+		dataset['implicit'].push(clauses[i].graph);
+	    } else {
+		dataset['named'].push(clauses[i].graph);
+	    }
+	}
+
+	return dataset;
+    }
+
+    // copies the clauses of a SolutionModifier into the query
+    var applySolutionModifier = function(query, sm) {
+	if(sm.limit != null) {
+	    query.limit = sm.limit;
+	}
+	if(sm.offset != null) {
+	    query.offset = sm.offset;
+	}
+	if(sm.order != null && sm.order != "") {
+	    query.order = sm.order;
+	}
+	if(sm.group != null) {
+	    query.group = sm.group;
+	}
+	if(sm.having != null) {
+	    query.having = sm.having;
+	}
+    }
+
     // in place, as a concat per list takes quadratic time
     var appendTriples = function(target, triples) {
 	for(var i=0; i<triples.length; i++) {
@@ -258,41 +291,14 @@ PrefixDecl
  */
 SelectQuery
     = s:SelectClause WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier WS* {
-
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'select';
     query.token = 'executableunit';
-    query.dataset = dataset;
+    query.dataset = buildDataset(gs);
     query.projection = s.vars;
     query.modifier = s.modifier;
     query.pattern = w;
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
 }
@@ -314,25 +320,9 @@ SubSelect
     if(v != null) {
 	query.values = v;
     }
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
-
 }
 
 /*
@@ -364,57 +354,20 @@ SelectClause
  */
 ConstructQuery
     = WS* 'CONSTRUCT'i WS* t:ConstructTemplate WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     query.pattern = w;
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
-
+    return query;
 } / WS* 'CONSTRUCT'i WS* gs:DatasetClause* WS* 'WHERE'i WS* t:ConstructTemplate WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     if(t.triplesContext.length > 0) {
 	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
@@ -422,23 +375,9 @@ ConstructQuery
 	// the empty group, as in SELECT * {}
 	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
     }
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
+    return query;
 }
 
 /*
@@ -455,41 +394,15 @@ DescribeQuery
  */
 AskQuery
     = WS* 'ASK'i WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'ask';
-    query.token = 'executableunit'
-    query.dataset = dataset;
-    query.pattern = w
-
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
+    query.pattern = w;
     // ORDER BY, LIMIT and OFFSET are kept so that AbstractQueryTree.parseSelect can reject them (SPARQL 1.1 15.1)
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
-    return query
+    return query;
 }
 
 /*
@@ -1861,12 +1774,13 @@ NumericExpression
     = AdditiveExpression
 
 /*
- [116]		AdditiveExpression	  ::=	MultiplicativeExpression ( '+' MultiplicativeExpression |
- '-' MultiplicativeExpression |
- ( NumericLiteralPositive | NumericLiteralNegative ) ( ( '*' UnaryExpression ) | ( '/' UnaryExpression ) )? )*
+ [116]	AdditiveExpression	  ::=	MultiplicativeExpression ( '+' MultiplicativeExpression | '-' MultiplicativeExpression | ( NumericLiteralPositive | NumericLiteralNegative ) ( ( '*' UnaryExpression ) | ( '/' UnaryExpression ) )* )*
+ The third alternative is for a tokenizer, which reads "?x -1" as ?x followed by the number -1 (SPARQL 1.1 19.8).
+ This parser has none: '+' and '-' with the MultiplicativeExpression after them cover it, and ?x -1*2 is
+ ?x - (1*2), the same value as ?x + (-1*2).
  */
 AdditiveExpression
-    = op1:MultiplicativeExpression ops:( WS* '+' WS* MultiplicativeExpression / WS* '-' WS* MultiplicativeExpression / ( NumericLiteralNegative / NumericLiteralNegative ) ( (WS* '*' WS* UnaryExpression) / (WS* '/' WS* UnaryExpression))? )* {
+    = op1:MultiplicativeExpression ops:( WS* @'+' WS* @MultiplicativeExpression / WS* @'-' WS* @MultiplicativeExpression )* {
     if(ops.length === 0) {
 	return op1;
     }
@@ -1878,31 +1792,7 @@ AdditiveExpression
     ex.summands = [];
 
     for(var i=0; i<ops.length; i++) {
-	var summand = ops[i];
-	var sum = {};
-	if(summand.length == 4 && typeof(summand[1]) === "string") {
-	    sum.operator = summand[1];
-	    sum.expression = summand[3];
-	} else {
-	    var subexp = {}
-	    var firstFactor = sum[0];
-	    var operator = sum[1][1];
-	    var secondFactor = sum[1][3];
-	    var operator = null;
-	    if(firstFactor.value < 0) {
-		sum.operator = '-';
-		firstFactor.value = - firstFactor.value;
-	    } else {
-		sum.operator = '+';
-	    }
-	    subexp.token = 'expression';
-	    subexp.expressionType = 'multiplicativeexpression';
-	    subexp.operator = firstFactor;
-	    subexp.factors = [{operator: operator, expression: secondFactor}];
-
-	    sum.expression = subexp;
-	}
-	ex.summands.push(sum);
+	ex.summands.push({operator: ops[i][0], expression: ops[i][1]});
     }
 
     return ex;

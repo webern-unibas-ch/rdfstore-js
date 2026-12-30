@@ -560,41 +560,14 @@ function peg$parse(input, options) {
     return prefix;
   }
   function peg$f4(s, gs, w, sm) {
-
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'select';
     query.token = 'executableunit';
-    query.dataset = dataset;
+    query.dataset = buildDataset(gs);
     query.projection = s.vars;
     query.modifier = s.modifier;
     query.pattern = w;
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
   }
@@ -611,25 +584,9 @@ function peg$parse(input, options) {
     if(v != null) {
 	query.values = v;
     }
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
-
   }
   function peg$f6(mod, proj) {
     var vars = [];
@@ -650,58 +607,21 @@ function peg$parse(input, options) {
     return {vars: vars, modifier:arrayToString(mod)};
   }
   function peg$f7(t, gs, w, sm) {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     query.pattern = w;
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
-
+    return query;
   }
   function peg$f8(gs, t, sm) {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     if(t.triplesContext.length > 0) {
 	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
@@ -709,64 +629,24 @@ function peg$parse(input, options) {
 	// the empty group, as in SELECT * {}
 	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
     }
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
+    return query;
   }
   function peg$f9() {
     // parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString)
     return { kind: 'describe', token: 'executableunit' };
   }
   function peg$f10(gs, w, sm) {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'ask';
-    query.token = 'executableunit'
-    query.dataset = dataset;
-    query.pattern = w
-
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
+    query.pattern = w;
     // ORDER BY, LIMIT and OFFSET are kept so that AbstractQueryTree.parseSelect can reject them (SPARQL 1.1 15.1)
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
-    return query
+    return query;
   }
   function peg$f11(gs) {
     return gs;
@@ -1539,31 +1419,7 @@ return {token:'quadsnottriples',
     ex.summands = [];
 
     for(var i=0; i<ops.length; i++) {
-	var summand = ops[i];
-	var sum = {};
-	if(summand.length == 4 && typeof(summand[1]) === "string") {
-	    sum.operator = summand[1];
-	    sum.expression = summand[3];
-	} else {
-	    var subexp = {}
-	    var firstFactor = sum[0];
-	    var operator = sum[1][1];
-	    var secondFactor = sum[1][3];
-	    var operator = null;
-	    if(firstFactor.value < 0) {
-		sum.operator = '-';
-		firstFactor.value = - firstFactor.value;
-	    } else {
-		sum.operator = '+';
-	    }
-	    subexp.token = 'expression';
-	    subexp.expressionType = 'multiplicativeexpression';
-	    subexp.operator = firstFactor;
-	    subexp.factors = [{operator: operator, expression: secondFactor}];
-
-	    sum.expression = subexp;
-	}
-	ex.summands.push(sum);
+	ex.summands.push({operator: ops[i][0], expression: ops[i][1]});
     }
 
     return ex;
@@ -8197,7 +8053,7 @@ return fcall;
   }
 
   function peg$parseAdditiveExpression() {
-    let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
+    let s0, s1, s2, s3, s4, s5, s6, s7;
 
     s0 = peg$currPos;
     s1 = peg$parseMultiplicativeExpression();
@@ -8227,8 +8083,7 @@ return fcall;
           }
           s7 = peg$parseMultiplicativeExpression();
           if (s7 !== peg$FAILED) {
-            s4 = [s4, s5, s6, s7];
-            s3 = s4;
+            s3 = [ s5, s7 ];
           } else {
             peg$currPos = s3;
             s3 = peg$FAILED;
@@ -8261,8 +8116,7 @@ return fcall;
             }
             s7 = peg$parseMultiplicativeExpression();
             if (s7 !== peg$FAILED) {
-              s4 = [s4, s5, s6, s7];
-              s3 = s4;
+              s3 = [ s5, s7 ];
             } else {
               peg$currPos = s3;
               s3 = peg$FAILED;
@@ -8270,91 +8124,6 @@ return fcall;
           } else {
             peg$currPos = s3;
             s3 = peg$FAILED;
-          }
-          if (s3 === peg$FAILED) {
-            s3 = peg$currPos;
-            s4 = peg$parseNumericLiteralNegative();
-            if (s4 === peg$FAILED) {
-              s4 = peg$parseNumericLiteralNegative();
-            }
-            if (s4 !== peg$FAILED) {
-              s5 = peg$currPos;
-              s6 = [];
-              for (;;) {
-                s7 = peg$parseWS();
-                if (s7 === peg$FAILED) { break; }
-                s6.push(s7);
-              }
-              if (input.charCodeAt(peg$currPos) === 42) {
-                s7 = peg$c8;
-                peg$currPos++;
-              } else {
-                s7 = peg$FAILED;
-                if (peg$silentFails === 0) { peg$fail(peg$e8); }
-              }
-              if (s7 !== peg$FAILED) {
-                s8 = [];
-                for (;;) {
-                  s9 = peg$parseWS();
-                  if (s9 === peg$FAILED) { break; }
-                  s8.push(s9);
-                }
-                s9 = peg$parseUnaryExpression();
-                if (s9 !== peg$FAILED) {
-                  s6 = [s6, s7, s8, s9];
-                  s5 = s6;
-                } else {
-                  peg$currPos = s5;
-                  s5 = peg$FAILED;
-                }
-              } else {
-                peg$currPos = s5;
-                s5 = peg$FAILED;
-              }
-              if (s5 === peg$FAILED) {
-                s5 = peg$currPos;
-                s6 = [];
-                for (;;) {
-                  s7 = peg$parseWS();
-                  if (s7 === peg$FAILED) { break; }
-                  s6.push(s7);
-                }
-                if (input.charCodeAt(peg$currPos) === 47) {
-                  s7 = peg$c52;
-                  peg$currPos++;
-                } else {
-                  s7 = peg$FAILED;
-                  if (peg$silentFails === 0) { peg$fail(peg$e52); }
-                }
-                if (s7 !== peg$FAILED) {
-                  s8 = [];
-                  for (;;) {
-                    s9 = peg$parseWS();
-                    if (s9 === peg$FAILED) { break; }
-                    s8.push(s9);
-                  }
-                  s9 = peg$parseUnaryExpression();
-                  if (s9 !== peg$FAILED) {
-                    s6 = [s6, s7, s8, s9];
-                    s5 = s6;
-                  } else {
-                    peg$currPos = s5;
-                    s5 = peg$FAILED;
-                  }
-                } else {
-                  peg$currPos = s5;
-                  s5 = peg$FAILED;
-                }
-              }
-              if (s5 === peg$FAILED) {
-                s5 = null;
-              }
-              s4 = [s4, s5];
-              s3 = s4;
-            } else {
-              peg$currPos = s3;
-              s3 = peg$FAILED;
-            }
           }
         }
         if (s3 === peg$FAILED) { break; }
@@ -13639,6 +13408,39 @@ return fcall;
 	}
 
 	return tmp.toUpperCase();
+    }
+
+    // the dataset of the FROM and FROM NAMED clauses of a query
+    var buildDataset = function(clauses) {
+	var dataset = {'named':[], 'implicit':[]};
+	for(var i=0; i<clauses.length; i++) {
+	    if(clauses[i].kind === 'default') {
+		dataset['implicit'].push(clauses[i].graph);
+	    } else {
+		dataset['named'].push(clauses[i].graph);
+	    }
+	}
+
+	return dataset;
+    }
+
+    // copies the clauses of a SolutionModifier into the query
+    var applySolutionModifier = function(query, sm) {
+	if(sm.limit != null) {
+	    query.limit = sm.limit;
+	}
+	if(sm.offset != null) {
+	    query.offset = sm.offset;
+	}
+	if(sm.order != null && sm.order != "") {
+	    query.order = sm.order;
+	}
+	if(sm.group != null) {
+	    query.group = sm.group;
+	}
+	if(sm.having != null) {
+	    query.having = sm.having;
+	}
     }
 
     // in place, as a concat per list takes quadratic time
