@@ -113,7 +113,7 @@ This is a list of the different kind of queries currently implemented:
 - variable aliases
 - variable aggregation: MAX, MIN, COUNT, AVG, SUM functions
 - GROUP BY clauses
-- HAVING clauses (SELECT queries)
+- HAVING clauses
 - DISTINCT query modifier
 - CONSTRUCT queries
 - ASK queries
@@ -130,7 +130,7 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE, SERVICE, and GROUP BY or HAVING in a CONSTRUCT query.
+Not supported: DESCRIBE and SERVICE.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
@@ -164,6 +164,10 @@ Inside the pattern of `EXISTS` and `NOT EXISTS`, the variables of the outer solu
 - `BOUND` of an outer variable is true, also in a `BIND` or a nested group. Inside a subquery, only the outer variables the subquery projects are bound.
 
 In a grouped query, `HAVING` sees the group variables and the aggregates, as in SPARQL 1.1, and an ungrouped variable of the pattern is taken there and in `ORDER BY` as `SAMPLE` of it. Unlike SPARQL 1.1, a `SELECT` alias or a variable of the `VALUES` after the query in `HAVING`, or a variable outside the pattern in `HAVING` or `ORDER BY`, fails the query with a `SparqlParserError` (`Variable ?n is not bound before HAVING`), as 1.1 would leave it unbound in every group; write the aggregate instead: `HAVING (COUNT(?o) > 1)`.
+
+`GROUP BY` and `HAVING` work in `CONSTRUCT` and `ASK` queries as in `SELECT`. A grouped `CONSTRUCT` builds its template once per group that passes `HAVING`. A template can't hold an aggregate, so it sees only the group variables and the variables of the `VALUES` after the query. Unlike SPARQL 1.1, which leaves out every triple with another variable, such a variable fails the query with a `SparqlParserError` (`Variable ?o of the template is neither grouped nor bound by VALUES`), as it is unbound in every group. To put an aggregate into the template, bind it in a subquery: `CONSTRUCT { ?s :count ?n } WHERE { { SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s } }`.
+
+A grouped `ASK` is true if a group passes `HAVING`. SPARQL 1.1 gives `ASK` the solution modifiers, but also says that it does not include `ORDER BY`, `LIMIT` or `OFFSET`; these fail an `ASK` with a `SparqlParserError`.
 
 
 ## Installation
