@@ -2632,7 +2632,8 @@ IRIREF "[139] IRIREF"
     / [\u3001-\uD7FF]
     / [\uF900-\uFDCF]
     / [\uFDF0-\uFFFD]
-    / [\u1000-\uEFFF]
+    // [#x10000-#xEFFFF]: JavaScript strings hold these characters as a surrogate pair
+    / $([\uD800-\uDB7F] [\uDC00-\uDFFF])
 
     /*
      [165]	PN_CHARS_U	  ::=	PN_CHARS_BASE | '_'

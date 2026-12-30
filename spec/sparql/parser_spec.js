@@ -365,6 +365,11 @@ describe("SparqlParser", () => {
                     pattern: "?s ?p _:b. ?s ?q ?o",
                     object: blank("b"),
                 },
+                {
+                    name: "for characters beyond the Basic Multilingual Plane",
+                    pattern: "?s ?p ex\u{10000}:a\u{EFFFF}",
+                    object: { token: "uri", prefix: "ex\u{10000}", suffix: "a\u{EFFFF}", value: null },
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const query = "SELECT ?s { " + testCase.pattern + " }";
@@ -1391,6 +1396,10 @@ describe("SparqlParser", () => {
                     { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
                     { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
                     { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
+                    { name: "for an em space in a variable", query: "SELECT ?a\u2003b {}" },
+                    { name: "for an ideographic space in a variable", query: "SELECT * { ?s ?p ?a\u3000b }" },
+                    { name: "for a private use character in a variable", query: "SELECT ?a\uE000 {}" },
+                    { name: "for a lone surrogate in a variable", query: "SELECT ?a\uD800 {}" },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const error = thrown(() => SparqlParser.parse(testCase.query));
