@@ -19,9 +19,9 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
             callback(err);
         } else if (aqt.kind === "ask") {
             // whether a solution or group is left; ASK needs no terms
-            callback(null, (result.denorm === true ? result.bindings : result).length > 0);
+            callback(null, result.length > 0);
         } else {
-            termRows(this, result, queryEnv, (rows) => {
+            this.denormalizeBindingsList(result, queryEnv, (rows) => {
                 if (aqt.kind === "select") {
                     callback(null, this.resultBindingsList(rows));
                 } else {
@@ -30,16 +30,6 @@ QueryEngineQuery.executeQuery = function (syntaxTree, callback, defaultDataset, 
             });
         }
     });
-};
-
-// The solutions of a unit (selectSolutions) as terms: the rows of groups come as terms ({ denorm: true }), other
-// solutions as OIDs
-const termRows = function (engine, result, env, callback) {
-    if (result.denorm === true) {
-        callback(result.bindings);
-    } else {
-        engine.denormalizeBindingsList(result, env, callback);
-    }
 };
 
 // A bound blank node of a CONSTRUCT solution, from the store or BNODE(), stays as it is (templateTerms' isNew)
@@ -136,9 +126,9 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
 };
 
 // The solutions of a unit over a dataset whose graphs have their OIDs (normalizeDatasets): its pattern evaluated, then
-// grouped (selectGroups, which calls back with { bindings, denorm: true }, its rows as terms) or extended by the SELECT
-// expressions, ordered, projected, modified and limited. The same for every query form: ASK and CONSTRUCT have an
-// empty SELECT list, and their solutions are not projected.
+// grouped (selectGroups) or extended by the SELECT expressions, ordered, projected, modified and limited. The same for
+// every query form: ASK and CONSTRUCT have an empty SELECT list, and their solutions are not projected. Calls back with
+// the rows, whose values are OIDs or terms (computed and grouped values).
 QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
     const projection = unit.projection;
     this.executeSelectUnit(projection, dataset, unit.pattern, env, (err, result) => {

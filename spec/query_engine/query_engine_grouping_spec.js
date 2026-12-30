@@ -802,14 +802,14 @@ describe("QueryEngineGrouping", () => {
     });
 
     describe("#selectGroups()", () => {
-        it("... should give a row per group, with terms", async () => {
+        it("... should give an array with a row per group, with terms", async () => {
             const engine = await createEngine();
             const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
 
             const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
-            const rows = termRows(result.bindings, ["c", "n"]);
+            const rows = termRows(result, ["c", "n"]);
 
-            expect(result.denorm).toBe(true);
+            expect(result).toEqual(jasmine.any(Array));
             expect(rows).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
         });
 
@@ -818,7 +818,7 @@ describe("QueryEngineGrouping", () => {
             const unit = selectUnit("SELECT ((COUNT(?s) * 2) AS ?d) {} GROUP BY ?c");
 
             const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
-            const names = result.bindings.map((row) => Object.keys(row));
+            const names = result.map((row) => Object.keys(row));
 
             expect(names).toEqual([["d"], ["d"]]);
         });
@@ -828,7 +828,7 @@ describe("QueryEngineGrouping", () => {
             const unit = selectUnit("SELECT (COUNT(?s) AS ?n) {}");
 
             const result = await selectGroupsPromise(engine, unit, "singleGroup", classSolutions());
-            const rows = termRows(result.bindings, ["n"]);
+            const rows = termRows(result, ["n"]);
 
             expect(rows).toEqual(["n=3^^integer"]);
         });
@@ -887,7 +887,7 @@ describe("QueryEngineGrouping", () => {
                     const unit = selectUnit(testCase.query);
 
                     const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
-                    const rows = termRows(result.bindings, ["c"]);
+                    const rows = termRows(result, ["c"]);
 
                     expect(rows).toEqual(testCase.rows);
                 });
@@ -946,7 +946,7 @@ describe("QueryEngineGrouping", () => {
                     const unit = selectUnit(testCase.query);
 
                     const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
-                    const rows = termRows(result.bindings, testCase.variables);
+                    const rows = termRows(result, testCase.variables);
 
                     expect(rows).toEqual(testCase.rows);
                 });

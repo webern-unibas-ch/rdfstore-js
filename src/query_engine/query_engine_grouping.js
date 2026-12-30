@@ -13,7 +13,7 @@ const QueryEngineGrouping = {};
  * The rows of a grouped SELECT (`group` from GroupCheck.implicitGroup; checked by AbstractQueryTree.parseSelect) over
  * its solutions, in the steps of SPARQL 1.1 18.2.4.1: the solutions grouped, the aggregates of each group, the groups
  * that pass HAVING, joined with the VALUES after the query, extended by the SELECT expressions, then ordered, projected
- * and modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
+ * and modified. The values of the rows are terms.
  */
 QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
     const valuesVars = (unit.values?.variables ?? []).map((variable) => variable.value);
@@ -30,10 +30,7 @@ QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, en
         }
         const rows = this.projectBindings(unit, orderedScopes);
         const modifiedRows = this.applyModifier(unit.modifier, rows);
-        callback(null, {
-            bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),
-            denorm: true,
-        });
+        callback(null, this.applyLimitOffset(unit.offset, unit.limit, modifiedRows));
     });
 };
 

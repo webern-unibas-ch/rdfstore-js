@@ -18,11 +18,6 @@ const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
 const { iri, NS, quad } = require("../helpers/term_helper");
 
-// the rows of an executeSelect or selectSolutions result: groups come as terms ({ denorm: true }), other solutions as
-// OIDs
-const resultRows = (engine, result, variables) =>
-    solutionRows(engine, result.denorm === true ? result.bindings : result, variables);
-
 // the callback methods as promises
 const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
@@ -136,6 +131,22 @@ describe("QueryEngineQuery", () => {
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
 
                         expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            // query: a SELECT whose expression fails for the string "d", leaving ?m unbound
+            describe("... should give an unbound projected name as null", () => {
+                [
+                    { name: "for solutions", query: "SELECT ?s (?o + 1 AS ?m) { ?s :p ?o }" },
+                    { name: "for groups", query: "SELECT ?s (SUM(?o) AS ?m) { ?s :p ?o } GROUP BY ?s" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "d"');
+
+                        const results = await queryResults(engine, testCase.query);
+
+                        expect(results).toEqual([{ s: iri(NS.ex + "a"), m: null }]);
                     });
                 });
             });
@@ -473,7 +484,7 @@ describe("QueryEngineQuery", () => {
                         testCase.defaultDataset,
                         testCase.namedDataset,
                     );
-                    const rows = await resultRows(engine, result, ["o"]);
+                    const rows = await solutionRows(engine, result, ["o"]);
 
                     expect(rows).toEqual(["o=g"]);
                 });
@@ -508,7 +519,7 @@ describe("QueryEngineQuery", () => {
                     unit.kind = testCase.kind;
 
                     const result = await executeSelectPromise(engine, unit);
-                    const rows = await resultRows(engine, result, ["o"]);
+                    const rows = await solutionRows(engine, result, ["o"]);
 
                     expect(rows).toEqual(testCase.rows);
                 });
@@ -541,7 +552,7 @@ describe("QueryEngineQuery", () => {
             const unit = executableUnit("SELECT ?o FROM <http://example/h> { ?s <http://example/p> ?o }");
 
             const result = await selectSolutionsPromise(engine, unit, dataset, env);
-            const rows = await resultRows(engine, result, ["o"]);
+            const rows = await solutionRows(engine, result, ["o"]);
 
             expect(rows).toEqual(["o=g"]);
         });
@@ -615,7 +626,7 @@ describe("QueryEngineQuery", () => {
                     const unit = executableUnit(testCase.query);
 
                     const result = await selectSolutionsPromise(engine, unit, dataset, env);
-                    const rows = await resultRows(engine, result, ["x"]);
+                    const rows = await solutionRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
                 });
@@ -629,7 +640,7 @@ describe("QueryEngineQuery", () => {
             const unit = executableUnit(query);
 
             const result = await selectSolutionsPromise(engine, unit, dataset, env);
-            const rows = await resultRows(engine, result, ["s"]);
+            const rows = await solutionRows(engine, result, ["s"]);
 
             expect(rows).toEqual(["s=a"]);
         });
@@ -653,7 +664,7 @@ describe("QueryEngineQuery", () => {
                     const unit = executableUnit(testCase.query);
 
                     const result = await selectSolutionsPromise(engine, unit, dataset, env);
-                    const rows = await resultRows(engine, result, ["x"]);
+                    const rows = await solutionRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
                 });

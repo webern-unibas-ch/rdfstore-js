@@ -223,9 +223,9 @@ const graphSolutions = function (engine, dataset, pattern, env, callback) {
 
 // The solutions of a subquery over a dataset, as those of a pattern (solutionsWithOids)
 const subselectSolutions = function (engine, unit, dataset, env, callback) {
-    engine.selectSolutions(unit, dataset, env, (err, result) => {
+    engine.selectSolutions(unit, dataset, env, (err, rows) => {
         if (err == null) {
-            solutionsWithOids(engine, result, env, callback);
+            solutionsWithOids(engine, rows, env, callback);
         } else {
             callback(err);
         }
@@ -237,9 +237,8 @@ const subselectSolutions = function (engine, unit, dataset, env, callback) {
  * the store as their OIDs, as a triple pattern binds them. Computed and grouped values come as terms, which get the
  * OIDs of the store from replaceTermsByOids; a blank node from BNODE() stays a term, as BIND leaves it.
  */
-const solutionsWithOids = function (engine, result, env, callback) {
+const solutionsWithOids = function (engine, rows, env, callback) {
     const entries = [];
-    const rows = result.denorm === true ? result.bindings : result;
     const solutions = rows.map((row) => {
         const solution = {};
         for (const [variable, value] of Object.entries(row)) {
