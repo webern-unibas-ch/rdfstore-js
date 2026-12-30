@@ -6,9 +6,11 @@ const {
     engineWith,
     executableUnit,
     queryEnv,
+    queryResults,
     queryRows,
     selectUnit,
     termRows,
+    tripleRows,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
@@ -354,6 +356,36 @@ describe("QueryEngineGrouping", () => {
                 const rows = await queryRows(engine, query, ["o"]);
 
                 expect(rows).toEqual(["o=1^^integer"]);
+            });
+
+            // in :g1 only :t has :q 1, in :g2 :s; rows: sorted
+            describe("... should evaluate an EXISTS of HAVING in the active graph", () => {
+                [
+                    {
+                        name: "for a grouped subquery in GRAPH ?g",
+                        query: "SELECT ?g ?s FROM NAMED :g1 FROM NAMED :g2 { GRAPH ?g { SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q 1 } } }",
+                        variables: ["g", "s"],
+                        rows: ["g=g1 s=t", "g=g2 s=s"],
+                    },
+                    {
+                        name: "for a GRAPH over a group variable in the EXISTS",
+                        query: "SELECT ?g FROM NAMED :g1 FROM NAMED :g2 { GRAPH ?g { ?s :p ?o } } GROUP BY ?g HAVING EXISTS { GRAPH ?g { :t :q 1 } }",
+                        variables: ["g"],
+                        rows: ["g=g1"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(`
+                            GRAPH :g1 { :s :p 1 , 2 . :t :p 3 . :t :q 1 }
+                            GRAPH :g2 { :s :p 1 . :s :q 1 }
+                        `);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        const sorted = [...rows].sort();
+
+                        expect(sorted).toEqual(testCase.rows);
+                    });
+                });
             });
         });
     });
@@ -866,6 +898,19 @@ describe("QueryEngineGrouping", () => {
 
                     expect(rows).toEqual(testCase.rows);
                 });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should give the rows of a grouped subquery to the template of a CONSTRUCT", async () => {
+                const engine = await engineWith(":a :p 1 , 2 . :b :p 3");
+                const query =
+                    "CONSTRUCT { ?s :many ?n } WHERE { SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) }";
+
+                const graph = await queryResults(engine, query);
+                const triples = tripleRows(graph);
+
+                expect(triples).toEqual(['<a> <many> "2"^^<' + NS.xsd + "integer>"]);
             });
         });
     });
