@@ -720,10 +720,6 @@ const boundSubset = function (names, bindings) {
  * the SELECT list of a subquery binds gets its value only after their pattern is matched: they keep its outer value
  * as outerBindings, and QueryEngine.executeEXTEND and executeSUBSELECT keep only the solutions compatible with it.
  * Inside a subquery only its projected variables are bound: its other variables are not those of the outer solution.
- * The replaced variables are missing from the solutions of a MINUS, which removes only the left solutions that share a
- * variable with a right one. In SPARQL 1.1 MINUS loses them (a bug, by the SPARQL EXISTS report): rdfstore-js lets
- * both sides share them through sharesOuterVariable (as the SPARQL 1.2 draft, which gives the outer solution to every
- * group).
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph != null) {
@@ -769,9 +765,6 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             aqt.outerBindings = boundSubset(AbstractQueryTree.projectedVariables(aqt.unit), bindings);
             this.bind(aqt.unit.pattern, aqt.outerBindings);
             return aqt;
-        case "MINUS":
-            aqt.sharesOuterVariable = Object.values(bindings).some((value) => value != null);
-            break;
         default:
         // the other kinds have nothing to bind but their patterns
     }

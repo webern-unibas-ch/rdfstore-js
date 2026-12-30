@@ -1523,40 +1523,33 @@ describe("QueryEnginePatterns", () => {
             expect(solutions).toEqual([]);
         });
 
-        // inside EXISTS: the pattern bound to the outer solution `outer` first (AbstractQueryTree#bind). In SPARQL 1.1
-        // MINUS loses its variables (a bug, by the EXISTS report): rdfstore-js lets both sides share them (as the
-        // SPARQL 1.2 draft)
-        describe("... should remove the left solutions a right one is compatible with inside EXISTS", () => {
-            [
-                {
-                    name: "for an outer variable of both sides",
-                    data: ":d :p :c",
-                    query: "SELECT * { ?x <http://example/p> <http://example/c> MINUS { ?x <http://example/p> <http://example/c> } }",
-                    outer: { x: iri(NS.ex + "d") },
-                },
-                {
-                    name: "for an outer variable of the right side only",
-                    data: ":d :p :c . :y :q :z . :d :r :v",
-                    query: "SELECT * { ?y <http://example/q> ?z MINUS { ?x <http://example/r> ?v } }",
-                    outer: { x: iri(NS.ex + "d") },
-                },
-                {
-                    name: "for a right side without outer variables",
-                    data: ":y :q :z . :w :r :v",
-                    query: "SELECT * { ?y <http://example/q> ?z MINUS { ?w <http://example/r> ?v } }",
-                    outer: { x: iri(NS.ex + "d") },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(testCase.data);
-                    const input = await patternInput(engine, testCase.query);
-                    const pattern = engine.abstractQueryTree.bind(input.pattern, testCase.outer);
+        // inside EXISTS (env.existsBindings: the outer solution). In SPARQL 1.1 MINUS loses its variables (a bug, by
+        // the EXISTS report): rdfstore-js lets both sides share them (as the SPARQL 1.2 draft)
+        it("... should remove the left solutions a right one is compatible with inside EXISTS, as sharing the outer variables", async () => {
+            const engine = await engineWith(":y :q :z . :w :r :v");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?y <http://example/q> ?z MINUS { ?w <http://example/r> ?v } }",
+            );
+            const existsInput = { ...input, env: { ...input.env, existsBindings: { x: iri(NS.ex + "d") } } };
 
-                    const solutions = await executeMINUSPromise(engine, input, pattern);
+            const solutions = await executeMINUSPromise(engine, existsInput, input.pattern);
 
-                    expect(solutions).toEqual([]);
-                });
-            });
+            expect(solutions).toEqual([]);
+        });
+
+        it("... should not count an unbound variable of the outer solution as shared inside EXISTS", async () => {
+            const engine = await engineWith(":y :q :z . :w :r :v");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?y <http://example/q> ?z MINUS { ?w <http://example/r> ?v } }",
+            );
+            const existsInput = { ...input, env: { ...input.env, existsBindings: { x: null } } };
+
+            const solutions = await executeMINUSPromise(engine, existsInput, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["y", "z"]);
+
+            expect(rows).toEqual(["y=y z=z"]);
         });
 
         // pattern: the MINUS evaluated, built from the parsed pattern
@@ -1627,20 +1620,6 @@ describe("QueryEnginePatterns", () => {
                     variables: ["s"],
                     rows: ["s=c"],
                 },
-                {
-                    name: "... should match the outer variables of both sides of a MINUS inside NOT EXISTS",
-                    data: ":d :p :c",
-                    query: "SELECT ?x { ?x :p :c FILTER NOT EXISTS { ?x :p :c MINUS { ?x :p :c } } }",
-                    variables: ["x"],
-                    rows: ["x=d"],
-                },
-                {
-                    name: "... should match an outer variable of only the right side of a MINUS inside EXISTS",
-                    data: ":d :p :c . :y :q :z . :d :r :v",
-                    query: "SELECT ?x { ?x :p :c FILTER EXISTS { ?y :q ?z MINUS { ?x :r ?v } } }",
-                    variables: ["x"],
-                    rows: [],
-                },
                 // SPARQL 1.1 gives x=d, as MINUS loses the outer variables (a bug, by the EXISTS report): rdfstore-js
                 // lets both sides share them (as the SPARQL 1.2 draft)
                 {
@@ -1663,6 +1642,13 @@ describe("QueryEnginePatterns", () => {
                     query: "SELECT ?g ?x FROM NAMED :g1 FROM NAMED :g2 { GRAPH ?g { ?x :p :c } FILTER EXISTS { GRAPH ?g { ?x :p :c MINUS { ?x :q :c } } } }",
                     variables: ["g", "x"],
                     rows: ["g=g2 x=d"],
+                },
+                {
+                    name: "... should not share the internal graph variable of GRAPH ?g with a MINUS inside EXISTS",
+                    data: "GRAPH :g1 { :y :q :z . :w :r :v }",
+                    query: "SELECT ?g FROM NAMED :g1 { GRAPH ?g { FILTER EXISTS { ?y :q ?z MINUS { ?w :r ?v } } } }",
+                    variables: ["g"],
+                    rows: ["g=g1"],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {

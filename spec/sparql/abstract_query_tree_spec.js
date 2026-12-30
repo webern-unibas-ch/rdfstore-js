@@ -221,23 +221,6 @@ describe("AbstractQueryTree", () => {
             expect(result.rvalue.value[0].subject).toEqual(iri(NS.ex + "a"));
         });
 
-        it("... should mark a MINUS as sharing the outer variables, also with those of neither side", () => {
-            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
-
-            const result = aqt.bind(pattern, { z: iri(NS.ex + "c") });
-
-            expect(result.kind).toBe("MINUS");
-            expect(result.sharesOuterVariable).toBe(true);
-        });
-
-        it("... should not mark a MINUS as sharing the outer variables without a bound one", () => {
-            const pattern = executableUnit("SELECT * { ?s :p ?o MINUS { ?s :q ?x } }").pattern;
-
-            const result = aqt.bind(pattern, { s: null });
-
-            expect(result.sharesOuterVariable).toBe(false);
-        });
-
         it("... should bind only the projected variables inside a subquery", () => {
             const pattern = executableUnit("SELECT * { { SELECT ?s { ?s :p ?o } } }").pattern;
 

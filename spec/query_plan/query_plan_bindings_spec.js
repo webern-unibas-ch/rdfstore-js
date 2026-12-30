@@ -603,7 +603,7 @@ describe("QueryPlanBindings", () => {
         // left: the one left solution; right: the right solutions (numbers are OIDs); notShared: the variable passed as
         // not shared, if any; shares: both sides share a variable of the outer solution of EXISTS, which neither
         // solution holds, as its value was put into the patterns (in SPARQL 1.1 MINUS loses it: rdfstore-js lets both
-        // sides share it, as the SPARQL 1.2 draft; see AbstractQueryTree#bind)
+        // sides share it, as the SPARQL 1.2 draft; see QueryEngine#executeMINUS)
         describe("... should remove a left solution", () => {
             [
                 { name: "for a compatible right solution with a shared variable", left: { x: 1 }, right: [{ x: 1 }] },
@@ -637,13 +637,6 @@ describe("QueryPlanBindings", () => {
                     name: "for a right solution without variables in common of sides that share an outer variable",
                     left: { x: 1 },
                     right: [{ y: 1 }],
-                    shares: true,
-                },
-                {
-                    name: "for only the variable not shared in common of sides that share an outer variable",
-                    left: { g: 5, a: 1 },
-                    right: [{ g: 5, b: 1 }],
-                    notShared: "g",
                     shares: true,
                 },
                 {

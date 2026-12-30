@@ -472,14 +472,21 @@ QueryEnginePatterns.executeLEFT_JOIN = function (projection, dataset, patterns, 
 
 /**
  * The solutions of the left pattern but those that match one of the right pattern (QueryPlan.minusBindings). Inside
- * EXISTS both sides share the variables of the outer solution (sharesOuterVariable, see AbstractQueryTree.bind).
+ * EXISTS the variables of the outer solution (env.existsBindings) are missing from the solutions of both sides, as
+ * AbstractQueryTree.bind put their values into the patterns. In SPARQL 1.1 MINUS loses them (a bug, by the SPARQL
+ * EXISTS report): rdfstore-js lets both sides share them (as the SPARQL 1.2 draft, which gives the outer solution to
+ * every group).
  */
 QueryEnginePatterns.executeMINUS = function (projection, dataset, pattern, env, callback) {
     this.executeSelectUnits(projection, dataset, pattern.lvalue, pattern.rvalue, env, true, (err, set1, set2) => {
         if (err != null) {
             callback(err);
         } else {
-            callback(null, QueryPlan.minusBindings(set1, set2, pattern.internal?.value, pattern.sharesOuterVariable));
+            // the internal variable of a GRAPH ?g around the EXISTS (graph:) is no variable of the outer solution
+            const sharesOuterVariable = Object.entries(env.existsBindings ?? {}).some(
+                ([name, value]) => value != null && !name.startsWith("graph:"),
+            );
+            callback(null, QueryPlan.minusBindings(set1, set2, pattern.internal?.value, sharesOuterVariable));
         }
     });
 };
