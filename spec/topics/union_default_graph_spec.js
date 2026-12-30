@@ -117,13 +117,81 @@ describe("Default graph", () => {
             expect(rows).toEqual(["s=d o=x"]);
         });
 
-        // whether GRAPH ?g should range over all named graphs here as well is open (#480)
-        it("... should leave GRAPH ?g without graphs when the query has no FROM NAMED", async () => {
-            const store = await loadedStore();
+        // rows: the expected solutions, sorted
+        describe("... should let GRAPH read every named graph without FROM NAMED", () => {
+            [
+                {
+                    name: "for a variable and an empty pattern",
+                    query: "SELECT ?g { GRAPH ?g {} }",
+                    variables: ["g"],
+                    rows: ["g=g1", "g=g2"],
+                },
+                {
+                    name: "for a variable and a triple in several graphs, once per graph",
+                    query: "SELECT ?g ?s { GRAPH ?g { ?s :p :y } }",
+                    variables: ["g", "s"],
+                    rows: ["g=g1 s=shared", "g=g2 s=shared"],
+                },
+                {
+                    name: "for the IRI of a graph",
+                    query: "SELECT ?s { GRAPH :g2 { ?s :p ?o } }",
+                    variables: ["s"],
+                    rows: ["s=shared", "s=w1"],
+                },
+                {
+                    name: "for the IRI of the store's default graph, which is no named graph, without solutions",
+                    query: "SELECT ?s { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { ?s :p ?o } }",
+                    variables: ["s"],
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
 
-            const results = await store.promises.execute("SELECT ?g { GRAPH ?g {} }");
+                    const results = await store.promises.execute(PREFIX + testCase.query);
+                    const sorted = termRows(results, testCase.variables).sort();
 
-            expect(results).toEqual([]);
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        // rows: the expected solutions, sorted
+        describe("... should let the WHERE of an update read every named graph", () => {
+            [
+                {
+                    name: "for INSERT … WHERE with GRAPH ?g",
+                    update: "INSERT { :r :in ?g } WHERE { GRAPH ?g { ?s :p :y } }",
+                    query: "SELECT ?g { :r :in ?g }",
+                    variables: ["g"],
+                    rows: ["g=g1", "g=g2"],
+                },
+                {
+                    name: "for DELETE WHERE with GRAPH ?g",
+                    update: "DELETE WHERE { GRAPH ?g { ?s :p :y } }",
+                    query: "SELECT ?g ?s { GRAPH ?g { ?s :p ?o } }",
+                    variables: ["g", "s"],
+                    rows: ["g=g2 s=w1"],
+                },
+                {
+                    name: "for WITH, which names only the default graph",
+                    update: "WITH :g1 INSERT { :r :in ?g } WHERE { ?w a :Work . GRAPH ?g { ?w :p ?o } }",
+                    query: "SELECT ?g { GRAPH :g1 { :r :in ?g } }",
+                    variables: ["g"],
+                    rows: ["g=g2"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    await store.promises.execute(PREFIX + testCase.update);
+
+                    const results = await store.promises.execute(PREFIX + testCase.query);
+                    const sorted = termRows(results, testCase.variables).sort();
+
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
         });
     });
 
@@ -242,6 +310,12 @@ describe("Default graph", () => {
                     variables: ["s"],
                     rows: [],
                 },
+                {
+                    name: "for the IRI of the store's default graph, which is no named graph, without solutions",
+                    query: "SELECT ?s { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { ?s :p ?o } }",
+                    variables: ["s"],
+                    rows: [],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await unionStore();
@@ -273,6 +347,12 @@ describe("Default graph", () => {
                     name: "for FROM and GRAPH ?g, without named graphs",
                     query: "SELECT ?g FROM :g2 { GRAPH ?g {} }",
                     variables: ["g"],
+                    rows: [],
+                },
+                {
+                    name: "for FROM and the IRI of a graph in GRAPH, without named graphs",
+                    query: "SELECT ?s FROM :g2 { GRAPH :g2 { ?s :p ?o } }",
+                    variables: ["s"],
                     rows: [],
                 },
                 {
@@ -407,7 +487,17 @@ describe("Default graph", () => {
             expect(received).toEqual([["o=o1"], ["o=o1", "o=o4"]]);
         });
 
-        // a change in the FROM graph itself does not notify the query either (#480)
+        it("... should notify an observed query with FROM of a change in the FROM graph", async () => {
+            const store = await unionStore();
+            const listener = jasmine.createSpy("listener");
+            await startObservingQueryPromise(store, PREFIX + "SELECT ?o FROM :g2 { :w1 :p ?o }", listener);
+
+            await store.promises.execute(PREFIX + "INSERT DATA { GRAPH :g2 { :w1 :p :o4 } }");
+            const received = listener.calls.allArgs().map(([results]) => termRows(results, ["o"]).sort());
+
+            expect(received).toEqual([["o=o1"], ["o=o1", "o=o4"]]);
+        });
+
         it("... should not notify an observed query with FROM of a change in another graph", async () => {
             const store = await unionStore();
             const listener = jasmine.createSpy("listener");

@@ -598,8 +598,8 @@ describe("QueryEnginePatterns", () => {
                 expect(rows).toEqual(["o=m"]);
             });
 
-            // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be a graph
-            // of the store
+            // like GRAPH over triple patterns: a variable takes each named graph of the dataset, an IRI must be one of
+            // them; without a dataset, the named graphs are all graphs of the store
             describe("... should match an empty group in GRAPH like a triple pattern (GraphEmptyGroup)", () => {
                 [
                     {
@@ -609,8 +609,14 @@ describe("QueryEnginePatterns", () => {
                         rows: ["g=g1"],
                     },
                     {
-                        name: "for a variable without FROM NAMED",
+                        name: "for a variable without a dataset",
                         query: "SELECT ?g { GRAPH ?g {} }",
+                        variables: ["g"],
+                        rows: ["g=g1"],
+                    },
+                    {
+                        name: "for a variable and FROM only, without named graphs",
+                        query: "SELECT ?g FROM :g1 { GRAPH ?g {} }",
                         variables: ["g"],
                         rows: [],
                     },
@@ -632,12 +638,22 @@ describe("QueryEnginePatterns", () => {
                     expect(answer).toBe(true);
                 });
 
-                it("for a graph not in the store", async () => {
-                    const engine = await engineWith("GRAPH :g1 { :x :y :z }");
+                // query: GRAPH with an IRI that is no named graph of the dataset
+                [
+                    { name: "for a graph not in the store", query: "ASK { GRAPH :nothing {} }" },
+                    { name: "for a graph of the store and FROM only", query: "ASK FROM :g1 { GRAPH :g1 {} }" },
+                    {
+                        name: "for the IRI of the store's default graph",
+                        query: "ASK { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> {} }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith("GRAPH :g1 { :x :y :z }");
 
-                    const answer = await queryResults(engine, "ASK { GRAPH :nothing {} }");
+                        const answer = await queryResults(engine, testCase.query);
 
-                    expect(answer).toBe(false);
+                        expect(answer).toBe(false);
+                    });
                 });
             });
         });
@@ -702,6 +718,18 @@ describe("QueryEnginePatterns", () => {
                         query: "SELECT ?g ?k FROM NAMED :g1 { GRAPH ?g { ?s :p ?o BIND(STR(?o) AS ?k) } }",
                         variables: ["g", "k"],
                         rows: ["g=g1 k=1"],
+                    },
+                    {
+                        name: "for a BIND alone without a dataset",
+                        query: "SELECT ?g ?x { GRAPH ?g { BIND(1 AS ?x) } }",
+                        variables: ["g", "x"],
+                        rows: ["g=g1 x=1^^integer"],
+                    },
+                    {
+                        name: "for a BIND alone in the IRI of the store's default graph, without solutions",
+                        query: "SELECT ?x { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { BIND(1 AS ?x) } }",
+                        variables: ["x"],
+                        rows: [],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -1995,6 +2023,20 @@ describe("QueryEnginePatterns", () => {
                     rows: ["g=g n=2^^integer", "g=h n=1^^integer"],
                 },
                 {
+                    name: "... should evaluate a subquery inside GRAPH ?g over each graph of the store without a dataset",
+                    data: "GRAPH :g { :a :p 1 . :b :p 2 } GRAPH :h { :c :p 3 }",
+                    query: "SELECT ?g ?n { GRAPH ?g { SELECT (COUNT(*) AS ?n) { ?s :p ?o } } }",
+                    variables: ["g", "n"],
+                    rows: ["g=g n=2^^integer", "g=h n=1^^integer"],
+                },
+                {
+                    name: "... should not evaluate a subquery inside GRAPH with the IRI of the store's default graph",
+                    data: ":a :p 1",
+                    query: "SELECT ?n { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { SELECT (COUNT(*) AS ?n) { ?s :p ?o } } }",
+                    variables: ["n"],
+                    rows: [],
+                },
+                {
                     name: "... should keep only the solutions whose projected ?g is the graph of GRAPH ?g",
                     data: "GRAPH :g { :a :in :g . :b :in :h }",
                     query: "SELECT ?s FROM NAMED :g { GRAPH ?g { SELECT ?s ?g { ?s :in ?g } } }",
@@ -2277,8 +2319,20 @@ describe("QueryEnginePatterns", () => {
                     rows: ["g=g x=1^^integer", "g=h x=1^^integer"],
                 },
                 {
+                    name: "... should evaluate VALUES inside GRAPH ?g once for each graph of the store without a dataset",
+                    query: "SELECT ?g ?x { GRAPH ?g { VALUES ?x { 1 } } }",
+                    variables: ["g", "x"],
+                    rows: ["g=g x=1^^integer", "g=h x=1^^integer"],
+                },
+                {
                     name: "... should evaluate VALUES inside GRAPH <iri> only for a graph of the dataset",
                     query: "SELECT ?x FROM NAMED :g { GRAPH :h { VALUES ?x { 1 } } }",
+                    variables: ["x"],
+                    rows: [],
+                },
+                {
+                    name: "... should not evaluate VALUES inside GRAPH with the IRI of the store's default graph",
+                    query: "SELECT ?x { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { VALUES ?x { 1 } } }",
                     variables: ["x"],
                     rows: [],
                 },

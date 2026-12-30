@@ -520,7 +520,7 @@ describe("PropertyPaths", () => {
                 },
                 {
                     name: "for GRAPH ?g without named graphs",
-                    from: "",
+                    from: "FROM <http://example/g1>",
                     graph: variable("g"),
                     path: link("p"),
                     rows: [],
@@ -1025,6 +1025,24 @@ describe("PropertyPaths", () => {
                     {
                         name: "for GRAPH with the IRI of a graph that doesn't exist",
                         query: "SELECT ?b { GRAPH :g3 { :x1 :p* ?b } }",
+                        variables: ["b"],
+                        rows: [],
+                    },
+                    {
+                        name: "for GRAPH ?g without a dataset, each graph of the store on its own",
+                        query: "SELECT ?g ?a ?b { GRAPH ?g { ?a :p+ ?b } }",
+                        variables: ["g", "a", "b"],
+                        rows: ["g=g1 a=x1 b=x2", "g=g2 a=x2 b=x3"],
+                    },
+                    {
+                        name: "for GRAPH with an IRI and FROM only, which gives no named graphs",
+                        query: "SELECT ?a FROM :g1 { GRAPH :g2 { ?a :p* :x3 } }",
+                        variables: ["a"],
+                        rows: [],
+                    },
+                    {
+                        name: "for GRAPH with the IRI of the store's default graph, which is no named graph",
+                        query: "SELECT ?b { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { :x1 :p* ?b } }",
                         variables: ["b"],
                         rows: [],
                     },
