@@ -231,7 +231,7 @@ QueryUnit
     = Query
 
 /*
- [2]	Query	  ::=	Prologue ( SelectQuery | ConstructQuery | DescribeQuery | AskQuery )
+ [2]	Query	  ::=	Prologue ( SelectQuery | ConstructQuery | DescribeQuery | AskQuery ) ValuesClause
  */
 Query
     = p:Prologue q:( SelectQuery / ConstructQuery / DescribeQuery / AskQuery ) v:ValuesClause WS* {
@@ -284,9 +284,6 @@ PrefixDecl
 
 
 /*
- @todo
- @incomplete
- @semantics
  [7]	SelectQuery	  ::=	SelectClause DatasetClause* WhereClause SolutionModifier
  */
 SelectQuery
@@ -349,8 +346,7 @@ SelectClause
 }
 
 /*
- [10]	ConstructQuery	  ::=	'CONSTRUCT' ConstructTemplate DatasetClause* WhereClause SolutionModifier
-				'CONSTRUCT' ( ConstructTemplate DatasetClause* WhereClause SolutionModifier | DatasetClause* 'WHERE' '{' TriplesTemplate? '}' SolutionModifier )
+ [10]	ConstructQuery	  ::=	'CONSTRUCT' ( ConstructTemplate DatasetClause* WhereClause SolutionModifier | DatasetClause* 'WHERE' '{' TriplesTemplate? '}' SolutionModifier )
  */
 ConstructQuery
     = WS* 'CONSTRUCT'i WS* t:ConstructTemplate WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
@@ -479,7 +475,7 @@ GroupClause
 }
 
 /*
- [20]	GroupCondition	  ::=	( BuiltInCall | FunctionCall | '(' Expression ( 'AS' Var )? ')' | Var )
+ [20]	GroupCondition	  ::=	BuiltInCall | FunctionCall | '(' Expression ( 'AS' Var )? ')' | Var
  */
 GroupCondition
     = WS* b:BuiltInCall WS* {
@@ -543,7 +539,7 @@ return { direction: 'ASC', expression:e };
 }
 
 /*
- [25]	LimitOffsetClauses	  ::=	( LimitClause OffsetClause? | OffsetClause LimitClause? )
+ [25]	LimitOffsetClauses	  ::=	LimitClause OffsetClause? | OffsetClause LimitClause?
  */
 LimitOffsetClauses
     = cls:( LimitClause OffsetClause? / OffsetClause LimitClause? ) {
@@ -595,7 +591,7 @@ UpdateUnit
     = Update
 
 /*
- [29]	Update	  ::=	Prologue ( Update1 ( ';' Update? )? )?
+ [29]	Update	  ::=	Prologue ( Update1 ( ';' Update )? )?
  */
 Update
     = p:Prologue ops:( WS* @Update1 @( WS* ';' @Prologue WS* @Update1 )* ( WS* ';' Prologue )? )? WS* {
@@ -721,7 +717,9 @@ GraphOrDefault
     / ( 'GRAPH'i !( PN_CHARS / [.:] ) WS* )? iri
 
 /*
- [38]	InsertData	  ::=	'INSERT' <WS*> ',DATA' QuadData
+ [38]	InsertData	  ::=	'INSERT DATA' QuadData
+ The tokens INSERT DATA, DELETE DATA and DELETE WHERE "allow any amount of white space between the words"
+ (SPARQL 1.1 19.8).
  */
 InsertData
     = 'INSERT'i WS* 'DATA'i &{ return forbidTerms({clause: "INSERT DATA", variables: true}); } qs:QuadData {
@@ -736,7 +734,7 @@ InsertData
 }
 
 /*
- [39]	DeleteData	  ::=	'DELETE' <WS*> 'DATA' QuadData
+ [39]	DeleteData	  ::=	'DELETE DATA' QuadData
  */
 DeleteData
     =  'DELETE'i WS* 'DATA'i &{ return forbidTerms({clause: "DELETE DATA", variables: true, blankNodes: true}); } qs:QuadData {
@@ -951,8 +949,6 @@ TriplesTemplate
 }
 
 /*
- @todo
- @incomplete
  [53]	GroupGraphPattern	  ::=	'{' ( SubSelect | GroupGraphPatternSub ) '}'
  */
 GroupGraphPattern
@@ -1033,8 +1029,6 @@ GroupGraphPatternSub
 }
 
 /*
- @warning
- @rewritten
  [55]	TriplesBlock	  ::=	TriplesSameSubjectPath ( '.' TriplesBlock? )?
  */
 TriplesBlock
@@ -1043,7 +1037,7 @@ TriplesBlock
 }
 
 /*
- [56]	GraphPatternNotTriples	  ::=	GroupOrUnionGraphPattern | OptionalGraphPattern | MinusGraphPattern | GraphGraphPattern | ServiceGraphPattern | Filter
+ [56]	GraphPatternNotTriples	  ::=	GroupOrUnionGraphPattern | OptionalGraphPattern | MinusGraphPattern | GraphGraphPattern | ServiceGraphPattern | Filter | Bind | InlineData
  */
 GraphPatternNotTriples
     = GroupOrUnionGraphPattern
@@ -1096,9 +1090,6 @@ MinusGraphPattern
 }
 
 /*
- @todo
- @incomplete
- @semantics
  [67]	GroupOrUnionGraphPattern	  ::=	GroupGraphPattern ( 'UNION' GroupGraphPattern )*
  */
 GroupOrUnionGraphPattern
@@ -1230,7 +1221,7 @@ FunctionCall
 }
 
 /*
- [71]	ArgList	  ::=	( NIL | '(' 'DISTINCT'? Expression ( ',' Expression )* ')' )
+ [71]	ArgList	  ::=	NIL | '(' 'DISTINCT'? Expression ( ',' Expression )* ')'
  */
 ArgList
     = NIL  {
@@ -1259,7 +1250,7 @@ ArgList
 }
 
 /*
- [72]	ExpressionList	  ::=	( NIL | '(' Expression ( WS* ',' WS* Expression )* ')' )
+ [72]	ExpressionList	  ::=	NIL | '(' Expression ( ',' Expression )* ')'
  */
 ExpressionList
     = NIL {
@@ -1283,7 +1274,8 @@ ExpressionList
 
 /*
  [73]	ConstructTemplate	  ::=	'{' ConstructTriples? '}'
- [74]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?	(the same as TriplesTemplate)
+ [74]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?
+ ConstructTemplate parses a TriplesTemplate, which is the same as ConstructTriples.
  */
 ConstructTemplate
     = '{' WS* ts:TriplesTemplate? WS* '}' {
@@ -1419,8 +1411,6 @@ VerbSimple
 
 /*
  [88]	Path	  ::=	PathAlternative
- @todo
- @fix
  */
 Path
     = PathAlternative
@@ -1519,7 +1509,7 @@ PathMod
     / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' )
 
 /*
- [94]	PathPrimary	  ::=	( iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')' )
+ [94]	PathPrimary	  ::=	iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')'
  */
 PathPrimary
     =  iri
@@ -1534,13 +1524,13 @@ PathPrimary
 }
 
 /*
- [95]	PathNegatedPropertySet	  ::=	( PathOneInPropertySet | '(' ( PathOneInPropertySet ( '|' PathOneInPropertySet )* )? ')' )
+ [95]	PathNegatedPropertySet	  ::=	PathOneInPropertySet | '(' ( PathOneInPropertySet ( '|' PathOneInPropertySet )* )? ')'
  */
 PathNegatedPropertySet
     = ( PathOneInPropertySet / '(' ( PathOneInPropertySet	 ('|' PathOneInPropertySet)* )? ')' )
 
 /*
- [96]	PathOneInPropertySet	  ::=	( iri | 'a' | '^' ( iri | 'a' ) )
+ [96]	PathOneInPropertySet	  ::=	iri | 'a' | '^' ( iri | 'a' )
  */
 PathOneInPropertySet
     = ( iri / 'a' / '^' (iri / 'a') )
@@ -1561,8 +1551,6 @@ TriplesNodePath
 / BlankNodePropertyListPath
 
 /*
- @todo
- // finish semantic
  [98]	TriplesNode	  ::=	Collection |	BlankNodePropertyList
  */
 TriplesNode
@@ -1655,50 +1643,6 @@ Var "[108] Var"
 GraphTerm
     = iri /	RDFLiteral /	NumericLiteral /	BooleanLiteral /	BlankNode /	NIL
 /*
- = t:iri {
- var term = {};
- term.token = 'graphterm';
- term.term = 'iri';
- term.value = t;
- return term;
- }
- / t:RDFLiteral {
- var term = {};
- term.token = 'graphterm'
- term.term = 'literal'
- term.value = t
- return term;
- }
- / t:NumericLiteral {
- var term = {};
- term.token = 'graphterm'
- term.term = 'numericliteral'
- term.value = t
- return term;
- }
- / t:BooleanLiteral  {
- var term = {};
- term.token = 'graphterm'
- term.term = 'booleanliteral'
- term.value = t
- return term;
- }
- / t:BlankNode {
- var term = {};
- term.token = 'graphterm'
- term.term = 'blanknode'
- term.value = t
- return term;
- }
- / t:NIL {
- var term = {};
- term.token = 'graphterm'
- term.term = 'nil'
- term.value = t
- return term;
- }
- */
-/*
  [110]	Expression	  ::=	ConditionalOrExpression
  */
 Expression
@@ -1756,7 +1700,7 @@ ValueLogical
     = RelationalExpression
 
 /*
- [114]	RelationalExpression	  ::=	NumericExpression ( '=' NumericExpression | '!=' NumericExpression | '<' NumericExpression | '>' NumericExpression | '<=' NumericExpression | '>=' NumericExpression | 'IN' ExpressionList | 'NOT IN' ExpressionList )?
+ [114]	RelationalExpression	  ::=	NumericExpression ( '=' NumericExpression | '!=' NumericExpression | '<' NumericExpression | '>' NumericExpression | '<=' NumericExpression | '>=' NumericExpression | 'IN' ExpressionList | 'NOT' 'IN' ExpressionList )?
  */
 RelationalExpression
     = op1:NumericExpression op2:(
@@ -1896,7 +1840,8 @@ UnaryExpression
 }
 / PrimaryExpression
 
-/*  [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | iriOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var | Aggregate
+/*
+ [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | iriOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var
  */
 PrimaryExpression
     = BrackettedExpression
@@ -1948,38 +1893,66 @@ BrackettedExpression
 }
 
 /*
- Every builtin of SPARQL 1.1 (its rule [121]) parses; AbstractQueryTree.parseQueryString rejects the ones
- QueryFilters.runBuiltInCall does not implement as NonSupportedSparqlFeatureError.
- Below the draft rule this grammar started from; SPARQL 1.1 adds
- |  'RAND' NIL  |  'NOW' NIL  |  'UUID' NIL  |  'STRUUID' NIL
- |  'STRLEN' | 'UCASE' | 'LCASE' | 'ENCODE_FOR_URI' | 'ABS' | 'CEIL' | 'FLOOR' | 'ROUND'
-    | 'YEAR' | 'MONTH' | 'DAY' | 'HOURS' | 'MINUTES' | 'SECONDS' | 'TIMEZONE' | 'TZ'
-    | 'MD5' | 'SHA1' | 'SHA256' | 'SHA384' | 'SHA512'  '(' Expression ')'
- |  'STRSTARTS' | 'STRENDS' | 'CONTAINS' | 'STRBEFORE' | 'STRAFTER'  '(' Expression ',' Expression ')'
- |  'CONCAT' ExpressionList
- |  'SUBSTR' '(' Expression ',' Expression ( ',' Expression )? ')'
- |  'REPLACE' '(' Expression ',' Expression ',' Expression ( ',' Expression )? ')'
- [121]		BuiltInCall	  ::=	  'STR' '(' Expression ')'
- |  'LANG' '(' Expression ')'
- |  'LANGMATCHES' '(' Expression ',' Expression ')'
- |  'DATATYPE' '(' Expression ')'
- |  'BOUND' '(' Var ')'
- |  'IRI' '(' Expression ')'
- |  'URI' '(' Expression ')'
- |  'BNODE' ( '(' Expression ')' | NIL )
- |  'COALESCE' ExpressionList
- |  'IF' '(' Expression ',' Expression ',' Expression ')'
- |  'STRLANG' '(' Expression ',' Expression ')'
- |  'STRDT' '(' Expression ',' Expression ')'
- |  'sameTerm' '(' Expression ',' Expression ')'
- |  'isIRI' '(' Expression ')'
- |  'isURI' '(' Expression ')'
- |  'isBLANK' '(' Expression ')'
- |  'isLITERAL' '(' Expression ')'
- |  'isNUMERIC' '(' Expression ')'
- |  RegexExpression
- |  ExistsFunc
- |  NotExistsFunc
+ [121]	BuiltInCall	  ::=	Aggregate
+ |	'STR' '(' Expression ')'
+ |	'LANG' '(' Expression ')'
+ |	'LANGMATCHES' '(' Expression ',' Expression ')'
+ |	'DATATYPE' '(' Expression ')'
+ |	'BOUND' '(' Var ')'
+ |	'IRI' '(' Expression ')'
+ |	'URI' '(' Expression ')'
+ |	'BNODE' ( '(' Expression ')' | NIL )
+ |	'RAND' NIL
+ |	'ABS' '(' Expression ')'
+ |	'CEIL' '(' Expression ')'
+ |	'FLOOR' '(' Expression ')'
+ |	'ROUND' '(' Expression ')'
+ |	'CONCAT' ExpressionList
+ |	SubstringExpression
+ |	'STRLEN' '(' Expression ')'
+ |	StrReplaceExpression
+ |	'UCASE' '(' Expression ')'
+ |	'LCASE' '(' Expression ')'
+ |	'ENCODE_FOR_URI' '(' Expression ')'
+ |	'CONTAINS' '(' Expression ',' Expression ')'
+ |	'STRSTARTS' '(' Expression ',' Expression ')'
+ |	'STRENDS' '(' Expression ',' Expression ')'
+ |	'STRBEFORE' '(' Expression ',' Expression ')'
+ |	'STRAFTER' '(' Expression ',' Expression ')'
+ |	'YEAR' '(' Expression ')'
+ |	'MONTH' '(' Expression ')'
+ |	'DAY' '(' Expression ')'
+ |	'HOURS' '(' Expression ')'
+ |	'MINUTES' '(' Expression ')'
+ |	'SECONDS' '(' Expression ')'
+ |	'TIMEZONE' '(' Expression ')'
+ |	'TZ' '(' Expression ')'
+ |	'NOW' NIL
+ |	'UUID' NIL
+ |	'STRUUID' NIL
+ |	'MD5' '(' Expression ')'
+ |	'SHA1' '(' Expression ')'
+ |	'SHA256' '(' Expression ')'
+ |	'SHA384' '(' Expression ')'
+ |	'SHA512' '(' Expression ')'
+ |	'COALESCE' ExpressionList
+ |	'IF' '(' Expression ',' Expression ',' Expression ')'
+ |	'STRLANG' '(' Expression ',' Expression ')'
+ |	'STRDT' '(' Expression ',' Expression ')'
+ |	'sameTerm' '(' Expression ',' Expression ')'
+ |	'isIRI' '(' Expression ')'
+ |	'isURI' '(' Expression ')'
+ |	'isBLANK' '(' Expression ')'
+ |	'isLITERAL' '(' Expression ')'
+ |	'isNUMERIC' '(' Expression ')'
+ |	RegexExpression
+ |	ExistsFunc
+ |	NotExistsFunc
+ [123]	SubstringExpression	  ::=	'SUBSTR' '(' Expression ',' Expression ( ',' Expression )? ')'
+ [124]	StrReplaceExpression	  ::=	'REPLACE' '(' Expression ',' Expression ',' Expression ( ',' Expression )? ')'
+ SUBSTR and REPLACE are alternatives of BuiltInCall here. Every builtin parses; AbstractQueryTree.parseQueryString
+ rejects the ones QueryFilters.runBuiltInCall does not implement as NonSupportedSparqlFeatureError. Unlike 1.1,
+ custom:name( … ) calls a function registered with registerCustomFunction.
  */
 BuiltInCall
     = Aggregate
@@ -2223,7 +2196,7 @@ ExistsFunc
 }
 
 /*
- [126]		NotExistsFunc	  ::=	'NOT EXISTS' GroupGraphPattern
+ [126]	NotExistsFunc	  ::=	'NOT' 'EXISTS' GroupGraphPattern
  */
 NotExistsFunc
     = 'NOT'i WS* 'EXISTS'i WS* ggp:GroupGraphPattern {
@@ -2237,13 +2210,13 @@ NotExistsFunc
 }
 
 /*
- [127]		Aggregate	  ::=	( 'COUNT' '(' 'DISTINCT'? ( '*' | Expression ) ')' |
- 'SUM' '(' 'DISTINCT'? Expression ')' |
- 'MIN' '(' 'DISTINCT'? Expression ')' |
- 'MAX' '(' 'DISTINCT'? Expression ')' |
- 'AVG' '(' 'DISTINCT'? Expression ')' |
- 'SAMPLE' '(' 'DISTINCT'? Expression ')' |
- 'GROUP_CONCAT' '(' 'DISTINCT'? Expression ( ';' 'SEPARATOR' '=' String )? ')' )
+ [127]	Aggregate	  ::=	'COUNT' '(' 'DISTINCT'? ( '*' | Expression ) ')'
+ |	'SUM' '(' 'DISTINCT'? Expression ')'
+ |	'MIN' '(' 'DISTINCT'? Expression ')'
+ |	'MAX' '(' 'DISTINCT'? Expression ')'
+ |	'AVG' '(' 'DISTINCT'? Expression ')'
+ |	'SAMPLE' '(' 'DISTINCT'? Expression ')'
+ |	'GROUP_CONCAT' '(' 'DISTINCT'? Expression ( ';' 'SEPARATOR' '=' String )? ')'
  */
 Aggregate
     =   'COUNT'i WS* '(' WS* d:'DISTINCT'i? WS* e:('*'/Expression) WS* ')' WS* {
@@ -2326,9 +2299,6 @@ return exp
 }
 
 /*
- @error
- Something has gone wrong with numeration in the rules!!
-
  [128]		iriOrFunction	  ::=	iri ArgList?
  */
 iriOrFunction
@@ -2444,8 +2414,7 @@ BlankNode "[138] BlankNode"
 
 /*
  [139]		IRIREF	  ::=	'<' ([^<>"{}|^`\]-[#x00-#x20])* '>'
- @todo check this rule
- @incomplete
+ Unlike 1.1, the characters #x00-#x20 are not excluded, so an IRI with spaces parses.
  */
 IRIREF "[139] IRIREF"
     = '<' iri_ref:[^<>\"\{\}|^`\\]* '>' { return iri_ref.join('') }
