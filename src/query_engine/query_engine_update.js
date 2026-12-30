@@ -322,14 +322,13 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
         (k) => {
             // select query
 
-            // the dataset of WHERE: the USING and USING NAMED graphs if there are any, else the WITH graph
-            // (SPARQL 1.1 Update 3.1.3); WITH still names the graph of the templates
+            // the dataset of WHERE: the USING and USING NAMED graphs if there are any, else the graphs of the store,
+            // with the WITH graph as default graph (QueryEngineQuery.completeDataset, SPARQL 1.1 Update 3.1.3); WITH
+            // still names the graph of the templates
             const defaultGraph = [];
             const namedGraph = [];
 
-            if (aqt.using == null) {
-                if (aqt.with != null) defaultGraph.push(aqt.with);
-            } else {
+            if (aqt.using != null) {
                 for (const usingGraph of aqt.using) {
                     if (usingGraph.kind === "named") {
                         namedGraph.push(usingGraph.uri);

@@ -51,19 +51,16 @@ function expression(text) {
 }
 
 /**
- * Resolves with the pattern, dataset (the default graph without FROM, graphs with OIDs) and env of the query's first
- * unit, as executeSelect passes them to executeSelectUnit.
+ * Resolves with the pattern, dataset (completed by the engine, QueryEngineQuery.completeDataset, graphs with OIDs) and
+ * env of the query's first unit, as executeSelect passes them to executeSelectUnit.
  */
 async function patternInput(engine, query) {
-    const { pattern, dataset } = executableUnit(query);
+    const unit = executableUnit(query);
     const env = queryEnv();
-    if (dataset.implicit.length === 0 && dataset.named.length === 0) {
-        dataset.implicit.push(engine.lexicon.defaultGraphUriTerm);
-    }
     await new Promise((resolve) => {
-        engine.normalizeDatasets(dataset.implicit.concat(dataset.named), env, resolve);
+        engine.completeDataset(unit, env, resolve);
     });
-    return { pattern: pattern, dataset: dataset, env: env };
+    return { pattern: unit.pattern, dataset: unit.dataset, env: env };
 }
 
 /**

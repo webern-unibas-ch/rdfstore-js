@@ -310,6 +310,12 @@ store.executeWithEnvironment("SELECT * { ?s ?p ?o }",defaultGraph,
 
 Several default graphs (several `FROM`, or the default graphs passed to `execute`) are merged: a triple in more than one of them comes back once.
 
+*Since v0.9.18-alpha.29.*
+
+`GRAPH` reads the named graphs of the dataset only. A query that names no dataset (no `FROM` or `FROM NAMED`, no graphs passed to `execute`) has all graphs of the store as its named graphs, so `GRAPH ?g` ranges over all of them without `FROM NAMED`. The same holds for the `WHERE` of an update without `USING` or `USING NAMED`, with `WITH` too, so `DELETE WHERE { GRAPH ?g { ?s ?p ?o } }` deletes the triples of every named graph.
+
+A query that names a dataset has exactly the named graphs of its `FROM NAMED` clauses that the store holds: with `FROM` alone it has none, and `GRAPH` matches nothing (SPARQL 1.1, 13.2.1). The default graph of the store is no named graph, so `GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph>` matches nothing either; outside `GRAPH`, a query reads it as its default graph.
+
 ### Union default graph
 
 *Since v0.9.18-alpha.25.*

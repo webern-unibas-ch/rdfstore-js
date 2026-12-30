@@ -1,11 +1,23 @@
 const QueryEngineTerms = require("../../src/query_engine/query_engine_terms");
 
-const { createEngine, engineWith, queryEnv, queryResults, queryRows, syntaxTree } = require("../helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    patternInput,
+    queryEnv,
+    queryResults,
+    queryRows,
+    syntaxTree,
+} = require("../helpers/engine_helper");
 const { lexiconTermCount, registerUri, resolveUri, retrieve } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
+const activeGraphsPromise = (engine, graph, input) =>
+    new Promise((resolve) => {
+        engine.activeGraphs(graph, input.dataset, input.env, resolve);
+    });
 const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
     new Promise((resolve) => {
         engine.copyDenormalizedBindings(bindingsList, out, resolve);
@@ -17,10 +29,6 @@ const denormalizeBindingsPromise = (engine, bindings, env) =>
 const denormalizeBindingsListPromise = (engine, bindingsList, env) =>
     new Promise((resolve) => {
         engine.denormalizeBindingsList(bindingsList, env, resolve);
-    });
-const isDatasetGraphPromise = (engine, graph, dataset) =>
-    new Promise((resolve) => {
-        engine.isDatasetGraph(graph, dataset, queryEnv(), resolve);
     });
 const normalizeDatasetsPromise = (engine, datasets) =>
     new Promise((resolve) => {
@@ -41,10 +49,10 @@ describe("QueryEngineTerms", () => {
 
         expect(names).toEqual({
             exported: [
+                "activeGraphs",
                 "copyDenormalizedBindings",
                 "denormalizeBindings",
                 "denormalizeBindingsList",
-                "isDatasetGraph",
                 "normalizeDatasets",
                 "normalizeQuad",
                 "normalizeTerm",
@@ -52,6 +60,80 @@ describe("QueryEngineTerms", () => {
                 "resultBindingsList",
                 "templateTerms",
             ],
+        });
+    });
+
+    describe("#activeGraphs()", () => {
+        // the store holds the graphs :g1 and :g2, and a triple in its default graph
+        const engineWithGraphs = () => engineWith(":a :p 0 . GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
+
+        // query: gives the dataset, completed as executeSelect does (patternInput); graphs: the IRIs of the graphs
+        describe("... should give each named graph of the dataset once for a graph variable", () => {
+            [
+                {
+                    name: "for a query without a dataset, all graphs of the store",
+                    query: "SELECT * {}",
+                    graphs: ["g1", "g2"],
+                },
+                {
+                    name: "for FROM NAMED, a graph named twice once",
+                    query: "SELECT * FROM NAMED <http://example/g1> FROM NAMED <http://example/g1> {}",
+                    graphs: ["g1"],
+                },
+                { name: "for FROM alone, none", query: "SELECT * FROM <http://example/g1> {}", graphs: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWithGraphs();
+                    const input = await patternInput(engine, testCase.query);
+
+                    const graphs = await activeGraphsPromise(engine, variable("g"), input);
+                    const names = graphs.map((graph) => graph.value.replace(NS.ex, ""));
+
+                    expect(names).toEqual(testCase.graphs);
+                });
+            });
+        });
+
+        it("... should give a named graph of the dataset with its OID for its IRI", async () => {
+            const engine = await engineWithGraphs();
+            const g1 = await resolveUri(engine.lexicon, NS.ex + "g1");
+            const input = await patternInput(engine, "SELECT * {}");
+
+            const graphs = await activeGraphsPromise(engine, iri(NS.ex + "g1"), input);
+
+            expect(graphs).toEqual([{ ...iri(NS.ex + "g1"), oid: g1 }]);
+        });
+
+        // graph: the graph asked for; query: gives the dataset
+        describe("... should give no graph for a term that is no named graph of the dataset", () => {
+            [
+                {
+                    name: "for a graph of the store outside the FROM NAMED graphs",
+                    graph: iri(NS.ex + "g1"),
+                    query: "SELECT * FROM NAMED <http://example/g2> {}",
+                },
+                {
+                    name: "for a graph of the store and FROM alone",
+                    graph: iri(NS.ex + "g1"),
+                    query: "SELECT * FROM <http://example/g1> {}",
+                },
+                { name: "for a graph the store doesn't hold", graph: iri(NS.ex + "h"), query: "SELECT * {}" },
+                {
+                    name: "for the IRI of the store's default graph",
+                    graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
+                    query: "SELECT * {}",
+                },
+                { name: "for a term of no known kind", graph: unknownTerm(), query: "SELECT * {}" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWithGraphs();
+                    const input = await patternInput(engine, testCase.query);
+
+                    const graphs = await activeGraphsPromise(engine, testCase.graph, input);
+
+                    expect(graphs).toEqual([]);
+                });
+            });
         });
     });
 
@@ -121,102 +203,6 @@ describe("QueryEngineTerms", () => {
             const result = await denormalizeBindingsListPromise(engine, [{ x: a }, { x: b }], queryEnv());
 
             expect(result).toEqual([{ x: iri(NS.ex + "a") }, { x: iri(NS.ex + "b") }]);
-        });
-    });
-
-    describe("#isDatasetGraph()", () => {
-        // the store holds the graphs :g1 and :g2
-        const engineWithGraphs = () => engineWith("GRAPH :g1 { :a :p 1 } GRAPH :g2 { :a :p 2 }");
-
-        // the dataset with its named graphs resolved to OIDs, as normalizeDatasets does
-        const resolvedDataset = async (engine, dataset) => {
-            const resolved = { ...dataset };
-            if (resolved.named != null) {
-                resolved.named = await Promise.all(
-                    resolved.named.map(async (name) => ({ oid: await resolveUri(engine.lexicon, NS.ex + name) })),
-                );
-            }
-            return resolved;
-        };
-
-        // graph: the graph asked for; dataset: the dataset (named: the local names of its named graphs;
-        // registeredGraphs: the graphs of the store kept on it)
-        describe("... should accept a graph of the dataset", () => {
-            [
-                { name: "for a graph of the store", graph: iri(NS.ex + "g1"), dataset: {} },
-                { name: "for one of the named graphs", graph: iri(NS.ex + "g1"), dataset: { named: ["g1"] } },
-                {
-                    name: "for a graph of the store with the named graphs of a union",
-                    graph: iri(NS.ex + "g1"),
-                    dataset: { named: ["g2"], union: true },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWithGraphs();
-                    const dataset = await resolvedDataset(engine, testCase.dataset);
-
-                    const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
-
-                    expect(result).toBe(true);
-                });
-            });
-        });
-
-        describe("... should reject other graphs", () => {
-            [
-                {
-                    name: "for a named graph the store doesn't hold",
-                    graph: iri(NS.ex + "h"),
-                    dataset: { named: ["h"] },
-                },
-                { name: "for a term of no known kind", graph: unknownTerm(), dataset: { registeredGraphs: [null] } },
-                {
-                    name: "for a graph of the store that isn't one of the named graphs",
-                    graph: iri(NS.ex + "g1"),
-                    dataset: { named: ["g2"] },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWithGraphs();
-                    const dataset = await resolvedDataset(engine, testCase.dataset);
-
-                    const result = await isDatasetGraphPromise(engine, testCase.graph, dataset);
-
-                    expect(result).toBe(false);
-                });
-            });
-        });
-
-        // the callback is under test: its second argument
-        it("... should call back with the OID of a graph of the dataset too", async () => {
-            const engine = await engineWithGraphs();
-            const g1 = await resolveUri(engine.lexicon, NS.ex + "g1");
-
-            const args = await new Promise((resolve) => {
-                engine.isDatasetGraph(iri(NS.ex + "g1"), {}, queryEnv(), (...result) => resolve(result));
-            });
-
-            expect(args).toEqual([true, g1]);
-        });
-
-        it("... should keep the graphs of the store on the dataset", async () => {
-            const engine = await engineWithGraphs();
-            const g1 = await resolveUri(engine.lexicon, NS.ex + "g1");
-            const g2 = await resolveUri(engine.lexicon, NS.ex + "g2");
-            const dataset = {};
-
-            await isDatasetGraphPromise(engine, iri(NS.ex + "g1"), dataset);
-
-            expect(dataset.registeredGraphs).toEqual(jasmine.arrayWithExactContents([g1, g2]));
-        });
-
-        it("... should take the graphs of the store kept on the dataset", async () => {
-            const engine = await engineWithGraphs();
-            const dataset = { registeredGraphs: [] };
-
-            const result = await isDatasetGraphPromise(engine, iri(NS.ex + "g1"), dataset);
-
-            expect(result).toBe(false);
         });
     });
 

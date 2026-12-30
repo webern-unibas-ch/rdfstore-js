@@ -62,19 +62,11 @@ const announcements = (engine) =>
         );
     });
 
-// the values of :a and the predicate (:p if not given), as rows: in the default graph, and in the named graphs of the
-// specs, which a query must name with FROM NAMED for GRAPH ?g (without it, the dataset has no named graphs, #480)
-const graphValues = async (engine, predicate = ":p") => {
-    const named = ["d", "g", "g1", "g2", "g3", "h", "n"].map((graph) => "FROM NAMED :" + graph).join(" ");
-    return {
-        default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
-        named: await queryRows(
-            engine,
-            "SELECT ?g ?o " + named + " { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o",
-            ["g", "o"],
-        ),
-    };
-};
+// the values of :a and the predicate (:p if not given), as rows: in the default graph and in the named graphs
+const graphValues = async (engine, predicate = ":p") => ({
+    default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
+    named: await queryRows(engine, "SELECT ?g ?o { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o", ["g", "o"]),
+});
 
 // runs an update function as execute does: inside a graph modification, announced at its end, dropped on an error
 const inModification = (engine, run) =>

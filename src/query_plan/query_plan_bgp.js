@@ -69,34 +69,20 @@ const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     );
 };
 
+// The solutions of a triple pattern: outside GRAPH in the default graph, inside GRAPH in each active graph
+// (QueryEngineTerms.activeGraphs)
 QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv, callback) {
     if (bgp.graph == null) {
         matchInGraphs(bgp, dataset.implicit, queryEngine, queryEnv, (acum) => {
             // the default graph is the RDF merge of these graphs: a triple in several of them counts once
             callback(acum.length > 1 ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
         });
-    } else if (bgp.graph.token === "var") {
-        matchInGraphs(bgp, dataset.named, queryEngine, queryEnv, (acum) => {
-            callback(QueryPlan.unionManyBindings(acum));
-        });
     } else {
-        // a graph IRI: match it, if the query names named graphs only one of them
-        const match = function () {
-            queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                callback(QueryPlan.buildBindingsFromRange(results, bgp));
+        queryEngine.activeGraphs(bgp.graph, dataset, queryEnv, (graphs) => {
+            matchInGraphs(bgp, graphs, queryEngine, queryEnv, (acum) => {
+                callback(QueryPlan.unionManyBindings(acum));
             });
-        };
-        if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
-            match();
-        } else {
-            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, (inDataset) => {
-                if (inDataset) {
-                    match();
-                } else {
-                    callback([]);
-                }
-            });
-        }
+        });
     }
 };
 

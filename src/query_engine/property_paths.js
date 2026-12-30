@@ -56,24 +56,19 @@ const resolveEndpoint = function (ctx, term, callback) {
     }
 };
 
-// the graphs to evaluate the path in: the default graph, the GRAPH IRI if it is in the dataset, or the named
-// graphs of the dataset (GRAPH ?g)
+// the graphs to evaluate the path in: the default graph, or the active graphs of GRAPH (QueryEngineTerms.activeGraphs),
+// for a graph variable by their OIDs
 const graphKeys = function (ctx, callback) {
     if (ctx.graph == null) {
-        callback(["default"]);
-    } else if (ctx.graph.token === "var") {
-        const keys = [];
-        for (const graph of ctx.dataset.named) {
-            if (!keys.includes(graph.oid)) {
-                keys.push(graph.oid);
-            }
-        }
-        callback(keys);
-    } else {
-        ctx.engine.isDatasetGraph(ctx.graph, ctx.dataset, ctx.env, (inDataset) => {
-            callback(inDataset ? ["graph"] : []);
-        });
+        return callback(["default"]);
     }
+    ctx.engine.activeGraphs(ctx.graph, ctx.dataset, ctx.env, (graphs) => {
+        if (ctx.graph.token === "var") {
+            callback(graphs.map((graph) => graph.oid));
+        } else {
+            callback(graphs.length > 0 ? ["graph"] : []);
+        }
+    });
 };
 
 // the solutions of one triple pattern over the path's graph(s), as a relation of the subject and object

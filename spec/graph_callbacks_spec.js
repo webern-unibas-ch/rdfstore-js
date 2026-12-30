@@ -1618,36 +1618,39 @@ describe("CallbacksBackend", () => {
     describe("#_defaultGraphs()", () => {
         it("... should give the FROM graphs", async () => {
             const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const dataset = { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] };
+            const unit = {
+                kind: "select",
+                dataset: { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] },
+            };
 
-            const graphs = backend._defaultGraphs(dataset);
+            const graphs = backend._defaultGraphs(unit);
 
             expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
         });
 
         it("... should give no graph for only FROM NAMED", async () => {
             const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const dataset = { implicit: [], named: [iri(NS.ex + "n")] };
+            const unit = { kind: "select", dataset: { implicit: [], named: [iri(NS.ex + "n")] } };
 
-            const graphs = backend._defaultGraphs(dataset);
+            const graphs = backend._defaultGraphs(unit);
 
             expect(graphs).toEqual([]);
         });
 
         it("... should give the default graph of the store without a dataset", async () => {
             const engine = await createEngine();
-            const dataset = { implicit: [], named: [] };
+            const unit = { kind: "select", dataset: { implicit: [], named: [] } };
 
-            const graphs = engine.callbacksBackend._defaultGraphs(dataset);
+            const graphs = engine.callbacksBackend._defaultGraphs(unit);
 
             expect(graphs).toEqual([engine.lexicon.defaultGraphUriTerm]);
         });
 
         it("... should give a variable, which matches every graph, without a dataset in a store with a union default graph", async () => {
             const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const dataset = { implicit: [], named: [] };
+            const unit = { kind: "select", dataset: { implicit: [], named: [] } };
 
-            const graphs = backend._defaultGraphs(dataset);
+            const graphs = backend._defaultGraphs(unit);
 
             expect(graphs).toEqual([variable("_")]);
         });

@@ -149,12 +149,13 @@ describe("EngineHelper", () => {
     });
 
     describe("#patternInput()", () => {
-        it("... should give the default graph as dataset without FROM, with its OID", async () => {
-            const engine = await EngineHelper.engineWith(":s :p :o");
+        it("... should give the dataset of the store without FROM, with the OIDs of its graphs", async () => {
+            const engine = await EngineHelper.engineWith(":s :p :o . GRAPH :g { :s :p :o }");
+            const graph = await resolveUri(engine.lexicon, NS.ex + "g");
 
             const input = await EngineHelper.patternInput(engine, "SELECT ?x { ?x ?p ?o }");
 
-            expect(input.dataset.named).toEqual([]);
+            expect(input.dataset.named).toEqual([jasmine.objectContaining({ value: NS.ex + "g", oid: graph })]);
             expect(input.dataset.implicit).toEqual([
                 jasmine.objectContaining({ value: engine.lexicon.defaultGraphUri, oid: 0 }),
             ]);

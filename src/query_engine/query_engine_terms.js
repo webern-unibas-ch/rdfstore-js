@@ -71,27 +71,18 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
 };
 
 /**
- * Calls back with whether a graph IRI is a graph of the dataset: one of its named graphs if the query names
- * some (FROM NAMED, USING NAMED, the named graphs passed to execute), else any graph of the store; if it is,
- * with its OID too. The store's graphs are cached on the dataset, which belongs to one query or update operation.
+ * Calls back with the graphs, with their OIDs, that the patterns inside GRAPH match (SPARQL 1.1 18.6): for a graph
+ * variable each named graph of the completed dataset (QueryEngineQuery.completeDataset) once, for an IRI that graph if
+ * it is one of them, else none.
  */
-QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
+QueryEngineTerms.activeGraphs = function (graph, dataset, env, callback) {
+    if (graph.token === "var") {
+        return callback(Utils.distinctBy(dataset.named, (named) => named.oid));
+    }
     this.normalizeTerm(graph, env, false, (oid) => {
-        if (oid == null || oid === -1) {
-            callback(false);
-        } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
-            callback(
-                dataset.named.some((named) => named.oid === oid),
-                oid,
-            );
-        } else if (dataset.registeredGraphs != null) {
-            callback(dataset.registeredGraphs.includes(oid), oid);
-        } else {
-            this.lexicon.registeredGraphs(false, (graphs) => {
-                dataset.registeredGraphs = graphs;
-                callback(graphs.includes(oid), oid);
-            });
-        }
+        // the named graphs of the dataset are graphs of the store, never one of unknown OID (-1, null)
+        const named = dataset.named.some((namedGraph) => namedGraph.oid === oid);
+        callback(named ? [{ ...graph, oid }] : []);
     });
 };
 

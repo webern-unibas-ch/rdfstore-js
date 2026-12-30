@@ -63,32 +63,20 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
 
 /**
  * The empty group has one solution without variables (its filters are a FILTER node around it, see DAWG
- * algebra/filter-nested-2). Under GRAPH, like for triple patterns (QueryPlan.executeBGPDatasets), a graph
- * variable takes each named graph of the dataset, and an IRI must be a graph of the dataset.
+ * algebra/filter-nested-2). Under GRAPH, like a triple pattern, it gives one per active graph
+ * (QueryEngineTerms.activeGraphs).
  */
 QueryEnginePatterns.executeEMPTY_PATTERN = function (projection, dataset, pattern, env, callback) {
     const graph = pattern.graph;
     if (graph == null) {
         return callback(null, [{}]);
     }
-    activeGraphs(this, graph, dataset, env, (graphs) => {
+    this.activeGraphs(graph, dataset, env, (graphs) => {
         callback(
             null,
             graphs.map((active) => (graph.token === "var" ? { [graph.value]: active.oid } : {})),
         );
     });
-};
-
-// The graphs, with their OIDs, that a pattern inside GRAPH matches: for a graph variable each named graph of the
-// dataset, for an IRI that graph if it is a graph of the dataset (QueryEngine.isDatasetGraph)
-const activeGraphs = function (engine, graph, dataset, env, callback) {
-    if (graph.token === "var") {
-        callback(Utils.distinctBy(dataset.named, (named) => named.oid));
-    } else {
-        engine.isDatasetGraph(graph, dataset, env, (inDataset, oid) => {
-            callback(inDataset ? [{ ...graph, oid }] : []);
-        });
-    }
 };
 
 // Evaluates the inner pattern and passes its solutions to next; an error goes to the callback, and an inner pattern
@@ -199,7 +187,7 @@ const graphSolutions = function (engine, dataset, pattern, env, callback) {
     if (graph == null) {
         return subselectSolutions(engine, pattern.unit, dataset, env, callback);
     }
-    activeGraphs(engine, graph, dataset, env, (graphs) => {
+    engine.activeGraphs(graph, dataset, env, (graphs) => {
         const solutions = [];
         Utils.eachSeries(
             graphs,
