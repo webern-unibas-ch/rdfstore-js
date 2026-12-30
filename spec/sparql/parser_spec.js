@@ -161,6 +161,11 @@ describe("SparqlParser", () => {
                 { name: "for a double with an exponent after an integer", number: "1e0", type: NS.xsd + "double" },
                 { name: "for a double with an exponent after a decimal", number: "1.5E2", type: NS.xsd + "double" },
                 {
+                    name: "for a double with an exponent right after the point",
+                    number: "1.e5",
+                    type: NS.xsd + "double",
+                },
+                {
                     name: "for a double with a negative exponent and no digit before the point",
                     number: ".5e-3",
                     type: NS.xsd + "double",
@@ -181,6 +186,29 @@ describe("SparqlParser", () => {
                         lang: null,
                         type: testCase.type,
                     });
+                });
+            });
+        });
+
+        // a DECIMAL has a digit after the point (SPARQL 1.1 [147]); objects: the objects of the triples
+        describe("... should read a point right after an integer as the end of a triple", () => {
+            [
+                {
+                    name: "before another triple",
+                    query: "SELECT * { ?s ?p 30. ?s ?q ?o }",
+                    objects: [{ token: "literal", value: "30", lang: null, type: NS.xsd + "integer" }, variable("o")],
+                },
+                {
+                    name: "at the end of the group",
+                    query: "SELECT * { ?s ?p 1. }",
+                    objects: [{ token: "literal", value: "1", lang: null, type: NS.xsd + "integer" }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query).units[0];
+                    const triples = result.pattern.patterns[0].triplesContext;
+
+                    expect(triples.map((triple) => triple.object)).toEqual(testCase.objects);
                 });
             });
         });
@@ -1370,6 +1398,12 @@ describe("SparqlParser", () => {
                         expect(error && error.name).toBe("SyntaxError");
                     });
                 });
+            });
+
+            it("... should reject a number with a point but no digit after it", () => {
+                const error = thrown(() => SparqlParser.parse("SELECT * { ?s ?p ?o FILTER(?o = 1.) }"));
+
+                expect(error && error.name).toBe("SyntaxError");
             });
 
             describe("... should reject a string that SPARQL doesn't allow", () => {

@@ -2464,24 +2464,16 @@ IRIREF "[139] IRIREF"
     }
 
     /*
-     [147]	DECIMAL	  ::=	[0-9]+ '.' [0-9]* | '.' [0-9]+
+     [147]	DECIMAL	  ::=	[0-9]* '.' [0-9]+
+     A point after an integer without a digit after it ends the triple: "1." is 1 and '.'.
      */
     DECIMAL "[147] DECIMAL"
-    = a:[0-9]+ b:'.' c:[0-9]* {
-
+    = a:[0-9]* b:'.' c:[0-9]+ {
     var lit = {};
     lit.token = "literal";
     lit.lang = null;
     lit.type = "http://www.w3.org/2001/XMLSchema#decimal";
     lit.value = flattenString([a,b,c]);
-    return lit;
-    }
-    / a:'.' b:[0-9]+ {
-    var lit = {};
-    lit.token = "literal";
-    lit.lang = null;
-    lit.type = "http://www.w3.org/2001/XMLSchema#decimal";
-    lit.value = flattenString([a,b]);
     return lit;
     }
 
