@@ -125,11 +125,17 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
         // without INTO GRAPH, LOAD adds to the default graph (SPARQL 1.1 Update 3.1.4)
         const graph = aqt.destinyGraph ?? Terms.iri(this.lexicon.defaultGraphUri);
         const options = aqt.baseURI == null ? {} : { baseURI: aqt.baseURI };
+        // with SILENT, "the operation will still return success" when the document can't be loaded (SPARQL 1.1
+        // Update 3.1.4), so the operations after it run
+        const done = (err, result) => {
+            if (err && !aqt.silent) callback(err);
+            else callback(null, err ? true : result);
+        };
         this.rdfLoader.load(aqt.sourceGraph.value, graph, options, (err, result) => {
             if (err) {
-                callback(err);
+                done(err);
             } else {
-                this.batchLoad(result, callback);
+                this.batchLoad(result, done);
             }
         });
     } else if (aqt.kind === "drop") {

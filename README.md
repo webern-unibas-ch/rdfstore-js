@@ -431,6 +431,10 @@ The `Accept` header of a request lists the media types of the parsers registered
 
 The built-in transport follows at most three redirects and refuses one from HTTPS to HTTP. It follows redirects to any other host, also to addresses in a local network: a server that runs `LOAD` with URLs from its users should remove the transport with `store.setNetworkTransport(null)`, or set one that checks every URL it requests, redirect targets included.
 
+*Since v0.9.18-alpha.29.*
+
+`LOAD SILENT <uri>` succeeds also when the document can't be loaded or stored, so the operations after it in the same request run.
+
 ### High level interface
 
 The following interface is a convenience API to work with Javascript code instead of using SPARQL query strings. It is built on top of the RDF Interfaces W3C API.

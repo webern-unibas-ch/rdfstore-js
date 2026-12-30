@@ -627,18 +627,22 @@ Update1
     = Load / Clear / Drop / Create / InsertData / DeleteData / DeleteWhere / Modify
 
 /*
- [31]	Load	  ::=	'LOAD' iri ( 'INTO' GraphRef )?
+ [31]	Load	  ::=	'LOAD' 'SILENT'? iri ( 'INTO' GraphRef )?
+ SILENT followed by a name character or ':' starts a prefixed name: LOAD SILENT:x loads the IRI SILENT:x.
  */
 Load
-    = 'LOAD'i WS* sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
+    = 'LOAD'i WS* silent:( 'SILENT'i !( PN_CHARS / [.:] ) WS* )? sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
     var query = {};
-query.kind = 'load';
-query.token = 'executableunit';
-query.sourceGraph = sg;
-if(dg != null) {
-    query.destinyGraph = dg[2];
-}
-return query;
+    query.kind = 'load';
+    query.token = 'executableunit';
+    query.sourceGraph = sg;
+    if(dg != null) {
+	query.destinyGraph = dg[2];
+    }
+    if(silent != null) {
+	query.silent = true;
+    }
+    return query;
 }
 
 

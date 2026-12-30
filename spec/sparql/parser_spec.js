@@ -1179,6 +1179,43 @@ describe("SparqlParser", () => {
             expect(result.delete.length).toBe(5);
         });
 
+        // silent: whether the unit is marked silent; source: its source IRI
+        describe("... should parse the SILENT of LOAD", () => {
+            [
+                {
+                    name: "for SILENT",
+                    query: "LOAD SILENT <http://example/src>",
+                    silent: true,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for SILENT in lower case before INTO GRAPH, without whitespace before the IRI",
+                    query: "load silent<http://example/src> INTO GRAPH <http://example/g>",
+                    silent: true,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for no SILENT",
+                    query: "LOAD <http://example/src>",
+                    silent: false,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for a prefixed name with the prefix SILENT",
+                    query: "LOAD SILENT:src",
+                    silent: false,
+                    source: { token: "uri", prefix: "SILENT", suffix: "src", value: null },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query).units[0];
+
+                    expect(result.silent === true).toBe(testCase.silent);
+                    expect(result.sourceGraph).toEqual(testCase.source);
+                });
+            });
+        });
+
         // kinds: the kind of each operation
         describe("... should parse an update that ends in whitespace", () => {
             [
