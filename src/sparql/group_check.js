@@ -67,7 +67,7 @@ GroupCheck.projectedName = function (item) {
     return item.alias ? item.alias.value : item.value.value;
 };
 
-// The group of a SELECT: its GROUP BY conditions, 'singleGroup' for aggregates (in SELECT or ORDER BY) or HAVING
+// The group of a query: its GROUP BY conditions, 'singleGroup' for aggregates (in SELECT or ORDER BY) or HAVING
 // without GROUP BY, null for an ungrouped query.
 GroupCheck.implicitGroup = function (unit) {
     if (unit.group != null) {
@@ -136,22 +136,21 @@ GroupCheck.groupProblem = function (unit, patternVars = []) {
         return null;
     }
     const valuesVars = (unit.values?.variables ?? []).map((variable) => variable.value);
-    // the parser gives ASK and CONSTRUCT no SELECT list, parseSelect an empty one
     const projection = unit.projection ?? [];
     if (!GroupCheck.checkGroupSemantics(group, projection, valuesVars)) {
         return "Incompatible Group and Projection variables";
-    }
-    if (unit.template != null) {
-        const bound = new Set([...GroupCheck.groupVariables(group), ...valuesVars]);
-        const templateVar = GroupCheck.templateVariables(unit.template).find((variable) => !bound.has(variable));
-        if (templateVar != null) {
-            return "Variable ?" + templateVar + " of the template is neither grouped nor bound by VALUES";
-        }
     }
     const visible = GroupCheck.visibleVariables(group, projection, valuesVars);
     const ungrouped = GroupCheck.unboundVariable(selectExpressions(projection), visible.select);
     if (ungrouped != null) {
         return "Variable ?" + ungrouped + " is neither grouped nor aggregated";
+    }
+    if (unit.template != null) {
+        // a CONSTRUCT has an empty SELECT list, so its template sees the group variables and the VALUES variables
+        const templateVar = GroupCheck.templateVariables(unit.template).find((name) => !visible.select.has(name));
+        if (templateVar != null) {
+            return "Variable ?" + templateVar + " of the template is neither grouped nor bound by VALUES";
+        }
     }
     const unbound = (clause, expressions, names) => {
         const variable = GroupCheck.unboundVariable(expressions, new Set([...names, ...patternVars]));

@@ -119,8 +119,9 @@ describe("SparqlParser", () => {
 
         it("... should give an ASK without solution modifiers none of their fields", () => {
             const result = SparqlParser.parse("ASK { ?s ?p ?o }").units[0];
+            const fields = Object.keys(result).sort();
 
-            expect(Object.keys(result).sort()).toEqual(["dataset", "kind", "pattern", "token"]);
+            expect(fields).toEqual(["dataset", "kind", "pattern", "token"]);
         });
 
         it("... should parse a comparison in brackets as an operand of another", () => {

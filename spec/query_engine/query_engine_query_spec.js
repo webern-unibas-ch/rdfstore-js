@@ -428,10 +428,13 @@ describe("QueryEngineQuery", () => {
             it("... should give a blank node of the data in a grouped CONSTRUCT as without grouping", async () => {
                 const engine = await engineWith("_:x :p 1 , 2");
 
-                const grouped = tripleRows(
-                    await queryResults(engine, "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o } GROUP BY ?b"),
+                const groupedGraph = await queryResults(
+                    engine,
+                    "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o } GROUP BY ?b",
                 );
-                const ungrouped = tripleRows(await queryResults(engine, "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o }"));
+                const grouped = tripleRows(groupedGraph);
+                const ungroupedGraph = await queryResults(engine, "CONSTRUCT { ?b :q :r } WHERE { ?b :p ?o }");
+                const ungrouped = tripleRows(ungroupedGraph);
 
                 expect(grouped.length).toBe(1);
                 expect(grouped).toEqual(ungrouped);
