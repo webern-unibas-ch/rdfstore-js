@@ -453,10 +453,10 @@ function peg$parse(input, options) {
   const peg$e141 = peg$literalExpectation("TRUE", true);
   const peg$e142 = peg$literalExpectation("FALSE", true);
   const peg$e143 = peg$otherExpectation("[135] String");
-  const peg$e144 = peg$otherExpectation("[136] IRIref");
+  const peg$e144 = peg$otherExpectation("[136] iri");
   const peg$e145 = peg$otherExpectation("[137] PrefixedName");
   const peg$e146 = peg$otherExpectation("[138] BlankNode");
-  const peg$e147 = peg$otherExpectation("[139] IRI_REF");
+  const peg$e147 = peg$otherExpectation("[139] IRIREF");
   const peg$e148 = peg$classExpectation(["<", ">", "\"", "{", "}", "|", "^", "`", "\\"], true, false, false);
   const peg$e149 = peg$otherExpectation("[140] PNAME_NS");
   const peg$e150 = peg$literalExpectation(":", false);
@@ -2345,7 +2345,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRI_REF();
+      s4 = peg$parseIRIREF();
       if (s4 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f2(s4);
@@ -2393,7 +2393,7 @@ return fcall;
           if (s6 === peg$FAILED) { break; }
           s5.push(s6);
         }
-        s6 = peg$parseIRI_REF();
+        s6 = peg$parseIRIREF();
         if (s6 !== peg$FAILED) {
           peg$savedPos = s0;
           s0 = peg$f3(s4, s6);
@@ -2871,7 +2871,7 @@ return fcall;
       s4 = [];
       for (;;) {
         s5 = peg$currPos;
-        s6 = peg$parseVarOrIRIref();
+        s6 = peg$parseVarOrIri();
         if (s6 !== peg$FAILED) {
           s7 = [];
           for (;;) {
@@ -3045,7 +3045,7 @@ return fcall;
       if (s2 === peg$FAILED) { break; }
       s1.push(s2);
     }
-    s2 = peg$parseIRIref();
+    s2 = peg$parseiri();
     if (s2 !== peg$FAILED) {
       peg$savedPos = s0;
       s0 = peg$f12(s2);
@@ -3075,7 +3075,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f13(s3);
@@ -3883,7 +3883,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         s4 = [];
         for (;;) {
@@ -4284,7 +4284,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRIref();
+      s4 = peg$parseiri();
       if (s4 !== peg$FAILED) {
         s2 = [s2, s3, s4];
         s1 = s2;
@@ -4478,7 +4478,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRIref();
+      s4 = peg$parseiri();
       if (s4 === peg$FAILED) {
         s4 = peg$currPos;
         s5 = input.substr(peg$currPos, 5);
@@ -4495,7 +4495,7 @@ return fcall;
             if (s7 === peg$FAILED) { break; }
             s6.push(s7);
           }
-          s7 = peg$parseIRIref();
+          s7 = peg$parseiri();
           if (s7 !== peg$FAILED) {
             s5 = [s5, s6, s7];
             s4 = s5;
@@ -4541,7 +4541,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f46(s3);
@@ -4800,7 +4800,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5275,7 +5275,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5345,7 +5345,7 @@ return fcall;
       if (s3 === peg$FAILED) {
         s3 = null;
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5911,7 +5911,7 @@ return fcall;
       if (s2 === peg$FAILED) { break; }
       s1.push(s2);
     }
-    s2 = peg$parseIRIref();
+    s2 = peg$parseiri();
     if (s2 === peg$FAILED) {
       s2 = peg$parseRDFLiteral();
       if (s2 === peg$FAILED) {
@@ -5957,7 +5957,7 @@ return fcall;
     let s0, s1, s2, s3;
 
     s0 = peg$currPos;
-    s1 = peg$parseIRIref();
+    s1 = peg$parseiri();
     if (s1 !== peg$FAILED) {
       s2 = [];
       for (;;) {
@@ -6585,7 +6585,7 @@ return fcall;
   function peg$parseVerb() {
     let s0, s1;
 
-    s0 = peg$parseVarOrIRIref();
+    s0 = peg$parseVarOrIri();
     if (s0 === peg$FAILED) {
       s0 = peg$currPos;
       if (input.charCodeAt(peg$currPos) === 97) {
@@ -6986,7 +6986,7 @@ return fcall;
   function peg$parsePathPrimary() {
     let s0, s1, s2, s3, s4, s5;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       s0 = peg$currPos;
       if (input.charCodeAt(peg$currPos) === 97) {
@@ -7154,7 +7154,7 @@ return fcall;
   function peg$parsePathOneInPropertySet() {
     let s0, s1, s2;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       if (input.charCodeAt(peg$currPos) === 97) {
         s0 = peg$c50;
@@ -7173,7 +7173,7 @@ return fcall;
           if (peg$silentFails === 0) { peg$fail(peg$e53); }
         }
         if (s1 !== peg$FAILED) {
-          s2 = peg$parseIRIref();
+          s2 = peg$parseiri();
           if (s2 === peg$FAILED) {
             if (input.charCodeAt(peg$currPos) === 97) {
               s2 = peg$c50;
@@ -7678,12 +7678,12 @@ return fcall;
     return s0;
   }
 
-  function peg$parseVarOrIRIref() {
+  function peg$parseVarOrIri() {
     let s0;
 
     s0 = peg$parseVar();
     if (s0 === peg$FAILED) {
-      s0 = peg$parseIRIref();
+      s0 = peg$parseiri();
     }
 
     return s0;
@@ -7729,7 +7729,7 @@ return fcall;
   function peg$parseGraphTerm() {
     let s0;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       s0 = peg$parseRDFLiteral();
       if (s0 === peg$FAILED) {
@@ -8537,7 +8537,7 @@ return fcall;
     if (s0 === peg$FAILED) {
       s0 = peg$parseBuiltInCall();
       if (s0 === peg$FAILED) {
-        s0 = peg$parseIRIrefOrFunction();
+        s0 = peg$parseiriOrFunction();
         if (s0 === peg$FAILED) {
           s0 = peg$currPos;
           s1 = peg$parseRDFLiteral();
@@ -11480,11 +11480,11 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRIrefOrFunction() {
+  function peg$parseiriOrFunction() {
     let s0, s1, s2, s3;
 
     s0 = peg$currPos;
-    s1 = peg$parseIRIref();
+    s1 = peg$parseiri();
     if (s1 !== peg$FAILED) {
       s2 = [];
       for (;;) {
@@ -11523,7 +11523,7 @@ return fcall;
           if (peg$silentFails === 0) { peg$fail(peg$e135); }
         }
         if (s3 !== peg$FAILED) {
-          s4 = peg$parseIRIref();
+          s4 = peg$parseiri();
           if (s4 !== peg$FAILED) {
             s3 = [s3, s4];
             s2 = s3;
@@ -11717,12 +11717,12 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRIref() {
+  function peg$parseiri() {
     let s0, s1;
 
     peg$silentFails++;
     s0 = peg$currPos;
-    s1 = peg$parseIRI_REF();
+    s1 = peg$parseIRIREF();
     if (s1 !== peg$FAILED) {
       peg$savedPos = s0;
       s1 = peg$f161(s1);
@@ -11804,7 +11804,7 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRI_REF() {
+  function peg$parseIRIREF() {
     let s0, s1, s2, s3;
 
     peg$silentFails++;

@@ -1606,7 +1606,7 @@ describe("SparqlParser", () => {
                 const error = thrown(() => SparqlParser.parse("SELECT ?s WHERE { ?s ?p }"));
 
                 expect(error && error.message).toContain("[108] Var");
-                expect(error && error.message).toContain("[136] IRIref");
+                expect(error && error.message).toContain("[136] iri");
             });
         });
     });

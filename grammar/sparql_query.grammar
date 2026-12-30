@@ -177,12 +177,16 @@
     }
 }
 
-// Display names ("[n] Name") only on terminals and on rules that are a plain choice of them (Var, IRIref, …):
+// Display names ("[n] Name") only on terminals and on rules that are a plain choice of them (Var, iri, …):
 // Peggy reports any failure inside a named rule at that rule's start. On a token that is the token's start
 // (an unclosed string or IRI); on a larger rule it would hide where the syntax error is.
 DOCUMENT =
     SPARQL
 
+/*
+ The rules have the names and, in their comments and display names, the numbers of the SPARQL 1.1 Recommendation
+ (https://www.w3.org/TR/sparql11-query/#grammar).
+ */
 SPARQL =
     QueryUnit
     / UpdateUnit
@@ -221,10 +225,10 @@ Prologue
 }
 
 /*
- [5]	BaseDecl	  ::=	'BASE' IRI_REF
+ [5]	BaseDecl	  ::=	'BASE' IRIREF
  */
 BaseDecl
-    = WS* 'BASE'i WS* i:IRI_REF {
+    = WS* 'BASE'i WS* i:IRIREF {
     var base = {};
     base.token = 'base';
     base.value = i;
@@ -233,10 +237,10 @@ BaseDecl
 }
 
 /*
- [6]	PrefixDecl	  ::=	'PREFIX' PNAME_NS IRI_REF
+ [6]	PrefixDecl	  ::=	'PREFIX' PNAME_NS IRIREF
  */
 PrefixDecl
-    = WS* 'PREFIX'i  WS* p:PNAME_NS  WS* l:IRI_REF {
+    = WS* 'PREFIX'i  WS* p:PNAME_NS  WS* l:IRIREF {
     var prefix = {};
     prefix.token = 'prefix';
     prefix.prefix = p;
@@ -438,10 +442,10 @@ ConstructQuery
 }
 
 /*
- [11]	DescribeQuery	  ::=	'DESCRIBE' ( VarOrIRIref+ | '*' ) DatasetClause* WhereClause? SolutionModifier
+ [11]	DescribeQuery	  ::=	'DESCRIBE' ( VarOrIri+ | '*' ) DatasetClause* WhereClause? SolutionModifier
  */
 DescribeQuery
-    = WS* 'DESCRIBE'i WS* ( ( VarOrIRIref WS* )+ / '*' WS* ) DatasetClause* WhereClause? SolutionModifier {
+    = WS* 'DESCRIBE'i WS* ( ( VarOrIri WS* )+ / '*' WS* ) DatasetClause* WhereClause? SolutionModifier {
     // parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString)
     return { kind: 'describe', token: 'executableunit' };
 }
@@ -495,10 +499,10 @@ NamedGraphClause
 }
 
 /*
- [16]	SourceSelector	  ::=	IRIref
+ [16]	SourceSelector	  ::=	iri
  */
 SourceSelector
-    = IRIref
+    = iri
 
 /*
  [17]	WhereClause	  ::=	'WHERE'? GroupGraphPattern
@@ -693,10 +697,10 @@ Update1
     = Load / Clear / Drop / Create / InsertData / DeleteData / DeleteWhere / Modify
 
 /*
- [31]	Load	  ::=	'LOAD' IRIref ( 'INTO' GraphRef )?
+ [31]	Load	  ::=	'LOAD' iri ( 'INTO' GraphRef )?
  */
 Load
-    = 'LOAD'i WS* sg:IRIref WS* dg:( 'INTO'i WS* GraphRef)? {
+    = 'LOAD'i WS* sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
     var query = {};
 query.kind = 'load';
 query.token = 'executableunit';
@@ -821,10 +825,10 @@ DeleteWhere
 }
 
 /*
- [41]	Modify	  ::=	( 'WITH' IRIref )? ( DeleteClause InsertClause? | InsertClause ) UsingClause* 'WHERE' GroupGraphPattern
+ [41]	Modify	  ::=	( 'WITH' iri )? ( DeleteClause InsertClause? | InsertClause ) UsingClause* 'WHERE' GroupGraphPattern
  */
 Modify
-    = wg:('WITH'i WS* IRIref)? WS* dic:( DeleteClause WS* InsertClause? / InsertClause ) WS* uc:UsingClause* WS* 'WHERE'i WS* p:GroupGraphPattern WS* {
+    = wg:('WITH'i WS* iri)? WS* dic:( DeleteClause WS* InsertClause? / InsertClause ) WS* uc:UsingClause* WS* 'WHERE'i WS* p:GroupGraphPattern WS* {
     var query = {};
 query.kind = 'modify';
 
@@ -874,10 +878,10 @@ InsertClause
 }
 
 /*
- [44]	UsingClause	  ::=	'USING' ( IRIref | 'NAMED' IRIref )
+ [44]	UsingClause	  ::=	'USING' ( iri | 'NAMED' iri )
  */
 UsingClause
-    = WS* 'USING'i WS* g:( IRIref / 'NAMED'i WS* IRIref ) {
+    = WS* 'USING'i WS* g:( iri / 'NAMED'i WS* iri ) {
     if(g.length!=null) {
 	return {kind: 'named', uri: g[2]};
     } else {
@@ -886,10 +890,10 @@ UsingClause
 }
 
 /*
- [46]	GraphRef	  ::=	'GRAPH' IRIref
+ [46]	GraphRef	  ::=	'GRAPH' iri
  */
 GraphRef
-    = 'GRAPH'i WS* i:IRIref {
+    = 'GRAPH'i WS* i:iri {
     return i;
 }
 
@@ -958,10 +962,10 @@ Quads
 }
 
 /*
- [51]	QuadsNotTriples	  ::=	'GRAPH' VarOrIRIref '{' TriplesTemplate? '}'
+ [51]	QuadsNotTriples	  ::=	'GRAPH' VarOrIri '{' TriplesTemplate? '}'
  */
 QuadsNotTriples
-    = WS* 'GRAPH'i WS* g:VarOrIRIref WS* '{' WS* ts:TriplesTemplate? WS* '}' WS* {
+    = WS* 'GRAPH'i WS* g:VarOrIri WS* '{' WS* ts:TriplesTemplate? WS* '}' WS* {
     var quads = [];
     if(ts!=null) {
 	for (var i = 0; i < ts.triplesContext.length; i++) {
@@ -1098,10 +1102,10 @@ OptionalGraphPattern
 }
 
 /*
- [58]	GraphGraphPattern	  ::=	'GRAPH' VarOrIRIref GroupGraphPattern
+ [58]	GraphGraphPattern	  ::=	'GRAPH' VarOrIri GroupGraphPattern
  */
 GraphGraphPattern
-    = WS* 'GRAPH'i WS* g:VarOrIRIref WS* gg:GroupGraphPattern {
+    = WS* 'GRAPH'i WS* g:VarOrIri WS* gg:GroupGraphPattern {
     // the AQT passes the graph down to the patterns inside, see AbstractQueryTree.prototype.build
     return {token: 'graphgraphpattern',
 	graph: g,
@@ -1109,10 +1113,10 @@ GraphGraphPattern
 }
 
 /*
- [59]	ServiceGraphPattern	  ::=	'SERVICE' 'SILENT'? VarOrIRIref GroupGraphPattern
+ [59]	ServiceGraphPattern	  ::=	'SERVICE' 'SILENT'? VarOrIri GroupGraphPattern
  */
 ServiceGraphPattern
-    = 'SERVICE'i WS* ( 'SILENT'i WS* )? v:VarOrIRIref WS* ts:GroupGraphPattern {
+    = 'SERVICE'i WS* ( 'SILENT'i WS* )? v:VarOrIri WS* ts:GroupGraphPattern {
     return {token: 'servicegraphpattern',
 	status: 'todo',
 	value: [v,ts] }
@@ -1244,15 +1248,15 @@ InlineDataRow
 */
 
 DataBlockValue
-    = WS* v:(IRIref / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i { return null; }) WS* {
+    = WS* v:(iri / RDFLiteral / NumericLiteral / BooleanLiteral / 'UNDEF'i { return null; }) WS* {
     return v;
 }
 
 /*
- [70]	FunctionCall	  ::=	IRIref ArgList
+ [70]	FunctionCall	  ::=	iri ArgList
  */
 FunctionCall
-    = i:IRIref WS* args:ArgList {
+    = i:iri WS* args:ArgList {
     var fcall = {};
     fcall.token = "expression";
     fcall.expressionType = 'irireforfunction'
@@ -1413,10 +1417,10 @@ Object
     = GraphNode
 
 /*
- [78]	Verb	  ::=	VarOrIRIref | 'a'
+ [78]	Verb	  ::=	VarOrIri | 'a'
  */
 Verb
-    = VarOrIRIref
+    = VarOrIri
 / 'a' {
     return rdfTerm("type");
 }
@@ -1546,10 +1550,10 @@ PathMod
     = ( '*' / '?' / '+' / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' ) )
 
 /*
- [94]	PathPrimary	  ::=	( IRIref | 'a' | '!' PathNegatedPropertySet | '(' Path ')' )
+ [94]	PathPrimary	  ::=	( iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')' )
  */
 PathPrimary
-    =  IRIref
+    =  iri
 / 'a' {
     return rdfTerm("type");
 }
@@ -1567,10 +1571,10 @@ PathNegatedPropertySet
     = ( PathOneInPropertySet / '(' ( PathOneInPropertySet	 ('|' PathOneInPropertySet)* )? ')' )
 
 /*
- [96]	PathOneInPropertySet	  ::=	( IRIref | 'a' | '^' ( IRIref | 'a' ) )
+ [96]	PathOneInPropertySet	  ::=	( iri | 'a' | '^' ( iri | 'a' ) )
  */
 PathOneInPropertySet
-    = ( IRIref / 'a' / '^' (IRIref / 'a') )
+    = ( iri / 'a' / '^' (iri / 'a') )
 
 /*
  [97]	Integer	  ::=	INTEGER
@@ -1660,10 +1664,10 @@ VarOrTerm
     = (Var / GraphTerm)
 
 /*
- [107]	VarOrIRIref	  ::=	Var | IRIref
+ [107]	VarOrIri	  ::=	Var | iri
  */
-VarOrIRIref
-    = (Var /IRIref)
+VarOrIri
+    = (Var /iri)
 
 /*
  [108]	Var	  ::=	VAR1 | VAR2
@@ -1677,12 +1681,12 @@ Var "[108] Var"
 }
 
 /*
- [109]	GraphTerm	  ::=	IRIref |	RDFLiteral |	NumericLiteral |	BooleanLiteral |	BlankNode |	NIL
+ [109]	GraphTerm	  ::=	iri |	RDFLiteral |	NumericLiteral |	BooleanLiteral |	BlankNode |	NIL
  */
 GraphTerm
-    = IRIref /	RDFLiteral /	NumericLiteral /	BooleanLiteral /	BlankNode /	NIL
+    = iri /	RDFLiteral /	NumericLiteral /	BooleanLiteral /	BlankNode /	NIL
 /*
- = t:IRIref {
+ = t:iri {
  var term = {};
  term.token = 'graphterm';
  term.term = 'iri';
@@ -1946,12 +1950,12 @@ UnaryExpression
 }
 / PrimaryExpression
 
-/*  [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | IRIrefOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var | Aggregate
+/*  [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | iriOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var | Aggregate
  */
 PrimaryExpression
     = BrackettedExpression
 / BuiltInCall
-/ IRIrefOrFunction
+/ iriOrFunction
 / v:RDFLiteral {
     var ex = {};
     ex.token = 'expression';
@@ -2379,10 +2383,10 @@ return exp
  @error
  Something has gone wrong with numeration in the rules!!
 
- [128]		IRIrefOrFunction	  ::=	IRIref ArgList?
+ [128]		iriOrFunction	  ::=	iri ArgList?
  */
-IRIrefOrFunction
-    = i:IRIref WS* args:ArgList? {
+iriOrFunction
+    = i:iri WS* args:ArgList? {
     var fcall = {};
 fcall.token = "expression";
 fcall.expressionType = 'irireforfunction';
@@ -2393,10 +2397,10 @@ return fcall;
 }
 
 /*
- [129]		RDFLiteral	  ::=	String ( LANGTAG | ( '^^' IRIref ) )?
+ [129]		RDFLiteral	  ::=	String ( LANGTAG | ( '^^' iri ) )?
  */
 RDFLiteral
-    = s:String e:( LANGTAG / ('^^' IRIref) )? {
+    = s:String e:( LANGTAG / ('^^' iri) )? {
     if(typeof(e) === "string" && e.length > 0) {
     return {token:'literal', value:s.value, lang:e.slice(1), type:null}
 } else {
@@ -2472,10 +2476,10 @@ String "[135] String"
 / s:STRING_LITERAL2 { return {token:'string', value:s} }
 
 /*
- [136]		IRIref	  ::=	IRI_REF |	PrefixedName
+ [136]		iri	  ::=	IRIREF |	PrefixedName
  */
-IRIref "[136] IRIref"
-    = iri:IRI_REF { return {token: 'uri', prefix:null, suffix:null, value:iri} }
+iri "[136] iri"
+    = iri:IRIREF { return {token: 'uri', prefix:null, suffix:null, value:iri} }
 / p:PrefixedName { return p }
 
 /*
@@ -2493,11 +2497,11 @@ BlankNode "[138] BlankNode"
 / ANON { checkBlankNode(); return newBlankNode() }
 
 /*
- [139]		IRI_REF	  ::=	'<' ([^<>"{}|^`\]-[#x00-#x20])* '>'
+ [139]		IRIREF	  ::=	'<' ([^<>"{}|^`\]-[#x00-#x20])* '>'
  @todo check this rule
  @incomplete
  */
-IRI_REF "[139] IRI_REF"
+IRIREF "[139] IRIREF"
     = '<' iri_ref:[^<>\"\{\}|^`\\]* '>' { return iri_ref.join('') }
 
     /*
