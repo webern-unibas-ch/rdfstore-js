@@ -621,17 +621,16 @@ Update
 
 
 /*
- [30]	Update1	  ::=	Load | Clear | Drop | Create | InsertData | DeleteData | DeleteWhere | Modify
+ [30]	Update1	  ::=	Load | Clear | Drop | Add | Move | Copy | Create | InsertData | DeleteData | DeleteWhere | Modify
  */
 Update1
-    = Load / Clear / Drop / Create / InsertData / DeleteData / DeleteWhere / Modify
+    = Load / Clear / Drop / Add / Move / Copy / Create / InsertData / DeleteData / DeleteWhere / Modify
 
 /*
  [31]	Load	  ::=	'LOAD' 'SILENT'? iri ( 'INTO' GraphRef )?
- SILENT followed by a name character or ':' starts a prefixed name: LOAD SILENT:x loads the IRI SILENT:x.
  */
 Load
-    = 'LOAD'i WS* silent:( 'SILENT'i !( PN_CHARS / [.:] ) WS* )? sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
+    = 'LOAD'i WS* silent:Silent? sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
     var query = {};
     query.kind = 'load';
     query.token = 'executableunit';
@@ -644,6 +643,10 @@ Load
     }
     return query;
 }
+
+// 'SILENT' before an IRI, which SILENT followed by a name character or ':' is not: LOAD SILENT:x loads the IRI SILENT:x
+Silent
+    = 'SILENT'i !( PN_CHARS / [.:] ) WS*
 
 
 /*
@@ -684,6 +687,38 @@ Create
 
     return query;
 }
+
+/*
+ [35]	Add	  ::=	'ADD' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ [36]	Move	  ::=	'MOVE' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ [37]	Copy	  ::=	'COPY' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ Parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString).
+ */
+Add
+    = 'ADD'i WS* GraphTransfer {
+    return { kind: 'add', token: 'executableunit' };
+}
+
+Move
+    = 'MOVE'i WS* GraphTransfer {
+    return { kind: 'move', token: 'executableunit' };
+}
+
+Copy
+    = 'COPY'i WS* GraphTransfer {
+    return { kind: 'copy', token: 'executableunit' };
+}
+
+// what follows ADD, MOVE and COPY
+GraphTransfer
+    = Silent? GraphOrDefault WS* 'TO'i WS* GraphOrDefault
+
+/*
+ [45]	GraphOrDefault	  ::=	'DEFAULT' | 'GRAPH'? iri
+ */
+GraphOrDefault
+    = 'DEFAULT'i !( PN_CHARS / [.:] )
+    / ( 'GRAPH'i !( PN_CHARS / [.:] ) WS* )? iri
 
 /*
  [38]	InsertData	  ::=	'INSERT' <WS*> ',DATA' QuadData

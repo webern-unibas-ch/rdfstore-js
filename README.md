@@ -130,7 +130,7 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE and SERVICE.
+Not supported: DESCRIBE, SERVICE, and the update operations ADD, MOVE and COPY.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
@@ -152,7 +152,7 @@ The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCA
 
 The aggregate `SAMPLE` is supported. Aggregates skip unbound values. `COUNT`, `MIN`, `MAX` and `SAMPLE` also skip values whose expression is an error; `SUM`, `AVG` and `GROUP_CONCAT` leave their variable unbound for such a value, as they do for a value they don't take: a value that is no number for `SUM` and `AVG`, one that is no string literal (an IRI, a blank node, a number) for `GROUP_CONCAT`. To concatenate such values, convert them first: `GROUP_CONCAT(STR(?v))`.
 
-DESCRIBE, SERVICE and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
+DESCRIBE, SERVICE, ADD, MOVE, COPY and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 
 Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, `DELETE WHERE` and a `DELETE` template, are syntax errors. To delete triples with a blank node, match it with a variable: `DELETE WHERE { ?b ex:name "Anna" ; ?p ?o }`.
 
