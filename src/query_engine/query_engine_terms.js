@@ -52,7 +52,10 @@ QueryEngineTerms.normalizeDatasets = function (datasets, outerEnv, callback) {
     Utils.eachSeries(
         datasets,
         (dataset, k) => {
-            if (dataset.value === this.lexicon.defaultGraphUri) {
+            // a variable (the union default graph, QueryEngineQuery.defaultGraphTerms) stands for graphs, it has no OID
+            if (dataset.token === "var") {
+                k();
+            } else if (dataset.value === this.lexicon.defaultGraphUri) {
                 dataset.oid = this.lexicon.defaultGraphOid;
                 k();
             } else {

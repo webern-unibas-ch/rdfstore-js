@@ -75,26 +75,13 @@ PersistentLexicon.prototype.registerGraph = function (oid, uriToken, callback) {
  * @param callback
  */
 PersistentLexicon.prototype.registeredGraphs = function (returnUris, callback) {
-    const graphs = [];
-    const objectStore = this.db.transaction(["knownGraphs"], "readwrite").objectStore("knownGraphs");
-
-    const request = objectStore.openCursor();
-    request.onsuccess = function (event) {
-        const cursor = event.target.result;
-        if (cursor) {
-            if (returnUris === true) {
-                graphs.push(cursor.value.uriToken);
-            } else {
-                graphs.push(cursor.value.oid);
-            }
-            cursor.continue();
+    this.registeredGraphTerms((graphs, err) => {
+        if (err != null) {
+            callback(null, err);
         } else {
-            callback(graphs);
+            callback(graphs.map((graph) => (returnUris === true ? graph.value : graph.oid)));
         }
-    };
-    request.onerror = function (event) {
-        callback(null, new Error("Error retrieving data from the cursor: " + event.target.errorCode));
-    };
+    });
 };
 
 // Calls back with the named graphs as IRI terms with their OIDs, from one walk of the list of known graphs

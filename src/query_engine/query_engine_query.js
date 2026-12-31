@@ -84,8 +84,7 @@ QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
 /**
  * Where the RDF dataset of a unit comes from: "given" by the unit (FROM, FROM NAMED, USING, USING NAMED or the graphs
  * passed to execute), else the dataset of the store: "union" for a query of a store with unionDefaultGraph, whose
- * default graph is the merge of all graphs, "store" otherwise (and for the WHERE of an update, kind "modify"). The
- * engine (completeDataset) and the observed queries (through defaultGraphTerms) choose by it.
+ * default graph is the merge of all graphs, "store" otherwise (and for the WHERE of an update, kind "modify").
  */
 QueryEngineQuery.datasetChoice = function (dataset, unionDefaultGraph, kind) {
     if (dataset.implicit.length > 0 || dataset.named.length > 0) {
@@ -96,9 +95,10 @@ QueryEngineQuery.datasetChoice = function (dataset, unionDefaultGraph, kind) {
 
 /**
  * The graphs of a unit's default graph, as terms without OIDs, by datasetChoice: the FROM (or USING) graphs it gives;
- * with "union" a variable, which matches every graph of the store, also one created later; else the WITH graph of an
- * update or the store's default graph. The engine (completeDataset) and the observed queries
- * (CallbacksBackend._observedPatterns) take the default graph from it.
+ * with "union" a variable, which matches every graph of the store, also one created later, so a triple pattern reads
+ * the merge of all graphs with one range query (QueryPlan.executeBGPDatasets); else the WITH graph of an update or the
+ * store's default graph. The engine (completeDataset) and the observed queries (CallbacksBackend._observedPatterns)
+ * take the default graph from it.
  */
 QueryEngineQuery.defaultGraphTerms = function (unit) {
     switch (this.datasetChoice(unit.dataset, this.unionDefaultGraph, unit.kind)) {
@@ -112,52 +112,39 @@ QueryEngineQuery.defaultGraphTerms = function (unit) {
     }
 };
 
-// The graphs of a list with their OIDs, each once, without the IRIs the lexicon doesn't know (OID -1)
-const knownGraphs = (graphs) =>
-    Utils.distinctBy(
-        graphs.filter((graph) => graph.oid !== -1),
-        (graph) => graph.oid,
-    );
-
 /**
- * Completes the RDF dataset of a unit and gives its graphs their OIDs, each graph once, then calls back. A dataset the
- * unit gives stays as it is, but for the graphs the store doesn't hold, which it drops: its named graphs are those of
- * its FROM NAMED IRIs that are graphs of the store (Lexicon.registeredGraphs), and FROM alone gives none (SPARQL 1.1
- * 13.2.1). The dataset of the store has all its graphs as named graphs (Lexicon.registeredGraphTerms, with their
- * OIDs), and as default graph (defaultGraphTerms) the store's default graph, which is no named graph, the WITH graph
- * of an update (SPARQL 1.1 Update 3.1.3, the other graphs of the store stay named graphs), or with "union" a variable,
- * which matches every graph, so a triple pattern reads the merge of all graphs with one range query
- * (QueryPlan.executeBGPDatasets). Every GRAPH reads only the named graphs (QueryEngineTerms.activeGraphs).
+ * Completes the RDF dataset of a unit and gives its graphs their OIDs, each graph once, then calls back. The default
+ * graph is that of defaultGraphTerms, without the graphs the lexicon doesn't know (OID -1). The named graphs are the
+ * graphs of the store (Lexicon.registeredGraphTerms, with their OIDs): all of them for the dataset of the store, where
+ * the store's default graph is no named graph and the WITH graph of an update leaves them all named (SPARQL 1.1 Update
+ * 3.1.3); for a dataset the unit gives, those of its FROM NAMED IRIs, none for FROM alone (SPARQL 1.1 13.2.1). Every
+ * GRAPH reads only the named graphs (QueryEngineTerms.activeGraphs).
  */
 QueryEngineQuery.completeDataset = function (unit, env, callback) {
     const dataset = unit.dataset;
-    if (this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind) === "given") {
-        // storeGraphs: the OIDs of the graphs of the store, to keep only those of the given named graphs (null: keep all)
-        const normalize = (storeGraphs) => {
-            this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
-                dataset.implicit = knownGraphs(dataset.implicit);
-                dataset.named = knownGraphs(dataset.named).filter((graph) => storeGraphs?.has(graph.oid) ?? true);
-                callback();
-            });
-        };
-        if (dataset.named.length === 0) {
-            return normalize(null);
-        }
-        return this.lexicon.registeredGraphs(false, (oids) => normalize(new Set(oids)));
-    }
-    // chosen before the named graphs are set, which would make the dataset one the unit gives
+    const given = this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind) === "given";
+    // taken before the named graphs are set below, which would make the dataset one the unit gives
     const implicit = this.defaultGraphTerms(unit);
-    this.lexicon.registeredGraphTerms((graphs) => {
-        dataset.named = graphs;
-        // the variable of "union" needs no OID
-        if (implicit[0].token === "var") {
-            dataset.implicit = implicit;
-            return callback();
-        }
+    const complete = (named) => {
         this.normalizeDatasets(implicit, env, () => {
-            dataset.implicit = knownGraphs(implicit);
+            dataset.implicit = Utils.distinctBy(
+                implicit.filter((graph) => graph.oid !== -1),
+                (graph) => graph.oid,
+            );
+            dataset.named = named;
             callback();
         });
+    };
+    if (given && dataset.named.length === 0) {
+        return complete([]);
+    }
+    this.lexicon.registeredGraphTerms((graphs) => {
+        if (!given) {
+            return complete(graphs);
+        }
+        const storeGraphs = new Map(graphs.map((graph) => [graph.value, graph]));
+        const named = dataset.named.map((graph) => storeGraphs.get(graph.value)).filter((graph) => graph != null);
+        complete(Utils.distinctBy(named, (graph) => graph.oid));
     });
 };
 

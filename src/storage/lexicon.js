@@ -79,19 +79,9 @@ Lexicon.prototype.registerGraph = function (oid, uriToken, callback) {
  * @param callback
  */
 Lexicon.prototype.registeredGraphs = function (returnUris, callback) {
-    const graphs = [];
-    this.knownGraphs.walk(
-        (node) => {
-            if (returnUris === true) {
-                graphs.push(node.data);
-            } else {
-                graphs.push(node.key);
-            }
-        },
-        () => {
-            callback(graphs);
-        },
-    );
+    this.registeredGraphTerms((graphs) => {
+        callback(graphs.map((graph) => (returnUris === true ? graph.value : graph.oid)));
+    });
 };
 
 // Calls back with the named graphs as IRI terms with their OIDs, from one walk of the list of known graphs

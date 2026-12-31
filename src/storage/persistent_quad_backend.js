@@ -155,6 +155,10 @@ PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
 
 PersistentQuadBackend.prototype._indexForPattern = function (pattern) {
     const indexKey = pattern.indexKey;
+    // nothing bound (the union default graph leaves the graph unbound): the whole store, as QuadBackend does
+    if (indexKey.length === 0) {
+        return "SPOG";
+    }
     const indexKeyString = indexKey.sort().join(".");
     const index = this.componentOrdersMap[indexKeyString];
     if (index == null) {

@@ -246,6 +246,15 @@ describe("QueryEngineTerms", () => {
             expect(dataset.oid).toBe(undefined);
         });
 
+        it("... should leave a variable, which stands for graphs, without OID", async () => {
+            const engine = await createEngine();
+            const dataset = variable("_");
+
+            await normalizeDatasetsPromise(engine, [dataset]);
+
+            expect(dataset.oid).toBe(undefined);
+        });
+
         describe("via a query", () => {
             it("... should match no graph for a named graph the store doesn't hold", async () => {
                 const engine = await engineWith("GRAPH :g { :a :p 1 }");

@@ -396,9 +396,8 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 const unblank = (term) => (term.token === "blank" ? Callbacks.ANYTHING : term);
 
 // The triple patterns of a query to observe, their IRIs resolved: a pattern outside GRAPH once for each graph of the
-// default graph, as the engine reads it (QueryEngineQuery.defaultGraphTerms; with a union default graph a variable,
-// which matches every graph, also one created later), a blank node as a variable that matches anything, as in the
-// query. Throws for a query that can't be observed.
+// default graph, as the engine reads it (QueryEngineQuery.defaultGraphTerms), a blank node as a variable that matches
+// anything, as in the query. Throws for a query that can't be observed.
 Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const aqt = this.engine.abstractQueryTree;
     const syntaxTree = aqt.parseQueryString(query, this.engine.customFns);
