@@ -117,7 +117,6 @@ describe("CallbacksBackend", () => {
                     "unsubscribe",
                     "unsubscribeEmpty",
                     "_addToIndex",
-                    "_defaultGraphs",
                     "_indexForPattern",
                     "_observedPatterns",
                     "_registerQueryPatterns",
@@ -1615,47 +1614,6 @@ describe("CallbacksBackend", () => {
         });
     });
 
-    describe("#_defaultGraphs()", () => {
-        it("... should give the FROM graphs", async () => {
-            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const unit = {
-                kind: "select",
-                dataset: { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] },
-            };
-
-            const graphs = backend._defaultGraphs(unit);
-
-            expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
-        });
-
-        it("... should give no graph for only FROM NAMED", async () => {
-            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const unit = { kind: "select", dataset: { implicit: [], named: [iri(NS.ex + "n")] } };
-
-            const graphs = backend._defaultGraphs(unit);
-
-            expect(graphs).toEqual([]);
-        });
-
-        it("... should give the default graph of the store without a dataset", async () => {
-            const engine = await createEngine();
-            const unit = { kind: "select", dataset: { implicit: [], named: [] } };
-
-            const graphs = engine.callbacksBackend._defaultGraphs(unit);
-
-            expect(graphs).toEqual([engine.lexicon.defaultGraphUriTerm]);
-        });
-
-        it("... should give a variable, which matches every graph, without a dataset in a store with a union default graph", async () => {
-            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
-            const unit = { kind: "select", dataset: { implicit: [], named: [] } };
-
-            const graphs = backend._defaultGraphs(unit);
-
-            expect(graphs).toEqual([variable("_")]);
-        });
-    });
-
     describe("#_indexForPattern()", () => {
         // bound: the components of the pattern bound to an OID, as its indexKey lists them
         describe("... should give the index whose order starts with the bound components", () => {
@@ -1715,6 +1673,15 @@ describe("CallbacksBackend", () => {
                 quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "h")),
                 quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "n")),
             ]);
+        });
+
+        it("... should give a pattern outside GRAPH a variable graph, which matches every graph, in a store with a union default graph", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const query = `SELECT * { ?s <${NS.ex}p> ?o }`;
+
+            const patterns = backend._observedPatterns(query);
+
+            expect(patterns).toEqual([quad(variable("s"), iri(NS.ex + "p"), variable("o"), variable("_"))]);
         });
 
         it("... should give a blank node of a pattern as a variable that matches anything", async () => {

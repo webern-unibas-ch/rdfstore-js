@@ -53,7 +53,8 @@ QueryPlanBgp.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv
 
 // Calls back with the solutions of a triple pattern in each graph (each listed once, QueryEngineQuery.completeDataset),
 // as one list per graph; each graph is matched with a copy of the pattern, so the pattern keeps its graph, and a graph
-// variable binds to the graph of each range key
+// variable of the pattern binds to the graph of each range key. A variable in place of a graph (the union default
+// graph) leaves the graph of the range query unbound and binds nothing.
 const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     const acum = [];
     Utils.eachSeries(
@@ -74,9 +75,12 @@ const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
 // (QueryEngineTerms.activeGraphs)
 QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv, callback) {
     if (bgp.graph == null) {
-        matchInGraphs(bgp, dataset.implicit, queryEngine, queryEnv, (acum) => {
-            // the default graph is the RDF merge of these graphs: a triple in several of them counts once
-            callback(acum.length > 1 ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
+        const graphs = dataset.implicit;
+        // the default graph is the RDF merge of these graphs, of all graphs for a variable: a triple in several of
+        // them counts once; a single graph needs no check
+        const merge = graphs.length > 1 || graphs[0]?.token === "var";
+        matchInGraphs(bgp, graphs, queryEngine, queryEnv, (acum) => {
+            callback(merge ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
         });
     } else {
         queryEngine.activeGraphs(bgp.graph, dataset, queryEnv, (graphs) => {

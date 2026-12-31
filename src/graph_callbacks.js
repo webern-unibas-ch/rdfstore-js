@@ -396,8 +396,9 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 const unblank = (term) => (term.token === "blank" ? Callbacks.ANYTHING : term);
 
 // The triple patterns of a query to observe, their IRIs resolved: a pattern outside GRAPH once for each graph of the
-// default graph, a blank node as a variable that matches anything, as in the query. Throws for a query that can't be
-// observed.
+// default graph, as the engine reads it (QueryEngineQuery.defaultGraphTerms; with a union default graph a variable,
+// which matches every graph, also one created later), a blank node as a variable that matches anything, as in the
+// query. Throws for a query that can't be observed.
 Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const aqt = this.engine.abstractQueryTree;
     const syntaxTree = aqt.parseQueryString(query, this.engine.customFns);
@@ -405,7 +406,7 @@ Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const termsError = this.engine.resolveTerms(syntaxTree);
     if (termsError != null) throw termsError;
     const unit = aqt.parseSelect(syntaxTree.units[0]);
-    const defaultGraphs = this._defaultGraphs(unit);
+    const defaultGraphs = this.engine.defaultGraphTerms(unit);
     return aqt.collectBasicTriples(unit).flatMap((triple) => {
         const quad = { ...triple, subject: unblank(triple.subject), object: unblank(triple.object) };
         return quad.graph == null ? defaultGraphs.map((graph) => ({ ...quad, graph: graph })) : [quad];
@@ -433,20 +434,6 @@ Callbacks.CallbacksBackend.prototype._registerQueryPatterns = function (id, quad
         },
         done,
     );
-};
-
-// The graphs an observed query's default graph merges, by the engine's choice (QueryEngineQuery.datasetChoice): the
-// FROM graphs (none with only FROM NAMED); else the default graph of the store, with a union default graph any graph,
-// also one created later
-Callbacks.CallbacksBackend.prototype._defaultGraphs = function (unit) {
-    switch (this.engine.datasetChoice(unit.dataset, this.engine.unionDefaultGraph, unit.kind)) {
-        case "given":
-            return unit.dataset.implicit;
-        case "union":
-            return [Callbacks.ANYTHING];
-        default:
-            return [this.engine.lexicon.defaultGraphUriTerm];
-    }
 };
 
 Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query) {

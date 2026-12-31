@@ -85,13 +85,31 @@ QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
  * Where the RDF dataset of a unit comes from: "given" by the unit (FROM, FROM NAMED, USING, USING NAMED or the graphs
  * passed to execute), else the dataset of the store: "union" for a query of a store with unionDefaultGraph, whose
  * default graph is the merge of all graphs, "store" otherwise (and for the WHERE of an update, kind "modify"). The
- * engine (completeDataset) and the observed queries (CallbacksBackend._defaultGraphs) choose by it.
+ * engine (completeDataset) and the observed queries (through defaultGraphTerms) choose by it.
  */
 QueryEngineQuery.datasetChoice = function (dataset, unionDefaultGraph, kind) {
     if (dataset.implicit.length > 0 || dataset.named.length > 0) {
         return "given";
     }
     return unionDefaultGraph && kind !== "modify" ? "union" : "store";
+};
+
+/**
+ * The graphs of a unit's default graph, as terms without OIDs, by datasetChoice: the FROM (or USING) graphs it gives;
+ * with "union" a variable, which matches every graph of the store, also one created later; else the WITH graph of an
+ * update or the store's default graph. The engine (completeDataset) and the observed queries
+ * (CallbacksBackend._observedPatterns) take the default graph from it.
+ */
+QueryEngineQuery.defaultGraphTerms = function (unit) {
+    switch (this.datasetChoice(unit.dataset, this.unionDefaultGraph, unit.kind)) {
+        case "given":
+            return unit.dataset.implicit;
+        case "union":
+            return [Terms.variable("_")];
+        default:
+            // only the unit of an update has a WITH graph; copies, as completeDataset gives them their OIDs
+            return [unit.with == null ? { ...this.lexicon.defaultGraphUriTerm } : { ...unit.with }];
+    }
 };
 
 // The graphs of a list with their OIDs, each once, without the IRIs the lexicon doesn't know (OID -1)
@@ -102,38 +120,44 @@ const knownGraphs = (graphs) =>
     );
 
 /**
- * Completes the RDF dataset of a unit and gives its graphs their OIDs (normalizeDatasets), each graph once, then calls
- * back. A dataset the unit gives stays as it is, but for the graphs the store doesn't hold, which it drops: its named
- * graphs are those of its FROM NAMED IRIs that are graphs of the store (Lexicon.registeredGraphs), and FROM alone gives
- * none (SPARQL 1.1 13.2.1). The dataset of the store has all its graphs as named graphs, and as default graph the
- * store's default graph, which is no named graph, the WITH graph of an update (SPARQL 1.1 Update 3.1.3, the other
- * graphs of the store stay named graphs), or with "union" the merge of all graphs. Every GRAPH reads only the named
- * graphs (QueryEngineTerms.activeGraphs).
+ * Completes the RDF dataset of a unit and gives its graphs their OIDs, each graph once, then calls back. A dataset the
+ * unit gives stays as it is, but for the graphs the store doesn't hold, which it drops: its named graphs are those of
+ * its FROM NAMED IRIs that are graphs of the store (Lexicon.registeredGraphs), and FROM alone gives none (SPARQL 1.1
+ * 13.2.1). The dataset of the store has all its graphs as named graphs (Lexicon.registeredGraphTerms, with their
+ * OIDs), and as default graph (defaultGraphTerms) the store's default graph, which is no named graph, the WITH graph
+ * of an update (SPARQL 1.1 Update 3.1.3, the other graphs of the store stay named graphs), or with "union" a variable,
+ * which matches every graph, so a triple pattern reads the merge of all graphs with one range query
+ * (QueryPlan.executeBGPDatasets). Every GRAPH reads only the named graphs (QueryEngineTerms.activeGraphs).
  */
 QueryEngineQuery.completeDataset = function (unit, env, callback) {
     const dataset = unit.dataset;
-    // storeGraphs: the OIDs of the graphs of the store, to keep only those of the given named graphs (null: keep all)
-    const normalize = (storeGraphs) => {
-        this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
-            dataset.implicit = knownGraphs(dataset.implicit);
-            dataset.named = knownGraphs(dataset.named).filter((graph) => storeGraphs?.has(graph.oid) ?? true);
-            callback();
-        });
-    };
-    const choice = this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind);
-    if (choice === "given") {
+    if (this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind) === "given") {
+        // storeGraphs: the OIDs of the graphs of the store, to keep only those of the given named graphs (null: keep all)
+        const normalize = (storeGraphs) => {
+            this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
+                dataset.implicit = knownGraphs(dataset.implicit);
+                dataset.named = knownGraphs(dataset.named).filter((graph) => storeGraphs?.has(graph.oid) ?? true);
+                callback();
+            });
+        };
         if (dataset.named.length === 0) {
             return normalize(null);
         }
         return this.lexicon.registeredGraphs(false, (oids) => normalize(new Set(oids)));
     }
-    this.lexicon.registeredGraphs(true, (uris) => {
-        const graphs = uris.map((uri) => Terms.iri(uri));
-        // only the unit of an update has a WITH graph
-        const defaultGraph = unit.with == null ? this.lexicon.defaultGraphUriTerm : { ...unit.with };
-        dataset.implicit = choice === "union" ? [defaultGraph, ...graphs] : [defaultGraph];
+    // chosen before the named graphs are set, which would make the dataset one the unit gives
+    const implicit = this.defaultGraphTerms(unit);
+    this.lexicon.registeredGraphTerms((graphs) => {
         dataset.named = graphs;
-        normalize(null);
+        // the variable of "union" needs no OID
+        if (implicit[0].token === "var") {
+            dataset.implicit = implicit;
+            return callback();
+        }
+        this.normalizeDatasets(implicit, env, () => {
+            dataset.implicit = knownGraphs(implicit);
+            callback();
+        });
     });
 };
 

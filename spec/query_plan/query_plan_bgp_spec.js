@@ -173,6 +173,34 @@ describe("QueryPlanBgp", () => {
             });
         });
 
+        it("... should match the pattern in the union default graph, each triple once", async () => {
+            const engine = await engineWith(DATA, { unionDefaultGraph: true });
+            const input = await patternInput(engine, "SELECT * {}");
+            const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"));
+
+            const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
+            const rows = await solutionRows(engine, solutions, ["o"]);
+            const sorted = [...rows].sort();
+
+            expect(sorted).toEqual(["o=b", "o=c", "o=d", "o=e"]);
+        });
+
+        // the shortcut gives the solutions of one range query per graph (see above)
+        it("... should match the union default graph with one range query, the graph unbound", async () => {
+            const engine = await engineWith(DATA, { unionDefaultGraph: true });
+            const input = await patternInput(engine, "SELECT * {}");
+            const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"));
+            spyOn(engine, "rangeQuery").and.callThrough();
+
+            await executeBGPDatasetsPromise(engine, bgp, input);
+
+            expect(engine.rangeQuery).toHaveBeenCalledOnceWith(
+                { ...bgp, graph: variable("_") },
+                input.env,
+                jasmine.any(Function),
+            );
+        });
+
         // from: the FROM clauses of the dataset
         describe("... should match the pattern in a graph IRI", () => {
             [

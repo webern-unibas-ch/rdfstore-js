@@ -94,6 +94,19 @@ Lexicon.prototype.registeredGraphs = function (returnUris, callback) {
     );
 };
 
+// Calls back with the named graphs as IRI terms with their OIDs, from one walk of the list of known graphs
+Lexicon.prototype.registeredGraphTerms = function (callback) {
+    const graphs = [];
+    this.knownGraphs.walk(
+        (node) => {
+            graphs.push({ ...Terms.iri(node.data), oid: node.key });
+        },
+        () => {
+            callback(graphs);
+        },
+    );
+};
+
 /**
  * Registers a URI in the lexicon. It returns the allocated OID for the URI.
  * As a side effect it increases the cost counter for that URI if it is already registered.

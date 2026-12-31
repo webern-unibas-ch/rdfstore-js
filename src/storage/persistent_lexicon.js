@@ -97,6 +97,26 @@ PersistentLexicon.prototype.registeredGraphs = function (returnUris, callback) {
     };
 };
 
+// Calls back with the named graphs as IRI terms with their OIDs, from one walk of the list of known graphs
+PersistentLexicon.prototype.registeredGraphTerms = function (callback) {
+    const graphs = [];
+    const objectStore = this.db.transaction(["knownGraphs"], "readwrite").objectStore("knownGraphs");
+
+    const request = objectStore.openCursor();
+    request.onsuccess = function (event) {
+        const cursor = event.target.result;
+        if (cursor) {
+            graphs.push({ ...Terms.iri(cursor.value.uriToken), oid: cursor.value.oid });
+            cursor.continue();
+        } else {
+            callback(graphs);
+        }
+    };
+    request.onerror = function (event) {
+        callback(null, new Error("Error retrieving data from the cursor: " + event.target.errorCode));
+    };
+};
+
 /**
  * Registers a URI in the lexicon. It returns the allocated OID for the URI.
  * As a side effect it increases the cost counter for that URI if it is already registered.

@@ -48,6 +48,10 @@ const registeredGraphsPromise = (lexicon, returnUris) =>
     new Promise((resolve) => {
         lexicon.registeredGraphs(returnUris, resolve);
     });
+const registeredGraphTermsPromise = (lexicon) =>
+    new Promise((resolve) => {
+        lexicon.registeredGraphTerms(resolve);
+    });
 const registerGraphPromise = (lexicon, oid, uri) =>
     new Promise((resolve) => {
         lexicon.registerGraph(oid, uri, resolve);
@@ -95,6 +99,7 @@ describe("Lexicon", () => {
                     "parseUri",
                     "registerBlank",
                     "registeredGraphs",
+                    "registeredGraphTerms",
                     "registerGraph",
                     "registerLiteral",
                     "registerUri",
@@ -231,6 +236,26 @@ describe("Lexicon", () => {
                     expect(graphs).toEqual(testCase.graphs(oid));
                 });
             });
+        });
+    });
+
+    describe("#registeredGraphTerms()", () => {
+        it("... should give the named graphs as IRI terms with their OIDs", async () => {
+            const lexicon = await createLexicon();
+            const oid = await registerUri(lexicon, NS.ex + "g");
+            await registerGraphPromise(lexicon, oid, NS.ex + "g");
+
+            const graphs = await registeredGraphTermsPromise(lexicon);
+
+            expect(graphs).toEqual([{ ...iri(NS.ex + "g"), oid: oid }]);
+        });
+
+        it("... should give no graphs for a lexicon without named graphs", async () => {
+            const lexicon = await createLexicon();
+
+            const graphs = await registeredGraphTermsPromise(lexicon);
+
+            expect(graphs).toEqual([]);
         });
     });
 

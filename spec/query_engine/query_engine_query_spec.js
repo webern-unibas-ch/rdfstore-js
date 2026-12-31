@@ -17,7 +17,7 @@ const {
 const { resolveUri } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS, quad } = require("../helpers/term_helper");
+const { iri, NS, quad, variable } = require("../helpers/term_helper");
 
 // the IRI of the store's default graph
 const DEFAULT_GRAPH = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
@@ -52,6 +52,7 @@ describe("QueryEngineQuery", () => {
             exported: [
                 "completeDataset",
                 "datasetChoice",
+                "defaultGraphTerms",
                 "executeQuery",
                 "executeSelect",
                 "selectSolutions",
@@ -76,13 +77,6 @@ describe("QueryEngineQuery", () => {
                     named: [NS.ex + "g"],
                 },
                 {
-                    name: "for a query with unionDefaultGraph, with the merge of all graphs",
-                    kind: "select",
-                    union: true,
-                    implicit: [DEFAULT_GRAPH, NS.ex + "g"],
-                    named: [NS.ex + "g"],
-                },
-                {
                     name: "for an update with unionDefaultGraph, with the default graph of the store",
                     kind: "modify",
                     union: true,
@@ -103,6 +97,17 @@ describe("QueryEngineQuery", () => {
                     expect(named).toEqual(testCase.named);
                 });
             });
+        });
+
+        it("... should give a query without a dataset with unionDefaultGraph a variable as its default graph, which matches every graph, all graphs named", async () => {
+            const engine = await engineWith(data, { unionDefaultGraph: true });
+            const unit = executableUnit("SELECT * {}");
+
+            await completeDatasetPromise(engine, unit);
+
+            const named = unit.dataset.named.map((graph) => graph.value);
+            expect(unit.dataset.implicit).toEqual([variable("_")]);
+            expect(named).toEqual([NS.ex + "g"]);
         });
 
         it("... should give an update with WITH its graph as the default graph, all graphs named", async () => {
@@ -171,6 +176,16 @@ describe("QueryEngineQuery", () => {
 
             expect(unit.dataset.implicit).toEqual([jasmine.objectContaining({ value: DEFAULT_GRAPH, oid: 0 })]);
             expect(unit.dataset.named).toEqual([jasmine.objectContaining({ value: NS.ex + "g", oid: graph })]);
+        });
+
+        it("... should take the OIDs of the store's graphs from its list of graphs, without a lookup", async () => {
+            const engine = await engineWith(data);
+            const unit = executableUnit("SELECT * {}");
+            spyOn(engine.lexicon, "resolveUri").and.callThrough();
+
+            await completeDatasetPromise(engine, unit);
+
+            expect(engine.lexicon.resolveUri).not.toHaveBeenCalled();
         });
 
         describe("via a query", () => {
@@ -301,6 +316,65 @@ describe("QueryEngineQuery", () => {
                     expect(choice).toBe("store");
                 });
             });
+        });
+    });
+
+    describe("#defaultGraphTerms()", () => {
+        it("... should give the FROM graphs", async () => {
+            const engine = await createEngine({ unionDefaultGraph: true });
+            const unit = {
+                kind: "select",
+                dataset: { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] },
+            };
+
+            const graphs = engine.defaultGraphTerms(unit);
+
+            expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
+        });
+
+        it("... should give no graph for FROM NAMED alone", async () => {
+            const engine = await createEngine({ unionDefaultGraph: true });
+            const unit = { kind: "select", dataset: { implicit: [], named: [iri(NS.ex + "n")] } };
+
+            const graphs = engine.defaultGraphTerms(unit);
+
+            expect(graphs).toEqual([]);
+        });
+
+        // union: the store option unionDefaultGraph; kind: of the unit (modify: the WHERE part of an update)
+        describe("... should give the default graph of the store without a dataset", () => {
+            [
+                { name: "for a query", union: false, kind: "select" },
+                { name: "for an update with unionDefaultGraph", union: true, kind: "modify" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine({ unionDefaultGraph: testCase.union });
+                    const unit = { kind: testCase.kind, dataset: { implicit: [], named: [] } };
+
+                    const graphs = engine.defaultGraphTerms(unit);
+
+                    expect(graphs).toEqual([iri(DEFAULT_GRAPH)]);
+                });
+            });
+        });
+
+        it("... should give the WITH graph of an update, as a copy", async () => {
+            const engine = await createEngine();
+            const unit = { kind: "modify", with: iri(NS.ex + "g"), dataset: { implicit: [], named: [] } };
+
+            const graphs = engine.defaultGraphTerms(unit);
+
+            expect(graphs).toEqual([iri(NS.ex + "g")]);
+            expect(graphs[0]).not.toBe(unit.with);
+        });
+
+        it("... should give a variable, which matches every graph, for a query without a dataset with unionDefaultGraph", async () => {
+            const engine = await createEngine({ unionDefaultGraph: true });
+            const unit = { kind: "select", dataset: { implicit: [], named: [] } };
+
+            const graphs = engine.defaultGraphTerms(unit);
+
+            expect(graphs).toEqual([variable("_")]);
         });
     });
 
@@ -762,7 +836,7 @@ describe("QueryEngineQuery", () => {
             expect(selectSolutions).toHaveBeenCalledOnceWith(
                 unit,
                 {
-                    implicit: [engine.lexicon.defaultGraphUriTerm],
+                    implicit: [jasmine.objectContaining({ value: DEFAULT_GRAPH, oid: 0 })],
                     named: [jasmine.objectContaining({ value: NS.ex + "g" })],
                 },
                 jasmine.any(Object),
