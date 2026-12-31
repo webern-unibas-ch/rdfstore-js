@@ -8,6 +8,8 @@ const Utils = require("./utils");
 const Callbacks = {};
 
 Callbacks.ANYTHING = Terms.variable("_");
+// the graph of a pattern for any graph but the default one, a variable no query can name (see _addToIndex)
+Callbacks.NAMED_GRAPHS = Terms.variable("named graphs");
 
 Callbacks.added = "added";
 Callbacks.deleted = "deleted";
@@ -161,10 +163,15 @@ Callbacks.CallbacksBackend.prototype.dispatchNotifications = function (event, no
 };
 
 // Calls keep with each id in the nodes of an index on the path of a quad's OIDs (normalized), from its root along the
-// order of the index, and keeps in the index only the ids it gives true for
-const searchIndex = function (index, order, normalized, keep) {
+// order of the index, and keeps in the index only the ids it gives true for. The ids of patterns for any named graph
+// (node.named, see _addToIndex) count only for a quad outside the default graph, so stopped queries leave them only at
+// the next change in a named graph.
+const searchIndex = function (index, order, normalized, defaultGraphOid, keep) {
+    const keys = normalized.graph === defaultGraphOid ? ["_"] : ["_", "named"];
     const keepIds = (node) => {
-        if (node["_"] != null) node["_"] = node["_"].filter((id) => keep(id));
+        for (const key of keys) {
+            if (node[key] != null) node[key] = node[key].filter((id) => keep(id));
+        }
     };
     let node = index;
     for (const component of order) {
@@ -178,7 +185,7 @@ const searchIndex = function (index, order, normalized, keep) {
 // Adds the quad to the notifications of the listeners whose pattern it matches; drops the ids of removed listeners
 Callbacks.CallbacksBackend.prototype._searchCallbacksInIndex = function (index, order, quadPair, notifications) {
     const [quad, normalized] = quadPair;
-    searchIndex(index, order, normalized, (callbackId) => {
+    searchIndex(index, order, normalized, this.engine.lexicon.defaultGraphOid, (callbackId) => {
         if (this.callbacksMap[callbackId] == null) return false;
         notifications[callbackId] ??= [];
         notifications[callbackId].push(quad);
@@ -187,7 +194,8 @@ Callbacks.CallbacksBackend.prototype._searchCallbacksInIndex = function (index, 
 };
 
 // Adds id to an index of patterns: in the node on the path of the pattern's OIDs (normalized; a variable is a string)
-// along the order of the index, up to its first variable
+// along the order of the index, up to its first variable; to its ids for any named graph (named) for the graph
+// NAMED_GRAPHS, else to its ids for any graph (_)
 Callbacks.CallbacksBackend.prototype._addToIndex = function (indexMap, normalized, id) {
     const indexKey = this._indexForPattern(new Pattern(normalized));
     let node = indexMap[indexKey];
@@ -197,8 +205,9 @@ Callbacks.CallbacksBackend.prototype._addToIndex = function (indexMap, normalize
         node[value] ??= {};
         node = node[value];
     }
-    node["_"] ??= [];
-    node["_"].push(id);
+    const key = normalized.graph === Callbacks.NAMED_GRAPHS.value ? "named" : "_";
+    node[key] ??= [];
+    node[key].push(id);
 };
 
 Callbacks.CallbacksBackend.prototype.subscribeEmpty = function (event, callback) {
@@ -396,8 +405,9 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
 const unblank = (term) => (term.token === "blank" ? Callbacks.ANYTHING : term);
 
 // The triple patterns of a query to observe, their IRIs resolved: a pattern outside GRAPH once for each graph of the
-// default graph, as the engine reads it (QueryEngineQuery.defaultGraphTerms), a blank node as a variable that matches
-// anything, as in the query. Throws for a query that can't be observed.
+// default graph, as the engine reads it (QueryEngineQuery.defaultGraphTerms), one inside GRAPH by the named graphs
+// (_namedGraphPatterns), a blank node as a variable that matches anything, as in the query. Throws for a query that
+// can't be observed.
 Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const aqt = this.engine.abstractQueryTree;
     const syntaxTree = aqt.parseQueryString(query, this.engine.customFns);
@@ -408,8 +418,28 @@ Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     const defaultGraphs = this.engine.defaultGraphTerms(unit);
     return aqt.collectBasicTriples(unit).flatMap((triple) => {
         const quad = { ...triple, subject: unblank(triple.subject), object: unblank(triple.object) };
-        return quad.graph == null ? defaultGraphs.map((graph) => ({ ...quad, graph: graph })) : [quad];
+        return quad.graph == null
+            ? defaultGraphs.map((graph) => ({ ...quad, graph: graph }))
+            : this._namedGraphPatterns(unit, quad);
     });
+};
+
+// The patterns of a triple inside GRAPH, by the named graphs of the unit's dataset, as the engine reads them
+// (QueryEngineQuery.completeDataset): for a dataset the unit gives, the triple once for each FROM NAMED graph its graph
+// matches, also for one the store doesn't hold yet, which may be created later; else the triple with its graph, for a
+// graph variable NAMED_GRAPHS. The store's default graph is no named graph: none for it.
+Callbacks.CallbacksBackend.prototype._namedGraphPatterns = function (unit, quad) {
+    const engine = this.engine;
+    let graphs;
+    if (engine.datasetChoice(unit.dataset, engine.unionDefaultGraph, unit.kind) === "given") {
+        const named = Utils.distinctBy(unit.dataset.named, (graph) => graph.value);
+        graphs = quad.graph.token === "var" ? named : named.filter((graph) => graph.value === quad.graph.value);
+    } else {
+        graphs = [quad.graph.token === "var" ? Callbacks.NAMED_GRAPHS : quad.graph];
+    }
+    return graphs
+        .filter((graph) => graph.value !== engine.lexicon.defaultGraphUri)
+        .map((graph) => ({ ...quad, graph: graph }));
 };
 
 // Registers the patterns of an observed query under its id, then calls done; keeps their lexicon references for
@@ -464,7 +494,7 @@ Callbacks.CallbacksBackend.prototype._unregisterQuery = function (id) {
 
 // Moves the pending queries whose pattern the quad matches to the matched ones; drops the ids of stopped queries
 Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, order, quadPair) {
-    searchIndex(index, order, quadPair[1], (queryId) => {
+    searchIndex(index, order, quadPair[1], this.engine.lexicon.defaultGraphOid, (queryId) => {
         if (Utils.include(this.pendingQueries, queryId)) {
             Utils.remove(this.pendingQueries, (pendingQueryId) => pendingQueryId === queryId);
             this.matchedQueries.push(queryId);

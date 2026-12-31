@@ -95,7 +95,7 @@ describe("CallbacksBackend", () => {
         const names = moduleNames(Callbacks);
 
         expect(names).toEqual({
-            exported: ["added", "ANYTHING", "CallbacksBackend", "deleted", "eventsFlushed"],
+            exported: ["added", "ANYTHING", "CallbacksBackend", "deleted", "eventsFlushed", "NAMED_GRAPHS"],
             CallbacksBackend: {
                 statics: ["added", "deleted", "eventsFlushed"],
                 methods: [
@@ -118,6 +118,7 @@ describe("CallbacksBackend", () => {
                     "unsubscribeEmpty",
                     "_addToIndex",
                     "_indexForPattern",
+                    "_namedGraphPatterns",
                     "_observedPatterns",
                     "_registerQueryPatterns",
                     "_searchCallbacksInIndex",
@@ -953,6 +954,18 @@ describe("CallbacksBackend", () => {
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
                     {
+                        name: "for GRAPH ?g, of a change in a graph created after the query was observed",
+                        options: {},
+                        query: "SELECT ?o { GRAPH ?g { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for GRAPH ?g with FROM NAMED, of a change in its graph created after the query was observed",
+                        options: {},
+                        query: "SELECT ?o FROM NAMED <http://example/g> { GRAPH ?g { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
                         name: "for a query without a dataset and a union default graph, of a change in a named graph",
                         options: { unionDefaultGraph: true },
                         query: OBSERVED_A,
@@ -1075,6 +1088,47 @@ describe("CallbacksBackend", () => {
                         await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
 
                         await queryResults(engine, INSERT_AB);
+
+                        expect(listener).toHaveBeenCalledTimes(1);
+                    });
+                });
+            });
+
+            // update: a change outside the named graphs of the query's dataset
+            describe("... should not notify a GRAPH pattern of a change outside the named graphs of the dataset", () => {
+                [
+                    {
+                        name: "for GRAPH ?g without a dataset, of a change in the default graph",
+                        query: "SELECT ?o { GRAPH ?g { <http://example/a> <http://example/p> ?o } }",
+                        update: INSERT_AB,
+                    },
+                    {
+                        name: "for GRAPH with the store's default graph IRI, of a change in the default graph",
+                        query: "SELECT ?o { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { <http://example/a> <http://example/p> ?o } }",
+                        update: INSERT_AB,
+                    },
+                    {
+                        name: "for GRAPH ?g with FROM only, of a change in a named graph",
+                        query: "SELECT ?o FROM <http://example/h> { GRAPH ?g { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for GRAPH ?g with FROM NAMED, of a change in another graph",
+                        query: "SELECT ?o FROM NAMED <http://example/h> { GRAPH ?g { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for GRAPH with an IRI outside FROM NAMED, of a change in its graph",
+                        query: "SELECT ?o FROM NAMED <http://example/h> { GRAPH <http://example/g> { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const listener = jasmine.createSpy("listener");
+                        await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
+
+                        await queryResults(engine, testCase.update);
 
                         expect(listener).toHaveBeenCalledTimes(1);
                     });
@@ -1612,6 +1666,16 @@ describe("CallbacksBackend", () => {
 
             expect(indexMap.SPOG).toEqual({ 5: { _: [1, 9] } });
         });
+
+        it("... should add the id of a pattern for any named graph to the named ids of the node", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            const indexMap = { SPOG: { 5: { 6: { _: [1] } } } };
+            const normalized = { subject: 5, predicate: 6, object: "o", graph: Callbacks.NAMED_GRAPHS.value };
+
+            backend._addToIndex(indexMap, normalized, 9);
+
+            expect(indexMap.SPOG).toEqual({ 5: { 6: { _: [1], named: [9] } } });
+        });
     });
 
     describe("#_indexForPattern()", () => {
@@ -1650,6 +1714,92 @@ describe("CallbacksBackend", () => {
         });
     });
 
+    describe("#_namedGraphPatterns()", () => {
+        // options: of createEngine; dataset: of the unit; graph: of the triple inside GRAPH; graphs: those of the
+        // patterns it gives
+        describe("... should give the triple once for each named graph of the dataset its graph matches", () => {
+            [
+                {
+                    name: "for a graph variable with FROM NAMED, each graph once",
+                    options: {},
+                    dataset: { implicit: [], named: [iri(NS.ex + "g"), iri(NS.ex + "h"), iri(NS.ex + "g")] },
+                    graph: variable("g"),
+                    graphs: [iri(NS.ex + "g"), iri(NS.ex + "h")],
+                },
+                {
+                    name: "for an IRI among the FROM NAMED graphs",
+                    options: {},
+                    dataset: { implicit: [], named: [iri(NS.ex + "g"), iri(NS.ex + "h")] },
+                    graph: iri(NS.ex + "g"),
+                    graphs: [iri(NS.ex + "g")],
+                },
+                {
+                    name: "for an IRI outside the FROM NAMED graphs, none",
+                    options: {},
+                    dataset: { implicit: [], named: [iri(NS.ex + "h")] },
+                    graph: iri(NS.ex + "g"),
+                    graphs: [],
+                },
+                {
+                    name: "for FROM alone, none",
+                    options: {},
+                    dataset: { implicit: [iri(NS.ex + "h")], named: [] },
+                    graph: variable("g"),
+                    graphs: [],
+                },
+                {
+                    name: "for the store's default graph IRI among the FROM NAMED graphs, none",
+                    options: {},
+                    dataset: {
+                        implicit: [],
+                        named: [iri("https://github.com/antoniogarrote/rdfstore-js#default_graph")],
+                    },
+                    graph: variable("g"),
+                    graphs: [],
+                },
+                {
+                    name: "for a graph variable without a dataset, the marker for any named graph",
+                    options: {},
+                    dataset: { implicit: [], named: [] },
+                    graph: variable("g"),
+                    graphs: [Callbacks.NAMED_GRAPHS],
+                },
+                {
+                    name: "for a graph variable with a union default graph, the marker for any named graph",
+                    options: { unionDefaultGraph: true },
+                    dataset: { implicit: [], named: [] },
+                    graph: variable("g"),
+                    graphs: [Callbacks.NAMED_GRAPHS],
+                },
+                {
+                    name: "for an IRI without a dataset",
+                    options: {},
+                    dataset: { implicit: [], named: [] },
+                    graph: iri(NS.ex + "g"),
+                    graphs: [iri(NS.ex + "g")],
+                },
+                {
+                    name: "for the store's default graph IRI without a dataset, none",
+                    options: {},
+                    dataset: { implicit: [], named: [] },
+                    graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
+                    graphs: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const backend = (await createEngine(testCase.options)).callbacksBackend;
+                    const unit = { kind: "select", dataset: testCase.dataset };
+                    const triple = quad(variable("s"), iri(NS.ex + "p"), variable("o"), testCase.graph);
+
+                    const patterns = backend._namedGraphPatterns(unit, triple);
+                    const graphs = patterns.map((pattern) => pattern.graph);
+
+                    expect(graphs).toEqual(testCase.graphs);
+                });
+            });
+        });
+    });
+
     describe("#_observedPatterns()", () => {
         it("... should give the triple patterns of the query with their IRIs resolved, in the default graph", async () => {
             const engine = await createEngine();
@@ -1662,7 +1812,7 @@ describe("CallbacksBackend", () => {
             ]);
         });
 
-        it("... should give a pattern outside GRAPH once for each FROM graph, and one inside GRAPH with its graph", async () => {
+        it("... should give a pattern outside GRAPH once for each FROM graph, and none inside GRAPH, as FROM alone names no graphs", async () => {
             const backend = (await createEngine()).callbacksBackend;
             const query = `SELECT * FROM <${NS.ex}g> FROM <${NS.ex}h> { ?s <${NS.ex}p> ?o GRAPH <${NS.ex}n> { ?s <${NS.ex}q> ?o } }`;
 
@@ -1671,8 +1821,67 @@ describe("CallbacksBackend", () => {
             expect(patterns).toEqual([
                 quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g")),
                 quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "h")),
-                quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "n")),
             ]);
+        });
+
+        // dataset: the dataset clauses of the query; graph: the graph of its GRAPH pattern; patterns: those it gives
+        describe("... should give a pattern inside GRAPH once for each named graph of the dataset its graph matches", () => {
+            [
+                {
+                    name: "for GRAPH ?g with FROM NAMED, one for each graph",
+                    dataset: `FROM NAMED <${NS.ex}g> FROM NAMED <${NS.ex}h>`,
+                    graph: "?g",
+                    patterns: [
+                        quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "g")),
+                        quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "h")),
+                    ],
+                },
+                {
+                    name: "for GRAPH with an IRI among the FROM NAMED graphs, one",
+                    dataset: `FROM NAMED <${NS.ex}g> FROM NAMED <${NS.ex}h>`,
+                    graph: `<${NS.ex}g>`,
+                    patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "g"))],
+                },
+                {
+                    name: "for GRAPH with an IRI outside the FROM NAMED graphs, none",
+                    dataset: `FROM NAMED <${NS.ex}g>`,
+                    graph: `<${NS.ex}x>`,
+                    patterns: [],
+                },
+                {
+                    name: "for GRAPH ?g with FROM alone, none",
+                    dataset: `FROM <${NS.ex}g>`,
+                    graph: "?g",
+                    patterns: [],
+                },
+                {
+                    name: "for GRAPH ?g without a dataset, one for any named graph",
+                    dataset: "",
+                    graph: "?g",
+                    patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), Callbacks.NAMED_GRAPHS)],
+                },
+                {
+                    name: "for GRAPH with the store's default graph IRI without a dataset, none",
+                    dataset: "",
+                    graph: "<https://github.com/antoniogarrote/rdfstore-js#default_graph>",
+                    patterns: [],
+                },
+                {
+                    name: "for GRAPH with an IRI without a dataset, one",
+                    dataset: "",
+                    graph: `<${NS.ex}g>`,
+                    patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "g"))],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const backend = (await createEngine()).callbacksBackend;
+                    const query = `SELECT * ${testCase.dataset} { GRAPH ${testCase.graph} { ?s <${NS.ex}q> ?o } }`;
+
+                    const patterns = backend._observedPatterns(query);
+
+                    expect(patterns).toEqual(testCase.patterns);
+                });
+            });
         });
 
         it("... should give a pattern outside GRAPH a variable graph, which matches every graph, in a store with a union default graph", async () => {
@@ -1802,6 +2011,40 @@ describe("CallbacksBackend", () => {
 
             expect(index).toEqual({ _: [1] });
             expect(backend.matchedQueries).toEqual([]);
+        });
+
+        it("... should move a pending query for any named graph to the matched ones for a quad in a named graph", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            backend.queriesMap = { 0: OBSERVED_A };
+            backend.pendingQueries = [0];
+            const index = { 5: { named: [0] } };
+
+            backend._searchQueriesInIndex(index, SPOG_ORDER, [SEARCHED_QUAD, { ...SEARCHED_OIDS, graph: 3 }]);
+
+            expect(backend.pendingQueries).toEqual([]);
+            expect(backend.matchedQueries).toEqual([0]);
+        });
+
+        it("... should leave a pending query for any named graph pending for a quad in the default graph", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            backend.queriesMap = { 0: OBSERVED_A };
+            backend.pendingQueries = [0];
+            const index = { 5: { named: [0] } };
+
+            backend._searchQueriesInIndex(index, SPOG_ORDER, [SEARCHED_QUAD, SEARCHED_OIDS]);
+
+            expect(backend.pendingQueries).toEqual([0]);
+            expect(backend.matchedQueries).toEqual([]);
+        });
+
+        it("... should drop the IDs of stopped queries for any named graph from the index for a quad in a named graph", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            backend.queriesMap = { 1: OBSERVED_A };
+            const index = { 5: { named: [0, 1] } };
+
+            backend._searchQueriesInIndex(index, SPOG_ORDER, [SEARCHED_QUAD, { ...SEARCHED_OIDS, graph: 3 }]);
+
+            expect(index).toEqual({ 5: { named: [1] } });
         });
     });
 

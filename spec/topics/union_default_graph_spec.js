@@ -507,5 +507,15 @@ describe("Default graph", () => {
 
             expect(listener).toHaveBeenCalledTimes(1);
         });
+
+        it("... should not notify an observed query with GRAPH ?g of a change in the store's default graph", async () => {
+            const store = await unionStore();
+            const listener = jasmine.createSpy("listener");
+            await startObservingQueryPromise(store, PREFIX + "SELECT ?o { GRAPH ?g { :w1 :p ?o } }", listener);
+
+            await store.promises.execute(PREFIX + "INSERT DATA { :w1 :p :o4 }");
+
+            expect(listener).toHaveBeenCalledTimes(1);
+        });
     });
 });
