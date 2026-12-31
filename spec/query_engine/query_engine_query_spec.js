@@ -55,6 +55,7 @@ describe("QueryEngineQuery", () => {
                 "defaultGraphTerms",
                 "executeQuery",
                 "executeSelect",
+                "namedGraphTerms",
                 "selectSolutions",
                 "tripleGraph",
             ],
@@ -842,6 +843,51 @@ describe("QueryEngineQuery", () => {
                 jasmine.any(Object),
                 jasmine.any(Function),
             );
+        });
+    });
+
+    describe("#namedGraphTerms()", () => {
+        it("... should give the FROM NAMED graphs, each once", async () => {
+            const engine = await createEngine();
+            const unit = {
+                kind: "select",
+                dataset: {
+                    implicit: [iri(NS.ex + "f")],
+                    named: [iri(NS.ex + "g"), iri(NS.ex + "h"), iri(NS.ex + "g")],
+                },
+            };
+
+            const graphs = engine.namedGraphTerms(unit);
+
+            expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
+        });
+
+        it("... should give no graph for FROM alone", async () => {
+            const engine = await createEngine();
+            const unit = { kind: "select", dataset: { implicit: [iri(NS.ex + "f")], named: [] } };
+
+            const graphs = engine.namedGraphTerms(unit);
+
+            expect(graphs).toEqual([]);
+        });
+
+        // union: the store option unionDefaultGraph; unit: without a dataset (modify: the WHERE part of an update)
+        describe("... should give null, for every graph of the store, without a dataset", () => {
+            [
+                { name: "for a query", union: false, unit: { kind: "select" } },
+                { name: "for a query with unionDefaultGraph", union: true, unit: { kind: "select" } },
+                { name: "for an update", union: false, unit: { kind: "modify" } },
+                { name: "for an update with WITH", union: false, unit: { kind: "modify", with: iri(NS.ex + "g") } },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine({ unionDefaultGraph: testCase.union });
+                    const unit = { ...testCase.unit, dataset: { implicit: [], named: [] } };
+
+                    const graphs = engine.namedGraphTerms(unit);
+
+                    expect(graphs).toBe(null);
+                });
+            });
         });
     });
 

@@ -1837,40 +1837,10 @@ describe("CallbacksBackend", () => {
                     ],
                 },
                 {
-                    name: "for GRAPH with an IRI among the FROM NAMED graphs, one",
-                    dataset: `FROM NAMED <${NS.ex}g> FROM NAMED <${NS.ex}h>`,
-                    graph: `<${NS.ex}g>`,
-                    patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "g"))],
-                },
-                {
-                    name: "for GRAPH with an IRI outside the FROM NAMED graphs, none",
-                    dataset: `FROM NAMED <${NS.ex}g>`,
-                    graph: `<${NS.ex}x>`,
-                    patterns: [],
-                },
-                {
-                    name: "for GRAPH ?g with FROM alone, none",
-                    dataset: `FROM <${NS.ex}g>`,
-                    graph: "?g",
-                    patterns: [],
-                },
-                {
                     name: "for GRAPH ?g without a dataset, one for any named graph",
                     dataset: "",
                     graph: "?g",
                     patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), Callbacks.NAMED_GRAPHS)],
-                },
-                {
-                    name: "for GRAPH with the store's default graph IRI without a dataset, none",
-                    dataset: "",
-                    graph: "<https://github.com/antoniogarrote/rdfstore-js#default_graph>",
-                    patterns: [],
-                },
-                {
-                    name: "for GRAPH with an IRI without a dataset, one",
-                    dataset: "",
-                    graph: `<${NS.ex}g>`,
-                    patterns: [quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "g"))],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {

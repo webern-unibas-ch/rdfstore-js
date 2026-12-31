@@ -424,21 +424,21 @@ Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     });
 };
 
-// The patterns of a triple inside GRAPH, by the named graphs of the unit's dataset, as the engine reads them
-// (QueryEngineQuery.completeDataset): for a dataset the unit gives, the triple once for each FROM NAMED graph its graph
-// matches, also for one the store doesn't hold yet, which may be created later; else the triple with its graph, for a
-// graph variable NAMED_GRAPHS. The store's default graph is no named graph: none for it.
+// The patterns of a triple inside GRAPH, by the named graphs of the unit (QueryEngineQuery.namedGraphTerms): the
+// triple once for each of them its graph matches, also for one the store doesn't hold yet, which may be created later;
+// for every graph of the store the triple with its graph, NAMED_GRAPHS for a graph variable. The store's default graph
+// is no named graph: none for it.
 Callbacks.CallbacksBackend.prototype._namedGraphPatterns = function (unit, quad) {
-    const engine = this.engine;
+    const named = this.engine.namedGraphTerms(unit);
+    const isVariable = quad.graph.token === "var";
     let graphs;
-    if (engine.datasetChoice(unit.dataset, engine.unionDefaultGraph, unit.kind) === "given") {
-        const named = Utils.distinctBy(unit.dataset.named, (graph) => graph.value);
-        graphs = quad.graph.token === "var" ? named : named.filter((graph) => graph.value === quad.graph.value);
+    if (named == null) {
+        graphs = [isVariable ? Callbacks.NAMED_GRAPHS : quad.graph];
     } else {
-        graphs = [quad.graph.token === "var" ? Callbacks.NAMED_GRAPHS : quad.graph];
+        graphs = isVariable ? named : named.filter((graph) => graph.value === quad.graph.value);
     }
     return graphs
-        .filter((graph) => graph.value !== engine.lexicon.defaultGraphUri)
+        .filter((graph) => graph.value !== this.engine.lexicon.defaultGraphUri)
         .map((graph) => ({ ...quad, graph: graph }));
 };
 

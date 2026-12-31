@@ -113,38 +113,46 @@ QueryEngineQuery.defaultGraphTerms = function (unit) {
 };
 
 /**
+ * The named graphs of a unit, as terms without OIDs, by datasetChoice: the FROM NAMED (or USING NAMED) graphs it gives,
+ * each once, none for FROM alone (SPARQL 1.1 13.2.1); else null, for every graph of the store, also one created later
+ * (the WITH graph of an update leaves them all named, SPARQL 1.1 Update 3.1.3). The engine (completeDataset) and the
+ * observed queries (CallbacksBackend._namedGraphPatterns) take the named graphs from it.
+ */
+QueryEngineQuery.namedGraphTerms = function (unit) {
+    if (this.datasetChoice(unit.dataset, this.unionDefaultGraph, unit.kind) !== "given") return null;
+    return Utils.distinctBy(unit.dataset.named, (graph) => graph.value);
+};
+
+/**
  * Completes the RDF dataset of a unit and gives its graphs their OIDs, each graph once, then calls back. The default
- * graph is that of defaultGraphTerms, without the graphs the lexicon doesn't know (OID -1). The named graphs are the
- * graphs of the store (Lexicon.registeredGraphTerms, with their OIDs): all of them for the dataset of the store, where
- * the store's default graph is no named graph and the WITH graph of an update leaves them all named (SPARQL 1.1 Update
- * 3.1.3); for a dataset the unit gives, those of its FROM NAMED IRIs, none for FROM alone (SPARQL 1.1 13.2.1). Every
- * GRAPH reads only the named graphs (QueryEngineTerms.activeGraphs).
+ * graph is that of defaultGraphTerms, without the graphs the lexicon doesn't know (OID -1). The named graphs are those
+ * of namedGraphTerms that are graphs of the store (Lexicon.registeredGraphTerms, with their OIDs), all of them for
+ * null; the store's default graph is never one. Every GRAPH reads only the named graphs (QueryEngineTerms.activeGraphs).
  */
 QueryEngineQuery.completeDataset = function (unit, env, callback) {
     const dataset = unit.dataset;
-    const given = this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind) === "given";
-    // taken before the named graphs are set below, which would make the dataset one the unit gives
+    // both taken before the graphs are set below, which would make the dataset one the unit gives
     const implicit = this.defaultGraphTerms(unit);
-    const complete = (named) => {
+    const named = this.namedGraphTerms(unit);
+    const complete = (namedGraphs) => {
         this.normalizeDatasets(implicit, env, () => {
             dataset.implicit = Utils.distinctBy(
                 implicit.filter((graph) => graph.oid !== -1),
                 (graph) => graph.oid,
             );
-            dataset.named = named;
+            dataset.named = namedGraphs;
             callback();
         });
     };
-    if (given && dataset.named.length === 0) {
+    if (named?.length === 0) {
         return complete([]);
     }
     this.lexicon.registeredGraphTerms((graphs) => {
-        if (!given) {
+        if (named == null) {
             return complete(graphs);
         }
         const storeGraphs = new Map(graphs.map((graph) => [graph.value, graph]));
-        const named = dataset.named.map((graph) => storeGraphs.get(graph.value)).filter((graph) => graph != null);
-        complete(Utils.distinctBy(named, (graph) => graph.oid));
+        complete(named.map((graph) => storeGraphs.get(graph.value)).filter((graph) => graph != null));
     });
 };
 
