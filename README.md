@@ -11,11 +11,6 @@ This is a maintained fork of [antoniogarrote/rdfstore-js](https://github.com/ant
 
 This fork is not published to npm. `npm install rdfstore` installs the original package (see [Installation](#installation)).
 
-## Important Note
-
-Many features present in versions 0.8.X have been removed in the 0.9.X. Some of them, will be added in the next versions, other like the MongoDB backend will be discarded.
-Please read this README file carefully to find the current set of features.
-
 ## Table of Contents
 
 - [About this fork](#about-this-fork)
@@ -24,6 +19,7 @@ Please read this README file carefully to find the current set of features.
 - [SPARQL support](#sparql-support)
 - [Installation](#installation)
 - [Building](#building)
+- [Module formats](#module-formats)
 - [Tests](#tests)
 - [API](#api)
 	- [Store creation](#store-creation)
@@ -41,7 +37,6 @@ Please read this README file carefully to find the current set of features.
 	- [Custom Filter Functions](#custom-filter-functions)
 	- [Persistence](#persistence)
 - [Dependencies](#dependencies)
-- [Frontend](#frontend)
 - [Contributing](#contributing)
 - [Authors](#authors)
 - [License](#license)
@@ -77,15 +72,12 @@ rdfstore.create(function(err, store) {
 });
 ```
 
-rdfstore-js can be executed in a web browser or can be included as a library in a node.js application. It can also be executed as a stand-alone SPARQL end-point accepting SPARQL RDF Protocol HTTP requests. Go to the bottom of this page to find some application examples using the library.
-
-The current implementation is far from complete but it already passes all the test cases for the SPARQL 1.0 query language and supports data manipulation operations from the SPARQL 1.1/Update version of the language.
+rdfstore-js runs in a web browser or as a library in a Node.js application. It supports most of SPARQL 1.1 Query and SPARQL 1.1 Update; [SPARQL support](#sparql-support) lists what is missing. The specs run the W3C SPARQL 1.1 test suites for the syntax and for the evaluation of aggregates, BIND, VALUES, casts, CONSTRUCT, EXISTS, functions, grouping, negation, SELECT expressions, property paths and subqueries.
 
 Some other features included in the library are the following:
 
-- SPARQL 1.0 support
-- SPARQL 1.1/Update support
-- Partial SPARQL 1.1 query support
+- SPARQL 1.1 Query (most of it)
+- SPARQL 1.1 Update (without ADD, MOVE and COPY)
 - JSON-LD parser
 - Turtle, TriG, N-Quads, N-Triples and N3 parsers
 - W3C RDF Interfaces API
@@ -95,12 +87,11 @@ Some other features included in the library are the following:
 
 ## Documentation
 
-Documentation for the store can be found [here](http://antoniogarrote.github.com/rdfstore-js/doc/index.html).
+The API documentation of the original library (v0.9.17) is [here](https://antoniogarrote.github.io/rdfstore-js/doc/index.html); where it differs from this README, the README wins.
 
 ## SPARQL support
 
-rdfstore-js supports at the moment SPARQL 1.0 and most of SPARQL 1.1/Update.
-Only some parts of SPARQL 1.1 query have been implemented yet.
+rdfstore-js supports most of SPARQL 1.1 Query and Update.
 
 This is a list of the different kind of queries currently implemented:
 
@@ -109,9 +100,9 @@ This is a list of the different kind of queries currently implemented:
 - NAMED GRAPH identifiers
 - LIMIT, OFFSET
 - ORDER BY clauses
-- SPARQL 1.0 filters and builtin functions
+- FILTER, with the built-in functions listed below
 - variable aliases
-- variable aggregation: MAX, MIN, COUNT, AVG, SUM functions
+- aggregates: COUNT, SUM, MIN, MAX, AVG, GROUP_CONCAT, SAMPLE
 - GROUP BY clauses
 - HAVING clauses
 - DISTINCT query modifier
@@ -134,9 +125,11 @@ Not supported: DESCRIBE, SERVICE, and the update operations ADD, MOVE and COPY.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
+Built-in functions not supported: `COALESCE`, `IF`, `IRI`/`URI`, `STRDT`, `STRLANG`, `isNUMERIC`, `UUID`, `STRUUID`, `ABS`, `ROUND`, `CEIL`, `FLOOR`, `RAND`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOURS`, `MINUTES`, `SECONDS`, `TIMEZONE`, `TZ`, `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`.
+
 *Since v0.9.18-alpha.27.*
 
-SPARQL 1.1 functions not listed in this section (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+A built-in function that is not supported fails with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
 XSD casts (`xsd:integer(…)`, `xsd:double(…)`, `xsd:date(…)`, …) check the lexical form of their argument and the range of the target type: an invalid or out-of-range cast (`xsd:integer("3abc")`, `xsd:byte(300)`, `xsd:date("2021-02-29")`) and a cast of a language-tagged literal are errors, so `BIND` leaves its variable unbound and `FILTER` drops the solution; use `STR()` first for a language-tagged literal. Dates and dateTimes without a time zone are read as UTC.
 
@@ -800,6 +793,8 @@ $ gulp frontend
 ## Contributing
 
 This fork focuses on keeping the existing functionality working with current dependencies. For now, pull requests are limited to the maintainers. Please open an [issue](https://github.com/webern-unibas-ch/rdfstore-js/issues) to report a bug or suggest a change.
+
+How the store keeps triples and answers a query is explained in [docs/architecture.md](docs/architecture.md).
 
 ## Authors
 

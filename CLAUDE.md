@@ -2,7 +2,7 @@
 
 ## Project
 
-Fork of Antonio Garrote's `rdfstore-js` (maintained by musicEnfanthen): an RDF graph store in plain CommonJS JavaScript with SPARQL 1.0 and most of SPARQL 1.1 Update. Runs in Node (`^22.23.4 || >= 24.22.1`) and in the browser (esbuild bundle). Yarn 4 via corepack (`packageManager: yarn@4.16.0`).
+Fork of Antonio Garrote's `rdfstore-js` (maintained by musicEnfanthen): an RDF graph store in plain CommonJS JavaScript with most of SPARQL 1.1 Query and Update. Runs in Node (`^22.23.4 || >= 24.22.1`) and in the browser (esbuild bundle). Yarn 4 via corepack (`packageManager: yarn@4.16.0`).
 
 ## Commands
 
@@ -74,7 +74,7 @@ Every error reaches the caller's callback exactly once, as `callback(err)` ([spe
 
    Custom functions get `QueryFilters` as their first argument, so all its names are public.
 5. **[src/storage/lexicon.js](src/storage/lexicon.js)**: maps URIs, literals and blank nodes to numeric OIDs; quads are stored as IDs.
-6. **[src/storage/quad_backend.js](src/storage/quad_backend.js)**, **[src/storage/quad_index.js](src/storage/quad_index.js)**: six B-tree indices (SPOG, GP, OGS, POG, GSP, OS) over [src/storage/btree.js](src/storage/btree.js), chosen by which components are bound.
+6. **[src/storage/quad_backend.js](src/storage/quad_backend.js)**, **[src/storage/quad_index.js](src/storage/quad_index.js)**: six B-tree indices (SPOG, GP, OGS, POG, GSP, OS) over [src/storage/btree.js](src/storage/btree.js), chosen by which components are bound: a range query reads the block of the index whose order starts with them. Each triple pattern reads its own range; the planner joins the solutions on OIDs. Lexicon, indices, the way of a query and the datasets, explained for people: [docs/architecture.md](docs/architecture.md).
 
 **Mixins:** `query_engine.js`, `query_plan.js` and `query_filters.js` fill `QueryEngine.prototype`, `QueryPlan` and `QueryFilters` with `Object.assign` from their modules `<core>_*.js` (not the `_base` files and `query_engine_group_plan.js`). A new function goes into the module of its concern (`QueryFiltersOperators.name = function …`). Names stay unique across the modules and the core file, as `Object.assign` overwrites silently (the core's spec checks it in `describe("mixin modules")`). A mixin never requires its core file (cycle), and works only once the core has filled the object: callers and specs require the core file, never a mixin alone. `QueryPlan` and `QueryFilters` functions call each other statically (`QueryFilters.name(…)`, no `this`) and take the object from its `_base` file ([query_plan_base.js](src/query_plan/query_plan_base.js), [query_filters_base.js](src/query_filters/query_filters_base.js)), `QueryFilters` also the helpers several modules share (`xmlSchema`, `isStringLiteral`, …).
 
