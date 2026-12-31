@@ -116,7 +116,7 @@ QueryEngineQuery.defaultGraphTerms = function (unit) {
  * The named graphs of a unit, as terms without OIDs, by datasetChoice: the FROM NAMED (or USING NAMED) graphs it gives,
  * each once, none for FROM alone (SPARQL 1.1 13.2.1); else null, for every graph of the store, also one created later
  * (the WITH graph of an update leaves them all named, SPARQL 1.1 Update 3.1.3). The engine (completeDataset) and the
- * observed queries (CallbacksBackend._namedGraphPatterns) take the named graphs from it.
+ * observed queries (CallbacksBackend._observedPatterns) take the named graphs from it.
  */
 QueryEngineQuery.namedGraphTerms = function (unit) {
     if (this.datasetChoice(unit.dataset, this.unionDefaultGraph, unit.kind) !== "given") return null;

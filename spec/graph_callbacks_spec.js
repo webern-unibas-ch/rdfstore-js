@@ -1715,83 +1715,64 @@ describe("CallbacksBackend", () => {
     });
 
     describe("#_namedGraphPatterns()", () => {
-        // options: of createEngine; dataset: of the unit; graph: of the triple inside GRAPH; graphs: those of the
-        // patterns it gives
-        describe("... should give the triple once for each named graph of the dataset its graph matches", () => {
+        // named: the named graphs of the unit, as namedGraphTerms gives them (null for every graph of the store); graph:
+        // of the triple inside GRAPH; graphs: those of the patterns it gives
+        describe("... should give the triple once for each named graph its graph matches", () => {
             [
                 {
-                    name: "for a graph variable with FROM NAMED, each graph once",
-                    options: {},
-                    dataset: { implicit: [], named: [iri(NS.ex + "g"), iri(NS.ex + "h"), iri(NS.ex + "g")] },
+                    name: "for a graph variable, each named graph",
+                    named: [iri(NS.ex + "g"), iri(NS.ex + "h")],
                     graph: variable("g"),
                     graphs: [iri(NS.ex + "g"), iri(NS.ex + "h")],
                 },
                 {
-                    name: "for an IRI among the FROM NAMED graphs",
-                    options: {},
-                    dataset: { implicit: [], named: [iri(NS.ex + "g"), iri(NS.ex + "h")] },
+                    name: "for an IRI among the named graphs",
+                    named: [iri(NS.ex + "g"), iri(NS.ex + "h")],
                     graph: iri(NS.ex + "g"),
                     graphs: [iri(NS.ex + "g")],
                 },
                 {
-                    name: "for an IRI outside the FROM NAMED graphs, none",
-                    options: {},
-                    dataset: { implicit: [], named: [iri(NS.ex + "h")] },
+                    name: "for an IRI outside the named graphs, none",
+                    named: [iri(NS.ex + "h")],
                     graph: iri(NS.ex + "g"),
                     graphs: [],
                 },
                 {
-                    name: "for FROM alone, none",
-                    options: {},
-                    dataset: { implicit: [iri(NS.ex + "h")], named: [] },
+                    name: "for no named graphs, none",
+                    named: [],
                     graph: variable("g"),
                     graphs: [],
                 },
                 {
-                    name: "for the store's default graph IRI among the FROM NAMED graphs, none",
-                    options: {},
-                    dataset: {
-                        implicit: [],
-                        named: [iri("https://github.com/antoniogarrote/rdfstore-js#default_graph")],
-                    },
+                    name: "for the store's default graph IRI among the named graphs, none",
+                    named: [iri("https://github.com/antoniogarrote/rdfstore-js#default_graph")],
                     graph: variable("g"),
                     graphs: [],
                 },
                 {
-                    name: "for a graph variable without a dataset, the marker for any named graph",
-                    options: {},
-                    dataset: { implicit: [], named: [] },
+                    name: "for a graph variable and every graph of the store, the marker for any named graph",
+                    named: null,
                     graph: variable("g"),
                     graphs: [Callbacks.NAMED_GRAPHS],
                 },
                 {
-                    name: "for a graph variable with a union default graph, the marker for any named graph",
-                    options: { unionDefaultGraph: true },
-                    dataset: { implicit: [], named: [] },
-                    graph: variable("g"),
-                    graphs: [Callbacks.NAMED_GRAPHS],
-                },
-                {
-                    name: "for an IRI without a dataset",
-                    options: {},
-                    dataset: { implicit: [], named: [] },
+                    name: "for an IRI and every graph of the store, the IRI",
+                    named: null,
                     graph: iri(NS.ex + "g"),
                     graphs: [iri(NS.ex + "g")],
                 },
                 {
-                    name: "for the store's default graph IRI without a dataset, none",
-                    options: {},
-                    dataset: { implicit: [], named: [] },
+                    name: "for the store's default graph IRI and every graph of the store, none",
+                    named: null,
                     graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
                     graphs: [],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const backend = (await createEngine(testCase.options)).callbacksBackend;
-                    const unit = { kind: "select", dataset: testCase.dataset };
+                    const backend = (await createEngine()).callbacksBackend;
                     const triple = quad(variable("s"), iri(NS.ex + "p"), variable("o"), testCase.graph);
 
-                    const patterns = backend._namedGraphPatterns(unit, triple);
+                    const patterns = backend._namedGraphPatterns(testCase.named, triple);
                     const graphs = patterns.map((pattern) => pattern.graph);
 
                     expect(graphs).toEqual(testCase.graphs);

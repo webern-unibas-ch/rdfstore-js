@@ -416,27 +416,24 @@ Callbacks.CallbacksBackend.prototype._observedPatterns = function (query) {
     if (termsError != null) throw termsError;
     const unit = aqt.parseSelect(syntaxTree.units[0]);
     const defaultGraphs = this.engine.defaultGraphTerms(unit);
+    const namedGraphs = this.engine.namedGraphTerms(unit);
     return aqt.collectBasicTriples(unit).flatMap((triple) => {
         const quad = { ...triple, subject: unblank(triple.subject), object: unblank(triple.object) };
         return quad.graph == null
             ? defaultGraphs.map((graph) => ({ ...quad, graph: graph }))
-            : this._namedGraphPatterns(unit, quad);
+            : this._namedGraphPatterns(namedGraphs, quad);
     });
 };
 
-// The patterns of a triple inside GRAPH, by the named graphs of the unit (QueryEngineQuery.namedGraphTerms): the
+// The patterns of a triple inside GRAPH, by the named graphs of its unit (QueryEngineQuery.namedGraphTerms): the
 // triple once for each of them its graph matches, also for one the store doesn't hold yet, which may be created later;
-// for every graph of the store the triple with its graph, NAMED_GRAPHS for a graph variable. The store's default graph
-// is no named graph: none for it.
-Callbacks.CallbacksBackend.prototype._namedGraphPatterns = function (unit, quad) {
-    const named = this.engine.namedGraphTerms(unit);
-    const isVariable = quad.graph.token === "var";
-    let graphs;
-    if (named == null) {
-        graphs = [isVariable ? Callbacks.NAMED_GRAPHS : quad.graph];
-    } else {
-        graphs = isVariable ? named : named.filter((graph) => graph.value === quad.graph.value);
-    }
+// for every graph of the store (null) the triple with its graph, NAMED_GRAPHS for a graph variable. The store's default
+// graph is no named graph: none for it.
+Callbacks.CallbacksBackend.prototype._namedGraphPatterns = function (named, quad) {
+    const graphs =
+        quad.graph.token === "var"
+            ? (named ?? [Callbacks.NAMED_GRAPHS])
+            : (named ?? [quad.graph]).filter((graph) => graph.value === quad.graph.value);
     return graphs
         .filter((graph) => graph.value !== this.engine.lexicon.defaultGraphUri)
         .map((graph) => ({ ...quad, graph: graph }));
